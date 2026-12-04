@@ -57,8 +57,9 @@ fn a_hold_whose_lease_ran_out_ends_at_the_pass_in_the_order_of_the_takes_and_ret
 /// term of 5, of 10 and of 20 in turn; the courier passes at 25 (§3.2; §5; §8.2, step 1). What
 /// varies is the term.
 ///
-/// Expected behavior: the pass records one `end` of bo's registration: `expired` due at 5 under a
-/// term of 5; `lapsed` due at 10 under a term of 10 and under one of 20.
+/// Expected behavior:
+/// - the pass records one `end` of bo's registration: `expired` due at 5 under a
+///   term of 5; `lapsed` due at 10 under a term of 10 and under one of 20.
 #[test]
 fn a_hold_ends_at_the_first_of_its_ends_and_at_its_lease_s_where_both_end_at_one_instant() {
     for (term, word, due) in [(5, "expired", 5), (10, "lapsed", 10), (20, "lapsed", 10)] {
@@ -85,8 +86,9 @@ fn a_hold_ends_at_the_first_of_its_ends_and_at_its_lease_s_where_both_end_at_one
 /// their takes do; the courier passes at 15 (§8.2: "Within one kind, reactions follow the order of
 /// the revisions that made the facts").
 ///
-/// Expected behavior: the pass records twelve `end`s, one of each registration, in the order of
-/// the takes.
+/// Expected behavior:
+/// - the pass records twelve `end`s, one of each registration, in the order of
+///   the takes.
 #[test]
 fn holds_that_end_in_one_pass_end_in_the_order_of_their_takes_whatever_their_ids() {
     let agents: Vec<String> = (1..=12).map(|n| format!("p{n}")).collect();
@@ -113,8 +115,9 @@ fn holds_that_end_in_one_pass_end_in_the_order_of_their_takes_whatever_their_ids
 /// agent's seat, an act that names his chain and so records first what fell due on it (§8.1, step
 /// 4; §8.2).
 ///
-/// Expected behavior: each records one `end` of bo's registration, and the two are the same in
-/// all but their revision: id, time, author, act, what it states, its outcome and its effects.
+/// Expected behavior:
+/// - each records one `end` of bo's registration, and the two are the same in
+///   all but their revision: id, time, author, act, what it states, its outcome and its effects.
 #[test]
 fn the_end_of_a_hold_at_the_pass_is_the_entry_an_act_records_of_it_on_its_way() {
     let mut passed = leased(10, None, &["bo"]);

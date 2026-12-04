@@ -45,30 +45,51 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 "the machine commits no verdict that carries a turn",
             ));
         }
-        let facts = self.spelled(&verdict.facts, asking, known).await?;
+        let mut step = self.framed(&verdict.facts, asking, known).await?;
+        step.signals = (verdict.signals.iter())
+            .map(|(signal, about, at)| Guard {
+                signal: *signal,
+                about: about.clone(),
+                at: *at,
+            })
+            .collect();
+        step.entries = entries(verdict, content);
+        step.measures = (verdict.measures.iter())
+            .map(|appended| Appended {
+                measure: appended.measure.clone(),
+                group: appended.group.clone(),
+                amount: appended.amount,
+            })
+            .collect();
+        step.heads.clone_from(&verdict.heads);
+        step.worked.clone_from(&verdict.worked);
+        Ok(step)
+    }
+
+    /// The step that makes or moves `facts`, each spelled with the kernel's keys of it, read at
+    /// the conversation's era and head, and nothing else yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::spelled`], and as the read that pins the head.
+    pub(crate) async fn framed(
+        &self,
+        facts: &[Fact],
+        asking: &mut Asking<'_>,
+        known: &Answers,
+    ) -> Result<Step, Halt> {
+        let facts = self.spelled(facts, asking, known).await?;
         let (era, expected) = self.pinned(asking).await?;
         Ok(Step {
             space: self.setting.space.clone(),
             era,
             expected,
-            signals: (verdict.signals.iter())
-                .map(|(signal, about, at)| Guard {
-                    signal: *signal,
-                    about: about.clone(),
-                    at: *at,
-                })
-                .collect(),
-            entries: entries(verdict, content),
+            signals: Vec::new(),
+            entries: Vec::new(),
             facts,
-            measures: (verdict.measures.iter())
-                .map(|appended| Appended {
-                    measure: appended.measure.clone(),
-                    group: appended.group.clone(),
-                    amount: appended.amount,
-                })
-                .collect(),
-            heads: verdict.heads.clone(),
-            worked: verdict.worked.clone(),
+            measures: Vec::new(),
+            heads: Vec::new(),
+            worked: None,
         })
     }
 
@@ -78,7 +99,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// Not built, where a fact is of a kind the machine does not spell; and as a read of a role or
     /// a message a fact's keys need does.
-    pub(crate) async fn spelled(
+    async fn spelled(
         &self,
         facts: &[Fact],
         asking: &mut Asking<'_>,

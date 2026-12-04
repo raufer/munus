@@ -15,6 +15,7 @@ use crate::saying::custody::returned;
 use crate::saying::task;
 use crate::seats::end;
 use crate::seats::read::Broken;
+use crate::seats::region;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Reacted, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
@@ -381,4 +382,21 @@ const fn live(hold: &Hold) -> Option<&Live> {
         Hold::Live(live) => Some(live),
         Hold::Ended(_) => None,
     }
+}
+
+/// Returns the declaration of the role of the hold `live`.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where it is not known; [`Stop::Fault`] in `words` for a role that is not
+/// declared.
+pub fn declared<'r>(
+    live: &Live,
+    words: &'static str,
+    round: &mut Round<'r>,
+) -> Result<&'r Role, Stop> {
+    round
+        .need::<kind::Role>(region::of(&live.region).1.clone())?
+        .as_ref()
+        .ok_or(Stop::Fault(Fault(words)))
 }

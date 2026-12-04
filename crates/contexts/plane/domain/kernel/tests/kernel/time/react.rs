@@ -99,7 +99,8 @@ pub fn end(word: &str, due: u64, now: u64, fact: &Id) -> (Said, Outcome, Time, V
 /// agents' seats at 0, and ana sent bo `task-1` with a deadline of 8; what falls due is read by 4,
 /// 5, 8 and 9 (§5; §8.2).
 ///
-/// Expected behavior: nothing by 4; the two registrations by 5; they and `task-1` by 8 and by 9.
+/// Expected behavior:
+/// - nothing by 4; the two registrations by 5; they and `task-1` by 8 and by 9.
 #[test]
 fn what_falls_due_by_a_time_is_each_fact_whose_due_time_has_come_by_it() {
     use munus_kernel::shape::ledger::Fact;

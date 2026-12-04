@@ -92,49 +92,23 @@ pub fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
 /// The hold a fact is, where it is one.
 #[must_use]
 pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
-    match fact {
-        Fact::Hold(hold) => Some(hold),
-        Fact::Role(_)
-        | Fact::Message(_)
-        | Fact::Task(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_)
-        | Fact::Set(_)
-        | Fact::Clause(_) => None,
-    }
+    kernel::seats::read::hold(fact)
 }
 
 /// The task a fact is, where it is one.
 #[must_use]
 pub const fn as_task(fact: &Fact) -> Option<&Task> {
-    match fact {
-        Fact::Task(task) => Some(task),
-        Fact::Role(_)
-        | Fact::Message(_)
-        | Fact::Hold(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_)
-        | Fact::Set(_)
-        | Fact::Clause(_) => None,
-    }
+    kernel::saying::task::of(fact)
 }
 
 /// A message by its id.
 #[must_use]
 pub fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
-    match space.state.facts.get(id) {
-        Some(Fact::Message(message)) => Some(message),
-        Some(
-            Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_)
-            | Fact::Set(_)
-            | Fact::Clause(_),
-        )
-        | None => None,
-    }
+    space
+        .state
+        .facts
+        .get(id)
+        .and_then(kernel::saying::send::message_of)
 }
 
 #[cfg(test)]

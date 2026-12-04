@@ -434,10 +434,7 @@ impl World {
             Question::Due(at) => {
                 known.put::<kind::Due>(*at, munus_kernel::ledger::state::due(state, *at));
             }
-            Question::Entries(id) => {
-                let recorded = state.entries.iter().filter(|entry| entry.id == *id);
-                known.put::<kind::Entries>(id.clone(), recorded.cloned().collect());
-            }
+            Question::Entries(id) => known.put::<kind::Entries>(id.clone(), self.under(id)),
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Members(_)

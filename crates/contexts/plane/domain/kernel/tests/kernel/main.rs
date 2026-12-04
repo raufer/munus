@@ -23,8 +23,6 @@ mod parties;
 #[cfg(test)]
 mod project;
 #[cfg(test)]
-mod react;
-#[cfg(test)]
 mod rule;
 #[cfg(test)]
 mod saying;

@@ -479,7 +479,8 @@ fn a_task_at_a_cap_counts_in_gated_alone_a_role_is_keyed_by_nothing_and_an_offer
 /// Scenario: ana sends `x` to bo, `task-1` with the deadline of fourteen days, and a question on it
 /// waits since 0 for a reply by 100, and then by a time past the deadline (§4.3).
 ///
-/// Expected behavior: it is due at 100, and then at its deadline.
+/// Expected behavior:
+/// - it is due at 100, and then at its deadline.
 #[test]
 fn a_task_a_question_stops_is_due_at_the_earlier_of_its_deadline_and_its_time_to_reply() {
     let mut world = sent(&seat("agent", "bo"));

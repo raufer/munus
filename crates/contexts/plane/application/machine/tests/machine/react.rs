@@ -72,7 +72,8 @@ fn a_pass_commits_what_fell_due_as_one_step_and_one_after_it_writes_nothing() {
 ///
 /// Scenario: ana sent bo `status?` at 0 with a deadline of 5; the courier passes at 4 (§8.2).
 ///
-/// Expected behavior: the pass is quiet, and the ledger reads as before it.
+/// Expected behavior:
+/// - the pass is quiet, and the ledger reads as before it.
 #[test]
 fn a_pass_with_nothing_due_is_quiet_and_writes_nothing() {
     let world = sent("quiet", declare());
@@ -92,8 +93,9 @@ fn a_pass_with_nothing_due_is_quiet_and_writes_nothing() {
 /// sent bo `status?` with a deadline of 5, all at 0; the courier passes at 6, when both holds and
 /// the task have fallen due (§3.2; §8.2, steps 1 and 4).
 ///
-/// Expected behavior: the pass stops as not built, naming `Sourced` once for each hold, and the ledger reads as
-/// before it.
+/// Expected behavior:
+/// - the pass stops as not built, naming `Sourced` once for each hold, and the ledger reads as
+///   before it.
 #[test]
 fn a_pass_whose_hold_has_ended_stops_as_not_built_and_writes_nothing() {
     let world = sent("termed", declare_for(Some(3)));

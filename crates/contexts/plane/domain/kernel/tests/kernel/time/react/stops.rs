@@ -77,8 +77,9 @@ const fn kept(found: Task) -> Task {
 /// hours (§5, step 2). And, in a space where cy sent `review/space` two copies under a line, the
 /// courier passes past their set's deadline of 1,000 (§4.7, step 5). What varies is the reaction.
 ///
-/// Expected behavior: each pass stops as not built, in words that name its step, and the ledger
-/// holds no more entries than before it.
+/// Expected behavior:
+/// - each pass stops as not built, in words that name its step, and the ledger
+///   holds no more entries than before it.
 #[test]
 fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
     let mut sourced = sent(kept);
@@ -116,7 +117,8 @@ fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
 /// Scenario: in the space where ana, bo, cy and di registered and ana and bo bound `review/space`,
 /// with nothing but holds with no lease and no term, the courier passes at 5 (§8.2).
 ///
-/// Expected behavior: its one round asks `Revision` and `Due`; it records nothing.
+/// Expected behavior:
+/// - its one round asks `Revision` and `Due`; it records nothing.
 #[test]
 fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);

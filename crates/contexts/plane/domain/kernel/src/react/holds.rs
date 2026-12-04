@@ -9,9 +9,9 @@ use core::slice;
 
 use crate::admit::due::{self, Fallen};
 use crate::seats::region;
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Time};
-use crate::shape::seats::{Hold, Live, Role};
+use crate::shape::seats::{Hold, Live};
 
 /// Names the reads that the end of the live hold `live` rests on: its role, then what its lease
 /// reads, and the tasks held under it where its end has come by what is known.
@@ -54,21 +54,9 @@ pub fn ended(
 ) -> Result<Fallen, Stop> {
     lives.sort_by_key(|live| live.taken);
     for live in lives {
-        let role = declared(live, round)?;
+        let role = due::declared(live, "a hold whose role is not declared", round)?;
         let held = [Hold::Live(live.clone())];
         fallen = due::fallen(role, &held, fallen, at, now, round)?;
     }
     Ok(fallen)
-}
-
-/// Returns the declaration of the role of the hold `live`.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a role that is not declared.
-fn declared<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
-    round
-        .need::<kind::Role>(region::of(&live.region).1.clone())?
-        .as_ref()
-        .ok_or(Stop::Fault(Fault("a hold whose role is not declared")))
 }

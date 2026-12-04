@@ -102,20 +102,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 "the machine commits no pass that closes a budget",
             ));
         }
-        let facts = self.spelled(&reacted.facts, asking, known).await?;
-        let (era, expected) = self.pinned(asking).await?;
-        Ok(Step {
-            space: self.setting.space.clone(),
-            era,
-            expected,
-            signals: Vec::new(),
-            entries: (reacted.due.iter())
-                .map(|entry| recorded(entry, &[]))
-                .collect(),
-            facts,
-            measures: Vec::new(),
-            heads: reacted.heads.clone(),
-            worked: None,
-        })
+        let mut step = self.framed(&reacted.facts, asking, known).await?;
+        step.entries = (reacted.due.iter())
+            .map(|entry| recorded(entry, &[]))
+            .collect();
+        step.heads.clone_from(&reacted.heads);
+        Ok(step)
     }
 }

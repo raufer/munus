@@ -121,9 +121,10 @@ fn tasks_a_late_pass_meets_end_in_the_order_they_were_made_whatever_their_deadli
 /// ana sent bo `task-1` with a deadline of 10 and bo took it, both at 0; the courier passes at 12
 /// (§8.2, steps 1 and 4).
 ///
-/// Expected behavior: the pass records the `end` of ana's registration and of bo's, each
-/// `lapsed` due at 10, and then the `end` of `task-1`, `expired` due at 10; `task-1` is closed
-/// `expired`.
+/// Expected behavior:
+/// - the pass records the `end` of ana's registration and of bo's, each
+///   `lapsed` due at 10, and then the `end` of `task-1`, `expired` due at 10; `task-1` is closed
+///   `expired`.
 #[test]
 fn a_registration_that_lapses_as_its_task_s_deadline_passes_returns_it_before_it_expires() {
     let mut world = leased(10, None, &["ana", "bo"]);
@@ -159,8 +160,9 @@ fn a_registration_that_lapses_as_its_task_s_deadline_passes_returns_it_before_it
 /// Scenario: under a lease of 10 that work breaks, ana and bo registered at 0; ana sent bo
 /// `task-1` with a deadline of 10 and bo took it; the courier passes at 12 (§8.2).
 ///
-/// Expected behavior: its rounds are, by kind, `Revision Due`, then `Role Entries`, then `Worked
-/// Worked`, then `Sourced Sourced`.
+/// Expected behavior:
+/// - its rounds are, by kind, `Revision Due`, then `Role Entries`, then `Worked
+///   Worked`, then `Sourced Sourced`.
 #[test]
 fn a_pass_names_every_read_it_can_at_once() {
     let mut world = leased(10, None, &["ana", "bo"]);

@@ -242,31 +242,13 @@ pub fn due(state: &State, at: Time) -> Vec<Fact> {
         .facts
         .values()
         .filter(|fact| {
-            let role = match fact {
-                Fact::Hold(hold) => {
-                    let (_, region) = crate::seats::read::held(hold);
-                    state.roles.get(crate::seats::region::of(region).1)
-                }
-                Fact::Role(_)
-                | Fact::Message(_)
-                | Fact::Task(_)
-                | Fact::Gated(_)
-                | Fact::Offer(_)
-                | Fact::Set(_)
-                | Fact::Clause(_) => None,
-            };
+            let role = crate::seats::read::hold(fact).and_then(|hold| {
+                let (_, region) = crate::seats::read::held(hold);
+                state.roles.get(crate::seats::region::of(region).1)
+            });
             let message = crate::saying::task::of(fact)
                 .and_then(|found| state.facts.get(task::message(found)))
-                .and_then(|fact| match fact {
-                    Fact::Message(message) => Some(message),
-                    Fact::Role(_)
-                    | Fact::Hold(_)
-                    | Fact::Task(_)
-                    | Fact::Gated(_)
-                    | Fact::Offer(_)
-                    | Fact::Set(_)
-                    | Fact::Clause(_) => None,
-                });
+                .and_then(crate::saying::send::message_of);
             let with = crate::ledger::keys::With { role, message };
             crate::ledger::keys::of(fact, &with)
                 .due
