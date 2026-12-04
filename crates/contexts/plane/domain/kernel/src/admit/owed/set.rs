@@ -21,9 +21,9 @@ use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
-/// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
-/// falls due on its registration, the set, what waits on it and the revision; and once the set is
-/// known to hold copies, the copies of its root.
+/// an addition to an ask or an answer of one: its author's, as `owed::sender_reads` names them; the
+/// set, what waits on it and the revision; and once the set is known to hold copies, the copies of
+/// its root.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     super::sender_reads(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());

@@ -6,6 +6,7 @@
 //! and each ending is served to the sender. Copies under a line are a set's, and a cancel of their
 //! root names the set (`owed::set`): one that names their message stops as not built.
 
+// jscpd:ignore-start: a module's imports, which sort as another's that names the same acts
 use alloc::vec::Vec;
 
 use crate::acts::Made;
@@ -20,10 +21,10 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Canceled, Ending, Task};
+// jscpd:ignore-end
 
-/// Names every read a cancel of the root needs once its id is looked up: the chain at the seat it
-/// is made as, its role and what falls due on its registration, the message, the copies it opened
-/// and the revision.
+/// Names every read a cancel of the root needs once its id is looked up: its author's, as
+/// `sender_reads` names them; the message, the copies it opened and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     sender_reads(made, principal, round);
     round.read::<kind::Message>(id.clone());
