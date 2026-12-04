@@ -334,3 +334,20 @@ def test_the_defaults_hold_with_nothing_declared():
     G.default_guards(w)
     assert (w.counts["rate"], w.counts["burst"], w.counts["pair"]) == ((30, 3600), (10, 60), (20, 86400))
     assert (w.counts["unattended_cap"], w.counts["gated_cap"], w.counts["share"], w.counts["pair_unit"]) == (20, 100, 0.5, "seats")
+
+
+# ---- an owner's limit names a line of §6.7, and no other: a task's deadline is its kind's (§4.2) ----
+@pytest.mark.parametrize("name", ["task deadline", "task deadlin"])
+def test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards(name):
+    """An owner's limit sets the lines of §6.7 by the names it gives them; a task's deadline is not one of them, since
+    it is its sender's, or its kind's, or fourteen days (§4.2), so a limit that names it names no line.
+
+    Scenario: the owner sets a limit of 100 under `name`: `task deadline`, or the same with its last letter dropped.
+
+    Expected behavior:
+    - the limit is refused `undeclared`, naming what it was given;
+    - no line is offered as the nearest: `task deadline` is no line to be near.
+    """
+    with pytest.raises(Refused) as r:
+        S.rule(space(), "owner", "limit", **{name: 100})
+    assert r.value.code == "undeclared" and r.value.details["name"] == name and r.value.details["candidates"] == []
