@@ -17,19 +17,32 @@ pub fn set<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Set> {
     space.state.facts.get(id).and_then(kernel::saying::set::of)
 }
 
-/// The gated acts that wait at their gates, in the order of their ids (§5).
-pub fn waiting_acts(space: &Kernel) -> impl Iterator<Item = &Waiting> {
-    space.state.facts.values().filter_map(|fact| match fact {
-        Fact::Gated(Gated::Waiting(waiting)) => Some(waiting),
-        Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
-        | Fact::Role(_)
+/// The gated act a fact is, where it is one.
+#[must_use]
+pub const fn as_gated(fact: &Fact) -> Option<&Gated> {
+    match fact {
+        Fact::Gated(gated) => Some(gated),
+        Fact::Role(_)
         | Fact::Hold(_)
         | Fact::Message(_)
         | Fact::Task(_)
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_) => None,
-    })
+    }
+}
+
+/// The gated acts that wait at their gates, in the order of their ids (§5).
+pub fn waiting_acts(space: &Kernel) -> impl Iterator<Item = &Waiting> {
+    space
+        .state
+        .facts
+        .values()
+        .filter_map(as_gated)
+        .filter_map(|gated| match gated {
+            Gated::Waiting(waiting) => Some(waiting),
+            Gated::Passed(_) | Gated::Ended(_) => None,
+        })
 }
 
 /// The gated acts that wait on the close of the set `id`, in the order of their ids (§5).

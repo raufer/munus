@@ -287,26 +287,24 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 }
 
 /// A selection's repeated seats come before its size, and its size before its line; the line on its
-/// size holds ten thousand seats and refuses one more.
+/// size holds as many seats as it counts and refuses one more.
 ///
-/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a selection's
-/// size, ana sends `x` under the line `k_of_n(0)` to the selection of `agent/bo` twice; and to a
-/// selection of 10,001 agents' seats under the same line; apart, the line on a selection's size
+/// Scenario: in a space of the agents ana, bo, cy and di, under a line on a selection's size of 2,
+/// ana sends `x` under the line `k_of_n(0)` to the selection of `agent/bo` twice; and to the
+/// selection of bo, cy and di under the same line; apart, the grammar's line on a selection's size
 /// read at 10,000 and at 10,001 seats (§4.7; §6.7; §8.1, "a selection's repeated seats, then its
 /// size; ... then its line").
 ///
 /// Expected behavior:
 /// - the seat named twice is refused `selection_repeats`, under no guard;
-/// - the 10,001 seats are refused `selection_cap`, under the guard `selections`;
-/// - 10,000 seats are within the line, and 10,001 past it.
+/// - the three seats are refused `selection_cap`, under the guard `selections`;
+/// - 10,000 seats are within the grammar's line, and 10,001 past it.
 #[test]
 fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_line() {
     let mut world = World::new(&AGENTS, &[]);
-    world.lines = vec![line("selections")];
+    world.lines = vec![crate::talk::lined("selections", rules::Bound::Count(2))];
     let below = Some(ClosingRule::KOfN(0));
-    let many: Vec<Seat> = (0..=10_000)
-        .map(|n| seat("agent", &format!("s{n}")))
-        .collect();
+    let many = seats(&["bo", "cy", "di"]);
 
     let twice = by(
         &mut world,

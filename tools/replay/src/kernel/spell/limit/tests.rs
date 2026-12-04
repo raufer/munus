@@ -3,21 +3,11 @@
 
 use kernel::acts::Stated;
 use kernel::acts::rule::{Limited, Rule};
-use kernel::shape::ledger::{Name, Space};
+use kernel::shape::ledger::Name;
 use kernel::shape::rules::{Bound, Line};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
-use super::super::made;
-use crate::driver::Built;
-
-/// Returns what the kernel's act of `step` states, or the words of what is not built.
-fn stated(step: &Value) -> Result<Stated, String> {
-    let step: Map<String, Value> = step.as_object().cloned().unwrap_or_default();
-    match made(&step, &Space(Name("kit".to_owned())), "act-1") {
-        Built::Answered(made) => Ok(made.stated),
-        Built::NotBuilt(what) => Err(what),
-    }
-}
+use super::super::tests::stated;
 
 /// The owner's step that declares `limit` with `lines`.
 fn limit(lines: &Value) -> Value {
@@ -70,7 +60,11 @@ fn a_limit_is_the_kernel_s_in_the_order_named_and_a_name_of_no_line_is_given_unr
 /// wakes`, as one does; `hops` to `[1, 2]`; `lines` to a list; and a limit that also states a
 /// `name` (§6.7, §8.2).
 ///
-/// Expected behavior: each is not built, naming the line, its value, `lines` or the field.
+/// Expected behavior:
+/// - `turns` and `spend on wakes` are not built, naming the line no admission reads;
+/// - `hops` at a list is not built, naming the line and its value;
+/// - `lines` as a list is not built, naming `lines`;
+/// - the limit with a `name` is not built, naming the field.
 #[test]
 fn a_limit_of_a_line_no_admission_reads_or_of_another_shape_is_not_built() {
     let wakes = limit(&json!({"spend on wakes": {"per_send": {"money": 1}}}));

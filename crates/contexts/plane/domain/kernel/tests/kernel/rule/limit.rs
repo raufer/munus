@@ -232,7 +232,11 @@ fn a_name_that_is_no_line_of_six_seven_is_refused_undeclared_with_the_nearest() 
 /// Scenario: the owner sets `turns` to a length of 10; `hops` to a length of a day; and `hops` to
 /// 1 twice (§6.7; §8.2: a line by the clock has a reaction, which is not built).
 ///
-/// Expected behavior: each stops as not built, in its own words, and nothing is put.
+/// Expected behavior:
+/// - the line by the clock stops as not built, as one no admission reads;
+/// - the line of another shape stops as not built, as one the text gives no code;
+/// - the line named twice stops as not built, as a limit that names one line twice;
+/// - nothing is put.
 #[test]
 fn a_line_no_admission_reads_or_of_another_shape_or_named_twice_stops_the_limit() {
     let mut world = World::new(&AGENTS, &[]);

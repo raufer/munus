@@ -9,7 +9,7 @@
 
 use kernel::shape::act::{Act, Gated, Opens, Waiting};
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::{Digest, Fact, Id, Time};
+use kernel::shape::ledger::{Digest, Id, Time};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::{Gate, Scope};
 
@@ -33,19 +33,12 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
 /// Returns the gated act the plane made under `id`, where the state holds one.
 #[must_use]
 pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
-    match space.state.facts.get(id) {
-        Some(Fact::Gated(gated)) => Some(gated.clone()),
-        Some(
-            Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Offer(_)
-            | Fact::Set(_)
-            | Fact::Clause(_),
-        )
-        | None => None,
-    }
+    space
+        .state
+        .facts
+        .get(id)
+        .and_then(super::facts::as_gated)
+        .cloned()
 }
 
 /// One group of the repeats guard: from a seat, to an address, with one content's digest, about

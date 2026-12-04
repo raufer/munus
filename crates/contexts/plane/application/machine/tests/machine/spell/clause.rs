@@ -147,8 +147,7 @@ fn a_share_reads_back_only_in_its_reduced_form() {
         &Fact::Clause(clause("share", share(1, 2), Effect::Refuse)),
         keys(),
     )
-    .map(|fact| String::from_utf8_lossy(&fact.written).into_owned())
-    .unwrap_or_default();
+    .map_or_default(|fact| String::from_utf8_lossy(&fact.written).into_owned());
 
     let unreduced = written.replace("[1,2]", "[2,4]");
 
