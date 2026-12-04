@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's questions, answered from the driver's space as a store and the seams would
 //! answer them: from the state its verdicts folded, the start it was made with, and the ids it
-//! has made. Nothing here decides: what counts in a measure is the kernel's own predicate, and
-//! a question the state can hold no answer to yet is answered as the state stands.
+//! has made. Nothing here decides: what counts in a measure over live facts is what the kernel's
+//! keys say each fact counts in, counted by the kernel's own count (`counted`), and a question the
+//! state can hold no answer to yet is answered as the state stands.
 //!
 //! The identity seam answers a credential with the principal of that name. No act that revokes
 //! a principal, opens a door or declares a meter is built, so the state holds none of those, and
@@ -193,8 +194,7 @@ fn measured(
     into: &mut Answers,
 ) -> Result<(), Fault> {
     let (measure, group, now) = key;
-    let counted =
-        counted(space, &measure.name, group, *now, None).ok_or_else(|| unanswered(question))?;
+    let counted = counted(space, measure, group, *now, None).ok_or_else(|| unanswered(question))?;
     into.put::<kind::Measure>(key.clone(), counted);
     Ok(())
 }
@@ -212,8 +212,8 @@ fn without(
     into: &mut Answers,
 ) -> Result<(), Fault> {
     let (measure, group, now, besides) = key;
-    let counted = counted(space, &measure.name, group, *now, Some(besides))
-        .ok_or_else(|| unanswered(question))?;
+    let counted =
+        counted(space, measure, group, *now, Some(besides)).ok_or_else(|| unanswered(question))?;
     into.put::<kind::Without>(key.clone(), counted);
     Ok(())
 }
@@ -489,11 +489,11 @@ fn head(space: &Kernel) -> Bookmark {
     )
 }
 
-mod counted;
+pub mod counted;
 pub mod facts;
 pub mod gated;
 #[cfg(test)]
 mod tests;
 
 use counted::counted;
-use facts::{as_hold, as_task, copies, found_task, live, message, sourced};
+use facts::{as_hold, copies, found_task, live, message, sourced};

@@ -5,18 +5,16 @@
 //! `Measure`, `Without`) answered again from the keys `kernel::ledger::keys::of` gives each fact
 //! of the space the step was decided over, and put beside the driver's answer.
 //!
-//! A measure's window is applied to the keys as the store applies it at its read,
-//! `store::kept::count::within`, whose rule is restated here because the replayer imports no
-//! store: a fact counts in a rolling window while what it counts began less than the window's
-//! length before the read, and in a fixed one while that began inside it.
+//! The driver answers a measure over live facts from those same keys (`answer::counted`), so the
+//! count's half holds the driver's reads of the kernel's count, `ledger::measure::counted`, over
+//! the space each question was asked of; the holds' half holds the driver's own reads against the
+//! keys.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use kernel::ledger::keys::{self, With};
+use kernel::ledger::measure;
 use kernel::rules::guards;
-use kernel::saying::task;
-use kernel::seats::read;
-use kernel::seats::region::{covers, of, overlaps};
+use kernel::seats::region::{covers, overlaps};
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Grouped, Id, Keys, Measure, Time, Window};
 use kernel::shape::parties::Party;
@@ -24,7 +22,7 @@ use kernel::shape::seats::Hold;
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor;
 use replay::form::{self, Query};
-use replay::kernel::answer::Transcript;
+use replay::kernel::answer::{Transcript, counted};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
@@ -39,47 +37,25 @@ enum Answer {
 }
 
 /// The facts of a space as the keys find them: each with its id, the hold it is where it is one,
-/// and its keys; and the space's `repeats` line, the window of the repeats guard.
+/// and its keys; and the window of the repeats guard, where its line stands.
 #[derive(Debug)]
 struct Keyed {
     /// Each fact's id, its hold, and its keys.
     facts: Vec<(Id, Option<Hold>, Keys)>,
-    /// The length of the window of the repeats guard, where its line stands.
-    repeats: Option<Time>,
+    /// The window of the repeats guard, where its line stands.
+    repeats: Option<Window>,
 }
 
 impl Keyed {
     /// The facts of `space` with the keys the kernel gives each, with what they need of the
     /// state: a hold's role, by its region, and a task's message.
     fn new(space: &Kernel) -> Self {
-        let state = &space.state;
-        let facts = state
-            .facts
-            .iter()
-            .map(|(id, fact)| {
-                let hold = held(fact);
-                let role = hold.and_then(|hold| state.roles.get(of(read::held(hold).1).1));
-                let message = task::of(fact).and_then(|found| {
-                    state
-                        .facts
-                        .get(task::message(found))
-                        .and_then(|said| match said {
-                            Fact::Message(message) => Some(message),
-                            Fact::Role(_)
-                            | Fact::Hold(_)
-                            | Fact::Task(_)
-                            | Fact::Gated(_)
-                            | Fact::Offer(_)
-                            | Fact::Set(_) => None,
-                        })
-                });
-                let keys = keys::of(fact, &With { role, message });
-                (id.clone(), hold.cloned(), keys)
-            })
+        let facts = counted::keyed(space)
+            .map(|(id, fact, keys)| (id.clone(), held(fact).cloned(), keys))
             .collect();
         Self {
             facts,
-            repeats: space.start.repeats(),
+            repeats: counted::window(space, &guards::repeats()),
         }
     }
 }
@@ -233,9 +209,8 @@ const fn id_of(hold: &Hold) -> &Id {
     }
 }
 
-/// The count of one group of `measure` at `now` from `keyed`, the fact `without` left out: the
-/// distinct ids its facts count there, each where what it counts began inside the measure's
-/// window, the space's `repeats` line for the repeats guard and none for any other.
+/// The count of one group of `measure` at `now` from `keyed`, the fact `without` left out, by the
+/// kernel's count, within the repeats guard's window for `repeats` and none for any other measure.
 fn counted(
     keyed: &Keyed,
     (measure, group): (&Measure, &[Grouped]),
@@ -243,27 +218,11 @@ fn counted(
     without: Option<&Id>,
 ) -> i64 {
     let window = (*measure == guards::repeats())
-        .then_some(keyed.repeats.map(Window::Rolling))
+        .then_some(keyed.repeats)
         .flatten();
-    let once: BTreeSet<&Id> = keyed
-        .facts
-        .iter()
-        .filter(|(id, _, _)| Some(id) != without)
-        .flat_map(|(_, _, keys)| keys.counts.iter())
-        .filter(|counts| counts.measure == *measure && counts.group == group)
-        .filter(|counts| window.is_none_or(|window| within(window, now, counts.since)))
-        .map(|counts| &counts.once)
-        .collect();
-    i64::try_from(once.len()).unwrap_or(i64::MAX)
-}
-
-/// Whether what began to count at `since` counts in `window` read at `now`: the rule of
-/// `store::kept::count::within`.
-const fn within(window: Window, now: Time, since: Time) -> bool {
-    match window {
-        Window::Rolling(length) => since.0.saturating_add(length.0) > now.0,
-        Window::Fixed { from, to } => since.0 >= from.0 && since.0 < to.0,
-    }
+    let facts = keyed.facts.iter().map(|(id, _, keys)| (id, keys));
+    let found = measure::counted(facts, (measure, group), window, now, without);
+    i64::try_from(found).unwrap_or(i64::MAX)
 }
 
 /// The floor's file, joined to the crate's folder by a written path, as each file these tests read
