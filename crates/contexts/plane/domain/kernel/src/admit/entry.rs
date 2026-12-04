@@ -110,7 +110,8 @@ pub fn reaction(
             | crate::shape::envelope::Said::Seats(_)
             | crate::shape::envelope::Said::Digest(_)
             | crate::shape::envelope::Said::Number(_)
-            | crate::shape::envelope::Said::Waits(_) => None,
+            | crate::shape::envelope::Said::Waits(_)
+            | crate::shape::envelope::Said::Lines(_) => None,
         }))
         .collect();
     let id = derived(reaction, &on, at.generation, 1);

@@ -30,12 +30,12 @@ fn holder(k: usize) -> &'static str {
 }
 
 /// The task `task-<k>`.
-fn task(k: usize) -> Id {
+pub(crate) fn task(k: usize) -> Id {
     Id(format!("task-{k}"))
 }
 
 /// A send of `content` to the agent `to`, under the turn `u<k>`.
-fn under(k: usize, to: &str, content: &str) -> Send {
+pub(crate) fn under(k: usize, to: &str, content: &str) -> Send {
     Send {
         turn: Some(Said::Turn(name(&format!("u{k}")))),
         content: Digest(content.to_owned()),
@@ -46,7 +46,7 @@ fn under(k: usize, to: &str, content: &str) -> Send {
 /// A space of the agents under `lines` with a chain of `depth` tasks: ana sends `k1` to bo under
 /// no turn, opening `task-1`; the holder of each task takes it, pulls it in its turn `u<k>`, and,
 /// but the last, sends `k<k+1>` to the next agent under that turn, opening the next task.
-fn chain(depth: usize, lines: Vec<Clause>) -> World {
+pub(crate) fn chain(depth: usize, lines: Vec<Clause>) -> World {
     budgeted_chain(depth, lines, Vec::new())
 }
 
@@ -76,7 +76,7 @@ fn budgeted_chain(depth: usize, lines: Vec<Clause>, budget: Vec<(Meter, Amount)>
 }
 
 /// The refusal `hops`, under the guard `hops`, with no values.
-fn hops() -> Refusal {
+pub(crate) fn hops() -> Refusal {
     Refusal {
         code: name("hops"),
         rule: Some(name("hops")),
@@ -85,7 +85,7 @@ fn hops() -> Refusal {
 }
 
 /// The depth of the task `id`'s stamp.
-fn depth(world: &World, id: &Id) -> Option<u32> {
+pub(crate) fn depth(world: &World, id: &Id) -> Option<u32> {
     world.task(id).map(|found| task::history(found).stamp.depth)
 }
 
@@ -255,7 +255,7 @@ fn hops_is_checked_before_repeats() {
 }
 
 /// An ask, under the fourth task, that states a budget.
-fn asked_under_the_fourth(budget: Vec<(Meter, Amount)>, turn: Option<Said>) -> Stated {
+pub(crate) fn asked_under_the_fourth(budget: Vec<(Meter, Amount)>, turn: Option<Said>) -> Stated {
     Stated::Ask(Asking::Ask(Ask {
         to: seat("agent", "bo"),
         content: Digest("q".to_owned()),

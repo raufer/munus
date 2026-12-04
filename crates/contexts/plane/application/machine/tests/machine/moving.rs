@@ -4,7 +4,8 @@
 //! work, or of a count), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
-//! next advance with an error armed.
+//! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
+//! can say how often a fact was read.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -44,6 +45,8 @@ pub struct Moving<S> {
     store: S,
     /// The point armed and its writer, and the reads made since.
     armed: Mutex<Option<(Point, Writer, usize)>>,
+    /// The id of each fact read by its id, in the order read.
+    facts: Mutex<Vec<Id>>,
 }
 
 impl<S> Moving<S> {
@@ -52,7 +55,14 @@ impl<S> Moving<S> {
         Self {
             store,
             armed: Mutex::new(None),
+            facts: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Returns the id of each fact read by its id since the last call, in the order read, and
+    /// forgets them.
+    pub fn facts_read(&self) -> Vec<Id> {
+        std::mem::take(&mut *self.facts.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Returns the store it wraps.
@@ -89,6 +99,9 @@ impl<S> Moving<S> {
 impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.reach(Call::Read);
+        if let By::Fact(id) = &by {
+            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
+        }
         self.store.read(space, by)
     }
 

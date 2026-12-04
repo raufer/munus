@@ -6,10 +6,11 @@
 //! becomes of it. One value has one spelling: its fields are written in the order the kernel
 //! declares them, in every build (the manifest pins `serde_json`'s `preserve_order`).
 //!
-//! A fact of four kinds is spelled: a role, a hold, a message and a task, the kinds the plane's
-//! first path makes. A gated act, an offer and a set are refused, by their kind, and whoever
-//! spells one stops there as not built. A role has no id of its own and is written under a key
-//! made from its name, [`role`], which holds a blank and so is no id the plane makes, which never
+//! A fact of five kinds is spelled: a role, a hold, a message and a task, the kinds the plane's
+//! first path makes, and a clause of the space's own scope, which an owner's limit puts. A gated
+//! act, an offer and a set are refused, by their kind, and whoever spells one stops there as not
+//! built. A role and a clause have no id of their own and are written under a key made from their
+//! name, [`role`] and [`clause`], each holding a blank and so no id the plane makes, which never
 //! does.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
@@ -20,6 +21,7 @@ mod spelling;
 
 use kernel::saying::task;
 use kernel::shape::ledger::{Entry, Fact, Id, Name};
+use kernel::shape::rules::Scope;
 use kernel::shape::seats::Hold;
 use serde_json::{Map, Value};
 use store::Keys;
@@ -61,13 +63,19 @@ pub fn read_entry(bytes: &[u8]) -> Result<Entry, Unread> {
 ///
 /// # Errors
 ///
-/// A [`NotSpelled`] naming the kind of a gated act, an offer or a set.
+/// A [`NotSpelled`] naming the kind of a gated act, an offer or a set, and for a clause of a scope
+/// other than a space's.
 pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
     let (id, kind, value) = match fact {
         Fact::Role(role) => (self::role(&role.name), "role", role.put()),
         Fact::Hold(hold) => (held(hold).clone(), "hold", hold.put()),
         Fact::Message(message) => (message.id.clone(), "message", message.put()),
         Fact::Task(task) => (task::id(task).clone(), "task", task.put()),
+        Fact::Clause(clause) => (
+            self::clause(&clause.scope, &clause.name)?,
+            "clause",
+            clause.put(),
+        ),
         Fact::Gated(_) => return Err(NotSpelled("a gated act")),
         Fact::Offer(_) => return Err(NotSpelled("an offer")),
         Fact::Set(_) => return Err(NotSpelled("a set")),
@@ -98,6 +106,9 @@ pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
     if let Some(task) = object.get("task") {
         return Spelling::get(task).map(Fact::Task);
     }
+    if let Some(clause) = object.get("clause") {
+        return Spelling::get(clause).map(Fact::Clause);
+    }
     Err(Unread("a fact of no kind the machine spells".to_owned()))
 }
 
@@ -106,6 +117,22 @@ pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
 #[must_use]
 pub fn role(name: &Name) -> Id {
     Id(format!("role {}", name.0))
+}
+
+/// Returns the key the clause named `name` in `scope` is found under: its name after `clause `,
+/// which holds a blank and so is no id the plane makes. The store keeps one space's facts, so a
+/// clause of a space is found by its name alone; one of any other scope is not spelled.
+///
+/// # Errors
+///
+/// A [`NotSpelled`] for a clause of a scope other than a space.
+pub fn clause(scope: &Scope, name: &Name) -> Result<Id, NotSpelled> {
+    match scope {
+        Scope::Space(_) => Ok(Id(format!("clause {}", name.0))),
+        Scope::Installation(_) | Scope::Compartment(_) | Scope::Enactment(_) => {
+            Err(NotSpelled("a clause of a scope other than a space"))
+        }
+    }
 }
 
 /// A hold's id.
