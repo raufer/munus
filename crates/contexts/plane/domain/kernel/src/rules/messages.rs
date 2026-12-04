@@ -20,9 +20,6 @@ use crate::shape::parties::{Party, Principal};
 use crate::shape::rules::{Bound, Clause};
 use crate::shape::seats::Seat;
 
-/// The guards on messages that count what is said, in admission's order (§8.1).
-pub const COUNTED: [Guard; 3] = [Guard::Rate, Guard::Burst, Guard::Pair];
-
 /// A message as the guards on messages count it (§6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sent<'a> {
