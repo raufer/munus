@@ -119,3 +119,61 @@ def test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_
     w, p1 = S.post(w, "ana", ANA, [RUN], "one", id="z")
     w, p2 = S.post(w, "ana", ("agent", "ana-2"), [RUN], "two", id="z")
     assert p1 != p2
+
+
+def test_a_take_in_its_principals_own_name_is_authored_by_the_seat_it_takes():
+    """A take in its principal's own name is made as the seat it takes (§9 clause 3): two such takes of two seats are
+    two authors, each with its own ids, and an act made as the seat taken is its taker's under the same id.
+
+    Scenario: ana takes `agent/ana-2` under the id `k`, and then `agent/ana-3` under `k`; then she posts as
+    `agent/ana-2` under `k`.
+
+    Expected behavior:
+    - both takes are admitted, two holds;
+    - the post is refused `id_conflict`: the take of `agent/ana-2` holds `k` for that author.
+    """
+    w = space()
+    w, _ = S.take(w, "runtime", "agent", "run")
+    w, two = S.take(w, "ana", "agent", "ana-2", as_seat=None, id="k")    # spelled as the kit's driver spells it
+    w, three = S.take(w, "ana", "agent", "ana-3", as_seat=None, id="k")
+    assert two != three and S.read(w, {"hold": two})["live"] and S.read(w, {"hold": three})["live"]
+    assert code(S.post, w, "ana", ("agent", "ana-2"), [RUN], "under k", id="k") == "id_conflict"
+
+
+def test_an_attend_is_authored_by_the_seat_it_attends():
+    """An `attend` is made as the seat it names (§9 clause 3), so another act its principal makes as that seat under
+    the same id is another act under one author's id.
+
+    Scenario: bo takes a task ana sent to `agent/bo`, pulls it at the turn `u`, and attends `agent/bo` at `u` under
+    the id `a`; then he posts as `agent/bo` under `a`.
+
+    Expected behavior:
+    - the post is refused `id_conflict`.
+    """
+    w = space()
+    w, _ = S.take(w, "runtime", "agent", "run")
+    w, t = S.send(w, "ana", ANA, BO, "x")
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    w = S.cursor(S.pull(w, "bo", BO, "u", fetch=[t]), "bo", t)
+    w = S.attend(w, "bo", BO, "u", id="a")
+    assert code(S.post, w, "bo", BO, [RUN], "under a", id="a") == "id_conflict"
+
+
+def test_an_act_retried_under_its_id_with_another_keyword_is_another_act():
+    """The keywords an act is made with are part of the act (§9 clause 3): the same post under one id with another
+    `asserted` is another act, and the same post with the same is the first one's answer.
+
+    Scenario: ana posts to `agent/run` under the id `w`, asserting `{"team": "a"}`; then she posts the same under `w`,
+    asserting `{"team": "b"}`, and, apart, asserting `{"team": "a"}` again.
+
+    Expected behavior:
+    - the post asserting another value is refused `id_conflict`, naming the first post;
+    - the post asserting the same is answered with the first post.
+    """
+    w = space()
+    w, _ = S.take(w, "runtime", "agent", "run")
+    w, p = S.post(w, "ana", ANA, [RUN], "said", asserted={"team": "a"}, id="w")
+    with pytest.raises(Refused) as r:
+        S.post(w, "ana", ANA, [RUN], "said", asserted={"team": "b"}, id="w")
+    assert r.value.code == "id_conflict" and r.value.details["recorded"] == p
+    assert S.post(w, "ana", ANA, [RUN], "said", asserted={"team": "a"}, id="w")[1] == p
