@@ -658,6 +658,13 @@
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
  },
  {
+  "test": "tests/test_costs.py::test_a_custodian_records_a_cost_as_the_seat_it_held_the_task_as_and_not_as_its_other_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_costs__test_a_custodian_records_a_cost_as_the_seat_it_held_the_task_as_and_not_as_its_other_seat": 14
+  }
+ },
+ {
   "test": "tests/test_costs.py::test_a_custodian_records_the_cost_of_its_own_task_and_nobody_unnamed_records_on_a_built_in_meter",
   "status": "recorded",
   "vectors": {
@@ -5688,6 +5695,48 @@
   }
  },
  {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_answer_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[complete]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_complete_": 11
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_refuse_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_release_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_report_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_transfer_is_its_custodians_act_as_the_seat_it_holds_the_custody_as",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_transfer_is_its_custodians_act_as_the_seat_it_holds_the_custody_as": 10
+  }
+ },
+ {
   "test": "tests/test_surface.py::test_a_refusal_by_act_lands_the_take_and_a_doors_refusal_lands_none",
   "status": "recorded",
   "vectors": {
@@ -7889,6 +7938,113 @@
   "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[amend]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[cancel]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[cost]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.4": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.5": 6
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[take]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.4": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.5": 6
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[transfer]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.1": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.2": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.3": 8,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.4": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_approval_of_a_gated_act_is_refused_the_same_whatever_its_state",
+  "status": "unrecordable",
+  "reason": "changes the model's state directly (now)"
  },
  {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_completion_report_or_release_on_a_handed_task_lands_the_take",
