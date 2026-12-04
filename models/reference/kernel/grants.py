@@ -7,7 +7,7 @@ Who may approve such an act is §6.3's: under a gate that asks a distinct witnes
 from her delegate, and a gate that wants the grantor's own yes names her as the witness.
 """
 from .holds import apply_due
-from .tasks import _open, commit_send, judge_send, read_again
+from .tasks import _made, _open, commit_send, judge_send, read_again
 from .world import PLANE
 
 
@@ -19,7 +19,7 @@ def _g(w):
 
 def grant(w, grantor, grantee, acts):
     w = w.clone()
-    gid = "gr%d" % (len(_g(w)) + 1)
+    gid = _made(w, "gr")                              # §9 clause 3: from the count outside the revision, never twice
     _g(w)[gid] = dict(grantor=grantor, grantee=grantee, acts=set(acts), live=True)
     w.entry(grantor, ("grant", gid, grantee))
     return w, gid

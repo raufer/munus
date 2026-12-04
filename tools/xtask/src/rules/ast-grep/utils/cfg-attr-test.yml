@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# A `cfg_attr` whose condition names `test`, not under a `not`, as
+# `#[cfg_attr(test, path = "x.rs")]` or `#[cfg_attr(all(test, unix), …)]`: the
+# attributes it gives apply in the tests alone. `in-a-unit-test` holds what
+# such an attribute says as a unit test's, the module's `path` it gives among
+# it, and not the item it stands on, which is compiled outside the tests too.
+id: cfg-attr-test
+language: Rust
+utils:
+  in-the-condition:
+    not: { follows: { regex: '^,$', stopBy: end } }
+rule:
+  kind: attribute_item
+  has:
+    kind: attribute
+    all:
+      - has: { kind: identifier, regex: ^cfg_attr$ }
+      - has:
+          field: arguments
+          any:
+            - has: { kind: identifier, regex: ^test$, matches: in-the-condition }
+            - has:
+                kind: token_tree
+                matches: in-the-condition
+                has:
+                  stopBy: end
+                  kind: identifier
+                  regex: ^test$
+                  not:
+                    inside:
+                      stopBy: end
+                      kind: token_tree
+                      follows: { kind: identifier, regex: ^not$ }

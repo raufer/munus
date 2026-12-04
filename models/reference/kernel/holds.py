@@ -547,7 +547,7 @@ def backup(w):
 def restore(w):
     w = w.clone()
     outside, old_G, now, refusals = w.outside, w.G, w.now, w.refusals
-    w.__dict__.update(copy.deepcopy(outside["backup"]))
+    w.__dict__ = copy.deepcopy(outside["backup"])     # §9 clause 4: the whole state is the backup's, nothing made after
     w.outside = outside
     w.now = now                                       # the ledger's time never runs back
     w.refusals = refusals                             # §1.1: kept as a signal is, outside the revision
