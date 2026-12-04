@@ -11,9 +11,6 @@ ANA, BO, CY, DI, REVIEW = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("
 UNREACHED = {
     "no_such_call": "a door's call that is not `hand` or `wake`: the plane makes calls, no input does (§8.4)",
     "not_the_grantor": "a gate that asks for the grantor's own yes: no unmarked sentence states one (§6.3, §6.5)",
-    "own_act_only": "a door's take at a seat that parties hold: 'at any other seat there is no door' (§4.4); the "
-                    "model's `open_door` does not yet refuse a door opened on a binding, a difference from the text "
-                    "that is reported",
 }
 
 
@@ -258,6 +255,7 @@ def misstated():
     s["about_on_a_selection"] = lambda: S.send(space(), "ana", ANA, [BO, CY], "x", about="b1")
     s["no_copies"] = lambda: S.send(space(), "ana", ANA, REVIEW, "x", copies=0)
     s["not_a_thread"] = lambda: S.send(space(), "ana", ANA, BO, "x", about="b1")
+    s["not_a_registration"] = lambda: S.door(space(), "bo", "b5")
     s["joined_takes_no_copies"] = lambda: S.send(S.send(space(), "ana", ANA, BO, "a")[0], "ana", ANA, BO, "x",
                                                   about="t1", copies=2)
     s["not_an_ask"] = lambda: S.ask(S.send(space(), "ana", ANA, REVIEW, "x", copies=2, line={"n": 1})[0], "ana",

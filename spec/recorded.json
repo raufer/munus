@@ -1,5 +1,167 @@
 [
  {
+  "test": "tests/test_acting_as.py::test_a_door_opens_only_on_its_openers_registration",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_door_opens_only_on_its_openers_registration": 11
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_pull_fetches_its_tasks_in_the_order_of_the_seats_head_whatever_the_order_it_names[the_earlier_twice]",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_pull_fetches_its_tasks_in_the_order_of_the_seats_head_whatever_the_order_it_names_the_earlier_twice_": 16
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_pull_fetches_its_tasks_in_the_order_of_the_seats_head_whatever_the_order_it_names[the_later_first]",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_pull_fetches_its_tasks_in_the_order_of_the_seats_head_whatever_the_order_it_names_the_later_first_": 16
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_pull_is_made_as_the_seat_it_names_and_a_task_held_as_another_of_its_authors_seats_is_not_held",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_pull_is_made_as_the_seat_it_names_and_a_task_held_as_another_of_its_authors_seats_is_not_held": 14
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_pull_made_as_a_seat_that_parties_hold_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_pull_made_as_a_seat_that_parties_hold_is_refused": 10
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_pull_of_tasks_held_as_two_of_its_authors_seats_is_refused_whatever_the_order",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_pull_of_tasks_held_as_two_of_its_authors_seats_is_refused_whatever_the_order": 21
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successor_acts_only_as_the_seat_it_took_the_task_as_among_its_own",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successor_acts_only_as_the_seat_it_took_the_task_as_among_its_own": 10
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successor_draws_on_its_tasks_budget_in_its_turn",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successor_draws_on_its_tasks_budget_in_its_turn": 10
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successor_holds_the_custody_as_the_seat_its_take_names_and_acts_only_as_that_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successor_holds_the_custody_as_the_seat_its_take_names_and_acts_only_as_that_seat": 12
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successor_keeps_the_taking_on_of_a_transferer_that_had_taken_on",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successor_keeps_the_taking_on_of_a_transferer_that_had_taken_on": 10
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successors_cost_is_its_custodians",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successors_cost_is_its_custodians": 10
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successors_custody_outlives_a_new_start_and_returns_when_its_registration_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successors_custody_outlives_a_new_start_and_returns_when_its_registration_ends.1": 10,
+   "test_acting_as__test_a_successors_custody_outlives_a_new_start_and_returns_when_its_registration_ends.2": 9
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successors_own_act_in_its_turn_finishes_the_turn_for_the_task",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successors_own_act_in_its_turn_finishes_the_turn_for_the_task": 12
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successors_take_takes_nothing_on",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successors_take_takes_nothing_on": 8
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_successors_turn_is_its_own_registrations_and_its_attend_charges_no_showing",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_successors_turn_is_its_own_registrations_and_its_attend_charges_no_showing": 11
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_task_held_as_a_seat_its_puller_no_longer_attends_is_not_pulled",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_task_held_as_a_seat_its_puller_no_longer_attends_is_not_pulled": 12
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_task_its_puller_holds_at_its_own_agents_seat_is_not_held_by_a_pull_at_another_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_task_its_puller_holds_at_its_own_agents_seat_is_not_held_by_a_pull_at_another_seat": 11
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_a_transfer_to_its_own_principal_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_a_transfer_to_its_own_principal_is_refused": 7
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_one_registration_of_a_region_pulls_its_tasks_held_as_two_keys_in_one_turn_open_at_every_seat_it_covers",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_one_registration_of_a_region_pulls_its_tasks_held_as_two_keys_in_one_turn_open_at_every_seat_it_covers": 15
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_the_owners_grant_with_no_seat_is_admitted",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_the_owners_grant_with_no_seat_is_admitted": 3
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_whose_comes_before_what_state_for_a_stranger_on_a_closed_task_an_unknown_one_and_a_cost",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_whose_comes_before_what_state_for_a_stranger_on_a_closed_task_an_unknown_one_and_a_cost": 14
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_whose_comes_before_what_state_for_a_stranger_on_a_task_that_waits_at_a_cap",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_whose_comes_before_what_state_for_a_stranger_on_a_task_that_waits_at_a_cap": 12
+  }
+ },
+ {
+  "test": "tests/test_acting_as.py::test_whose_comes_before_what_state_for_an_approval_by_one_who_is_no_witness",
+  "status": "recorded",
+  "vectors": {
+   "test_acting_as__test_whose_comes_before_what_state_for_an_approval_by_one_who_is_no_witness": 9
+  }
+ },
+ {
   "test": "tests/test_budgets.py::test_a_budget_on_a_joined_message_is_refused",
   "status": "recorded",
   "vectors": {
@@ -494,6 +656,13 @@
   "test": "tests/test_copies.py::test_the_checker_catches_an_ending_served_to_nobody",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
+  "test": "tests/test_costs.py::test_a_custodian_records_a_cost_as_the_seat_it_held_the_task_as_and_not_as_its_other_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_costs__test_a_custodian_records_a_cost_as_the_seat_it_held_the_task_as_and_not_as_its_other_seat": 14
+  }
  },
  {
   "test": "tests/test_costs.py::test_a_custodian_records_the_cost_of_its_own_task_and_nobody_unnamed_records_on_a_built_in_meter",
@@ -1699,9 +1868,10 @@
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.99": 9,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.100": 9,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.101": 9,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.102": 10,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.102": 9,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.103": 10,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.104": 10
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.104": 10,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10
   }
  },
  {
@@ -1796,6 +1966,11 @@
   "vectors": {
    "test_grants__test_an_act_under_a_grant_records_its_grantor_and_a_revoked_grant_refuses_the_next": 9
   }
+ },
+ {
+  "test": "tests/test_grants.py::test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state",
+  "status": "unrecordable",
+  "reason": "an approval that asks the grantor's own yes: the surface's `witness` has no such form"
  },
  {
   "test": "tests/test_grants.py::test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant",
@@ -2519,10 +2694,10 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.12": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.13": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.14": 24,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.15": 17,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.15": 27,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.16": 24,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.17": 24,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.18": 18,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.18": 37,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.19": 18,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.20": 40,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.21": 23,
@@ -2532,14 +2707,14 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.25": 41,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.26": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.27": 27,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.28": 30,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.28": 34,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.29": 44,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.30": 27,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.31": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.32": 21,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.33": 38,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.34": 29,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.35": 29,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.34": 35,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.35": 44,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.36": 20,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.37": 21,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.38": 58,
@@ -2579,7 +2754,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.72": 36,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.73": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.74": 26,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.75": 20,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.75": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.76": 24,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.77": 33,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.78": 22,
@@ -2606,13 +2781,13 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.99": 38,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.100": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.101": 22,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.102": 25,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.102": 33,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.103": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.104": 30,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.105": 27,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.106": 29,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.107": 25,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.108": 25,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.108": 34,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.109": 22,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.110": 27,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.111": 18,
@@ -2629,16 +2804,16 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.122": 38,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.123": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.124": 27,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.125": 27,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.125": 31,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.126": 20,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.127": 43,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.128": 60,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.129": 43,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.129": 46,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.130": 59,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.131": 44,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.132": 53,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.133": 21,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.134": 41,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.134": 60,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.135": 26,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.136": 19,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.137": 30,
@@ -2648,7 +2823,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.141": 30,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.142": 82,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.143": 18,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.144": 36,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.144": 62,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.145": 26,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.146": 71,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.147": 19,
@@ -2663,8 +2838,8 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.156": 45,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.157": 22,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.158": 47,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.159": 27,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.160": 22,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.159": 33,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.160": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.161": 37,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.162": 32,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.163": 27,
@@ -2697,12 +2872,12 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.190": 66,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.191": 36,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.192": 35,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.193": 31,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.193": 35,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.194": 46,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.195": 24,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.196": 39,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.197": 49,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.198": 42,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.198": 50,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.199": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.200": 35,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.201": 32,
@@ -2714,27 +2889,27 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.207": 64,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.208": 21,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.209": 17,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.210": 18,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.210": 35,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.211": 25,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.212": 37,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.213": 16,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.214": 24,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.215": 34,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.215": 49,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.216": 23,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.217": 23,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.217": 24,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.218": 56,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.219": 17,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.220": 25,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.221": 25,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.221": 29,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.222": 35,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.223": 41,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.224": 23,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.225": 26,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.225": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.226": 35,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.227": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.228": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.229": 32,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.230": 51,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.230": 55,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.231": 25,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.232": 18,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.233": 21,
@@ -2749,7 +2924,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.242": 19,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.243": 64,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.244": 39,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.245": 26,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.245": 36,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.246": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.247": 43,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.248": 32,
@@ -2761,7 +2936,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.254": 38,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.255": 19,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.256": 43,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.257": 31,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.257": 32,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.258": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.259": 16,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.260": 18,
@@ -2771,7 +2946,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.264": 69,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.265": 29,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.266": 83,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.267": 30,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.267": 41,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.268": 36,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.269": 33,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.270": 43,
@@ -2779,7 +2954,7 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.272": 29,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.273": 27,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.274": 51,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.275": 35,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.275": 40,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.276": 39,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.277": 40,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.278": 51,
@@ -2787,10 +2962,10 @@
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.280": 23,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.281": 28,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.282": 19,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.283": 17,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.283": 21,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.284": 78,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.285": 28,
-   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.286": 29,
+   "test_hypotheses__test_h3_a_random_walk_keeps_every_property.286": 39,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.287": 49,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.288": 50,
    "test_hypotheses__test_h3_a_random_walk_keeps_every_property.289": 44,
@@ -2821,10 +2996,10 @@
    "path 12 of 300: cut before its step 29: step 29 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 13 of 300: cut before its step 18: step 18 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 14 of 300: cut before its step 25: step 25 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 15 of 300: cut before its step 18: step 18 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 15 of 300: cut before its step 28: step 28 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 16 of 300: cut before its step 25: step 25 (tasks.complete) answers otherwise through the surface (not_holder against ('ok', None))",
    "path 17 of 300: cut before its step 25: step 25 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 18 of 300: cut before its step 19: step 19 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 18 of 300: cut before its step 38: step 38 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 19 of 300: cut before its step 19: step 19 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 20 of 300: cut before its step 41: step 41 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 21 of 300: cut before its step 24: step 24 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2834,14 +3009,14 @@
    "path 25 of 300: cut before its step 42: step 42 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 26 of 300: cut before its step 24: step 24 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 27 of 300: cut before its step 28: step 28 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
-   "path 28 of 300: cut before its step 31: step 31 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 28 of 300: cut before its step 35: step 35 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 29 of 300: cut before its step 45: step 45 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 30 of 300: cut before its step 28: step 28 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 31 of 300: cut before its step 18: step 18 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 32 of 300: cut before its step 22: step 22 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 33 of 300: cut before its step 39: step 39 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 34 of 300: cut before its step 30: step 30 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
-   "path 35 of 300: cut before its step 30: step 30 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 34 of 300: cut before its step 36: step 36 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
+   "path 35 of 300: cut before its step 45: step 45 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 36 of 300: cut before its step 21: step 21 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 37 of 300: cut before its step 22: step 22 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 38 of 300: cut before its step 59: step 59 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2881,7 +3056,7 @@
    "path 72 of 300: cut before its step 37: step 37 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 73 of 300: cut before its step 18: step 18 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 74 of 300: cut before its step 27: step 27 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 75 of 300: cut before its step 21: step 21 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 75 of 300: cut before its step 24: step 24 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 76 of 300: cut before its step 25: step 25 (tasks.complete) answers otherwise through the surface (not_holder against ('ok', None))",
    "path 77 of 300: cut before its step 34: step 34 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 78 of 300: cut before its step 23: step 23 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2906,13 +3081,13 @@
    "path 99 of 300: cut before its step 39: step 39 (tasks.complete) answers otherwise through the surface (not_holder against ('ok', None))",
    "path 100 of 300: cut before its step 24: step 24 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 101 of 300: cut before its step 23: step 23 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 102 of 300: cut before its step 26: step 26 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 102 of 300: cut before its step 34: step 34 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 103 of 300: cut before its step 18: step 18 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 104 of 300: cut before its step 31: step 31 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 105 of 300: cut before its step 28: step 28 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 106 of 300: cut before its step 30: step 30 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 107 of 300: cut before its step 26: step 26 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 108 of 300: cut before its step 26: step 26 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 108 of 300: cut before its step 35: step 35 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 109 of 300: cut before its step 23: step 23 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 110 of 300: cut before its step 28: step 28 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 111 of 300: cut before its step 19: step 19 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2929,16 +3104,16 @@
    "path 122 of 300: cut before its step 39: step 39 (tasks.complete) answers otherwise through the surface (not_holder against ('ok', None))",
    "path 123 of 300: cut before its step 24: step 24 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 124 of 300: cut before its step 28: step 28 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 125 of 300: cut before its step 28: step 28 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 125 of 300: cut before its step 32: step 32 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 126 of 300: cut before its step 21: step 21 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 127 of 300: cut before its step 44: step 44 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 128 of 300: cut before its step 61: step 61 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 129 of 300: cut before its step 44: step 44 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 129 of 300: cut before its step 47: step 47 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 130 of 300: cut before its step 60: step 60 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 131 of 300: cut before its step 45: step 45 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 132 of 300: cut before its step 54: step 54 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 133 of 300: cut before its step 22: step 22 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 134 of 300: cut before its step 42: step 42 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 134 of 300: cut before its step 61: step 61 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 135 of 300: cut before its step 27: step 27 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 136 of 300: cut before its step 20: step 20 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 137 of 300: cut before its step 31: step 31 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2948,7 +3123,7 @@
    "path 141 of 300: cut before its step 31: step 31 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 142 of 300: cut before its step 83: step 83 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 143 of 300: cut before its step 19: step 19 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 144 of 300: cut before its step 37: step 37 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 144 of 300: cut before its step 63: step 63 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 145 of 300: cut before its step 27: step 27 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 146 of 300: cut before its step 72: step 72 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 147 of 300: cut before its step 20: step 20 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2963,8 +3138,8 @@
    "path 156 of 300: cut before its step 46: step 46 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 157 of 300: cut before its step 23: step 23 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 158 of 300: cut before its step 48: step 48 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 159 of 300: cut before its step 28: step 28 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
-   "path 160 of 300: cut before its step 23: step 23 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 159 of 300: cut before its step 34: step 34 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
+   "path 160 of 300: cut before its step 24: step 24 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 161 of 300: cut before its step 38: step 38 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 162 of 300: cut before its step 33: step 33 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 163 of 300: cut before its step 28: step 28 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -2995,12 +3170,12 @@
    "path 190 of 300: cut before its step 67: step 67 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 191 of 300: cut before its step 37: step 37 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 192 of 300: cut before its step 36: step 36 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
-   "path 193 of 300: cut before its step 32: step 32 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 193 of 300: cut before its step 36: step 36 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 194 of 300: cut before its step 47: step 47 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 195 of 300: cut before its step 25: step 25 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 196 of 300: cut before its step 40: step 40 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 197 of 300: cut before its step 50: step 50 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 198 of 300: cut before its step 43: step 43 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 198 of 300: cut before its step 51: step 51 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 199 of 300: cut before its step 18: step 18 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 200 of 300: cut before its step 36: step 36 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 201 of 300: cut before its step 33: step 33 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3012,27 +3187,27 @@
    "path 207 of 300: cut before its step 65: step 65 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 208 of 300: cut before its step 22: step 22 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 209 of 300: cut before its step 18: step 18 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 210 of 300: cut before its step 19: step 19 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 210 of 300: cut before its step 36: step 36 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 211 of 300: cut before its step 26: step 26 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 212 of 300: cut before its step 38: step 38 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 213 of 300: cut before its step 17: step 17 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 214 of 300: cut before its step 25: step 25 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 215 of 300: cut before its step 35: step 35 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 215 of 300: cut before its step 50: step 50 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 216 of 300: cut before its step 24: step 24 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 217 of 300: cut before its step 24: step 24 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 217 of 300: cut before its step 25: step 25 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 218 of 300: cut before its step 57: step 57 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 219 of 300: cut before its step 18: step 18 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 220 of 300: cut before its step 26: step 26 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 221 of 300: cut before its step 26: step 26 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 221 of 300: cut before its step 30: step 30 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 222 of 300: cut before its step 36: step 36 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 223 of 300: cut before its step 42: step 42 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 224 of 300: cut before its step 24: step 24 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 225 of 300: cut before its step 27: step 27 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 225 of 300: cut before its step 29: step 29 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 226 of 300: cut before its step 36: step 36 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 227 of 300: cut before its step 29: step 29 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 228 of 300: cut before its step 29: step 29 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 229 of 300: cut before its step 33: step 33 (tasks.release_task) leaves another state through the surface (the author of an entry)",
-   "path 230 of 300: cut before its step 52: step 52 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 230 of 300: cut before its step 56: step 56 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 231 of 300: cut before its step 26: step 26 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 232 of 300: cut before its step 19: step 19 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 233 of 300: cut before its step 22: step 22 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3047,7 +3222,7 @@
    "path 242 of 300: cut before its step 20: step 20 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 243 of 300: cut before its step 65: step 65 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 244 of 300: cut before its step 40: step 40 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 245 of 300: cut before its step 27: step 27 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 245 of 300: cut before its step 37: step 37 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 246 of 300: cut before its step 29: step 29 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 247 of 300: cut before its step 44: step 44 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 248 of 300: cut before its step 33: step 33 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3059,7 +3234,7 @@
    "path 254 of 300: cut before its step 39: step 39 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 255 of 300: cut before its step 20: step 20 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 256 of 300: cut before its step 44: step 44 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 257 of 300: cut before its step 32: step 32 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 257 of 300: cut before its step 33: step 33 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 258 of 300: cut before its step 24: step 24 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 259 of 300: cut before its step 17: step 17 (tasks.release_task) leaves another state through the surface (the author of an entry)",
    "path 260 of 300: cut before its step 19: step 19 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3068,7 +3243,7 @@
    "path 263 of 300: cut before its step 45: step 45 (tasks.complete) answers otherwise through the surface (not_holder against ('ok', None))",
    "path 264 of 300: cut before its step 70: step 70 (tasks.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
    "path 265 of 300: cut before its step 30: step 30 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 267 of 300: cut before its step 31: step 31 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 267 of 300: cut before its step 42: step 42 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 268 of 300: cut before its step 37: step 37 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 269 of 300: cut before its step 34: step 34 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 270 of 300: cut before its step 44: step 44 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3076,7 +3251,7 @@
    "path 272 of 300: cut before its step 30: step 30 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 273 of 300: cut before its step 28: step 28 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 274 of 300: cut before its step 52: step 52 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 275 of 300: cut before its step 36: step 36 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 275 of 300: cut before its step 41: step 41 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 276 of 300: cut before its step 40: step 40 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 277 of 300: cut before its step 41: step 41 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 278 of 300: cut before its step 52: step 52 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3084,9 +3259,9 @@
    "path 280 of 300: cut before its step 24: step 24 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 281 of 300: cut before its step 29: step 29 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 282 of 300: cut before its step 20: step 20 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 283 of 300: cut before its step 18: step 18 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 283 of 300: cut before its step 22: step 22 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 285 of 300: cut before its step 29: step 29 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
-   "path 286 of 300: cut before its step 30: step 30 (tasks.take_task) answers otherwise through the surface (not_holder against ('refused', 'closed'))",
+   "path 286 of 300: cut before its step 40: step 40 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 287 of 300: cut before its step 50: step 50 (tasks.complete) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 288 of 300: cut before its step 51: step 51 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
    "path 289 of 300: cut before its step 45: step 45 (tasks.release_task) answers otherwise through the surface (not_holder against ('refused', 'not_custodian'))",
@@ -3107,11 +3282,8 @@
   "test": "tests/test_hypotheses.py::test_h3_a_send_to_a_seat_is_a_plain_send_taken_by_a_holders_own_act",
   "status": "recorded",
   "vectors": {
-   "test_hypotheses__test_h3_a_send_to_a_seat_is_a_plain_send_taken_by_a_holders_own_act": 14
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 15: step 15 (tasks.take_task) answers otherwise through the surface (admitted against ('refused', 'own_act_only'))"
-  ]
+   "test_hypotheses__test_h3_a_send_to_a_seat_is_a_plain_send_taken_by_a_holders_own_act": 17
+  }
  },
  {
   "test": "tests/test_hypotheses.py::test_h3_a_send_to_each_of_three_with_a_line",
@@ -3140,11 +3312,6 @@
   "vectors": {
    "test_hypotheses__test_h3_copies_and_a_line_the_first_fix_wins_and_the_rest_are_cancelled": 22
   }
- },
- {
-  "test": "tests/test_hypotheses.py::test_h3_the_gap_in_custody_is_not_debt_at_a_seat_with_several_holders",
-  "status": "excluded",
-  "reason": "runs with the switch `own_act_only` off"
  },
  {
   "test": "tests/test_hypotheses.py::test_h3_two_reviews_from_a_team_of_five",
@@ -4314,7 +4481,7 @@
   "reason": "sets `parent_by` to `named`, a form the text does not take"
  },
  {
-  "test": "tests/test_parents.py::test_where_a_turn_must_be_named_a_turn_open_at_one_seat_does_not_bind_another_seat",
+  "test": "tests/test_parents.py::test_where_a_turn_must_be_named_a_turn_open_at_a_region_binds_every_seat_it_covers",
   "status": "excluded",
   "reason": "sets `turn_while_open` to `required`, a form the text does not take"
  },
@@ -4867,10 +5034,10 @@
   }
  },
  {
-  "test": "tests/test_scenarios.py::test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat",
+  "test": "tests/test_scenarios.py::test_a_turn_pulled_at_a_seat_that_parties_hold_is_open_at_the_agents_seat_its_tasks_are_held_as",
   "status": "recorded",
   "vectors": {
-   "test_scenarios__test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat": 12
+   "test_scenarios__test_a_turn_pulled_at_a_seat_that_parties_hold_is_open_at_the_agents_seat_its_tasks_are_held_as": 13
   }
  },
  {
@@ -5048,10 +5215,74 @@
   "reason": "a line the format has no word for: 1"
  },
  {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_answer_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_completion_report_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_refuse_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_release_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_report_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_take_of_the_amendment_": 14
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[take]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_take_": 14
+  }
+ },
+ {
   "test": "tests/test_seats.py::test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first",
   "status": "recorded",
   "vectors": {
    "test_seats__test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first": 16
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends.1": 16,
+   "test_seats__test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends.2": 12
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_attend_is_made_as_an_agents_seat_its_author_attends_and_as_any_other_seat_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_attend_is_made_as_an_agents_seat_its_author_attends_and_as_any_other_seat_is_refused": 12
   }
  },
  {
@@ -5068,7 +5299,7 @@
   "test": "tests/test_selections.py::test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_ended",
   "status": "recorded",
   "vectors": {
-   "test_selections__test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_ended": 10
+   "test_selections__test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_ended": 11
   }
  },
  {
@@ -5461,6 +5692,83 @@
   "status": "recorded",
   "vectors": {
    "test_small_rules__test_the_first_register_in_an_empty_charter_declares_its_role_and_takes_its_seat_in_one_entry": 1
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as[answer-canceled]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as_answer-canceled_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as[answer-handed on]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as_answer-handed_on_": 12
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as[completion report-canceled]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as_completion_report-canceled_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as[completion report-handed on]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as_completion_report-handed_on_": 12
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_answer_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[complete]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_complete_": 11
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_refuse_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_release_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as_report_": 10
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_successors_take_of_an_amendment_is_recorded_as_the_seat_it_took_the_task_as",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_successors_take_of_an_amendment_is_recorded_as_the_seat_it_took_the_task_as": 11
+  }
+ },
+ {
+  "test": "tests/test_successors.py::test_a_transfer_is_its_custodians_act_as_the_seat_it_holds_the_custody_as",
+  "status": "recorded",
+  "vectors": {
+   "test_successors__test_a_transfer_is_its_custodians_act_as_the_seat_it_holds_the_custody_as": 10
   }
  },
  {
@@ -6030,6 +6338,13 @@
   }
  },
  {
+  "test": "tests/test_surface_reaches_every_code.py::test_the_surface_produces_this_refusal[not_a_registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_surface_reaches_every_code__test_the_surface_produces_this_refusal_not_a_registration_": 9
+  }
+ },
+ {
   "test": "tests/test_surface_reaches_every_code.py::test_the_surface_produces_this_refusal[not_a_thread]",
   "status": "recorded",
   "vectors": {
@@ -6414,9 +6729,10 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.99": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.100": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.101": 9,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.102": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.102": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.103": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.104": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.104": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10
   }
  },
  {
@@ -6524,9 +6840,10 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.99": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.100": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.101": 9,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.102": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.102": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.103": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.104": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.104": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10
   }
  },
  {
@@ -6634,9 +6951,10 @@
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.99": 9,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.100": 9,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.101": 9,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.102": 10,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.102": 9,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.103": 10,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.104": 10
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.104": 10,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10
   }
  },
  {
@@ -6885,11 +7203,6 @@
  },
  {
   "test": "tests/test_switches.py::test_with_nothing_set_every_switch_takes_the_texts_form[overrun_recorded]",
-  "status": "unrecordable",
-  "reason": "calls no input of the model"
- },
- {
-  "test": "tests/test_switches.py::test_with_nothing_set_every_switch_takes_the_texts_form[own_act_only]",
   "status": "unrecordable",
   "reason": "calls no input of the model"
  },
@@ -7527,7 +7840,7 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
-  "test": "tests/test_walk.py::test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_completion_report_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7552,7 +7865,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7597,7 +7910,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7612,7 +7925,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7642,7 +7955,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7652,14 +7965,211 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat",
+  "test": "tests/test_walk.py::test_every_step_the_walk_gives_as_known_is_under_release",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
+  "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[amend]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_amend_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_answer_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[cancel]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cancel_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_completion_report_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[cost]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.11": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_cost_.12": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_refuse_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_release_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_report_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[take of an amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_of_an_amendment_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[take]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.11": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_take_.12": 8
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists[transfer]",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.1": 15,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.2": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.3": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.4": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.5": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.6": 12,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.7": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.8": 33,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.9": 10,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.10": 11,
+   "test_what_a_stranger_learns__test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_whether_it_exists_transfer_.11": 11
+  }
+ },
+ {
+  "test": "tests/test_what_a_stranger_learns.py::test_a_strangers_approval_of_a_gated_act_is_refused_the_same_whatever_its_state",
+  "status": "recorded",
+  "vectors": {
+   "test_what_a_stranger_learns__test_a_strangers_approval_of_a_gated_act_is_refused_the_same_whatever_its_state.1": 12,
+   "test_what_a_stranger_learns__test_a_strangers_approval_of_a_gated_act_is_refused_the_same_whatever_its_state.2": 11
+  }
  },
  {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_completion_report_or_release_on_a_handed_task_lands_the_take",
@@ -7735,10 +8245,10 @@
   }
  },
  {
-  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_act_keeps_the_ends_that_admission_recorded_on_its_way",
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_act_keeps_the_ends_on_its_authors_own_facts_and_none_on_what_it_acts_on",
   "status": "recorded",
   "vectors": {
-   "test_what_the_text_says_plainly__test_a_refused_act_keeps_the_ends_that_admission_recorded_on_its_way": 8
+   "test_what_the_text_says_plainly__test_a_refused_act_keeps_the_ends_on_its_authors_own_facts_and_none_on_what_it_acts_on": 8
   }
  },
  {
@@ -7746,6 +8256,27 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_says_plainly__test_a_refused_act_leaves_the_space_the_act_before_it_left": 8
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold": 7
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_and_of_no_other_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_and_of_no_other_seat": 11
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it": 14
   }
  },
  {
@@ -7784,9 +8315,23 @@
   }
  },
  {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it": 14
+  }
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_transfer_keeps_the_task_at_its_seat_and_makes_two_entries",
   "status": "unrecordable",
   "reason": "a transfer to another seat than the task's: the surface's `transfer` stays at the seat"
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken": 9
+  }
  },
  {
   "test": "tests/test_what_the_text_says_plainly.py::test_an_amend_counts_against_the_rate",
@@ -8116,11 +8661,8 @@
   "test": "tests/test_what_the_text_states.py::test_an_act_that_names_no_seat_or_one_its_author_does_not_attend_is_refused_not_holder",
   "status": "recorded",
   "vectors": {
-   "test_what_the_text_states__test_an_act_that_names_no_seat_or_one_its_author_does_not_attend_is_refused_not_holder": 6
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 7: step 7 (surface.take) answers otherwise through the surface (admitted against ('refused', 'not_holder'))"
-  ]
+   "test_what_the_text_states__test_an_act_that_names_no_seat_or_one_its_author_does_not_attend_is_refused_not_holder": 11
+  }
  },
  {
   "test": "tests/test_what_the_text_states.py::test_an_act_under_two_judged_clauses_waits_until_each_has_passed",
@@ -8321,9 +8863,10 @@
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.99": 9,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.100": 9,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.101": 9,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.102": 10,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.102": 9,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.103": 10,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.104": 10
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.104": 10,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10
   }
  },
  {
@@ -8380,7 +8923,7 @@
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.1": 6,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.2": 6,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.3": 7,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.4": 6,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.4": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.5": 10,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.6": 10,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.7": 9,
@@ -8389,35 +8932,33 @@
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.10": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.11": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.12": 2,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.13": 10,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.14": 12,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.15": 12,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.16": 16,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.17": 9,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.18": 10,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.19": 11,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.20": 8,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.21": 10,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.22": 13,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.13": 12,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.14": 13,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.15": 16,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.16": 9,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.17": 10,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.18": 11,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.19": 8,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.20": 10,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.21": 13,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.22": 17,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.23": 17,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.24": 17,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.24": 10,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.25": 10,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.26": 10,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.27": 11,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.28": 8,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.26": 11,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.27": 8,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.28": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.29": 7,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.30": 7,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.31": 12,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.32": 9,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.33": 9,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.34": 7,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.35": 5,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.36": 20,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.37": 6
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.30": 12,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.31": 9,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.32": 10,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.33": 7,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.34": 5,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.35": 20,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.36": 6
   },
   "left_out": [
-   "path 4 of 37: cut before its step 7: step 7 (surface.cancel) answers otherwise through the surface (not_holder against ('refused', 'not_owed'))",
-   "path 35 of 37: cut before its step 6: step 6 (surface.rule) leaves another state through the surface (roles)"
+   "path 34 of 36: cut before its step 6: step 6 (surface.rule) leaves another state through the surface (roles)"
   ]
  },
  {

@@ -115,13 +115,14 @@ def test_a_message_of_several_tasks_is_a_repeat_while_any_of_them_is_unattended(
     assert code(S.send, w, "ana", ANA, SEAT, "same words") == "repeat"
 
 
-def test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat():
+def test_a_turn_pulled_at_a_seat_that_parties_hold_is_open_at_the_agents_seat_its_tasks_are_held_as():
     w, _ = space()
     w, t = S.send(w, "ana", ANA, SEAT, "for the team")
     w, _ = S.take(w, "bo", t, as_seat=("agent", "bo"))
-    w = S.pull(w, "bo", SEAT, "u", fetch=[t])
-    w, c = S.send(w, "bo", BO, CY, "said nothing of a turn")
-    assert task(w, c)["parent"] is None
+    w = S.pull(w, "bo", SEAT, "u", fetch=[t], as_seat=BO)
+    assert code(S.send, w, "bo", BO, CY, "said nothing of a turn") == "turn_unnamed"
+    w, c = S.send(w, "bo", BO, CY, "in its turn", turn="u")
+    assert task(w, c)["parent"] == t
 
 
 def test_an_assign_of_a_seat_that_is_not_an_agents_names_a_principal_whose_agent_seat_takes_it():

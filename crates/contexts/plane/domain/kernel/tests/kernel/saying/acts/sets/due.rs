@@ -17,17 +17,19 @@ use crate::saying::acts::{AGENTS, bare, refusal};
 use crate::saying::world::World;
 use crate::talk::{gated, kinds, principal, seat};
 
-/// A set whose deadline has come on an act's way on a copy closes `expired` first, with its
-/// default, due at its deadline, and its copies end at the close, `canceled` at the act's time,
-/// or, detached, `expired` at the deadline.
+/// A set whose deadline has come on the way of an act admitted on a copy closes `expired` first,
+/// with its default, due at its deadline, and its copies end at the close, `canceled` at the act's
+/// time, or, detached, `expired` at the deadline.
 ///
 /// Scenario: two spaces where cy sent two copies to `review/space` under `one` with the deadline
-/// 1000, with `rest: cancel` in one and `rest: detach` in the other; at 1200, ana takes `task-1`, a
-/// copy, which names its set (§4.7; §8.1, step 4; §8.2, steps 5 and 6; §1.1, a reaction's `due`).
+/// 1000, with `rest: cancel` in one and `rest: detach` in the other; at 1200, ana, who holds
+/// `review/space`, answers `task-1`, a copy, which names its set (§4.5: an answer after the end by
+/// a party that holds its seat is late; §4.7; §8.1, step 4; §8.2, steps 5 and 6; §1.1, a
+/// reaction's `due`).
 ///
 /// Expected behavior:
-/// - the take is refused `closed`, after the plane's `close` of `set-1` `expired`, due at 1000, and
-///   the `end` of each copy;
+/// - the answer is admitted, late, after the plane's `close` of `set-1` `expired`, due at 1000,
+///   and the `end` of each copy;
 /// - `set-1` is closed `expired` with its default `stop`;
 /// - under `cancel` each copy ended `canceled` at the close, its `end` due at 1200, the act's time;
 /// - under `detach` each copy ended `expired`, its `end` due at 1000, the set's deadline.
@@ -47,14 +49,15 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
         let mut world = under(ClosingRule::One, rest);
         world.now = Time(1_200);
 
-        let took = world.act(
+        let before = world.state.entries.len();
+        let answered = world.act(
             "ana",
             Some(seat("agent", "ana")),
-            Stated::Take(Taking::Task(id("task-1"))),
+            Stated::Answer(munus_kernel::acts::Answering::Task(id("task-1"))),
         );
 
-        assert_eq!(took, Ok(Err(refusal("closed"))), "{rest:?}");
-        let fell: Vec<_> = world.state.entries[world.state.entries.len() - 3..]
+        assert!(matches!(answered, Ok(Ok(_))), "{rest:?}: {answered:?}");
+        let fell: Vec<_> = world.state.entries[before..before + 3]
             .iter()
             .map(|entry| (entry.act, entry.declared.said.clone(), entry.outcome))
             .collect();
@@ -78,8 +81,9 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
     }
 }
 
-/// A copy returned to its seat on an act's way, by the end of the hold it was in hand under, is
-/// ended at its set's close as that return left it.
+/// A copy returned to its seat on a refused act's way, by the end of the hold it was in hand under,
+/// stays with its seat as that return left it: the set's close is what the act acts on, and is not
+/// recorded by a refusal.
 ///
 /// Scenario: the owner declares `team`, a seat that parties hold, of two places, whose holds end at
 /// a term of 500; ana binds `team/space` as `agent/ana`; cy sends two copies there under `one` with
@@ -88,11 +92,12 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
 /// §4.7; §8.1, step 4).
 ///
 /// Expected behavior:
-/// - the take is refused `closed`;
-/// - `task-2` ended `canceled` at the close, its custody under ana's binding ended by the return,
-///   and none by the ending.
+/// - the take is refused `not_holder`: ana's binding ended on its way, whose before what state
+///   (§8.1);
+/// - `task-2` has not ended, its custody under ana's binding ended by the return, its own fact,
+///   and the set's close not recorded (§8.1, "Whose before what").
 #[test]
-fn a_copy_returned_on_the_act_s_way_is_ended_at_the_close_as_its_return_left_it() {
+fn a_copy_returned_on_a_refused_act_s_way_stays_with_its_seat_as_its_return_left_it() {
     let mut world = World::new(&AGENTS, &[]);
     let mut team = crate::talk::declaration();
     team.keys = false;
@@ -133,12 +138,9 @@ fn a_copy_returned_on_the_act_s_way_is_ended_at_the_close_as_its_return_left_it(
         Stated::Take(Taking::Task(id("task-1"))),
     );
 
-    assert_eq!(took, Ok(Err(refusal("closed"))));
+    assert_eq!(took, Ok(Err(refusal("not_holder"))));
     let found = world.task(&id("task-2")).unwrap();
-    assert_eq!(
-        ended(&world, &id("task-2")),
-        Some(Ended::Canceled(Canceled::Close))
-    );
+    assert_eq!(ended(&world, &id("task-2")), None);
     let changed: Vec<_> = munus_kernel::saying::task::history(found)
         .formers
         .iter()
@@ -242,8 +244,9 @@ fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the
     assert_eq!(closed.tally.late, [principal("bo")]);
 }
 
-/// A cancel of a set whose deadline came closes it `expired` on its way, and is refused `closed`;
-/// one made as another seat of its sender's principal stops as not built.
+/// A cancel of a set whose deadline came is refused `closed`, and records nothing of the set, whose
+/// close is the plane's own step; one made as another seat of its sender's principal stops as not
+/// built.
 ///
 /// Scenario: cy sent two copies to `review/space` under `one`, its deadline 1000; cy registers a
 /// second agent's seat, `agent/cy2`, and cancels `set-1` as it; then at 1000 cy cancels `set-1` as
@@ -251,10 +254,11 @@ fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the
 ///
 /// Expected behavior:
 /// - the cancel as `agent/cy2` stops as an act on a set made as another seat than it was sent as;
-/// - the cancel at 1000 is refused `closed`, after the plane's `close` of `set-1` `expired`;
-/// - `set-1` is closed `expired`, not `canceled`.
+/// - the cancel at 1000 is refused `closed`, and records nothing (§8.1, "Whose before what");
+/// - `set-1` still stands open: neither closed `expired` nor `canceled`.
 #[test]
-fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_and_another_seat_s_stops() {
+fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_recording_nothing_and_another_seat_s_stops()
+ {
     let mut world = under(ClosingRule::One, Rest::Cancel);
     let cy2 = seat("agent", "cy2");
     world.must(
@@ -269,6 +273,7 @@ fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_and_another_seat_s_st
 
     let other = world.act("cy", Some(cy2), cancel());
     world.now = Time(1_000);
+    let before = world.state.entries.len();
     let late = world.act("cy", Some(seat("agent", "cy")), cancel());
 
     assert_eq!(
@@ -278,20 +283,8 @@ fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_and_another_seat_s_st
         ))
     );
     assert_eq!(late, Ok(Err(refusal("closed"))));
-    let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
-        panic!("no set closed");
-    };
-    assert_eq!(closed.ending, Ending::Expired(SetDefault::Stop));
-    assert_eq!(
-        world
-            .state
-            .entries
-            .iter()
-            .rev()
-            .nth(2)
-            .map(|entry| entry.act),
-        Some(munus_kernel::shape::act::Act::Reaction(Reaction::Close))
-    );
+    assert_eq!(world.state.entries.len(), before);
+    assert!(!matches!(set(&world, &id("set-1")), Some(Set::Closed(_))));
 }
 
 /// A close of a set on which an act waits stops as not built: what follows is its default's.

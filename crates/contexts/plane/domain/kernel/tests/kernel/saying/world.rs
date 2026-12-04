@@ -49,6 +49,10 @@ pub struct World {
     pub charter: Vec<munus_kernel::shape::rules::Clause>,
     /// The registrations that have a door, by their ids; every other has none.
     pub doors: Vec<Id>,
+    /// The meters the space declares, each with the parties that may record usage against it;
+    /// every other is not declared.
+    pub meters:
+        BTreeMap<munus_kernel::shape::ledger::Meter, Vec<munus_kernel::shape::parties::Party>>,
 }
 
 /// What an act came to: admitted or gated, with its verdict; refused, with its refusal; or a
@@ -339,7 +343,9 @@ impl World {
             Question::Budget(key) => {
                 known.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
             }
-            Question::Meter(named) => known.put::<kind::Meter>(named.clone(), None),
+            Question::Meter(named) => {
+                known.put::<kind::Meter>(named.clone(), self.meters.get(named).cloned());
+            }
             Question::Task(id) => known.put::<kind::Task>(id.clone(), self.task(id).cloned()),
             Question::Copies(id) => known.put::<kind::Copies>(id.clone(), copies(state, id)),
             Question::Sourced(id) => {

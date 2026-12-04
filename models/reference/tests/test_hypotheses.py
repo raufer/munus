@@ -312,19 +312,11 @@ def endings_told(w):
 def test_h3_a_send_to_a_seat_is_a_plain_send_taken_by_a_holders_own_act():
     w = team()
     w, t = T.send(w, "asker", ASKER, SEAT, "one of you, please")
-    refused(lambda: T.take_task(w, "p2", t), "own_act_only")                              # never at a door
     w = T.take_task(w, "p2", t, via="agent")
     refused(lambda: T.take_task(w, "p1", t, via="agent"), "taken")
     assert w.tasks[t]["custody"][0]["taken_on"]                                           # that act lays the debt
     w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(w)
     assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("completed", "answer") and check(w) == []
-
-
-def test_h3_the_gap_in_custody_is_not_debt_at_a_seat_with_several_holders():
-    w = team(own_act_only=False)                                                          # the rule off, as an earlier design left it
-    w, t = T.send(w, "asker", ASKER, SEAT, "one of you, please")
-    w = attend_turn(T.show(T.take_task(w, "p2", t), "p2", t), "p2", t)                     # one holder's runtime takes it at its door
-    assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("completed", "attention")         # and it is over for the four who never saw it
 
 
 def test_h3_two_reviews_from_a_team_of_five():

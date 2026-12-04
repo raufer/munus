@@ -138,21 +138,11 @@ pub fn held_as(found: &Task, principal: &Principal) -> Vec<Party> {
         .collect()
 }
 
-/// Returns whether `principal` ever held `found` in custody: a late completion or answer by one
-/// that never held it is refused (§8.1).
+/// Returns whether `principal` ever held `found` in custody as `seat`, the seat the act is made
+/// as: a late completion or answer is decided by the seat the task was held as, as every act on a
+/// custody is, so one by a party that never held it, or held it only as another of its seats, is
+/// refused (§4.4, §8.1).
 #[must_use]
-pub fn ever_held(found: &Task, principal: &Principal) -> bool {
-    let history = task::history(found);
-    history
-        .formers
-        .iter()
-        .map(|former| &former.custody)
-        .chain(task::custody(found))
-        .any(|custody| match &custody.custodian {
-            Custodian::Runtime(runtime) => runtime.principal == *principal,
-            Custodian::Seat {
-                seat: _,
-                principal: taker,
-            } => taker == principal,
-        })
+pub fn ever_held_as(found: &Task, principal: &Principal, seat: &Seat) -> bool {
+    held_as(found, principal).contains(&Party::Seat(seat.clone()))
 }

@@ -39,7 +39,6 @@
 
 pub mod abstraction;
 pub mod answer;
-pub mod differs;
 pub mod due;
 pub mod observe;
 pub mod reader;
@@ -339,9 +338,6 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
         },
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
-    if let Some(what) = differs::clause(space, &made) {
-        return Ok(Built::NotBuilt(format!("{}: {what}", words(step))));
-    }
     let known = match spell::gate(step) {
         Ok(gate) => answer::gated::ruled(space, gate),
         Err(what) => return Ok(Built::NotBuilt(format!("{}: {what}", words(step)))),

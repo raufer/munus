@@ -286,14 +286,14 @@ def test_a_take_of_a_task_whose_registration_ends_on_its_way_is_refused_for_its_
     past its lease, bo takes the task as `runner/bo` (§4.4, §8.1).
 
     Expected behavior:
-    - bo's take is refused `not_holder`, and its refusal keeps the end of bo's registration, `lapsed`, and the task's
-      end, `expired`.
+    - bo's take is refused `not_holder`, and its refusal keeps the end of bo's registration, `lapsed`, its own fact,
+      and not the task's end, which is what it acts on (§8.1, "Whose before what").
     """
     w, runner, t = handed(deadline=50)
     with pytest.raises(Refused) as r:
         S.take(w, "bo", t, as_seat=("runner", "bo"))
     kept = (S.read(r.value.world, {"hold": runner})["ended"], S.read(r.value.world, {"task": t})["ending"])
-    assert (r.value.code, kept) == ("not_holder", ("lapsed", "expired"))
+    assert (r.value.code, kept) == ("not_holder", ("lapsed", None))
 
 
 def test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way():
