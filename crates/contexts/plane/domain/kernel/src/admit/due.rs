@@ -110,7 +110,9 @@ impl Fallen {
 
     /// What fell due on the holds it keeps alone: each one's end and the tasks that end returned,
     /// with no end of another hold, no expiry of a task, a set or a gated act, nor what an expiry
-    /// serves or moves.
+    /// serves or moves. The ends it keeps take the next revisions one by one from where the first
+    /// entry on the way took its own, so that what a refusal commits leaves no gap (§1.1; §9,
+    /// clause 2).
     fn own(&self) -> Self {
         let ids: Vec<&Id> = self
             .holds
@@ -132,8 +134,16 @@ impl Fallen {
                 .last()
                 .is_some_and(|former| ids.contains(&&former.custody.source))
         };
+        let mut due: Vec<Entry> = self.due.iter().filter(ends).cloned().collect();
+        if let Some(first) = self.due.first() {
+            let mut next = first.revision;
+            for entry in &mut due {
+                entry.revision = next;
+                next = Revision(next.0.saturating_add(1));
+            }
+        }
         Self {
-            due: self.due.iter().filter(ends).cloned().collect(),
+            due,
             holds: self.holds.clone(),
             returned: self.returned.iter().filter(back).cloned().collect(),
             ..Self::default()
