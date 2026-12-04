@@ -272,7 +272,18 @@ impl Check<'_> {
                 .filter(|other| reach(other).contains(&name))
                 .collect();
             circle.sort();
-            if circle.first() == Some(&name) {
+            if circle.first() != Some(&name) {
+                continue;
+            }
+            if circle.len() == 1 {
+                self.refuse(
+                    &format!("tool.{name}"),
+                    &format!(
+                        "`tests_may_import` of `[tool.{name}]` names `{name}` itself, and a tool's tests take its own library without naming it."
+                    ),
+                    &format!("Take `{name}` out of its own `tests_may_import`."),
+                );
+            } else {
                 self.refuse(
                     &format!("tool.{name}"),
                     &format!(
@@ -284,6 +295,47 @@ impl Check<'_> {
             }
         }
     }
+}
+
+/// Returns a fault for each name in the `may_import` or `tests_may_import` of
+/// a tool the workspace holds that is neither the word of a member nor a
+/// crate or tool the map gives a section, at the tool's section of `text`: a
+/// name the judge could never match lets nothing in, and reads as if it did.
+/// `words` are the members' words; the lists of a tool the workspace does not
+/// hold are not read, since nothing is judged by them.
+#[must_use]
+pub fn named(table: &Table, text: &str, words: &[&str]) -> Vec<Finding> {
+    let mut faults = Vec::new();
+    for known in table
+        .tools
+        .iter()
+        .filter(|known| words.contains(&known.name.as_str()))
+    {
+        let at = text.find(&format!("[tool.{}]", known.name)).unwrap_or(0);
+        let lists = [
+            ("may_import", &known.may_import),
+            ("tests_may_import", &known.tests_may_import),
+        ];
+        for (list, names) in lists {
+            let sure = |name: &&String| {
+                words.contains(&name.as_str())
+                    || table.crates.iter().any(|rule| &&rule.name == name)
+                    || table.tools.iter().any(|tool| &&tool.name == name)
+            };
+            for unknown in names.iter().filter(|name| !sure(name)) {
+                faults.push(fault(
+                    text,
+                    at,
+                    &format!(
+                        "`{list}` of `[tool.{}]` names `{unknown}`, which is no crate or tool of the workspace.",
+                        known.name
+                    ),
+                    "Name a member by its word, the name the map gives it, or take the name out.",
+                ));
+            }
+        }
+    }
+    faults
 }
 
 fn names<T>(entries: &[T], name: impl Fn(&T) -> &String) -> Vec<String> {
@@ -367,7 +419,10 @@ mod tests {
     /// that may import a layer of its own; a crate's tests that name a
     /// context misspelt; the tool `xtask` in what `replay` may import; and
     /// `replay-machine` in what `replay`'s tests may import, which closes a
-    /// circle with `replay` in those of `replay-machine`.
+    /// circle with `replay` in those of `replay-machine`; a circle of three,
+    /// `replay`'s tests taking `xtask` and `xtask`'s taking `replay-machine`,
+    /// which no step of one tool alone closes; and `xtask` in what its own
+    /// tests may import.
     ///
     /// Expected behavior:
     /// - each change gives one finding, and no other, its message asserted
@@ -382,7 +437,9 @@ mod tests {
     ///   layer of one, at line 109; `replay` names the tool `xtask` in
     ///   `may_import`, at line 123; and `replay` and `replay-machine` list
     ///   each other, one finding, at line 123, the section of the first by
-    ///   name.
+    ///   name; the three tools likewise, one finding at line 124, where `replay`'s
+    ///   section starts once `xtask`'s holds one more line; and `xtask`
+    ///   names itself, at line 120.
     #[test]
     fn each_fault_of_a_map_that_reads_is_one_finding_at_its_section() {
         let cases = [
@@ -431,10 +488,77 @@ mod tests {
                 "may_import = [\"kernel\", \"cel\", \"wire\"]\ntests_may_import = [\"replay-machine\"]",
                 "123: The tools `replay` and `replay-machine` list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
             ),
+            (
+                "[tool.xtask]\nmay_import = []\n\n[tool.replay]\nmay_import = [\"kernel\", \"cel\", \"wire\"]",
+                "[tool.xtask]\nmay_import = []\ntests_may_import = [\"replay-machine\"]\n\n[tool.replay]\nmay_import = [\"kernel\", \"cel\", \"wire\"]\ntests_may_import = [\"xtask\"]",
+                "124: The tools `replay`, `replay-machine` and `xtask` list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
+            ),
+            (
+                "[tool.xtask]\nmay_import = []",
+                "[tool.xtask]\nmay_import = []\ntests_may_import = [\"xtask\"]",
+                "120: `tests_may_import` of `[tool.xtask]` names `xtask` itself, and a tool's tests take its own library without naming it.",
+            ),
         ];
         for (old, new, expected) in cases {
             assert_eq!(faults(old, new), [expected]);
         }
+    }
+
+    /// A name in a held tool's lists that is no member's word is a fault at
+    /// the tool's section, and the lists of a tool not held are not read.
+    ///
+    /// Scenario: the tree's map, read whole, against the words of a workspace
+    /// that holds `replay` and `replay-machine` and the crates they name but
+    /// `store`; then the map with `kernell` in `replay`'s `may_import`; then
+    /// the tree's map against a workspace that holds `xtask` and `replay`
+    /// alone, whose names `kernel`, `cel` and `wire` each have a section of
+    /// the map.
+    ///
+    /// Expected behavior:
+    /// - `store` in `tests_may_import` of `replay-machine` is one fault, at
+    ///   line 126;
+    /// - `kernell` in `may_import` of `replay` is one more, at line 123;
+    /// - with no `replay-machine` held, nothing is a fault: a name the map
+    ///   gives a section is known.
+    #[test]
+    fn a_name_in_a_held_tool_s_lists_that_is_no_member_is_a_fault_at_its_section() {
+        let held = [
+            "xtask",
+            "replay",
+            "replay-machine",
+            "kernel",
+            "cel",
+            "wire",
+            "machine",
+            "store-embedded",
+        ];
+        let found = |text: &str, words: &[&str]| -> Vec<String> {
+            let table = read(text).expect("the map reads");
+            super::named(&table, text, words)
+                .into_iter()
+                .map(|finding| format!("{}: {}", finding.line, finding.message))
+                .collect()
+        };
+        let misspelt = MAP.replacen(
+            "may_import = [\"kernel\", \"cel\", \"wire\"]",
+            "may_import = [\"kernell\", \"cel\", \"wire\"]",
+            1,
+        );
+
+        assert_eq!(
+            found(MAP, &held),
+            [
+                "126: `tests_may_import` of `[tool.replay-machine]` names `store`, which is no crate or tool of the workspace."
+            ]
+        );
+        assert_eq!(
+            found(&misspelt, &held),
+            [
+                "123: `may_import` of `[tool.replay]` names `kernell`, which is no crate or tool of the workspace.",
+                "126: `tests_may_import` of `[tool.replay-machine]` names `store`, which is no crate or tool of the workspace.",
+            ]
+        );
+        assert_eq!(found(MAP, &["xtask", "replay"]), Vec::<String>::new());
     }
 
     /// A missing list is one fault, and stops the checks.

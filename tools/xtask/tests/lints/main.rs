@@ -22,21 +22,40 @@ use xtask::system::{OsSystem, System};
 /// The folder of the structural rules, from the repository's root.
 const RULES: &str = "tools/xtask/src/rules/ast-grep/rules";
 
-/// Returns the repository's root.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The tool's own folder, from the repository's root.
+const HOME: &str = "tools/xtask/";
+
+/// Returns the file that `path`, from the repository's root, names, by a
+/// path written beside the tool's folder, so that `verify` sees these tests
+/// read it: a file of the tool, under its folder, or one of the root's files
+/// the registry names; none for any other, which then cannot be read.
+fn file(path: &str) -> PathBuf {
+    let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if let Some(own) = path.strip_prefix(HOME) {
+        return tool.join(own);
+    }
+    let written = [
+        tool.join("../../Cargo.toml"),
+        tool.join("../../.cargo/config.toml"),
+        tool.join("../../clippy.toml"),
+        tool.join("../../deny.toml"),
+    ];
+    written
+        .into_iter()
+        .find(|file| file.ends_with(path))
+        .unwrap_or_default()
 }
 
 /// Returns the text of `path`, from the repository's root, or why not.
 fn read(path: &str) -> Result<String, String> {
-    OsSystem.read(&root().join(path))
+    OsSystem.read(&file(path))
 }
 
 /// Returns each structural rule's file name, its text and the lint its
 /// findings carry: the one its `metadata` names, or its own id.
 fn rules() -> Vec<(String, String, String)> {
     OsSystem
-        .list(&root().join(RULES))
+        .list(&file(RULES))
         .iter()
         .filter(|file| file.extension().is_some_and(|ext| ext == "yml"))
         .filter_map(|file| {
@@ -227,7 +246,9 @@ fn every_entry_s_case_is_in_the_tree_and_gives_its_id() {
 /// it.
 ///
 /// Expected behavior:
-/// - each file each entry names can be read from the repository's root.
+/// - each file each entry names can be read by its written path: a file of
+///   the tool, or a root file `file` writes, so that a file outside them is
+///   missing here until it is written there.
 #[test]
 fn what_holds_each_entry_is_in_the_tree() {
     let missing: Vec<String> = Lint::every()

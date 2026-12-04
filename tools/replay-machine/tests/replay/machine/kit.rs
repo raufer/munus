@@ -63,23 +63,15 @@ const KNOWN: [(&str, usize, &str); 3] = [
     ),
 ];
 
-/// The text of a file of the workspace, from its root.
-fn file(path: &str) -> String {
-    text(&root().join(path))
-}
-
 /// The text of the file at `path`; none where it cannot be read.
 fn text(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// The workspace's root.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-/// The floor's file. Each file these tests read whole is joined to the crate's folder by a
-/// written path, so that `verify` sees that they read it, and a change to it alone runs them.
+/// The floor's file. Each file these tests read is joined to the crate's folder by a written
+/// path, of the file or of the folder that holds it, so that `verify` sees that they read it, and
+/// a change to it alone runs them; in a test, `TEST-028` refuses a path that climbs to the root
+/// and names nothing.
 fn floor_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
 }
@@ -87,6 +79,11 @@ fn floor_file() -> PathBuf {
 /// [`MACHINE`]'s file, joined as [`floor_file`] says.
 fn machine_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/machine-passed.txt")
+}
+
+/// The folder of the kit's vectors, joined as [`floor_file`] says.
+fn vectors() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")
 }
 
 /// The names the floor holds, in its order.
@@ -112,7 +109,7 @@ fn overwrite() -> bool {
 
 /// The vector `name` of the kit.
 fn kit(name: &str) -> Vector {
-    form::read(&file(&format!("spec/vectors/{name}.jsonl"))).unwrap()
+    form::read(&text(&vectors().join(format!("{name}.jsonl")))).unwrap()
 }
 
 /// The names of the floor's part `part`, but those [`KNOWN`] names.
@@ -331,7 +328,11 @@ fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
         }
         std::fs::write(machine_file(), written).unwrap();
     }
-    assert_eq!(machine_file(), root().join(MACHINE));
+    assert!(
+        machine_file().ends_with(MACHINE),
+        "{}",
+        machine_file().display()
+    );
     let contents = text(&machine_file());
     let held: Vec<String> = contents
         .strip_prefix(HEADER)

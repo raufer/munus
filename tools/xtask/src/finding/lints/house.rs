@@ -325,5 +325,15 @@ registered! {
             case: "tools/xtask/tests/verify/rules.rs::a_test_past_4_seconds_alone_too_is_found_at_its_function",
             shown: None,
         },
+        /// `TEST-028`.
+        Test028 => Entry {
+            id: "TEST-028",
+            rule: "A test reads a file outside its crate by a path written whole, of the file or of its folder, joined to its crate's folder: no path of `.` and `..` alone, and no climb from it by `parent`, `ancestors` or `concat!`.",
+            reason: "so that a change to a file a test reads runs that test",
+            fix: Fix::Note(include_str!("../../rules/ast-grep/rules/test-028.yml")),
+            held: &[rule!("test-028"), "tools/xtask/src/change/reads.rs"],
+            case: rule_cases!("test-028"),
+            shown: None,
+        },
     }
 }

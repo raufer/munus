@@ -6,8 +6,8 @@ description: >-
   it may touch, the fake machine of xtask, the case that must fail for each
   lint, snapshots, and what changing a test costs. Use when planning or
   writing a test, adding a lint, changing or removing a test, or when verify
-  reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, [rewrite] or a
-  failing test.
+  reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, TEST-028,
+  [rewrite] or a failing test.
 metadata:
   globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/**"
 ---
@@ -53,6 +53,7 @@ test on `main` for each pattern. Load
 | `TEST-016` | a test removed, skipped, loosened or unhooked with no `Test-Change` trailer that gives a reason | `tools/xtask/tests/verify/weakened.rs` |
 | `TEST-017` | a test that asserts nothing | `tools/xtask/src/rules/ast-grep/tests/test-017-test.yml` |
 | `TEST-027` | a test that runs past its time allowance | `tools/xtask/tests/verify/rules.rs` |
+| `TEST-028` | a test that climbs out of its crate by a path that names nothing, so `verify` cannot see the file it reads | `tools/xtask/src/rules/ast-grep/tests/test-028-test.yml` |
 | `[rewrite]` | a cargo configuration that tells tests to write their snapshots again | `tools/xtask/tests/verify/selection/rewrite.rs` |
 
 ## Running tests

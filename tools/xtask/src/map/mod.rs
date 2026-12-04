@@ -120,7 +120,16 @@ fn declared(context: &Context, system: &dyn System) -> Outcome {
         Err(faults) => return Outcome::found(faults),
     };
     match Workspace::read(context, system) {
-        Ok(workspace) => workspace.judged(&table, context, system),
+        Ok(workspace) => {
+            let words: Vec<&str> = workspace
+                .members
+                .iter()
+                .map(|member| member.word.as_str())
+                .collect();
+            let mut judged = workspace.judged(&table, context, system);
+            judged.findings.extend(check::named(&table, &text, &words));
+            judged
+        }
         Err(failed) => failed,
     }
 }

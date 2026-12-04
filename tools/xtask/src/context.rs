@@ -82,10 +82,22 @@ impl Change {
 /// Holds one file that a crate reads from outside its own folder.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Read {
-    /// The file, from the root.
+    /// The file, or the folder whose every file it reads, from the root.
     pub path: String,
     /// The crate that reads it.
     pub package: String,
+}
+
+impl Read {
+    /// Whether the read takes the file `path`: the file it names, or a file
+    /// under the folder it names.
+    #[must_use]
+    pub fn covers(&self, path: &str) -> bool {
+        path == self.path
+            || path
+                .strip_prefix(&self.path)
+                .is_some_and(|rest| rest.starts_with('/'))
+    }
 }
 
 /// Names what is known of the files the crates read.
@@ -441,6 +453,43 @@ mod tests {
 
         assert_eq!(context.packages[0].published, None);
         assert_eq!(context.packages[1].published, Some(vec!["readme"]));
+    }
+
+    /// What a member's tests take is read from its `[dev-dependencies]`
+    /// alone, and only the members among them are kept.
+    ///
+    /// Scenario: what `cargo metadata` prints for `xtask`, `munus-kernel`,
+    /// `munus-cel` and `replay-machine`, whose manifest declares
+    /// `munus-kernel` as a dependency of its library, `munus-cel` for its
+    /// build script, and for its tests `serde_json`, which is no member, and
+    /// `munus-kernel` and `munus-cel` again.
+    ///
+    /// Expected behavior:
+    /// - `replay-machine`'s tests take `munus-kernel` and `munus-cel`, in the
+    ///   order its manifest declares them, and nothing else;
+    /// - `xtask`, which declares nothing, takes nothing.
+    #[test]
+    fn what_a_member_s_tests_take_is_read_from_its_dev_dependencies_alone() {
+        let text = r#"{"packages":[
+            {"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[]},
+            {"name":"munus-kernel","manifest_path":"/r/crates/kernel/Cargo.toml"},
+            {"name":"munus-cel","manifest_path":"/r/crates/cel/Cargo.toml"},
+            {"name":"replay-machine","manifest_path":"/r/tools/replay-machine/Cargo.toml","dependencies":[
+                {"name":"munus-kernel","kind":null},
+                {"name":"munus-cel","kind":"build"},
+                {"name":"serde_json","kind":"dev"},
+                {"name":"munus-kernel","kind":"dev"},
+                {"name":"munus-cel","kind":"dev"}
+            ]}
+        ],"workspace_root":"/r","target_directory":"/r/target"}"#;
+
+        let context = Context::from_metadata(text, "cargo").expect("the metadata is whole");
+
+        assert_eq!(
+            context.packages[3].tests_take,
+            ["munus-kernel", "munus-cel"]
+        );
+        assert_eq!(context.packages[0].tests_take, Vec::<String>::new());
     }
 
     /// `cargo metadata` that holds no member `xtask` is refused.

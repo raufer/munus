@@ -6,8 +6,9 @@
 //! made from the places (`pages.rs`); and the standard's words on a record's
 //! first line are the grammar `land` reads.
 //!
-//! The pages are read from the tree itself, as the test of the lints'
-//! registry reads the files it names.
+//! The pages are read from the tree itself, each by a path written beside
+//! the crate's folder, so that `verify` sees these tests read it and a change
+//! to a page alone runs them.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -24,9 +25,22 @@ use xtask::system::{OsSystem, System};
 use crate::fake::{Fake, exits, run};
 use crate::{LAND, NOT_MERGED, Viewed, key, landable, pages};
 
-/// Returns the repository's root.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// Returns the file of the page `name`, from the root, by its written path:
+/// none where `name` is no page of the places, which a test then reads as a
+/// page missing from the tree.
+fn page(name: &str) -> PathBuf {
+    let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let written = [
+        tool.join("../../AGENTS.md"),
+        tool.join("../../CONTRIBUTING.md"),
+        tool.join("../../GOVERNANCE.md"),
+        tool.join("../../docs/review.md"),
+        tool.join("../../.github/workflows/ci.yml"),
+    ];
+    written
+        .into_iter()
+        .find(|path| path.ends_with(name))
+        .unwrap_or_default()
 }
 
 /// Every place of a refusal holds its words on a line of its page.
@@ -39,7 +53,7 @@ fn root() -> PathBuf {
 #[test]
 fn every_place_of_a_refusal_holds_its_words_on_a_line_of_its_page() {
     for place in ALL {
-        let text = OsSystem.read(&root().join(place.page)).unwrap_or_default();
+        let text = OsSystem.read(&page(place.page)).unwrap_or_default();
 
         assert!(
             line_of(&text, place.words).is_some(),
@@ -61,9 +75,7 @@ fn every_place_of_a_refusal_holds_its_words_on_a_line_of_its_page() {
 /// - nothing is merged.
 #[test]
 fn a_refusal_of_land_stands_at_the_line_of_its_page_that_states_its_rule() {
-    let text = OsSystem
-        .read(&root().join(A_DRAFT.page))
-        .unwrap_or_default();
+    let text = OsSystem.read(&page(A_DRAFT.page)).unwrap_or_default();
     let line = line_of(&text, A_DRAFT.words).unwrap_or_default();
     let viewed = Viewed {
         draft: true,
@@ -103,8 +115,8 @@ fn a_refusal_of_land_stands_at_the_line_of_its_page_that_states_its_rule() {
 ///   last two as naming nothing.
 #[test]
 fn the_standard_and_land_give_a_record_s_first_line_one_grammar() {
-    let page = OsSystem.read(&root().join(STANDARD)).unwrap_or_default();
-    let said = page
+    let standard = OsSystem.read(&page(STANDARD)).unwrap_or_default();
+    let said = standard
         .lines()
         .find(|line| line.starts_with("A record's first line is"))
         .unwrap_or_default();

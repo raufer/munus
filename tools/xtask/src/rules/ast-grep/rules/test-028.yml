@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-028: a test reads a file outside its crate by a path written whole, of
+# the file or of the folder that holds it, joined to its crate's folder:
+# `verify` finds such a path with ast-grep (`change::reads`), and a change to
+# that file alone then runs the test. A path that climbs out and names
+# nothing, a root to join names to later, hides what is read, and a change to
+# it runs no test on a laptop. So in a crate's tests no `.join` takes a path
+# of `.` and `..` alone; no `parent` or `ancestors` climbs from
+# `env!("CARGO_MANIFEST_DIR")`; and no `concat!` builds on it. It reads by
+# syntax: a root reached through a variable's `parent` is not seen.
+id: TEST-028
+language: Rust
+severity: error
+message: The test climbs out of its crate by a path that names nothing, so `verify` cannot see which file it reads, and a change to that file alone runs no test.
+note: Join the file, or the folder that holds it, to `env!("CARGO_MANIFEST_DIR")` by one written path, such as `.join("../../spec/vectors")`.
+files:
+  - "**/tests/**/*.rs"
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has: { field: function, kind: field_expression, has: { field: field, regex: ^join$ } }
+        - has: { field: arguments, has: { kind: string_literal, regex: '^"(\.\.?/?)+"$' } }
+    - kind: call_expression
+      all:
+        - has: { field: function, kind: field_expression, has: { field: field, regex: ^(parent|ancestors)$ } }
+        - has: { field: function, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }
+    - kind: macro_invocation
+      all:
+        - has: { field: macro, regex: ^concat$ }
+        - has: { stopBy: end, kind: token_tree, regex: CARGO_MANIFEST_DIR }

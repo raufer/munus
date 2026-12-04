@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-028, and each of `invalid` must.
+id: TEST-028
+valid:
+  - |
+    fn floor() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+    }
+  - |
+    fn vector(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors").join(format!("{name}.jsonl"))
+    }
+  - |
+    fn own() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots")
+    }
+  - |
+    fn folder(path: &Path) -> Option<&Path> {
+        path.parent()
+    }
+  - |
+    const NAME: &str = concat!("munus-", "kernel");
+  - |
+    fn opened(folder: &Path) -> PathBuf {
+        folder.join("")
+    }
+invalid:
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+  - |
+    fn up(folder: &Path) -> PathBuf {
+        folder.join("..")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../")
+    }
+  - |
+    fn root() -> Option<PathBuf> {
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf)
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_path_buf()
+    }
+  - |
+    const FLOOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/passed.txt");

@@ -17,17 +17,21 @@
 //! and every crate's tests run under it; and a configuration of the lints or
 //! of the format below the root, which the lint stages refuse wherever it
 //! lies. A file that a crate's source reads from outside its own folder, such as
-//! the map that the tool's tests read, affects that crate as one of its own
+//! the map that the tool's tests read, or a file under a folder it reads, such
+//! as a vector of the kit, affects that crate as one of its own
 //! ([`crate::change::reads`]); when which crate reads what is unknown, a
 //! change affects every crate. A file that belongs to no crate, and that
 //! neither the build nor a crate's source reads, affects none.
 //!
-//! A tool whose tests depend on an affected tool is affected too: a tool
-//! imports another only in its tests, so those tests are a second driver of
-//! the other, as `replay-machine`'s are of `replay`. The crates that depend on
-//! a changed crate are otherwise not affected: their tests are CI's, since
-//! the kernel's and the store suite's dependents include the suites that run
-//! on a throwaway Postgres or versitygw.
+//! A tool whose tests depend on a crate that the change affects, by what it
+//! owns or reads, is affected too: a tool's tests are a second driver of what
+//! they take, as `replay-machine`'s are of the kernel, the machine, the store
+//! and `replay`, and no tool's tests start a container. It is one step: a tool
+//! whose tests take that tool is not affected for it, since its tests link the
+//! other's library alone, which the map lets import no tool. The crates of the
+//! rows that depend on a changed crate are not affected: their tests are CI's,
+//! since the kernel's and the store suite's dependents include the suites that
+//! run on a throwaway Postgres or versitygw.
 
 use std::path::Path;
 
@@ -93,7 +97,7 @@ pub fn scope(context: &Context) -> Scope {
         let owned = owner(&context.packages, &changed.path).map(|package| package.name.as_str());
         let readers = reads
             .iter()
-            .filter(|read| read.path == changed.path)
+            .filter(|read| read.covers(&changed.path))
             .map(|read| read.package.as_str());
         for name in owned.into_iter().chain(readers) {
             if crates.iter().all(|affected| affected.package != name) {
@@ -103,19 +107,17 @@ pub fn scope(context: &Context) -> Scope {
             }
         }
     }
-    let mut at = 0;
-    while let Some(affected) = crates.get(at) {
-        let driven = affected.package.clone();
-        if tools(&context.packages).any(|tool| tool.name == driven) {
-            for tool in tools(&context.packages).filter(|tool| tool.tests_take.contains(&driven)) {
-                if crates.iter().all(|affected| affected.package != tool.name) {
-                    crates.push(Affected {
-                        package: tool.name.clone(),
-                    });
-                }
-            }
+    let changed: Vec<String> = crates
+        .iter()
+        .map(|affected| affected.package.clone())
+        .collect();
+    for tool in tools(&context.packages) {
+        let drives = tool.tests_take.iter().any(|taken| changed.contains(taken));
+        if drives && crates.iter().all(|affected| affected.package != tool.name) {
+            crates.push(Affected {
+                package: tool.name.clone(),
+            });
         }
-        at += 1;
     }
     if crates.is_empty() {
         Scope::Nothing
@@ -422,6 +424,31 @@ mod tests {
         assert_eq!(scope(&context), Scope::Workspace);
     }
 
+    /// A file under a folder that a crate reads affects the crate, and a file
+    /// whose path only begins with the folder's name does not.
+    ///
+    /// Scenario: the same workspace, where `xtask` reads the folder
+    /// `spec/vectors`; a changed vector `spec/vectors/a.jsonl`; then a changed
+    /// `spec/vectors-old/a.jsonl`, beside the folder.
+    ///
+    /// Expected behavior:
+    /// - the vector affects `xtask`;
+    /// - the file beside the folder affects nothing.
+    #[test]
+    fn a_file_under_a_folder_a_crate_reads_affects_the_crate() {
+        let with_folder = |path: &str| {
+            let mut context = context(&[(path, false)]);
+            context.reads = Reads::Known(vec![Read {
+                path: "spec/vectors".to_owned(),
+                package: "xtask".to_owned(),
+            }]);
+            scope(&context)
+        };
+
+        assert_eq!(with_folder("spec/vectors/a.jsonl"), crates(&["xtask"]));
+        assert_eq!(with_folder("spec/vectors-old/a.jsonl"), Scope::Nothing);
+    }
+
     /// A change outside every crate affects no crate.
     ///
     /// Scenario: the same workspace, and a changed set of the specification,
@@ -457,32 +484,45 @@ mod tests {
         assert_eq!(scope(&context), Scope::Workspace);
     }
 
-    /// A tool whose tests depend on an affected tool is affected too, and no crate else that
-    /// depends on a changed one.
+    /// A tool whose tests take an affected crate is affected too, one step and no further, and
+    /// no crate of the rows that depends on a changed one.
     ///
-    /// Scenario: beside the workspace of these tests, a tool `driver` whose tests depend on the
-    /// tool `xtask` and on the crate `graph`; first `xtask`'s source is changed, then `graph`'s.
+    /// Scenario: beside the workspace of these tests, a tool `driver` whose tests take the crate
+    /// `graph`; a tool `outer` whose tests take `driver`; and a crate `user` of the rows whose
+    /// tests take `graph`. First `graph`'s source is changed, then `driver`'s, then a file no
+    /// crate holds.
     ///
     /// Expected behavior:
-    /// - the change to `xtask` affects `xtask`, then `driver`;
-    /// - the change to `graph` affects `graph` alone.
+    /// - the change to `graph` affects `graph`, then `driver`, and neither `outer`, whose tests
+    ///   do not drive `graph`, nor `user`;
+    /// - the change to `driver` affects `driver`, then `outer`;
+    /// - the file no crate holds affects nothing.
     #[test]
-    fn a_tool_whose_tests_take_an_affected_tool_is_affected_and_no_other_dependent() {
-        let with_driver = |path: &str| {
+    fn a_tool_whose_tests_take_an_affected_crate_is_affected_one_step_and_no_other_dependent() {
+        let with_drivers = |path: &str| {
             let mut context = context(&[(path, false)]);
-            context.packages.push(Package {
-                name: "driver".to_owned(),
-                manifest: "tools/driver/Cargo.toml".to_owned(),
+            let member = |name: &str, manifest: &str, taken: &str| Package {
+                name: name.to_owned(),
+                manifest: manifest.to_owned(),
                 published: None,
-                tests_take: vec!["xtask".to_owned(), "graph".to_owned()],
-            });
+                tests_take: vec![taken.to_owned()],
+            };
+            context.packages.extend([
+                member("driver", "tools/driver/Cargo.toml", "graph"),
+                member("outer", "tools/outer/Cargo.toml", "driver"),
+                member("user", "crates/user/Cargo.toml", "graph"),
+            ]);
             scope(&context)
         };
 
         assert_eq!(
-            with_driver("tools/xtask/src/lib.rs"),
-            crates(&["xtask", "driver"])
+            with_drivers("crates/graph/src/lib.rs"),
+            crates(&["graph", "driver"])
         );
-        assert_eq!(with_driver("crates/graph/src/lib.rs"), crates(&["graph"]));
+        assert_eq!(
+            with_drivers("tools/driver/src/lib.rs"),
+            crates(&["driver", "outer"])
+        );
+        assert_eq!(with_drivers("docs/notes.md"), Scope::Nothing);
     }
 }

@@ -5,10 +5,14 @@
 //!
 //! They are read from the source with ast-grep, the tree's one reader of
 //! syntax, by the rules of [`RULES`]: an `include_str!`, `include_bytes!` or
-//! `include!` of a path, from the folder of the file that holds it; and a
-//! path joined to `env!("CARGO_MANIFEST_DIR")`, from the crate's folder. A
-//! path that is built otherwise, from a variable or with `concat!`, is not
-//! seen. When the source cannot be read, which crate reads a file is
+//! `include!` of a path, or a module's `#[path]`, from the folder of the file
+//! that holds it; and a
+//! path joined to `env!("CARGO_MANIFEST_DIR")`, from the crate's folder,
+//! which may name a folder, such as the kit's vectors, and then reads every
+//! file under it. A path that is built otherwise, from a variable or with
+//! `concat!`, is not seen; in a crate's tests `TEST-028` refuses the forms
+//! that climb to the root without naming what they read, so that a test reads
+//! outside its crate by a written path alone. When the source cannot be read, which crate reads a file is
 //! unknown, and a change affects every crate: more than it needs, never less.
 
 use serde_json::Value;
@@ -25,6 +29,16 @@ rule:
   all:
     - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }
     - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }
+---
+id: reads-module
+language: Rust
+rule:
+  kind: attribute_item
+  has:
+    kind: attribute
+    all:
+      - has: { kind: identifier, regex: ^path$ }
+      - has: { field: value, kind: string_literal, pattern: $PATH }
 ---
 id: reads-folder
 language: Rust
@@ -88,7 +102,9 @@ pub fn reads(context: &Context, stdout: &str) -> Vec<Read> {
                 .strip_suffix("Cargo.toml")?
                 .trim_end_matches('/');
             let from = match text("/ruleId")? {
-                "reads-include" => file.rsplit_once('/').map_or("", |(folder, _)| folder),
+                "reads-include" | "reads-module" => {
+                    file.rsplit_once('/').map_or("", |(folder, _)| folder)
+                }
                 _ => folder,
             };
             if named.starts_with('/') {
@@ -164,6 +180,7 @@ mod tests {
 {"file":"crates/kernel/tests/spec.rs","metaVariables":{"single":{"PATH":{"text":"r#\"../../docs/spec/kernel.md\"#"}}},"ruleId":"reads-folder"}
 {"file":"crates/kernel/src/lib.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../../etc/passwd\""}}},"ruleId":"reads-include"}
 {"file":"crates/kernel/src/x.rs","metaVariables":{"single":{"PATH":{"text":"\"a\\\"b\""}}},"ruleId":"reads-include"}
+{"file":"crates/kernel/tests/walk/laws.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../tools/xtask/tests/verify/fake.rs\""}}},"ruleId":"reads-module"}
 "##;
 
     /// A file that a crate's source reads from outside its folder is the
@@ -174,13 +191,15 @@ mod tests {
     /// `crates/map.toml`, of a source file of `kernel` and of a recorded case
     /// inside its own folder; a path that `kernel` joins to its folder,
     /// `docs/spec/kernel.md`; an include by `kernel` that climbs out of the
-    /// root; and an include by `kernel` of a literal that holds an escape.
+    /// root; an include by `kernel` of a literal that holds an escape; and a
+    /// module of `kernel`'s tests whose `#[path]` names a file of the tool.
     ///
     /// Expected behavior:
     /// - the reads are, sorted by path, `crates/kernel/src/lib.rs` and
-    ///   `crates/map.toml` by `xtask`, and `docs/spec/kernel.md` by `kernel`,
-    ///   and no other: not the case inside the tool's folder, the path out of
-    ///   the root or the literal with an escape.
+    ///   `crates/map.toml` by `xtask`, and `docs/spec/kernel.md` and the
+    ///   tool's file by `kernel`, and no other: not the case inside the
+    ///   tool's folder, the path out of the root or the literal with an
+    ///   escape.
     #[test]
     fn a_file_outside_the_crate_s_folder_is_the_crate_s_and_one_inside_is_not() {
         assert_eq!(
@@ -196,6 +215,10 @@ mod tests {
                 },
                 Read {
                     path: "docs/spec/kernel.md".to_owned(),
+                    package: "kernel".to_owned()
+                },
+                Read {
+                    path: "tools/xtask/tests/verify/fake.rs".to_owned(),
                     package: "kernel".to_owned()
                 },
             ]
