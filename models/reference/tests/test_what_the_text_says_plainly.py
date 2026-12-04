@@ -118,6 +118,71 @@ def test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principa
     assert kept(S.take, S.tick(w, 70), "cy", "runner", "q") == ("not_eligible", [("end", b, "expired", 100)])
 
 
+def refused_at(w, principal, seat):
+    """A take of `lock/x` refused: its code, and each end it keeps as (the fact it ends, when it was due, its
+    revision). The kit makes the takes refused on one space one after the other, each on what the one before kept."""
+    with pytest.raises(Refused) as r:
+        S.take(w, principal, "lock", "x", as_seat=seat)
+    kept_by = r.value.world
+    return r.value.code, [] if kept_by is None else [(e["effects"][0]["id"], e["due"], e["revision"])
+                                                     for e in kept_by.entries[len(w.entries):]]
+
+
+def three_at_the_lock(first, second):
+    """`lock`, of three places, with a term of 100 and a delay of 50: `first` takes `lock/x` at 0, `second` at 10 and
+    `agent/di` at 60, each as the seat given; at 120 the first two have ended, their delays keeping their places, and
+    the place is full. Returns the space, the head's revision and the two ended holds."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=3, term=100, delay=50)
+    for p, k in (("bo", "bo"), ("cy", "cy"), ("cy", "cy-2"), ("di", "di")):
+        w, _ = S.take(w, p, "agent", k)
+    w, one = S.take(w, first[0], "lock", "x", as_seat=first[1])
+    w, two = S.take(S.tick(w, 10), second[0], "lock", "x", as_seat=second[1])
+    w, _ = S.take(S.tick(w, 50), "di", "lock", "x", as_seat=DI)
+    w = S.tick(w, 60)
+    return w, w.rev, one, two
+
+
+def test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it():
+    """A refused take keeps its own end at the next revision, though another holder's end at its place fell due
+    first and is left to the plane; the refusal after it keeps its end at the revision after that.
+
+    Scenario: `lock`, of three places, with a term of 100 and a delay of 50; bo takes `lock/x` as `agent/bo` at 0, cy
+    as `agent/cy` at 10, and di as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as `agent/cy`,
+    and then bo as `agent/bo` (§1.1; §8.1, "Whose before what"; §9, clause 2).
+
+    Expected behavior:
+    - both takes are refused `full`;
+    - cy's keeps the end of its own hold, due at 110, at the revision after the head;
+    - bo's keeps the end of its own hold, due at 100, at the next revision: in the kit, after cy's end.
+    """
+    w, head, bo, cy = three_at_the_lock(("bo", BO), ("cy", CY))
+    assert refused_at(w, "cy", CY) == ("full", [(cy, 110, head + 1)])
+    assert refused_at(w, "bo", BO) == ("full", [(bo, 100, head + 1)])
+
+
+def test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it():
+    """A take refused as one seat of its principal keeps its own end at the next revision, though the end of a hold
+    of another seat of the same principal fell due first and is another's; the refusal as that seat after it keeps
+    that end at the revision after.
+
+    Scenario: `lock`, of three places, with a term of 100 and a delay of 50; cy takes `lock/x` as `agent/cy` at 0 and
+    as `agent/cy-2` at 10, and di as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as
+    `agent/cy-2`, and then as `agent/cy` (§1.1; §8.1, "Whose before what"; §9, clause 2).
+
+    Expected behavior:
+    - both takes are refused `full`;
+    - the take as `agent/cy-2` keeps the end of that seat's hold, due at 110, at the revision after the head;
+    - the take as `agent/cy` keeps the end of that seat's hold, due at 100, at the next revision: in the kit, after
+      the end the first kept.
+    """
+    two = ("cy", ("agent", "cy-2"))
+    w, head, first, second = three_at_the_lock(("cy", CY), two)
+    assert refused_at(w, *two) == ("full", [(second, 110, head + 1)])
+    assert refused_at(w, "cy", CY) == ("full", [(first, 100, head + 1)])
+
+
 def test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken():
     """An admitted take records every end that fell due at its place, its taker's own among them, in the order their
     holds were taken.
