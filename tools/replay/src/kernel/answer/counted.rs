@@ -31,7 +31,7 @@ pub fn keyed(space: &Kernel) -> impl Iterator<Item = (&Id, &Fact, Keys)> {
 /// Returns the window a read of `measure` is held to in `space`: the repeats guard's line, where
 /// it stands, for `repeats`, and none for any other measure, every fact of which counts.
 #[must_use]
-pub fn window(space: &Kernel, measure: &Measure) -> Option<Window> {
+fn window(space: &Kernel, measure: &Measure) -> Option<Window> {
     (*measure == guards::repeats())
         .then(|| space.start.repeats())
         .flatten()

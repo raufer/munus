@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's keys of a fact against the driver's answers, over the floor: each vector of
 //! `spec/passed.txt` replayed on the kernel's driver, and at each step each question the kernel
-//! asked of the kinds a store answers from the keys it keeps (`Holders`, `Held`, `Overlapping`,
-//! `Measure`, `Without`) answered again from the keys `kernel::ledger::keys::of` gives each fact
-//! of the space the step was decided over, and put beside the driver's answer.
+//! asked of the holds a store finds by the keys it keeps (`Holders`, `Held`, `Overlapping`)
+//! answered again from the keys `kernel::ledger::keys::of` gives each fact of the space the step
+//! was decided over, and put beside the driver's answer.
 //!
-//! The driver answers a measure over live facts from those same keys (`answer::counted`), so the
-//! count's half holds the driver's reads of the kernel's count, `ledger::measure::counted`, over
-//! the space each question was asked of; the holds' half holds the driver's own reads against the
-//! keys.
+//! A count (`Measure`, `Without`) is not answered again here: the driver counts by those same keys
+//! and the kernel's own count (`answer::counted`, `ledger::measure::counted`), so a second count
+//! would check nothing. The vectors hold it, with the kernel's tests of the count and the
+//! replayer's tests of a waiting act's count and of a cancel of a message with copies.
 
 use std::collections::BTreeMap;
 
-use kernel::ledger::measure;
-use kernel::rules::guards;
 use kernel::seats::region::{covers, overlaps};
 use kernel::shape::ask::{Answers, Question, kind};
-use kernel::shape::ledger::{Grouped, Id, Keys, Measure, Time, Window};
+use kernel::shape::ledger::{Id, Keys};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Hold;
 use replay::driver::{Built, Driver, Fault, Observation};
@@ -27,23 +25,12 @@ use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
 
-/// An answer to a question a store answers from the keys it keeps: holds, compared in their order of ids, or a count.
-#[derive(Debug, PartialEq, Eq)]
-enum Answer {
-    /// The holds it found.
-    Holds(Vec<Hold>),
-    /// The count of one group.
-    Count(i64),
-}
-
 /// The facts of a space as the keys find them: each with its id, the hold it is where it is one,
-/// and its keys; and the window of the repeats guard, where its line stands.
+/// and its keys.
 #[derive(Debug)]
 struct Keyed {
     /// Each fact's id, its hold, and its keys.
     facts: Vec<(Id, Option<Hold>, Keys)>,
-    /// The window of the repeats guard, where its line stands.
-    repeats: Option<Window>,
 }
 
 impl Keyed {
@@ -53,10 +40,7 @@ impl Keyed {
         let facts = counted::keyed(space)
             .map(|(id, fact, keys)| (id.clone(), facts::as_hold(fact).cloned(), keys))
             .collect();
-        Self {
-            facts,
-            repeats: counted::window(space, &guards::repeats()),
-        }
+        Self { facts }
     }
 }
 
@@ -141,12 +125,15 @@ fn both(
     keyed: &Keyed,
     question: &Question,
     answers: &Answers,
-) -> Option<(&'static str, Answer, Answer)> {
-    let holds = |found: &Vec<Hold>| Answer::Holds(sorted(found.iter()));
+) -> Option<(&'static str, Vec<Hold>, Vec<Hold>)> {
+    let holds = |found: &Vec<Hold>| sorted(found.iter());
     let found = |keep: &dyn Fn(&Hold, &Keys) -> bool| {
-        Answer::Holds(sorted(keyed.facts.iter().filter_map(|(_, hold, keys)| {
-            hold.as_ref().filter(|hold| keep(hold, keys))
-        })))
+        sorted(
+            keyed
+                .facts
+                .iter()
+                .filter_map(|(_, hold, keys)| hold.as_ref().filter(|hold| keep(hold, keys))),
+        )
     };
     if let Question::Holders(seat) = question {
         let by_keys = found(&|hold, keys| {
@@ -166,18 +153,6 @@ fn both(
         let by_driver = answers.get::<kind::Overlapping>(at).map(holds)?;
         return Some(("Overlapping", by_keys, by_driver));
     }
-    if let Question::Measure(key) = question {
-        let (measure, group, now) = key;
-        let by_keys = counted(keyed, (measure, group), *now, None);
-        let by_driver = *answers.get::<kind::Measure>(key)?;
-        return Some(("Measure", Answer::Count(by_keys), Answer::Count(by_driver)));
-    }
-    if let Question::Without(key) = question {
-        let (measure, group, now, without) = key;
-        let by_keys = counted(keyed, (measure, group), *now, Some(without));
-        let by_driver = *answers.get::<kind::Without>(key)?;
-        return Some(("Without", Answer::Count(by_keys), Answer::Count(by_driver)));
-    }
     None
 }
 
@@ -194,22 +169,6 @@ const fn id_of(hold: &Hold) -> &Id {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
     }
-}
-
-/// The count of one group of `measure` at `now` from `keyed`, the fact `without` left out, by the
-/// kernel's count, within the repeats guard's window for `repeats` and none for any other measure.
-fn counted(
-    keyed: &Keyed,
-    (measure, group): (&Measure, &[Grouped]),
-    now: Time,
-    without: Option<&Id>,
-) -> i64 {
-    let window = (*measure == guards::repeats())
-        .then_some(keyed.repeats)
-        .flatten();
-    let facts = keyed.facts.iter().map(|(id, _, keys)| (id, keys));
-    let found = measure::counted(facts, (measure, group), window, now, without);
-    i64::try_from(found).unwrap_or(i64::MAX)
 }
 
 /// The floor's file, joined to the crate's folder by a written path, as each file these tests read
@@ -279,7 +238,7 @@ fn agree_over(part: usize) -> Agreed {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 0 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -296,7 +255,7 @@ fn the_keys_answer_as_the_driver_over_the_first_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 1 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -313,7 +272,7 @@ fn the_keys_answer_as_the_driver_over_the_second_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 2 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -330,7 +289,7 @@ fn the_keys_answer_as_the_driver_over_the_third_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 3 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -347,7 +306,7 @@ fn the_keys_answer_as_the_driver_over_the_fourth_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 4 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -364,7 +323,7 @@ fn the_keys_answer_as_the_driver_over_the_fifth_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 5 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -381,7 +340,7 @@ fn the_keys_answer_as_the_driver_over_the_sixth_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 6 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
@@ -398,7 +357,7 @@ fn the_keys_answer_as_the_driver_over_the_seventh_part_of_the_floor() {
 ///
 /// Scenario: each vector of `spec/passed.txt` whose place is 7 past a multiple of eight,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
-/// `Held`, `Overlapping`, `Measure` and `Without` answered again over the space it was asked of,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
 ///
 /// Expected behavior:
