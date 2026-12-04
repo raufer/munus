@@ -21,7 +21,7 @@ use munus_kernel::shape::seats::{Breaks, Ending, Hold, Lapse, Lease, Role, Worke
 use crate::bind::team;
 use crate::parties::{lending, send_in};
 use crate::saying::world::{Came, World};
-use crate::talk::{converse, declaration, name, principal, registration, seat, space};
+use crate::talk::{converse, declaration, live_hold, name, principal, registration, seat, space};
 
 /// A send in the capacity of a binding is work under it, whatever its binding's role states of a
 /// lease, and its verdict keeps when it came and when the binding next falls due with it.
@@ -165,21 +165,7 @@ fn bound() -> (World, Id) {
     world.must("bo", None, take("agent", "bo"));
     world.now = Time(1260);
     let taken = world.must("ana", Some(seat("agent", "ana")), take("team", "x"));
-    let binding = taken
-        .facts
-        .iter()
-        .find_map(|fact| match fact {
-            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_))
-            | Fact::Role(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_)
-            | Fact::Set(_)
-            | Fact::Clause(_) => None,
-        })
-        .unwrap();
+    let binding = taken.facts.iter().find_map(live_hold).unwrap();
     (world, binding)
 }
 

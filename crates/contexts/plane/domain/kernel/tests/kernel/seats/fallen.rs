@@ -22,7 +22,7 @@ use crate::bind::{bind, binding, binding_world, team};
 use crate::seats::taking::{ended, refused};
 use crate::seats::walk::Walk;
 use crate::take::{agent_with, take, taking};
-use crate::talk::{converse, name, principal, registration, seat};
+use crate::talk::{converse, live_hold, name, principal, registration, seat};
 
 /// `agent` under a lease that work breaks, of no silence and kept alive by no heartbeat, so that
 /// each of its holds has run out by the time of any act, and with `delay` before a lapsed place is
@@ -507,24 +507,6 @@ fn a_take_as_a_seat_its_taker_no_longer_attends_is_refused_before_anything_is_br
     );
 }
 
-/// Returns the id of the hold a take's verdict made.
-fn made_hold(verdict: &Verdict) -> Id {
-    verdict
-        .facts
-        .iter()
-        .find_map(|fact| match fact {
-            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_))
-            | Fact::Role(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_)
-            | Fact::Set(_) => None,
-        })
-        .unwrap()
-}
-
 /// A refused take keeps the end of its own hold at the revision after the space's last, though
 /// another holder's end at its place fell due before it and is left to the plane: the ends a
 /// refusal keeps are numbered on their own, from where the first end on its way would have been,
@@ -565,7 +547,7 @@ fn a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_d
     for (who, at) in [("bo", 0), ("cy", 10), ("di", 60)] {
         world.now = Time(at);
         let bound = world.must(who, Some(seat("agent", who)), seat_take("lock", "x"));
-        bindings.push(made_hold(&bound));
+        bindings.push(bound.facts.iter().find_map(live_hold).unwrap());
     }
     world.now = Time(120);
     let head = world
