@@ -21,7 +21,7 @@ use crate::shape::task::{By, Ending, Task};
 use crate::shape::turn::{Item, Served, Turn};
 
 /// Names every read an `attend` needs once its id is looked up: the chain at the seat it is made
-/// as and its role, and the revision; then the turn its registration pulled under the name, at its
+/// as and its role, with what falls due on its registration, and the revision; then the turn its registration pulled under the name, at its
 /// incarnation; then each task the turn fetched, the registration's cursors at the seat, and what
 /// the seat's head was served.
 pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round<'_>) {
@@ -29,6 +29,7 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
         return;
     };
     task::seat_reads(made, principal, round);
+    crate::admit::due::chained(made, principal, round);
     round.read::<kind::Revision>(());
     let Some(Some(chain)) = round.read::<kind::Chain>((principal.clone(), seat.clone(), None))
     else {
@@ -51,7 +52,9 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
 }
 
 /// Makes the attend's checks and returns its verdict: the seat it is made as, attended
-/// (`not_holder`), as §2 has it, with no search for the seat whose turn it is; a turn its
+/// (`not_holder`), as §2 has it, with no search for the seat whose turn it is; what falls due on
+/// the registration by which its author attends it, recorded first, an author whose registration
+/// ended on the way refused `not_holder` with that end (§8.1, step 4); a turn its
 /// registration did not pull at this incarnation, or one already attended (`no_such_turn`); one
 /// past its hour (`turn_ended`). Its entry ends the turn at its revision, and each task it
 /// completes by attention follows, in the order of the tasks' ids.
@@ -73,6 +76,11 @@ pub fn checks(
         Err(refusal) => return Ok(refusal),
     };
     let registration = attending.registration();
+    let at = *round.need::<kind::Revision>(())?;
+    let lapsed = task::fallen::chained(&attending, at, now, round)?;
+    if !lapsed.due.is_empty() {
+        return Ok(lapsed.carried(refused("not_holder", None)));
+    }
     let key = (
         registration.id.clone(),
         registration.generation,
@@ -86,7 +94,7 @@ pub fn checks(
         Turn::Open(_) if !turn::open(found, now) => return Ok(refused("turn_ended", None)),
         Turn::Open(_) => {}
     }
-    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let mut order = Order(at);
     let entry = stating(
         made,
         attending.author(&crate::parties::capacity::InCapacity::Alone),
