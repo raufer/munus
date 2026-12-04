@@ -14,7 +14,7 @@
 //! | Id | Rule |
 //! |---|---|
 //! | `MAP-001` | a crate imports only what its row and its layer may import, and in tests its context's fakes and suites too |
-//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, and their tests alone what it lists for them, while a tool with such a list has no example and no bench; no crate of the rows imports a tool |
+//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, and their tests alone what it lists for them, another tool only there, while a tool with such a list has no example and no bench; no crate of the rows imports a tool |
 //! | `MAP-003` | `connectors` and `cli` never import a context |
 //! | `MAP-004` | `kernel` has no dependency at all, in its tests either |
 //! | `MAP-005` | `wire` and `cel` import nothing of the workspace |

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `MAP-002` for a tool: no crate of the rows imports a tool, and a tool imports what its
-//! `may_import` lists, and in its tests what its `tests_may_import` lists too, another tool among
-//! them. That a tool with such a list has no example and no bench, which Cargo would give the
-//! tests' dependencies, is held where the tool is placed (`map/place.rs`).
+//! `may_import` lists, and in its tests what its `tests_may_import` lists too. A tool imports
+//! another in its tests alone. That a tool with such a list has no example and no bench, which
+//! Cargo would give the tests' dependencies, is held where the tool is placed (`map/place.rs`);
+//! that the map names a tool for tests alone, and no circle of tools, by the map's own checks
+//! (`map/check.rs`).
 
 use super::{Breach, Placed, Verdict, may, verb};
 use crate::map::place::{self, Place};
@@ -34,6 +36,17 @@ pub(super) fn tools(
     let Place::Tool(tool) = &from.place else {
         return Verdict::Silent;
     };
+    if matches!(to.place, Place::Tool(_)) && section != Section::Tests {
+        return Verdict::Breaks(Breach {
+            lint: place::LINT,
+            message: format!(
+                "The tool `{a}` {verb} `{b}`, another tool, and a tool imports another in its tests alone."
+            ),
+            fix: format!(
+                "Move the dependency to `[dev-dependencies]`, or move what `{a}` needs of `{b}` into a crate that the map lets both import."
+            ),
+        });
+    }
     let known = table.tools.iter().find(|known| &known.name == tool);
     let (may_import, tests) = known.map_or((&[][..], &[][..]), |known| {
         (

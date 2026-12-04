@@ -2,7 +2,9 @@
 //! Checks that the map read whole holds together: every listed row, context
 //! and layer has its section and no section is unlisted, every name a rule
 //! uses is known, imports run downward, and no row may import what it never
-//! imports. A map that fails one of these is not judged by.
+//! imports; a tool names another only for its tests, and no tools list each
+//! other for their tests, around a circle of any length. A map that fails one
+//! of these is not judged by.
 
 use crate::finding::Finding;
 use crate::map::table::{Holds, Lines, Listed, Table, fault, quoted};
@@ -20,6 +22,7 @@ pub fn consistent(table: &Table, listed: &Listed, text: &str, lines: &Lines) -> 
     check.contexts(table);
     check.layers(table);
     check.crates(table);
+    check.tools(table);
     check.faults
 }
 
@@ -224,6 +227,65 @@ impl Check<'_> {
     }
 }
 
+impl Check<'_> {
+    /// A tool names another only in `tests_may_import`, and no tools list
+    /// each other there: Cargo takes such a circle through the tests, and then
+    /// neither tool's tests run without the other's library. A circle is one
+    /// fault, at the first of its tools by name.
+    fn tools(&mut self, table: &Table) {
+        let tool = |name: &String| table.tools.iter().any(|known| &known.name == name);
+        for known in &table.tools {
+            for named in known.may_import.iter().filter(|name| tool(name)) {
+                self.refuse(
+                    &format!("tool.{}", known.name),
+                    &format!(
+                        "`may_import` of `[tool.{}]` names the tool `{named}`, and a tool imports another in its tests alone.",
+                        known.name
+                    ),
+                    &format!("Move `{named}` to `tests_may_import` of `[tool.{}]`.", known.name),
+                );
+            }
+        }
+        let reach = |from: &String| {
+            let mut reached: Vec<&String> = Vec::new();
+            let mut pending = vec![from];
+            while let Some(at) = pending.pop() {
+                let next = table
+                    .tools
+                    .iter()
+                    .filter(|known| &known.name == at)
+                    .flat_map(|known| known.tests_may_import.iter())
+                    .filter(|name| tool(name));
+                for name in next {
+                    if !reached.contains(&name) {
+                        reached.push(name);
+                        pending.push(name);
+                    }
+                }
+            }
+            reached
+        };
+        for known in &table.tools {
+            let name = &known.name;
+            let mut circle: Vec<&String> = reach(name)
+                .into_iter()
+                .filter(|other| reach(other).contains(&name))
+                .collect();
+            circle.sort();
+            if circle.first() == Some(&name) {
+                self.refuse(
+                    &format!("tool.{name}"),
+                    &format!(
+                        "The tools {} list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
+                        quoted(&circle)
+                    ),
+                    "Take one of the tools out of another's `tests_may_import`, and move what both tests need into a crate the map lets each import.",
+                );
+            }
+        }
+    }
+}
+
 fn names<T>(entries: &[T], name: impl Fn(&T) -> &String) -> Vec<String> {
     entries.iter().map(|entry| name(entry).clone()).collect()
 }
@@ -302,8 +364,10 @@ mod tests {
     /// is not a kind; `hosts` added to what the layer `infrastructure` may
     /// import; `contexts` added to what `cli` may import, which it never
     /// imports; a row `extra` that the list of rows does not name; a context
-    /// that may import a layer of its own; and a crate's tests that name a
-    /// context misspelt.
+    /// that may import a layer of its own; a crate's tests that name a
+    /// context misspelt; the tool `xtask` in what `replay` may import; and
+    /// `replay-machine` in what `replay`'s tests may import, which closes a
+    /// circle with `replay` in those of `replay-machine`.
     ///
     /// Expected behavior:
     /// - each change gives one finding, and no other, its message asserted
@@ -315,7 +379,10 @@ mod tests {
     ///   `[row.extra]` is not named in `rows`, at line 60; `search` may import
     ///   `search.domain`, which is no layer of another context, at line 64; and
     ///   `tests_of` of `store-embedded` names `serch`, which is no context or
-    ///   layer of one, at line 109.
+    ///   layer of one, at line 109; `replay` names the tool `xtask` in
+    ///   `may_import`, at line 123; and `replay` and `replay-machine` list
+    ///   each other, one finding, at line 123, the section of the first by
+    ///   name.
     #[test]
     fn each_fault_of_a_map_that_reads_is_one_finding_at_its_section() {
         let cases = [
@@ -353,6 +420,16 @@ mod tests {
                 "\"plane.api\", \"search\"]",
                 "\"plane.api\", \"serch\"]",
                 "109: `tests_of` of `store-embedded` names `serch`, which is no context or layer of one.",
+            ),
+            (
+                "may_import = [\"kernel\", \"cel\", \"wire\"]",
+                "may_import = [\"kernel\", \"cel\", \"wire\", \"xtask\"]",
+                "123: `may_import` of `[tool.replay]` names the tool `xtask`, and a tool imports another in its tests alone.",
+            ),
+            (
+                "may_import = [\"kernel\", \"cel\", \"wire\"]",
+                "may_import = [\"kernel\", \"cel\", \"wire\"]\ntests_may_import = [\"replay-machine\"]",
+                "123: The tools `replay` and `replay-machine` list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
             ),
         ];
         for (old, new, expected) in cases {

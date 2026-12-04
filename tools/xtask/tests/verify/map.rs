@@ -224,6 +224,51 @@ fn map_002_a_tool_with_a_tests_only_list_has_no_bench() {
     );
 }
 
+/// `MAP-002`: a tool imports another tool in its tests alone, and no crate of a context's layer
+/// imports a tool.
+///
+/// Scenario: a planted workspace made from the case of a tool's tests, in which `replay-machine`
+/// depends on the tool `replay` in its library, its tests and its build script, and the embedded
+/// store, a crate of a context's layer, depends on `replay` in its tests.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three `MAP-002` findings: at the store's tests' dependency,
+///   `crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:13`, and at
+///   `replay-machine`'s library's and build script's, `tools/replay-machine/Cargo.toml:13` and
+///   `:21`; none at its tests'.
+#[test]
+fn map_002_a_tool_imports_a_tool_in_its_tests_alone_and_no_layer_imports_one() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tool-imports.txt")),
+        [
+            "[MAP-002] crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:13",
+            "[MAP-002] tools/replay-machine/Cargo.toml:13",
+            "[MAP-002] tools/replay-machine/Cargo.toml:21",
+        ]
+    );
+}
+
+/// `MAP-002`: a tool misnamed and with an example is told both in one run.
+///
+/// Scenario: the workspace of the example's case, with the package of `replay-machine` named
+/// `replay-machines`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `MAP-002` findings at `tools/replay-machine/Cargo.toml:1`: the package's name,
+///   then the example beside the list for its tests alone.
+#[test]
+fn map_002_a_misnamed_tool_with_an_example_is_told_both_at_once() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tests-alone-misnamed.txt")),
+        [
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+        ]
+    );
+}
+
 /// `MAP-003`: the clients' side never imports a context.
 ///
 /// Scenario: a planted workspace in which `client`, under the row `cli`,
