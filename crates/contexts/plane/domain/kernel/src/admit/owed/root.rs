@@ -10,7 +10,6 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::custody::named;
-use crate::admit::due;
 use crate::admit::entry::{admitted, refused, stating};
 use crate::admit::owed::{Rooting, owner, rooting, sent};
 use crate::admit::task::{self, Order, fallen};
@@ -20,17 +19,13 @@ use crate::saying::task as read;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::rules::Scope;
 use crate::shape::task::{Canceled, Ending, Task};
 
 /// Names every read a cancel of the root needs once its id is looked up: the chain at the seat it
 /// is made as, its role and what falls due on its registration, the message, the copies it opened
 /// and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    if made.seat.is_none() {
-        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
-    }
-    due::chained(made, principal, round);
+    super::sender_reads(made, principal, round);
     round.read::<kind::Message>(id.clone());
     round.read::<kind::Copies>(id.clone());
     round.read::<kind::Revision>(());
@@ -63,16 +58,13 @@ pub fn cancel(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     if made.seat.is_none() {
-        if let Some(refusal) = owner::seatless(made, principal, round)? {
-            return Ok(refusal);
-        }
-        let sender = copies(id, round)?
-            .first()
-            .and_then(|copy| crate::parties::principal(&read::envelope(copy).source.author));
-        return owner::against(
+        return owner::unrooted(
+            made,
             principal,
+            id,
             sender,
             "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
+            round,
         );
     }
     let Rooting {
@@ -148,4 +140,16 @@ fn copies<'r>(id: &Id, round: &mut Round<'r>) -> Result<&'r [Task], Stop> {
         )));
     }
     Ok(opened)
+}
+
+/// Returns the principal that sent the copies the message `id` opened, where it opened any.
+///
+/// # Errors
+///
+/// As [`copies`].
+fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
+    let opened = copies(id, round)?;
+    Ok(opened
+        .first()
+        .and_then(|copy| crate::parties::principal(&read::envelope(copy).source.author)))
 }

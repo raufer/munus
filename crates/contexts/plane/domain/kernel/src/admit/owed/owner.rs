@@ -97,3 +97,23 @@ pub(super) fn against(
     }
     Ok(refused("not_owed", None))
 }
+
+/// Returns the refusal of a cancel made as no seat of the root `id` of copies, a message or a set,
+/// whose sender `sender` reads: as [`seatless`], then as [`against`] in `own`.
+///
+/// # Errors
+///
+/// As [`seatless`], `sender` and [`against`].
+pub(super) fn unrooted<'r>(
+    made: &Made,
+    principal: &Principal,
+    id: &Id,
+    sender: fn(&Id, &mut Round<'r>) -> Result<Option<&'r Principal>, Stop>,
+    own: &'static str,
+    round: &mut Round<'r>,
+) -> Result<Verdict, Stop> {
+    if let Some(refusal) = seatless(made, principal, round)? {
+        return Ok(refusal);
+    }
+    against(principal, sender(id, round)?, own)
+}

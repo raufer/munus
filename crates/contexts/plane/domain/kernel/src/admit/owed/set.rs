@@ -18,7 +18,6 @@ use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::rules::Scope;
 use crate::shape::saying::{Ending, Set};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
@@ -26,10 +25,7 @@ use crate::shape::saying::{Ending, Set};
 /// falls due on its registration, the set, what waits on it and the revision; and once the set is
 /// known to hold copies, the copies of its root.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    if made.seat.is_none() {
-        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
-    }
-    due::chained(made, principal, round);
+    super::sender_reads(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
@@ -154,18 +150,13 @@ pub fn cancel(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     if made.seat.is_none() {
-        if let Some(refusal) = owner::seatless(made, principal, round)? {
-            return Ok(refusal);
-        }
-        let Some(found) = round.need::<kind::Set>(id.clone())? else {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "an act on a set that does not exist",
-            )));
-        };
-        return owner::against(
+        return owner::unrooted(
+            made,
             principal,
-            Some(owing::sender(found).1),
+            id,
+            sender,
             "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
+            round,
         );
     }
     let Named {
@@ -210,4 +201,18 @@ pub fn cancel(
         round,
     )?;
     Ok(fallen.carried(closes.after(entry)))
+}
+
+/// Returns the principal that sent the set `id`.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the set is not known; [`Stop::NotBuilt`] for a set that does not exist.
+fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
+    let Some(found) = round.need::<kind::Set>(id.clone())? else {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a set that does not exist",
+        )));
+    };
+    Ok(Some(owing::sender(found).1))
 }
