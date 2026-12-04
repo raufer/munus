@@ -6,7 +6,7 @@ use kernel::acts::{Answering, Asking, Made, Stated};
 use kernel::saying::ask::{Addition, Answer, Ask, Member};
 use kernel::saying::parent::Said;
 use kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Space, Time};
-use kernel::shape::saying::{Line, SetDefault};
+use kernel::shape::saying::{ClosingRule, SetDefault};
 use kernel::shape::seats::Seat;
 use serde_json::{Map, Value, json};
 
@@ -69,7 +69,7 @@ fn an_ask_an_addition_and_an_answer_are_the_kernel_s() {
                 Member::Name(Name("bo".to_owned()))
             ],
             escalation: vec![Member::Seat(agent("di"))],
-            line: Line::Majority,
+            line: ClosingRule::Majority,
             deadline: Some(Time(100)),
             default: SetDefault::Escalate,
             turn: Some(Said::Turn(Name("u".to_owned()))),
@@ -129,7 +129,7 @@ fn an_answer_s_target_is_read_by_the_fact_held_under_its_id() {
             content: Digest("q".to_owned()),
             expected: vec![Member::Seat(agent("cy"))],
             escalation: Vec::new(),
-            line: Line::One,
+            line: ClosingRule::One,
             deadline: None,
             default: SetDefault::Stop,
             turn: None,

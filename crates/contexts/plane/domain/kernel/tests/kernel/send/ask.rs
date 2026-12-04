@@ -16,7 +16,7 @@ use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Capacity, Party};
 use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
-use munus_kernel::shape::saying::{Asked, Counted, Line, Of, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{Asked, ClosingRule, Counted, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
 
@@ -26,7 +26,7 @@ use crate::talk::{kinds, made, name, principal, scope, seat};
 
 /// An ask of `content` by its author to `to`, expecting `expected`, under `line`, with no
 /// escalation, deadline, turn or budget, its default `stop`.
-fn asking(to: &Seat, expected: &[Member], line: Line) -> Ask {
+fn asking(to: &Seat, expected: &[Member], line: ClosingRule) -> Ask {
     Ask {
         to: to.clone(),
         content: Digest("q".to_owned()),
@@ -107,7 +107,7 @@ fn an_ask_opens_its_set_and_no_task_and_is_served_at_the_seat_it_is_to_alone() {
     let mut world = World::new(&AGENTS, &[]);
     let bo = seat("agent", "bo");
     world.now = Time(50);
-    let mut ask = asking(&bo, &members(&["cy", "di"]), Line::All);
+    let mut ask = asking(&bo, &members(&["cy", "di"]), ClosingRule::All);
     ask.escalation = members(&["bo"]);
     ask.default = SetDefault::Proceed;
 
@@ -157,7 +157,7 @@ fn an_ask_opens_its_set_and_no_task_and_is_served_at_the_seat_it_is_to_alone() {
             id("message-1"),
             seat("agent", "ana"),
             principal("ana"),
-            Line::All,
+            ClosingRule::All,
             Of::Ask(Asked {
                 expected: vec![seat("agent", "cy"), seat("agent", "di")],
                 escalation: vec![bo.clone()],
@@ -202,7 +202,11 @@ fn an_ask_names_its_reads_in_its_first_half() {
     let rounds = world.rounds(
         "ana",
         Some(seat("agent", "ana")),
-        stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One)),
+        stated(asking(
+            &seat("agent", "bo"),
+            &members(&["cy"]),
+            ClosingRule::One,
+        )),
     );
 
     assert_eq!(
@@ -260,48 +264,48 @@ fn ordered() -> Vec<(&'static str, Ask, Refusal)> {
         ask.budget = vec![(Meter(name("money")), Amount(1))];
         ask
     };
-    let mut escalated = asking(&bo, &members(&["cy"]), Line::KOfN(3));
+    let mut escalated = asking(&bo, &members(&["cy"]), ClosingRule::KOfN(3));
     escalated.escalation = members(&["cy"]);
     vec![
         (
             "bo",
-            asking(&bo, std::slice::from_ref(&bo_named), Line::One),
+            asking(&bo, std::slice::from_ref(&bo_named), ClosingRule::One),
             refusal("not_holder"),
         ),
         (
             "ana",
-            asking(&bo, &[agnt.clone(), bo_named], Line::One),
+            asking(&bo, &[agnt.clone(), bo_named], ClosingRule::One),
             undeclared(&[]),
         ),
         (
             "ana",
-            asking(&bo, &[agnt], Line::One),
+            asking(&bo, &[agnt], ClosingRule::One),
             undeclared(&["agent"]),
         ),
         (
             "ana",
-            asking(&seat("agnt", "bo"), &members(&["cy"]), Line::One),
+            asking(&seat("agnt", "bo"), &members(&["cy"]), ClosingRule::One),
             undeclared(&["agent"]),
         ),
         (
             "ana",
-            asking(&bo, &members(&["cy", "cy"]), Line::KOfN(3)),
+            asking(&bo, &members(&["cy", "cy"]), ClosingRule::KOfN(3)),
             refusal("selection_repeats"),
         ),
         ("ana", escalated, refusal("selection_repeats")),
         (
             "ana",
-            budgeted(asking(&bo, &members(&["cy", "di"]), Line::KOfN(3))),
+            budgeted(asking(&bo, &members(&["cy", "di"]), ClosingRule::KOfN(3))),
             refusal("line_past_copies"),
         ),
         (
             "ana",
-            budgeted(asking(&bo, &members(&["cy", "di"]), Line::KOfN(0))),
+            budgeted(asking(&bo, &members(&["cy", "di"]), ClosingRule::KOfN(0))),
             refusal("line_below_one"),
         ),
         (
             "ana",
-            budgeted(asking(&bo, &members(&["cy"]), Line::All)),
+            budgeted(asking(&bo, &members(&["cy"]), ClosingRule::All)),
             refusal("budget_without_task"),
         ),
     ]
@@ -320,9 +324,9 @@ fn ordered() -> Vec<(&'static str, Ask, Refusal)> {
 #[test]
 fn an_ask_s_line_is_held_to_its_expected_set_alone() {
     let cases = [
-        (vec!["cy"], Line::One),
-        (vec!["cy"], Line::KOfN(1)),
-        (vec!["cy", "di"], Line::KOfN(2)),
+        (vec!["cy"], ClosingRule::One),
+        (vec!["cy"], ClosingRule::KOfN(1)),
+        (vec!["cy", "di"], ClosingRule::KOfN(2)),
     ];
     for (points, line) in cases {
         let mut world = World::new(&AGENTS, &[]);
@@ -350,7 +354,13 @@ fn an_ask_s_line_is_held_to_its_expected_set_alone() {
 /// - in a capacity, it stops on an act in a capacity it names.
 #[test]
 fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
-    let ask = || stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One));
+    let ask = || {
+        stated(asking(
+            &seat("agent", "bo"),
+            &members(&["cy"]),
+            ClosingRule::One,
+        ))
+    };
     let with = |lines: &[&str], charter: Vec<Clause>| {
         let mut world = World::new(&AGENTS, &[]);
         world.lines = lines.iter().map(|line| name(line)).collect();

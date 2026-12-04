@@ -9,7 +9,7 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::Time;
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::saying::{Ending, Line, Rest, Set};
+use munus_kernel::shape::saying::{ClosingRule, Ending, Rest, Set};
 use munus_kernel::shape::task::{Canceled, Ending as Ended};
 use munus_kernel::shape::turn::{Item, Served};
 
@@ -28,8 +28,8 @@ use crate::talk::seat;
 /// - it stops as a joined message that states a line.
 #[test]
 fn a_joined_message_that_states_a_line_stops_as_not_built() {
-    let mut world = under(Line::One, Rest::Cancel);
-    let mut said = lined(&review(), 1, Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
+    let mut said = lined(&review(), 1, ClosingRule::One, Rest::Cancel);
     if let Stated::Send(send) = &mut said {
         send.about = Some(id("task-1"));
     }
@@ -59,12 +59,12 @@ fn a_joined_message_that_states_a_line_stops_as_not_built() {
 #[test]
 fn a_line_over_one_copy_past_the_copies_or_below_one_is_refused_after_the_places() {
     let rows = [
-        (1, Line::One, Some("line_over_one_copy")),
-        (1, Line::KOfN(0), Some("line_over_one_copy")),
-        (2, Line::KOfN(3), Some("line_past_copies")),
-        (2, Line::KOfN(0), Some("line_below_one")),
-        (3, Line::KOfN(5), Some("more_copies_than_places")),
-        (2, Line::KOfN(2), None),
+        (1, ClosingRule::One, Some("line_over_one_copy")),
+        (1, ClosingRule::KOfN(0), Some("line_over_one_copy")),
+        (2, ClosingRule::KOfN(3), Some("line_past_copies")),
+        (2, ClosingRule::KOfN(0), Some("line_below_one")),
+        (3, ClosingRule::KOfN(5), Some("more_copies_than_places")),
+        (2, ClosingRule::KOfN(2), None),
     ];
 
     for (copies, line, code) in rows {
@@ -102,7 +102,7 @@ fn a_line_over_one_copy_past_the_copies_or_below_one_is_refused_after_the_places
 /// - cy's second cancel is refused `closed`.
 #[test]
 fn a_cancel_of_the_set_ends_every_copy_whatever_its_rest_once_by_its_sender() {
-    let mut world = under(Line::One, Rest::Detach);
+    let mut world = under(ClosingRule::One, Rest::Detach);
     takes(&mut world, "ana", "task-1");
     let cancel = || Stated::Cancel(Canceling::Set(id("set-1")));
 
@@ -165,7 +165,7 @@ fn a_cancel_of_the_set_ends_every_copy_whatever_its_rest_once_by_its_sender() {
 /// - cy's is refused `cancel_the_root`, open or closed, and `task-1` stays open after the first.
 #[test]
 fn a_cancel_of_a_copy_under_a_line_is_refused_cancel_the_root() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     let cancel = |task: &str| Stated::Cancel(Canceling::Task(id(task)));
 
     let stranger = world.act("bo", Some(seat("agent", "bo")), cancel("task-1"));
@@ -196,7 +196,7 @@ fn a_cancel_of_a_copy_under_a_line_is_refused_cancel_the_root() {
 /// - cy's cancel of `message-1` stops as one naming the message of copies under a line.
 #[test]
 fn an_amend_of_a_copy_and_a_cancel_naming_the_message_under_a_line_stop_as_not_built() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     let amend = || {
         Stated::Amend(Amend {
             task: id("task-1"),

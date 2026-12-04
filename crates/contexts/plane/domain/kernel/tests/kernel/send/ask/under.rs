@@ -10,7 +10,7 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Digest, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::saying::{Line, Of, Set};
+use munus_kernel::shape::saying::{ClosingRule, Of, Set};
 use munus_kernel::shape::seats::{Breaks, Lease};
 
 use super::{asking, id, members, set, stated};
@@ -32,7 +32,11 @@ use crate::talk::{name, seat};
 /// - the plane's `end`, `lapsed`, is the last entry recorded, and the ask's set stays open.
 #[test]
 fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are_refused() {
-    let again = stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One));
+    let again = stated(asking(
+        &seat("agent", "bo"),
+        &members(&["cy"]),
+        ClosingRule::One,
+    ));
     let added = Stated::Ask(Asking::Addition(Addition {
         set: id("set-1"),
         members: members(&["di"]),
@@ -50,7 +54,11 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
         by(
             &mut world,
             "ana",
-            stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One)),
+            stated(asking(
+                &seat("agent", "bo"),
+                &members(&["cy"]),
+                ClosingRule::One,
+            )),
         )
         .unwrap()
         .unwrap();
@@ -99,7 +107,11 @@ fn a_cancel_of_an_ask_after_its_author_s_registration_lapsed_is_refused_not_hold
     by(
         &mut world,
         "ana",
-        stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One)),
+        stated(asking(
+            &seat("agent", "bo"),
+            &members(&["cy"]),
+            ClosingRule::One,
+        )),
     )
     .unwrap()
     .unwrap();
@@ -166,7 +178,7 @@ fn an_ask_made_in_a_turn_has_its_turn_s_task_as_its_parent() {
         Stated::Take(Taking::Task(id("task-1"))),
     );
     world.pull("bo", &bo, "w", &[&id("task-1")]);
-    let mut ask = asking(&seat("agent", "cy"), &members(&["cy"]), Line::One);
+    let mut ask = asking(&seat("agent", "cy"), &members(&["cy"]), ClosingRule::One);
     ask.turn = Some(Turned::Turn(name("w")));
 
     let came = by(&mut world, "bo", stated(ask));

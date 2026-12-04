@@ -20,7 +20,7 @@ use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Capacity, Party, Selection};
 use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
-use munus_kernel::shape::saying::{Line, Rest, SetDefault};
+use munus_kernel::shape::saying::{ClosingRule, Rest, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
 
@@ -30,7 +30,12 @@ use crate::talk::{kinds, made, name, scope, seat};
 
 /// A send of `x` to the selection of `seats`, under `line` where it states one, giving each task
 /// `budget` on `money` where it is above 0, under `turn`.
-fn selected(seats: &[Seat], line: Option<Line>, budget: i64, turn: Option<Turned>) -> Stated {
+fn selected(
+    seats: &[Seat],
+    line: Option<ClosingRule>,
+    budget: i64,
+    turn: Option<Turned>,
+) -> Stated {
     Stated::Send(Send {
         to: Addressed::Selection(seats.to_vec()),
         content: Digest(format!("x {budget}")),
@@ -296,7 +301,7 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 #[test]
 fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_line() {
     let mut world = World::new(&AGENTS, &[]);
-    let below = Some(Line::KOfN(0));
+    let below = Some(ClosingRule::KOfN(0));
     let many: Vec<Seat> = (0..=10_000)
         .map(|n| seat("agent", &format!("s{n}")))
         .collect();
