@@ -86,17 +86,17 @@ def test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_a
     as; one held by another seat of the same principal is what it acts on, and its end is left to the plane.
 
     Scenario: `lock`, of two places, with a term of 100 and a delay of 50; cy takes `lock/x` as `agent/cy` at 0, and di
-    as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as `agent/cy`, and then as `agent/cy-2`
+    as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as `agent/cy-2`, and then as `agent/cy`
     (§3.2, §8.1, "Whose before what").
 
     Expected behavior:
     - each take is refused `full`, the ended hold's delay keeping its place beside di's;
-    - made as `agent/cy`, the refusal keeps that hold's end, `expired`, due at 100;
-    - made as `agent/cy-2`, the refusal keeps nothing.
+    - made as `agent/cy-2`, the refusal keeps nothing, so the end is still due;
+    - made as `agent/cy`, the refusal keeps that hold's end, `expired`, due at 100.
     """
     w, b = locked()
-    assert kept(S.take, w, "cy", "lock", "x", as_seat=CY) == ("full", [("end", b, "expired", 100)])
     assert kept(S.take, w, "cy", "lock", "x", as_seat=("agent", "cy-2")) == ("full", [])
+    assert kept(S.take, w, "cy", "lock", "x", as_seat=CY) == ("full", [("end", b, "expired", 100)])
 
 
 def test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold():
