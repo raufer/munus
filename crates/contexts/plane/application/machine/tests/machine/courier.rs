@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The courier's loop through the machines of two spaces on one store (§8.2): one pass over each
+//! space the due list names, safe to make twice; a space whose pass stops, alone; a list read to
+//! its limit; and a pass whose commit's answer is lost, or whose head another writer moved, which
+//! records nothing twice. The clock is the test's own.
+
+use kernel::acts::{Stated, Taking};
+use kernel::seats::take::Take;
+use kernel::shape::ledger::{Name, Space, Time};
+use kernel::shape::seats::Seat;
+use munus_machine::courier::{Passed, Passes};
+use munus_machine::{Admission, Failed, Machine, Pass};
+use store_suite::Point as Lost;
+
+use crate::moving::{Point, Shared};
+use crate::space::{Store, World, agent, answered, declare, declare_for, lines, send};
+
+/// The second space's name.
+const PLAY: &str = "play";
+
+/// The seat of the role `agent` at `point` in the space `play`.
+fn played(point: &str) -> Seat {
+    Seat {
+        space: Space(Name(PLAY.to_owned())),
+        role: Name("agent".to_owned()),
+        point: Name(point.to_owned()),
+    }
+}
+
+/// `send` with a deadline of `deadline`.
+fn by(mut stated: Stated, deadline: u64) -> Stated {
+    if let Stated::Send(send) = &mut stated {
+        send.deadline = Some(Time(deadline));
+    }
+    stated
+}
+
+/// Two spaces on one store, `work` and `play`, in each of which the owner declared `agent`, bo and
+/// ana each took its seat, and ana sent bo `status?`: in `work` with a deadline of 5, and in
+/// `play` with a deadline of 8, its role's holds ending after `term` where one is given; all at 0.
+fn two(name: &str, term: Option<u64>) -> (World, Machine<Store, Shared>) {
+    let mut world = World::new(name, lines());
+    let play = world.serving(PLAY);
+    for (who, seat, stated) in [
+        ("owner", None, declare()),
+        ("bo", None, take(agent("bo"))),
+        ("ana", None, take(agent("ana"))),
+        (
+            "ana",
+            Some(agent("ana")),
+            by(send(agent("bo"), "status?"), 5),
+        ),
+    ] {
+        assert!(matches!(
+            world.act(who, seat, stated),
+            Ok(Admission::Landed { .. })
+        ));
+    }
+    for (who, seat, stated) in [
+        ("owner", None, declare_for(term)),
+        ("bo", None, take(played("bo"))),
+        ("ana", None, take(played("ana"))),
+        (
+            "ana",
+            Some(played("ana")),
+            by(send(played("bo"), "status?"), 8),
+        ),
+    ] {
+        let came = world.act_in(&play, PLAY, who, seat, stated);
+        assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+    }
+    (world, play)
+}
+
+/// A take of `seat` in its taker's own name.
+fn take(seat: Seat) -> Stated {
+    Stated::Take(Taking::Seat(Take {
+        seat,
+        incarnation: None,
+    }))
+}
+
+/// Each space's name and whether its pass landed, was quiet, or what it stopped or failed at.
+fn told(passes: &Passes) -> Vec<(String, String)> {
+    (passes.spaces.iter())
+        .map(|Passed { space, pass }| {
+            let came = match pass {
+                Ok(Pass::Landed { .. }) => "landed".to_owned(),
+                Ok(Pass::Quiet) => "quiet".to_owned(),
+                Err(failed) => format!("{failed:?}"),
+            };
+            (space.0.0.clone(), came)
+        })
+        .collect()
+}
+
+/// The pair of `space` and `came`, owned.
+fn pair(space: &str, came: &str) -> (String, String) {
+    (space.to_owned(), came.to_owned())
+}
+
+/// One pass over the spaces lands what is due in each, in the order the due list names them, and a
+/// pass after it finds nothing due and writes nothing.
+///
+/// Scenario: in `work` ana sent bo a task due at 5, and in `play` one due at 8, both on one store;
+/// the courier's loop passes at 10 over the two machines, and again at once (§8.2).
+///
+/// Expected behavior:
+/// - the first pass lands `work` and then `play`, the list read short of its limit;
+/// - each space's ledger gains one entry, the plane's `end` of its task;
+/// - the second pass names no space, and neither ledger changes.
+#[test]
+fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
+    let (world, play) = two("passes", None);
+    let (work_before, play_before) = (world.ledger(), world.ledger_in(PLAY));
+    world.at(10);
+
+    let first = world.courier(&[&world.machine, &play], 100).unwrap();
+    let (work_after, play_after) = (world.ledger(), world.ledger_in(PLAY));
+    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+
+    assert_eq!(told(&first), [pair("work", "landed"), pair(PLAY, "landed")]);
+    assert!(!first.more);
+    assert_eq!(
+        (work_after.len(), play_after.len()),
+        (work_before.len() + 1, play_before.len() + 1)
+    );
+    assert_eq!(second, Passes::default());
+    assert_eq!(
+        (world.ledger(), world.ledger_in(PLAY)),
+        (work_after, play_after)
+    );
+}
+
+/// A space whose pass meets what the machine has not built stops alone: the other space's pass
+/// lands, and the stopped space writes nothing, now or at the next pass.
+///
+/// Scenario: as above, but `play`'s holds end after a term of 3, an end the machine does not
+/// commit (it answers no `Sourced`); the loop passes at 10, and again at once (§8.2).
+///
+/// Expected behavior:
+/// - the first pass stops `play`, named first as its holds fell due first, and lands `work`;
+/// - the second stops `play` again and names nothing else;
+/// - `play`'s ledger never changes.
+#[test]
+fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
+    let (world, play) = two("stopped", Some(3));
+    let play_before = world.ledger_in(PLAY);
+    world.at(10);
+
+    let first = world.courier(&[&world.machine, &play], 100).unwrap();
+    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+
+    let stopped = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
+    assert_eq!(told(&first), [pair(PLAY, stopped), pair("work", "landed")]);
+    assert_eq!(told(&second), [pair(PLAY, stopped)]);
+    assert_eq!(world.ledger_in(PLAY), play_before);
+}
+
+/// A due list read to its limit says more may wait, and the passes after it reach the rest.
+///
+/// Scenario: as in the first test; the loop passes at 10 three times, its list read to one item
+/// each time (§8.2).
+///
+/// Expected behavior:
+/// - the first pass lands `work` alone, and says more may wait;
+/// - the second lands `play`, and says so too, its list full again;
+/// - the third names no space, and says nothing waits.
+#[test]
+fn a_list_read_to_its_limit_says_more_may_wait_and_the_next_passes_reach_it() {
+    let (world, play) = two("limited", None);
+    world.at(10);
+
+    let passes: Vec<Passes> = (0..3)
+        .map(|_| world.courier(&[&world.machine, &play], 1).unwrap())
+        .collect();
+
+    let seen: Vec<_> = passes
+        .iter()
+        .map(|passes| (told(passes), passes.more))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (vec![pair("work", "landed")], true),
+            (vec![pair(PLAY, "landed")], true),
+            (Vec::new(), false),
+        ]
+    );
+}
+
+/// A pass whose commit's answer is lost is unsure, and the pass after it finds its step landed:
+/// the end is recorded once.
+///
+/// Scenario: as in the first test; the answer to `work`'s next commit is lost; the loop passes at
+/// 10, and again at once (§8.2; §9, clause 3).
+///
+/// Expected behavior:
+/// - the first pass is unsure for `work` and lands `play`;
+/// - the second names no space;
+/// - `work`'s ledger holds the `end` of `task-1` once.
+#[test]
+fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
+    let (world, play) = two("lost", None);
+    world.machine.store().inner().arm(Lost::BeforeTheAnswer);
+    world.at(10);
+
+    let first = world.courier(&[&world.machine, &play], 100).unwrap();
+    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+
+    assert_eq!(
+        told(&first),
+        [pair("work", "Unsure(Unavailable)"), pair(PLAY, "landed")]
+    );
+    assert_eq!(second, Passes::default());
+    let ends = (world.ledger().iter())
+        .filter(|entry| entry.id.0.starts_with("end:task-1"))
+        .count();
+    assert_eq!(ends, 1);
+}
+
+/// A pass whose head another writer moved before its commit decides again from the store, finds
+/// what the other recorded, and records nothing twice.
+///
+/// Scenario: as in the first test; just before `work`'s commit, another machine serving `work` on
+/// the same store passes over it; the loop passes at 10 (§8.2).
+///
+/// Expected behavior:
+/// - the loop's pass of `work` is quiet, and `play` lands;
+/// - `work`'s ledger holds the `end` of `task-1` once, the other writer's.
+#[test]
+fn a_pass_another_writer_beat_decides_again_and_records_nothing_twice() {
+    let (world, play) = two("raced", None);
+    let other = world.another();
+    world.machine.store().arm(Point::Commit, move || {
+        assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
+    });
+    world.at(10);
+
+    let passes = world.courier(&[&world.machine, &play], 100).unwrap();
+
+    assert_eq!(told(&passes), [pair("work", "quiet"), pair(PLAY, "landed")]);
+    let ends = (world.ledger().iter())
+        .filter(|entry| entry.id.0.starts_with("end:task-1"))
+        .count();
+    assert_eq!(ends, 1);
+}
+
+/// A space the due list names that no machine given serves is a fault of its own, and the other
+/// spaces pass.
+///
+/// Scenario: as in the first test; the loop passes at 10 with `work`'s machine alone (§8.2).
+///
+/// Expected behavior:
+/// - `work` lands, and `play` is told as a fault that names it, its ledger unchanged.
+#[test]
+fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
+    let (world, _) = two("unserved", None);
+    let play_before = world.ledger_in(PLAY);
+    world.at(10);
+
+    let passes = world.courier(&[&world.machine], 100).unwrap();
+
+    let unserved = Failed::Fault(
+        "the space `play` has something due, and no machine given serves it".to_owned(),
+    );
+    assert_eq!(told(&passes)[0], pair("work", "landed"));
+    assert_eq!(passes.spaces[1].pass, Err(unserved));
+    assert_eq!(world.ledger_in(PLAY), play_before);
+}

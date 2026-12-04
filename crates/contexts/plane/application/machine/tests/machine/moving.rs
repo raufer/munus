@@ -14,8 +14,8 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Error, Kept, Ledger,
-    MemoryAnchor, Read, SeatHead, Step, Summed, Work,
+    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
+    Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Work,
 };
 
 /// Where the other writer comes in.
@@ -166,6 +166,12 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
         self.reach(Call::Commit);
         self.store.commit(step)
+    }
+}
+
+impl<S: Courier> Courier for Moving<S> {
+    fn due(&self, by: Time, limit: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+        self.store.due(by, limit)
     }
 }
 
