@@ -9,11 +9,14 @@
 use kernel::project::Thing;
 use kernel::shape::ledger::{Id, Time};
 use kernel::shape::machine::Referred;
-use munus_machine::{Admission, Failed};
+use kernel::shape::rules::{Bound, Line};
+use munus_machine::{Admission, Failed, Standing};
 use store::Error;
 
 use crate::moving::Point;
-use crate::space::{World, agent, answered, declare, lines, made, principal, register, send};
+use crate::space::{
+    DAY, World, agent, answered, declare, lines, made, name, principal, register, send,
+};
 
 /// A space where the owner declared `agent` and `bo` and `ana` each took a seat of it.
 fn seated(name: &str) -> World {
@@ -94,6 +97,66 @@ fn a_writer_between_the_time_and_the_first_read_decides_again() {
     };
     let entry = verdict.act.unwrap();
     assert_eq!((entry.revision.0, entry.time), (5, Time(200)));
+}
+
+/// A sum read at a moved head decides the act again, as every other read does: a decision never
+/// mixes what it read before another writer's step with a sum read after it.
+///
+/// Scenario: under the `repeats` line and a pair's line of 1 a day, at 100, as `ana` sends
+/// `status?` to `agent/bo`, another machine, at the same time, commits her own send of `status?`
+/// to `agent/bo`, after her conversation read the count `repeats` reads and before it reads the
+/// pair's sum (§6.7, §8.1: repeats before the limit for a pair).
+///
+/// Expected behavior:
+/// - her send is refused `repeat`, decided again after the other: a sum read past the head the
+///   count was read at, and kept, would refuse it `pair`.
+#[test]
+fn a_sum_read_at_a_moved_head_decides_again() {
+    let mut standing = lines();
+    standing.push(Standing {
+        guard: name("limit for a pair"),
+        line: Line {
+            bound: Bound::PerWindow {
+                count: 1,
+                window: Time(DAY),
+            },
+        },
+    });
+    let mut world = World::new("summed", standing);
+    for (who, stated) in [
+        ("owner", declare()),
+        ("bo", register("bo")),
+        ("ana", register("ana")),
+    ] {
+        assert!(matches!(
+            world.act(who, None, stated),
+            Ok(Admission::Landed { .. })
+        ));
+    }
+    world.at(100);
+    let another = world.another();
+    world.machine.store().arm(Point::Sum, move || {
+        let other = made(
+            "ana",
+            Some(agent("ana")),
+            "ana's other send",
+            send(agent("bo"), "status?"),
+        );
+        assert!(matches!(
+            answered(another.admit(&principal("ana"), &other, b"")),
+            Ok(Admission::Landed { .. })
+        ));
+    });
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    let Ok(Admission::Refused { verdict, .. }) = sent else {
+        panic!("not refused: {sent:?}");
+    };
+    assert_eq!(
+        verdict.act.map_err(|refusal| refusal.code.0),
+        Err("repeat".to_owned())
+    );
 }
 
 /// An advance of the anchor that another writer passed decides the act again: the other's step

@@ -7,13 +7,16 @@
 
 mod holds;
 mod reads;
+mod rules;
 
 use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
-use kernel::shape::ledger::{Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time, Window,
+};
 use kernel::shape::parties::Attributes;
-use kernel::shape::rules::Scope;
+use kernel::shape::rules::{Clause, Scope};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::{Hold, Role};
 use store::{Anchor, Beside, Ledger};
@@ -55,9 +58,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Overlapping(region) => self.overlapping(asking, region, known).await?,
             Question::Held(seat) => self.held(asking, seat, known).await?,
             Question::Role(name) => self.role(asking, name, known).await?,
-            Question::Rules(key) => known.put::<kind::Rules>(key.clone(), self.setting.clauses()),
+            Question::Rules(key) => self.rules(asking, key, known).await?,
             Question::Measure(key) => self.measure(asking, key, known).await?,
             Question::Without(key) => self.without(asking, key, known).await?,
+            Question::Sum(key) => self.summed(asking, key, known).await?,
             Question::Task(id) => {
                 self.by_id::<kind::Task, _>(asking, id, known, |fact| task::of(&fact).cloned())
                     .await?;
@@ -92,7 +96,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
-            | Question::Sum(_)
             | Question::Sourced(_)
             | Question::Waiting(_)
             | Question::Budget(_)
@@ -158,6 +161,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
+    /// Answers one group of a measure over a window read at a time: the store's sum of what the
+    /// space's steps appended to it in the window (§1.4).
+    async fn summed(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Measure, Vec<Grouped>, Window, Time),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (measure, group, window, now) = key;
+        let summed = (self.store)
+            .sum(&self.setting.space, measure, group, *window, *now)
+            .await?;
+        asking.pin(summed.era, summed.head)?;
+        known.put::<kind::Sum>(key.clone(), summed.sum);
+        Ok(())
+    }
+
     /// The store's count of one group of a measure over live facts at `now`, leaving out
     /// `without` where it names a fact.
     async fn counted(
@@ -168,7 +188,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         now: Time,
         without: Option<&Id>,
     ) -> Result<i64, Halt> {
-        let window = self.setting.window(measure);
+        let window = self.window(asking, measure).await?;
         let counted = (self.store)
             .counted(&self.setting.space, (measure, group), window, now, without)
             .await?;
@@ -285,7 +305,8 @@ pub(crate) fn as_hold(fact: Fact) -> Option<Hold> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -298,7 +319,8 @@ pub(crate) fn as_role(fact: Fact) -> Option<Role> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -311,7 +333,8 @@ pub(crate) fn as_message(fact: Fact) -> Option<Message> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -323,6 +346,21 @@ fn as_gated(fact: Fact) -> Option<Gated> {
         | Fact::Hold(_)
         | Fact::Message(_)
         | Fact::Task(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
+    }
+}
+
+/// The clause a fact is, where it is one.
+pub(crate) fn as_clause(fact: Fact) -> Option<Clause> {
+    match fact {
+        Fact::Clause(clause) => Some(clause),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_) => None,
     }

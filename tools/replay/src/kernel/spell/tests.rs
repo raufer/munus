@@ -14,7 +14,7 @@ use super::made;
 use crate::driver::Built;
 
 /// Returns what the kernel's act of `step` states, or the words of what is not built.
-fn stated(step: &Value) -> Result<Stated, String> {
+pub(super) fn stated(step: &Value) -> Result<Stated, String> {
     let step: Map<String, Value> = step.as_object().cloned().unwrap_or_default();
     match made(&step, &Space(Name("kit".to_owned())), "act-1") {
         Built::Answered(made) => Ok(made.stated),

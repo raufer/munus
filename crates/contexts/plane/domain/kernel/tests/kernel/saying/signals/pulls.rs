@@ -68,7 +68,8 @@ fn registration(world: &World, who: &str, at: &Seat) -> Id {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
         .expect("a registration")
 }

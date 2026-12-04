@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use kernel::shape::ask::{Answers, Asked, Decider, Question, decide};
 use kernel::shape::ledger::{Bookmark, Name, Space, Time};
 use kernel::shape::parties::Principal;
+use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
 
 use crate::machine::{Failed, Machine};
@@ -66,6 +67,9 @@ pub(crate) struct Asking<'a> {
     pub(crate) pinned: Option<(Era, Bookmark)>,
     /// The most ids of each kind handed, by the kind's word.
     pub(crate) handed: BTreeMap<Name, u32>,
+    /// The clauses of the charter the store holds for the space, once a question read them: one
+    /// read of each for the conversation, at its one head, whatever questions need them.
+    pub(crate) charter: Option<Vec<Clause>>,
 }
 
 impl Asking<'_> {
@@ -142,6 +146,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             anchored,
             pinned: None,
             handed: BTreeMap::new(),
+            charter: None,
         };
         Ok(match self.rounds::<D>(happened, &mut asking).await? {
             Rounds::Gave(output, known) => Conversed::Gave {

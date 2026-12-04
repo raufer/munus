@@ -33,7 +33,7 @@ pub fn keyed(space: &Kernel) -> impl Iterator<Item = (&Id, &Fact, Keys)> {
 #[must_use]
 fn window(space: &Kernel, measure: &Measure) -> Option<Window> {
     (*measure == guards::repeats())
-        .then(|| space.start.repeats())
+        .then(|| space.repeats())
         .flatten()
         .map(Window::Rolling)
 }

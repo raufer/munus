@@ -3,8 +3,10 @@
 //! expected set until the close. The set is a fact it names, so its close at its deadline is
 //! recorded first (step 4); then it is its asker's, as the seat it asked as, and the set must be
 //! open; its members are seats, each once among those it adds, and no role of theirs is looked up,
-//! as the reference model has it. Its entry states `add` and names the set, and its receipt is the
-//! set.
+//! as the reference model has it. Each member it adds counts against the rate and the burst when
+//! it is added (§6.7), and the addition counts once against the limit for a pair of the asker's
+//! seat with itself, as the reference model counts it. Its entry states `add` and names the set,
+//! and its receipt is the set.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -15,6 +17,7 @@ use crate::admit::owed::{self, set::Named};
 use crate::admit::send::ask::guarded;
 use crate::ledger::order::next;
 use crate::parties::capacity::InCapacity;
+use crate::rules::messages::{self, Sent};
 use crate::saying::ask::{self, Addition};
 use crate::saying::selection;
 use crate::saying::set as owing;
@@ -44,8 +47,8 @@ pub fn reads(made: &Made, addition: &Addition, principal: &Principal, round: &mu
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
 /// not exist, a set of copies, an act made as a seat other than the one the ask was made as, a close
-/// on which anything waits, each guard in force with a line, and what falls due on its way that is
-/// not built.
+/// on which anything waits, a rule that may match it or gates it, and what falls due on its way
+/// that is not built.
 pub fn checks(
     made: &Made,
     addition: &Addition,
@@ -83,7 +86,13 @@ pub fn checks(
         return Ok(fallen.carried(refused("selection_repeats", None)));
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
-    if let Some(refusal) = guarded(rules, None)? {
+    let counting = Sent {
+        principal,
+        from: seat,
+        to: core::slice::from_ref(seat),
+        reach: u32::try_from(members.len()).unwrap_or(u32::MAX),
+    };
+    if let Some(refusal) = guarded(rules, None, &counting, now, round)? {
         return Ok(fallen.carried(refusal));
     }
     let entry = stating(
@@ -98,11 +107,13 @@ pub fn checks(
         refers: Referred::One(addition.set.clone()),
         outcome: None,
     };
-    let verdict = admitted(
+    let counted = messages::counted(&counting);
+    let mut verdict = admitted(
         entry,
         vec![Fact::Set(ask::added(found, &members))],
         Vec::new(),
         Some(receipt),
     );
+    verdict.measures = counted;
     Ok(fallen.carried(verdict))
 }

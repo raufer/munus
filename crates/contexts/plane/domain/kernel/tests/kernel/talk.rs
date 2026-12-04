@@ -11,7 +11,7 @@ use munus_kernel::shape::ask::{
     Answers, Asked, Decider, NotBuilt, Question, Verdict, decide, kind,
 };
 use munus_kernel::shape::ledger::{
-    Bookmark, Digest, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
+    Bookmark, Digest, Fact, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };
 use munus_kernel::shape::parties::{Attributes, Author, Chain, Credential, Party, Principal};
 use munus_kernel::shape::rules::{
@@ -224,7 +224,7 @@ pub fn lined(guard: &str, bound: Bound) -> Clause {
 }
 
 /// A count over a window of `seconds`.
-const fn per(count: u32, seconds: u64) -> Bound {
+pub const fn per(count: u32, seconds: u64) -> Bound {
     Bound::PerWindow {
         count,
         window: Time(seconds),
@@ -296,6 +296,21 @@ pub const fn held(hold: &Hold) -> &Id {
     match hold {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
+    }
+}
+
+/// Returns the id of the live hold `fact` is, where it is one: the hold a take or a bind made.
+pub fn live_hold(fact: &Fact) -> Option<Id> {
+    match fact {
+        Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
+        Fact::Hold(Hold::Ended(_))
+        | Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 

@@ -20,7 +20,7 @@
 //! another. Each kind is also a type of [`kind`], which names the key and the value of its
 //! answers.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Signalled, Time};
@@ -280,11 +280,13 @@ pub enum Stop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fault(pub &'static str);
 
-/// One call of a decider: the table it was given, and the questions it has named.
+/// One call of a decider: the table it was given, and the questions it has named, in the order
+/// named and as a set, so that naming one again costs no walk of those named before it.
 #[derive(Debug)]
 pub struct Round<'a> {
     known: &'a Answers,
     asked: Vec<Question>,
+    named: BTreeSet<Question>,
 }
 
 impl<'a> Round<'a> {
@@ -294,6 +296,7 @@ impl<'a> Round<'a> {
         Self {
             known,
             asked: Vec::new(),
+            named: BTreeSet::new(),
         }
     }
 
@@ -303,7 +306,7 @@ impl<'a> Round<'a> {
         let found = self.known.get::<K>(&key);
         if found.is_none() {
             let question = K::question(key);
-            if !self.asked.contains(&question) {
+            if self.named.insert(question.clone()) {
                 self.asked.push(question);
             }
         }

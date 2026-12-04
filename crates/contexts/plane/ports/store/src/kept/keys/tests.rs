@@ -151,12 +151,13 @@ fn each_member_of_a_party_is_kept_as_its_literal() {
 ///
 /// Scenario: the values a measure is grouped by, in the kernel's terms (§1.4, §6.7): a group of
 /// a seat and a content's digest, the same two in the other order, a group of what a message is
-/// about and of none, and a group of no value.
+/// about and of none, a group of the principal `ana`, and a group of no value.
 ///
 /// Expected behavior:
 /// - the first is `2*party(seat(1:a5:agent1:x))digest(1:d)`, the second the same values the
 ///   other way round;
 /// - the third is `2*about(1:t)about()`;
+/// - the principal's is `1*principal(3:ana)`;
 /// - the group of no value is `0*`.
 #[test]
 fn a_measure_s_group_is_kept_as_its_count_and_its_values_in_their_order() {
@@ -167,10 +168,13 @@ fn a_measure_s_group_is_kept_as_its_count_and_its_values_in_their_order() {
         Grouped::About(None),
     ];
 
+    let ana = Grouped::Principal(Principal(Name("ana".to_owned())));
+
     let kept = [
         group(&[x.clone(), d.clone()]),
         group(&[d, x]),
         group(&about),
+        group(&[ana]),
         group(&[]),
     ];
 
@@ -180,6 +184,7 @@ fn a_measure_s_group_is_kept_as_its_count_and_its_values_in_their_order() {
             "2*party(seat(1:a5:agent1:x))digest(1:d)",
             "2*digest(1:d)party(seat(1:a5:agent1:x))",
             "2*about(1:t)about()",
+            "1*principal(3:ana)",
             "0*"
         ]
     );

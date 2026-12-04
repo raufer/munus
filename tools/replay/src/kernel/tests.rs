@@ -3,10 +3,13 @@
 //! decides an act the model refuses, and which acts apply what falls due on their chain themselves.
 
 use kernel::admit::Admit;
+use kernel::shape::rules::{Bound, Line, Reads};
 use serde_json::{Map, Value, json};
 
 use super::{Kernel, new, step, verdict};
 use crate::driver::Built;
+
+mod limit;
 
 /// Returns a space with `settings` after `steps`, each an act that must be taken.
 pub(super) fn after(settings: &Map<String, Value>, steps: &[Value]) -> Kernel {
@@ -217,35 +220,42 @@ fn a_selection_s_digest_is_answered_by_its_seats_in_their_order() {
     );
 }
 
-/// The driver takes the line on a selection's size only at its default, which the kernel holds as
-/// its own, and gives the kernel no clause for it.
+/// The line on a selection's size is a setting like any other line admission reads: the driver
+/// gives the kernel a clause of the grammar for it at its value, and none where it is `null`.
 ///
-/// Scenario: a space made with no settings, and one made with `selections` set to 1 (§6.7).
+/// Scenario: spaces made with no settings, with `selections` set to 1, and with it set to `null`
+/// (§6.7).
 ///
 /// Expected behavior:
-/// - with no settings, no line in force is named `selections`;
-/// - with `selections` at 1, the space is not built, in words that name the setting.
+/// - with no settings, the grammar's clause on `selections` reads a count of 10,000;
+/// - at 1, the space starts, and the clause reads a count of 1;
+/// - at `null`, no clause is named `selections`.
 #[test]
-fn the_line_on_a_selection_s_size_is_taken_only_at_its_default() {
-    let Ok(Built::Answered(plain)) = new(&Map::new()) else {
-        panic!("no space");
-    };
-    let mut settings = Map::new();
-    settings.insert("selections".to_owned(), json!(1));
-
-    let set = new(&settings);
-
-    assert!(
-        plain
+fn the_line_on_a_selection_s_size_is_a_setting_the_driver_gives_as_a_clause() {
+    let read = |value: Option<Value>| {
+        let mut settings = Map::new();
+        if let Some(value) = value {
+            settings.insert("selections".to_owned(), value);
+        }
+        let Ok(Built::Answered(space)) = new(&settings) else {
+            panic!("no space");
+        };
+        space
             .start
-            .lines
-            .iter()
-            .all(|(name, _)| name != "selections"),
-        "no line in force is the selections line"
-    );
-    assert!(
-        matches!(set, Ok(Built::NotBuilt(ref what)) if what == "new: the setting `selections`"),
-        "the setting is not built"
+            .clauses()
+            .into_iter()
+            .find(|clause| clause.name.0 == "selections")
+            .map(|clause| clause.reads)
+    };
+    let counted = |count| {
+        Some(Reads::Line(Line {
+            bound: Bound::Count(count),
+        }))
+    };
+
+    assert_eq!(
+        (read(None), read(Some(json!(1))), read(Some(Value::Null))),
+        (counted(10_000), counted(1), None)
     );
 }
 

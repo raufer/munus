@@ -20,6 +20,7 @@ use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Budget, Carried, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::{Author, Selection};
+use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
@@ -32,8 +33,8 @@ pub const TASK: &str = "task";
 pub const SET: &str = "set";
 
 /// Returns the refusal a send's shape gives, where it gives one (§4.7; §6.7; §8.1): for a
-/// selection, a seat it names twice (`selection_repeats`), then its size past the line on it
-/// (`selection_cap`); for a seat, copies above the places of its seat (`more_copies_than_places`);
+/// selection, a seat it names twice (`selection_repeats`), then its size past the line on it among
+/// `rules`, where it has one (`selection_cap`); for a seat, copies above the places of its seat (`more_copies_than_places`);
 /// then its line, over a single copy before its number (`line_over_one_copy`, `line_past_copies`,
 /// `line_below_one`), a selection's seats each one copy.
 ///
@@ -42,8 +43,13 @@ pub const SET: &str = "set";
 /// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send of no
 /// copies, for which the model opens nothing and fails, a selection of no seats, on which it fails
 /// too, and a selection that states copies, which the text gives a send to a single seat alone;
-/// [`Stop::Fault`] for an address whose role is not declared.
-pub fn shaped(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
+/// [`Stop::Fault`] for an address whose role is not declared; as `guards::line` for the line on a
+/// selection's size.
+pub fn shaped(
+    send: &Send,
+    rules: &[Clause],
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
     let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     if send.copies == 0 {
         return not_built("a send of no copies, which opens no task");
@@ -69,7 +75,9 @@ pub fn shaped(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Sto
             if selection::repeated(seats) {
                 return Ok(Some(refused("selection_repeats", None)));
             }
-            if guards::past_selections(seats.len()) {
+            if guards::selections(rules)?
+                .is_some_and(|line| guards::past_selections(seats.len(), line))
+            {
                 let rule = Some(Guard::Selections.name());
                 return Ok(Some(refused("selection_cap", rule)));
             }

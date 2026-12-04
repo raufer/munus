@@ -168,6 +168,8 @@ pub enum Said {
     Number(i64),
     /// What a gated act waits for, its entry's `waits` (§5).
     Waits(crate::shape::act::Waits),
+    /// The lines a limit sets, each by its name, in the order the act named them (§6.7).
+    Lines(Vec<(Name, crate::shape::rules::Line)>),
 }
 
 /// What was recorded about a fact, by the plane or a witness (§1.2, §4.5, §6.4).

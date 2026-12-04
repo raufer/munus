@@ -34,7 +34,7 @@ pub struct With<'a> {
 }
 
 /// Returns the keys `fact` is found by, kind by kind (§1.2, §1.4):
-/// - a role, none: it is found by its name;
+/// - a role, none: it is found by its name; a clause, none: it is found by its scope and name;
 /// - a hold, its holder where that is a seat; its region while it is live and after each of the
 ///   five lapses (`Lease`, `Term`, `Revoke`, `Source` and `Restore`), whatever its role's
 ///   `delay`, since a take holds a lapse to the delay in force (`seats::take::occupying`; §3.3,
@@ -53,7 +53,7 @@ pub struct With<'a> {
 #[must_use]
 pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
     match fact {
-        Fact::Role(_) => Keys::default(),
+        Fact::Role(_) | Fact::Clause(_) => Keys::default(),
         Fact::Hold(hold) => held(hold, with.role),
         Fact::Message(message) => Keys {
             parties: parties(&message.envelope),
