@@ -18,9 +18,9 @@ use munus_kernel::shape::rules::{
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::{Came, World};
-use crate::send::hops::{chain, depth, hops, task, under};
+use crate::send::hops::{asked_under_the_fourth, chain, depth, hops, task, under};
 use crate::send::selection::{ruled, seats, selected};
-use crate::talk::{line, name, principal, scope};
+use crate::talk::{line, lined, name, principal, scope};
 
 /// A limit that sets each of `lines`, by its name, to its bound, in the order given.
 fn limit(lines: &[(&str, Bound)]) -> Stated {
@@ -188,6 +188,23 @@ fn a_party_other_than_the_owner_has_no_power_to_set_a_line() {
     assert_eq!(clauses(&world), Vec::new());
 }
 
+/// Whose power comes before what a limit names: a party other than the owner is refused
+/// `no_power` whatever it names.
+///
+/// Scenario: ana, attending `agent/ana`, sets `hopz`, no line of §6.7, to 1 as that seat (§8.1:
+/// the author's power before the lookup of what it names).
+///
+/// Expected behavior:
+/// - it is refused `no_power`, not `undeclared`.
+#[test]
+fn a_party_other_than_the_owner_is_refused_no_power_before_the_names_it_sets() {
+    let mut world = World::new(&AGENTS, &[]);
+
+    let refused = by(&mut world, "ana", limit(&[("hopz", Bound::Count(1))]));
+
+    assert_eq!(refused, Ok(Err(refusal("no_power"))));
+}
+
 /// A name that is no line of §6.7 is refused `undeclared`, with the nearest lines' names, even
 /// after a line that is one and before a line that is not built; nothing is put.
 ///
@@ -230,6 +247,62 @@ fn a_name_that_is_no_line_of_six_seven_is_refused_undeclared_with_the_nearest() 
         }))
     );
     assert_eq!(clauses(&world), Vec::new());
+}
+
+/// Of two names that are no line of §6.7, the first named is refused, with its nearest names.
+///
+/// Scenario: the owner sets `hopz` to 1, then `ratez` to 1 per minute, in that order (§8.1: the
+/// first check that fails decides).
+///
+/// Expected behavior:
+/// - it is refused `undeclared`, with the nearest name `hops`, `hopz`'s, not `rate`.
+#[test]
+fn of_two_names_that_are_no_line_the_first_is_refused() {
+    let mut world = World::new(&AGENTS, &[]);
+    let per_minute = Bound::PerWindow {
+        count: 1,
+        window: Time(60),
+    };
+
+    let refused = owner(
+        &mut world,
+        limit(&[("hopz", Bound::Count(1)), ("ratez", per_minute)]),
+    );
+
+    assert_eq!(
+        refused,
+        Ok(Err(Refusal {
+            values: Values::Nearest(vec![name("hops")]),
+            ..refusal("undeclared")
+        }))
+    );
+}
+
+/// An owner's line on hops holds an ask as it holds a send: it may narrow the grammar's line and
+/// widen it.
+///
+/// Scenario: a chain of four tasks under the grammar's line on hops at 5, the owner setting hops
+/// to 4; and a chain of four under the grammar's 4, the owner setting hops to 5; in each ana asks
+/// `agent/bo`, expecting `agent/cy`, under `u4`, which fetched `task-4` (§6.7, §8.1).
+///
+/// Expected behavior:
+/// - at 4 the ask is refused `hops`, though the grammar's 5 stands beside it;
+/// - at 5 the ask, which the grammar's 4 refuses, is admitted.
+#[test]
+fn an_owner_s_line_on_hops_holds_an_ask() {
+    let mut narrow = chain(4, vec![lined("hops", Bound::Count(5))]);
+    let mut wide = chain(4, vec![line("hops")]);
+    let ask = || asked_under_the_fourth(Vec::new(), Some(Turned::Turn(name("u4"))));
+
+    let narrowed = owner(&mut narrow, limit(&[("hops", Bound::Count(4))]));
+    let refused = by(&mut narrow, "ana", ask());
+    let widened = owner(&mut wide, limit(&[("hops", Bound::Count(5))]));
+    let admitted = by(&mut wide, "ana", ask());
+
+    assert!(matches!(narrowed, Ok(Ok(_))), "{narrowed:?}");
+    assert_eq!(refused, Ok(Err(hops())));
+    assert!(matches!(widened, Ok(Ok(_))), "{widened:?}");
+    assert!(matches!(admitted, Ok(Ok(_))), "{admitted:?}");
 }
 
 /// A line no admission reads, a value of another shape than its guard's, and one line named twice

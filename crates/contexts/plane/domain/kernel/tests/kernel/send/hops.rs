@@ -255,7 +255,7 @@ fn hops_is_checked_before_repeats() {
 }
 
 /// An ask, under the fourth task, that states a budget.
-fn asked_under_the_fourth(budget: Vec<(Meter, Amount)>, turn: Option<Said>) -> Stated {
+pub(crate) fn asked_under_the_fourth(budget: Vec<(Meter, Amount)>, turn: Option<Said>) -> Stated {
     Stated::Ask(Asking::Ask(Ask {
         to: seat("agent", "bo"),
         content: Digest("q".to_owned()),
