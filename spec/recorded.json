@@ -1892,7 +1892,8 @@
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.102": 9,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.103": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.104": 10,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.106": 10
   }
  },
  {
@@ -1931,9 +1932,59 @@
   "reason": "calls no input of the model"
  },
  {
-  "test": "tests/test_grants.py::test_a_gate_that_asks_for_the_grantor_takes_her_yes_and_nobody_elses",
-  "status": "unrecordable",
-  "reason": "an approval that asks the grantor's own yes: the surface's `witness` has no such form"
+  "test": "tests/test_grants.py::test_a_gate_that_names_the_grantor_takes_her_yes_and_never_her_delegates",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_gate_that_names_the_grantor_takes_her_yes_and_never_her_delegates": 13
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass[a plan's apply]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass_a_plan_s_apply_": 12
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass[a set's close]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass_a_set_s_close_": 13
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass[an approval]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass_an_approval_": 12
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it.1": 8,
+   "test_grants__test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it.2": 11,
+   "test_grants__test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it.3": 8,
+   "test_grants__test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it.4": 11
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_grant_named_by_one_it_was_not_given_to_tells_nothing_of_its_state",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_grant_named_by_one_it_was_not_given_to_tells_nothing_of_its_state": 11
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.1": 15,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.2": 10,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.3": 9,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.4": 10
+  }
  },
  {
   "test": "tests/test_grants.py::test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant",
@@ -1982,6 +2033,20 @@
   }
  },
  {
+  "test": "tests/test_grants.py::test_a_restore_ends_every_grant_made_in_a_hold_and_keeps_the_owners",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_restore_ends_every_grant_made_in_a_hold_and_keeps_the_owners": 13
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_an_act_made_for_its_grantor_counts_against_the_grantors_rate",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate": 10
+  }
+ },
+ {
   "test": "tests/test_grants.py::test_an_act_under_a_grant_records_its_grantor_and_a_revoked_grant_refuses_the_next",
   "status": "recorded",
   "vectors": {
@@ -1990,8 +2055,10 @@
  },
  {
   "test": "tests/test_grants.py::test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state",
-  "status": "unrecordable",
-  "reason": "an approval that asks the grantor's own yes: the surface's `witness` has no such form"
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state": 20
+  }
  },
  {
   "test": "tests/test_grants.py::test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant",
@@ -2001,6 +2068,16 @@
    "test_grants__test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant.2": 10,
    "test_grants__test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant.3": 10
   }
+ },
+ {
+  "test": "tests/test_grants.py::test_no_witness_lets_a_plan_or_a_condition_pass_and_a_lapsed_witness_is_no_holder",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_no_witness_lets_a_plan_or_a_condition_pass_and_a_lapsed_witness_is_no_holder": 10
+  },
+  "left_out": [
+   "path 1 of 2: an input names `g1`, which no observation showed before"
+  ]
  },
  {
   "test": "tests/test_grants.py::test_under_a_gate_that_asks_a_distinct_witness_the_grantor_is_no_witness_of_her_delegate",
@@ -3431,6 +3508,34 @@
   }
  },
  {
+  "test": "tests/test_judged.py::test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form[a budget under a grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form_a_budget_under_a_grant_": 21
+  }
+ },
+ {
+  "test": "tests/test_judged.py::test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form[a declared kind in its author's own name]",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form_a_declared_kind_in_its_author_s_own_name_": 20
+  }
+ },
+ {
+  "test": "tests/test_judged.py::test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form[a selection under a grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form_a_selection_under_a_grant_": 21
+  }
+ },
+ {
+  "test": "tests/test_judged.py::test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form[one seat under a grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form_one_seat_under_a_grant_": 21
+  }
+ },
+ {
   "test": "tests/test_judged.py::test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power_or_capacity_is",
   "status": "recorded",
   "vectors": {
@@ -3485,6 +3590,13 @@
   "status": "recorded",
   "vectors": {
    "test_judged__test_a_revoked_judges_records_stop_counting": 19
+  }
+ },
+ {
+  "test": "tests/test_judged.py::test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass": 7
   }
  },
  {
@@ -6819,7 +6931,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.102": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.103": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.104": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.106": 10
   }
  },
  {
@@ -6930,7 +7043,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.102": 9,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.103": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.104": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.106": 10
   }
  },
  {
@@ -7041,7 +7155,8 @@
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.102": 9,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.103": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.104": 10,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.106": 10
   }
  },
  {
@@ -8953,7 +9068,8 @@
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.102": 9,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.103": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.104": 10,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.106": 10
   }
  },
  {
@@ -9246,6 +9362,27 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves[its own chain current]",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves_its_own_chain_current_": 7
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves[its own lease run out]",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves_its_own_lease_run_out_": 10
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves[the act's expiry come]",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves_the_act_s_expiry_come_": 9
   }
  },
  {

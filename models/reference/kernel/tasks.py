@@ -215,6 +215,9 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
         w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
     _in_capacity(w, capacity, as_seat)
+    if isinstance(gate, tuple) and gate[:1] == ("approval",) and len(gate) > 2 and gate[2] not in APPROVALS:
+        from .names import nearest                    # §5, §6.3: an approval's mode is one of a closed few
+        w.refuse("undeclared", name=gate[2], candidates=nearest(gate[2], list(APPROVALS)))
     joins = False                                     # a message joins a task only by one of its parties, to the other
     if about and w.sw["message_kind"] and about in w.tasks and w.tasks[about]["open"]:
         side = _party(w, w.tasks[about], principal, as_seat)
@@ -375,9 +378,15 @@ def read_again(w, g, gid, repeats=True):
     pass reads the repeats guard among its selection's own checks (§8.1), and so not here."""
     cap = g.get("capacity")
     why = None
+    gr = getattr(w, "powers", {}).get(g.get("grant"))
+    if w.sw["recheck_at_pass"] and gr is not None:
+        from .grants import bring_due, confers
+        bring_due(w, gr)
+        if not confers(w, gr, "send"):
+            why = "capacity_gone"
     if w.sw["recheck_at_pass"] and cap in w.bindings and not w.bindings[cap]["live"]:
         why = "capacity_gone"
-    elif repeats:
+    if why is None and repeats:
         was, g["state"] = g["state"], "passing"
         tos = list(g["to"]) if isinstance(g["to"], tuple) and g["to"] and isinstance(g["to"][0], tuple) else [g["to"]]
         try:
@@ -446,6 +455,9 @@ def _say(w, author, to, about, content):
     mid = _made(w, "m")                                # §9 clause 3: never made twice
     w.messages[mid] = dict(author=author, to=to, about=about, content=content)
     return mid
+
+
+APPROVALS = ("distinct", "named")                    # §6.3: who an approval gate asks: a distinct witness, or one it names
 
 
 TASK_DEADLINE = 14 * 86400                             # §4.2: a task's deadline where its kind states none, fourteen days
@@ -522,6 +534,10 @@ def _open_now(w, v, seats=None, for_=None):
                            open=True, ending=None, by=None, answers={}, late=[], closes=0, counted_at_close=None,
                            opened_at=w.now)
     tids = [_new_task(w, v, to, mid, parent=sid, gated=why) for to, why in zip(seats, positions)]
+    if v.get("declared_kind"):                        # §5, §6.6: a send of a declared kind, stamped as it opens
+        from .names import stamp
+        for tid in tids:
+            stamp(w, tid, v["declared_kind"])
     if v.get("id_") and v["id_"] in getattr(w, "meters", {}).get("budgets", {}):
         held = w.meters["budgets"].pop(v["id_"])      # §1.5: at the pass each task carries the budget drawn at admission
         for tid in tids:
@@ -1320,12 +1336,6 @@ def apply_plan(w, principal, as_seat, digest):
     g = w.gated.get(p.get("gid"))                     # recorded for it; then the seat again, the apply its author's act
     if g is not None and g["state"] != "waiting":     # what it held was released, or given to its tasks
         w.refuse("plan_ended", state=p.get("code") if g["state"] == "ended" else g["state"])
-    if g is not None and g.get("grant") and not w.powers[g["grant"]]["live"]:   # §5: its capacity, a grant, read again
-        g["state"] = "ended"
-        w.entry(PLANE, ("end", p["gid"], "capacity_gone"))
-        w.serve(as_seat, "ending", p["gid"])
-        p["code"] = "capacity_gone"
-        return admitted(w), None
     if g is not None and not read_again(w, g, p["gid"], repeats=False):   # §5: its capacity, as at any gated act's pass
         return admitted(w), None
     if g is not None:

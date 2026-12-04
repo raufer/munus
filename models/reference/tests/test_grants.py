@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from kernel import grants as G, holds as H, surface as S
+from kernel import holds as H, surface as S
 from kernel.entry import brief, stated
 from kernel.props import check, for_whom
 from kernel.world import Refused, World
@@ -47,12 +47,34 @@ def test_under_a_gate_that_asks_a_distinct_witness_the_grantor_is_no_witness_of_
     assert w.gated[gid]["state"] == "passed" and check(w) == []
 
 
-def test_a_gate_that_asks_for_the_grantor_takes_her_yes_and_nobody_elses():
+def test_a_gate_that_names_the_grantor_takes_her_yes_and_never_her_delegates():
+    """A gate that names the grantor as its witness, marked `named`, takes her yes, and her delegate's never; an
+    unmarked gate asks a distinct witness, which she is not; and a gate of a mode the plane does not know is refused
+    when the act is made.
+
+    Scenario: ana granted eli `send`. Eli, under the grant, sends `agent/run` a message gated on ana's approval, marked
+    `named`; and another gated on ana's approval, unmarked. Ana, eli and bo each approve the first; ana approves the
+    second. Eli then sends a third gated on ana's approval of the mode `grantor` (§5; §6.3: a rule that wants the
+    grantor's own yes says so, and names the grantor as the witness).
+
+    Expected behavior:
+    - ana's approval of the first passes it, its `send` declaring last `[for, ana]`;
+    - eli is refused `not_distinct` and bo `no_power` on the first;
+    - ana is refused `not_distinct` on the second;
+    - the third is refused `undeclared`, and records nothing.
+    """
     w, g = space()
-    w, gid = S.send(w, "eli", ELI, RUN, "to many, for Ana", grant=g, gate="approval")
-    assert code(G.approve, w, "bo", gid, witness="grantor") == "not_the_grantor"
-    w = G.approve(w, "ana", gid, witness="grantor")
-    assert w.gated[gid]["state"] == "passed"
+    w, named = S.send(w, "eli", ELI, RUN, "for Ana", grant=g, gate=("approval", {"ana"}, "named"))
+    w, plain = S.send(w, "eli", ELI, RUN, "again, for Ana", grant=g, gate=("approval", {"ana"}))
+    assert [code(S.witness, w, "eli", ELI, named), code(S.witness, w, "bo", ("agent", "bo"), named)] == \
+        ["not_distinct", "no_power"]
+    passed = S.witness(w, "ana", ("agent", "ana"), named)
+    sent = [e for e in passed.entries[len(w.entries):] if e["act"] == "send"]
+    assert passed.gated[named]["state"] == "passed" and [e["declared"][-1] for e in sent] == [["for", "ana"]]
+    assert code(S.witness, w, "ana", ("agent", "ana"), plain) == "not_distinct"
+    with pytest.raises(Refused) as r:
+        S.send(w, "eli", ELI, RUN, "a third", grant=g, gate=("approval", {"ana"}, "grantor"))
+    assert (r.value.code, r.value.world is None or r.value.world.entries == w.entries) == ("undeclared", True)
 
 
 def test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state():
@@ -60,22 +82,25 @@ def test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state():
     passed; only one that may is told the act has closed.
 
     Scenario: ana granted eli `send`; eli, under the grant, sends `agent/run` a message gated on bo's approval, and a
-    second one gated on the grantor's. bo approves the first and ana the second, so each passes. Before and after the
-    passes: runtime, no witness, approves the first; eli and ana approve it; bo asks the grantor's yes of the second
-    (§5: until it passes, only its author and its witnesses can see a gated act; §6.3; §8.1: whose before what).
+    second one gated on the grantor's, named. bo approves the first and ana the second, so each passes. Before and
+    after the passes: runtime, no witness, approves the first; eli and ana approve it; bo approves the second, which
+    does not name him (§5: until it passes, only its author and its witnesses can see a gated act; §6.3; §8.1: whose
+    before what).
 
     Expected behavior:
-    - runtime is told `no_power`, eli and ana `not_distinct`, and bo `not_the_grantor`, before and after the passes;
+    - runtime is told `no_power`, eli and ana `not_distinct`, and bo `no_power`, before and after the passes;
     - after the passes, bo's approval of the first and ana's yes to the second are each refused `closed`.
     """
     w, g = space()
     w, first = S.send(w, "eli", ELI, RUN, "to many, for Ana", grant=g, gate=("approval", {"bo"}))
-    w, second = S.send(w, "eli", ELI, RUN, "again, for Ana", grant=g, gate="approval")
-    passed = G.approve(S.witness(w, "bo", ("agent", "bo"), first), "ana", second, witness="grantor")
+    w, second = S.send(w, "eli", ELI, RUN, "again, for Ana", grant=g, gate=("approval", {"ana"}, "named"))
+    passed = S.witness(S.witness(w, "bo", ("agent", "bo"), first), "ana", ("agent", "ana"), second)
+    seats = {"runtime": RUN, "eli": ELI, "ana": ("agent", "ana"), "bo": ("agent", "bo")}
     for at in (w, passed):
-        assert [code(G.approve, at, p, first) for p in ("runtime", "eli", "ana")] == ["no_power"] + ["not_distinct"] * 2
-        assert code(G.approve, at, "bo", second, witness="grantor") == "not_the_grantor"
-    assert [code(G.approve, passed, "bo", first), code(G.approve, passed, "ana", second, witness="grantor")] == \
+        assert [code(S.witness, at, p, seats[p], first) for p in ("runtime", "eli", "ana")] == \
+            ["no_power"] + ["not_distinct"] * 2
+        assert code(S.witness, at, "bo", seats["bo"], second) == "no_power"
+    assert [code(S.witness, passed, "bo", seats["bo"], first), code(S.witness, passed, "ana", seats["ana"], second)] == \
         ["closed"] * 2
 
 
@@ -229,3 +254,253 @@ def test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant():
     applied.entries[-1]["declared"].pop()
     in_hold.entries[-1]["declared"].append(["for", "ana"])
     assert [len(for_whom(x)) for x in (applied, in_hold, not_last, wrong)] == [1, 1, 1, 1]
+
+
+# ---- a grant's source, its power, and its end (§2, §6.1, §9 clause 9) ----
+ANA, BO = ("agent", "ana"), ("agent", "bo")
+
+
+def lands(lease=None, carries=(), term=None, **lines):
+    """eli, runtime, ana and bo attend their agents' seats, under the lines given; `agent` carries `carries`, and its
+    holds a lease where one is given, kept alive by a heartbeat, and a term where one is given."""
+    w = S.space(**lines)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", carries=tuple(carries),
+               **({"lease": lease, "keepalive": True} if lease else {}), **({"term": term} if term else {}))
+    for p, k in (("eli", "eli"), ("runtime", "run"), ("ana", "ana"), ("bo", "bo")):
+        w, _ = H.take(w, p, "agent", k)
+    return w
+
+
+def beat(w, *who):
+    """Each of `who` renews its registration."""
+    for p in who:
+        w = H.heartbeat(w, p, next(b for b, x in w.bindings.items() if x["holder"] == p and x["live"]))
+    return w
+
+
+def told(fn, w, *a, **kw):
+    """What a refused act leaves: its code, and the words of each entry it recorded on its way."""
+    with pytest.raises(Refused) as r:
+        fn(w, *a, **kw)
+    kept = r.value.world if r.value.world is not None else w
+    return r.value.code, tuple(brief(e) for e in kept.entries[len(w.entries):])
+
+
+def test_a_grant_ends_with_the_hold_it_was_made_in_recorded_or_not_and_a_new_start_keeps_it():
+    """A grant's source is the hold by which its grantor attends the seat it was made as, across that hold's
+    generations: once that hold ends, released, lapsed or past its term, the grant confers nothing, whether or not the
+    end is recorded yet; a new registration does not revive it, and a new start of the same one keeps it.
+
+    Scenario: ana granted eli `send` as `agent/ana`, her registration with a lease of 100. From that state: ana releases
+    her registration; at 500, with eli's renewed and hers not, nothing recorded; ana takes her seat again after that
+    lapse; and ana's runtime starts again, presenting no incarnation. Apart, with a term of 300 and no lease, eli registers
+    again at 200, and the clock passes 300. In each, eli sends `agent/run` under the grant
+    (§2; §3.3, rule 4; §9, clause 9: a fact whose source has ended confers nothing, whether or not the cascade has
+    reached it; §12: a grant ends with its source).
+
+    Expected behavior:
+    - after the release, the release records the plane's `end` of the grant, stating `source`; the grant reads not
+      live; eli's send is refused `grant_ended`;
+    - after the lapse, eli's send is refused `grant_ended`, and records nothing: ana's lapse is not eli's to record
+      (§8.1, "Whose before what": a refused act records what fell due on its author's own facts alone);
+    - after ana takes her seat again, eli is still refused `grant_ended`;
+    - after the new start, eli's send is admitted;
+    - past the term, eli's send is refused `grant_ended`.
+    """
+    w = lands(lease=100)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    hold = next(b for b, x in w.bindings.items() if x["holder"] == "ana")
+    released = S.release(w, "ana", hold, as_seat=ANA)
+    assert ("end", g, "source") in [brief(e) for e in released.entries[len(w.entries):]]
+    assert S.read(released, {"grant": g}) == {"live": False}
+    assert code(S.send, released, "eli", ELI, RUN, "for Ana", grant=g) == "grant_ended"
+    lapsed = beat(H.tick(w, 500), "eli")
+    assert told(S.send, lapsed, "eli", ELI, RUN, "for Ana", grant=g) == ("grant_ended", ())
+    again, _ = H.take(lapsed, "ana", "agent", "ana")
+    assert code(S.send, again, "eli", ELI, RUN, "for Ana", grant=g) == "grant_ended"
+    restarted, same = H.take(w, "ana", "agent", "ana")
+    assert same == hold
+    restarted, t = S.send(restarted, "eli", ELI, RUN, "for Ana", grant=g)
+    assert t in restarted.tasks
+    w = lands(term=300)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    mine = next(b for b, x in w.bindings.items() if x["holder"] == "eli")
+    w, _ = H.take(S.release(H.tick(w, 200), "eli", mine, as_seat=ELI), "eli", "agent", "eli")
+    assert code(S.send, H.tick(w, 101), "eli", ELI, RUN, "for Ana", grant=g) == "grant_ended"
+
+
+@pytest.mark.parametrize("passes", ["an approval", "a set's close", "a plan's apply"])
+def test_a_gated_act_under_a_grant_whose_source_ended_ends_capacity_gone_at_its_pass(passes):
+    """At a gated act's pass the grant it was made under is read again, its source brought up to date first: one whose
+    source ended by then, recorded or not, ends the act `capacity_gone`, with no `pass`, and its author is told.
+
+    Scenario: ana granted eli `send` as `agent/ana`, her registration with a lease of 100. Eli, under the grant, makes
+    an act that waits: a send gated on bo's approval; a send gated after an ask of bo, which bo answers; or a plan of a
+    send to `agent/run`. At 500 ana's lease has run out, unrecorded, and eli's and bo's are renewed; then bo approves,
+    bo answers the ask, or eli applies the plan (§5: one whose capacity, a hold or a grant, has ended by then ends
+    `capacity_gone`; §9, clause 9).
+
+    Expected behavior:
+    - the act ends `capacity_gone`, after ana's lapse and the grant's end, with no `pass`, and eli's seat is served
+      its `ending`.
+    """
+    w = lands(lease=100)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    if passes == "an approval":
+        w, gid = S.send(w, "eli", ELI, RUN, "for Ana", grant=g, gate=("approval", {"bo"}))
+    elif passes == "a set's close":
+        w, asked = S.ask(w, "eli", ELI, BO, "agree?", expected=[BO], line={"n": 1}, deadline=10 ** 6)
+        w, gid = S.send(w, "eli", ELI, RUN, "for Ana", grant=g, gate=("set", asked), expires=10 ** 6)
+    else:
+        w, plan = S.send(w, "eli", ELI, [RUN], "for Ana", plan=True, grant=g, expires=10 ** 6)
+        (gid,) = w.gated
+    w = beat(H.tick(w, 500), "eli", "bo", "runtime")
+    after = {"an approval": lambda: S.witness(w, "bo", BO, gid),
+             "a set's close": lambda: S.answer(w, "bo", asked, as_seat=BO),
+             "a plan's apply": lambda: S.apply(w, "eli", ELI, plan["plan"])[0]}[passes]()
+    made = [brief(e) for e in after.entries[len(w.entries):]]
+    assert ("end", g, "source") in made and made[-1] == ("end", gid, "capacity_gone") and ("pass", gid) not in made
+    assert ("ending", gid) in after.heads[ELI]
+
+
+def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke():
+    """A grant is refused when it is made for the first act, in the order of names, that its source does not empower:
+    `witness` where the grantor's role does not carry it, and never `grant`, `revoke` or `assign`; the owner, acting as
+    no seat, may grant any other; a grant made in a hold's capacity has that hold as its source; and a grant or a
+    revoke by a grantor whose registration lapsed is refused `not_holder`, recording that lapse.
+
+    Scenario: `agent` carries nothing, and `review`, a role of two places, carries `witness`; ana holds a place of
+    `review/space` as `agent/ana`, and bo another as `agent/bo`. Ana, as `agent/ana`, grants eli `witness`; the owner,
+    as no seat, grants eli `witness`; ana grants it in her review hold's capacity, and in bo's; ana grants eli
+    `assign`, `grant`, `revoke`, and `grant` with `send`; and ana grants `ask`. Apart, with a lease of 100, ana grants
+    eli `send`, and at 500, her registration lapsed unrecorded and eli's renewed, she grants eli `send` again and
+    revokes the first (§6.1, law 2: what is passed on can only be narrower; §8.1, steps 3 and 4; §10: no grant chains
+    for now).
+
+    Expected behavior:
+    - ana's `witness` as `agent/ana` is refused `no_power`, naming `witness`;
+    - the owner's is admitted, and so is ana's in her review hold, whose release then ends it, stating `source`;
+    - in bo's hold, `capacity_ended`;
+    - `assign`, `grant` and `revoke` are each refused `no_power`, naming the act, and `grant` with `send` names
+      `grant`;
+    - `ask` is admitted;
+    - the lapsed grantor's grant and revoke are each refused `not_holder`, recording her lapse and the end of the grant
+      made in that hold, her own facts.
+    """
+    w = lands()
+    w = S.rule(w, "owner", "role", "review", eligible="any", places=2, carries=("witness",))
+    w, mine = S.take(w, "ana", "review", "space", as_seat=ANA)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    theirs = next(b for b, x in w.bindings.items() if x["holder"] == BO)
+    with pytest.raises(Refused) as r:
+        S.grant(w, "ana", "eli", {"witness"}, as_seat=ANA)
+    assert (r.value.code, r.value.details) == ("no_power", {"power": "witness"})
+    w2, _ = S.grant(w, "owner", "eli", {"witness"})
+    w3, held = S.grant(w, "ana", "eli", {"witness"}, as_seat=ANA, capacity=mine)
+    released = S.release(w3, "ana", mine, as_seat=ANA)
+    assert ("end", held, "source") in [brief(e) for e in released.entries[len(w3.entries):]]
+    assert code(S.grant, w, "ana", "eli", {"witness"}, as_seat=ANA, capacity=theirs) == "capacity_ended"
+    refused = []
+    for acts in ({"assign"}, {"grant"}, {"revoke"}, {"grant", "send"}):
+        with pytest.raises(Refused) as r:
+            S.grant(w, "ana", "eli", acts, as_seat=ANA)
+        refused.append((r.value.code, r.value.details["power"]))
+    assert refused == [("no_power", "assign"), ("no_power", "grant"), ("no_power", "revoke"), ("no_power", "grant")]
+    S.grant(w, "ana", "eli", {"ask"}, as_seat=ANA)
+    w = lands(lease=100)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    hold = next(b for b, x in w.bindings.items() if x["holder"] == "ana")
+    w = beat(H.tick(w, 500), "eli")
+    lapse = ("not_holder", (("end", hold, "lapsed"), ("end", g, "source")))
+    assert [told(S.grant, w, "ana", "eli", {"send"}, as_seat=ANA), told(S.revoke, w, "ana", g, as_seat=ANA)] == [lapse] * 2
+
+
+def test_a_restore_ends_every_grant_made_in_a_hold_and_keeps_the_owners():
+    """A restore ends every hold that was live at its backup, so every grant made in a hold ends with it, recorded as
+    the plane's end of the grant; only the owner's grants, made as no seat, survive.
+
+    Scenario: the owner, as no seat, grants eli `send`; ana, as `agent/ana`, grants eli `send`. The space is backed up
+    and restored, and eli and runtime take their seats again. Eli sends `agent/run` under each grant (§9, clause 4:
+    a restore ends every live hold; §2: a grant's source is the hold it was made in; §12: a grant ends with its source).
+
+    Expected behavior:
+    - the restore records the end of ana's grant, stating `source`, and of no other grant;
+    - eli's send under the owner's grant is admitted, and under ana's refused `grant_ended`.
+    """
+    w = lands()
+    w, owners = S.grant(w, "owner", "eli", {"send"})
+    w, anas = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    restored = S.restore(S.backup(w))
+    ends = [brief(e) for e in restored.entries if brief(e)[0] == "end" and brief(e)[1] in (owners, anas)]
+    assert ends == [("end", anas, "source")]
+    restored, _ = H.take(restored, "eli", "agent", "eli")
+    restored, _ = H.take(restored, "runtime", "agent", "run")
+    restored, t = S.send(restored, "eli", ELI, RUN, "for the owner", grant=owners)
+    assert t in restored.tasks
+    assert code(S.send, restored, "eli", ELI, RUN, "for Ana", grant=anas) == "grant_ended"
+
+
+def test_a_grant_named_by_one_it_was_not_given_to_tells_nothing_of_its_state():
+    """An act under a grant that was not given to its author, or under an id that names no grant, is refused
+    `not_granted`, whatever the grant's state, and brings nothing of it up to date: whose before what.
+
+    Scenario: ana granted eli `send` as `agent/ana`, her registration with a lease of 100. Bo, as `agent/bo`, sends
+    `agent/run` under that grant while it lives; at 500, ana's lease run out unrecorded and bo's renewed; and under
+    `gr99`, which names nothing (§8.1, "Whose before what").
+
+    Expected behavior:
+    - each is refused `not_granted`, and records nothing.
+    """
+    w = lands(lease=100)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    lapsed = beat(H.tick(w, 500), "bo")
+    assert {told(S.send, at, "bo", BO, RUN, "for Ana", grant=x) for at, x in ((w, g), (lapsed, g), (w, "gr99"))} == \
+        {("not_granted", ())}
+
+
+def test_an_act_made_for_its_grantor_counts_against_the_grantors_rate():
+    """A guard that counts a principal's sends counts a send made for it under a grant too, as well as its author's.
+
+    Scenario: a rate of one send an hour; ana granted eli `send`. Ana sends `agent/run` once; then she sends again;
+    eli, under the grant, sends; and eli, in his own name, sends (§6.7: the rate; §10: an act under a grant is made for
+    its grantor).
+
+    Expected behavior:
+    - ana's second send and eli's for her are refused `rate`; eli's own is admitted.
+    """
+    w = lands(rate=(1, 3600), burst=None)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    w, _ = S.send(w, "ana", ANA, RUN, "one")
+    assert [code(S.send, w, "ana", ANA, BO, "two"), code(S.send, w, "eli", ELI, BO, "two", grant=g)] == ["rate"] * 2
+    w, t = S.send(w, "eli", ELI, BO, "two")
+    assert t in w.tasks
+
+
+def test_no_witness_lets_a_plan_or_a_condition_pass_and_a_lapsed_witness_is_no_holder():
+    """An approval of a plan, or of an act that waits on a set's close, is refused `no_power` and changes nothing, under
+    a grant as in its author's own name; the plan still passes by its author's apply; and a named witness whose
+    registration lapsed, unrecorded, is refused `not_holder`, recording its lapse and nothing of the act.
+
+    Scenario: ana granted eli `send`. Eli, under the grant, plans a send to `agent/run`, and sends `agent/run` a message
+    gated after an ask of bo; the owner approves each. Eli applies the plan. Apart, with a lease of 100, eli sends a
+    message gated on bo's approval; at 500 bo's lease has run out, unrecorded, and bo approves (§5: for `--after`
+    nobody's record, for `--plan` its author by `apply`; §8.1, steps 3 and 4).
+
+    Expected behavior:
+    - the owner's approvals are each refused `no_power`, recording nothing;
+    - eli's apply opens a task at `agent/run`;
+    - bo's approval is refused `not_holder`, recording its lapse alone.
+    """
+    w, g = space()
+    w, plan = S.send(w, "eli", ELI, [RUN], "planned for Ana", plan=True, grant=g)
+    (planned,) = w.gated
+    w, asked = S.ask(w, "eli", ELI, ("agent", "bo"), "agree?", expected=[("agent", "bo")], line={"n": 1})
+    w, after = S.send(w, "eli", ELI, RUN, "after the ask", grant=g, gate=("set", asked))
+    assert [told(S.witness, w, "owner", None, x) for x in (planned, after)] == [("no_power", ())] * 2
+    applied, t = S.apply(w, "eli", ELI, plan["plan"])
+    assert applied.tasks[t]["to"] == RUN
+    w = lands(lease=100)
+    w, gid = S.send(w, "eli", ELI, RUN, "x", gate=("approval", {"bo"}), expires=10 ** 6)
+    hold = next(b for b, x in w.bindings.items() if x["holder"] == "bo")
+    w = beat(H.tick(w, 500), "eli", "runtime")
+    assert told(S.witness, w, "bo", BO, gid) == ("not_holder", (("end", hold, "lapsed"),))

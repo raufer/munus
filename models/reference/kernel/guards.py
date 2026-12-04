@@ -54,10 +54,13 @@ def message(w, unit, principal, as_seat, tos, reach=None, again=False):
     n = (reach if reach is not None else len(tos)) if tos and each else 1   # copies each; an ask each member
     if again:
         n = 0                                         # read again at a pass, not counted again
+    units = [unit] + [f for f in w.__dict__.get("_for", []) if f != unit]   # §10: and each it is made for
     for name in ("rate", "burst"):
         line = w.counts.get(name)
-        if line and sum(s.get("n", 1) for s in sent if s["unit"] == unit and s["time"] > w.now - line[1]) + n > line[0]:
-            w.refuse(name, limit=line[0], window=line[1])
+        for u in units:
+            if line and sum(s.get("n", 1) for s in sent if u in s.get("units", [s["unit"]])
+                            and s["time"] > w.now - line[1]) + n > line[0]:
+                w.refuse(name, limit=line[0], window=line[1])
     pairs = [pair_of(w, principal, as_seat, to) for to in tos]
     line = w.counts.get("pair")
     if line:
@@ -65,7 +68,7 @@ def message(w, unit, principal, as_seat, tos, reach=None, again=False):
             had = sum(s["pairs"].count(p) for s in sent if s["time"] > w.now - line[1])
             if had + (0 if again else pairs.count(p)) > line[0]:
                 w.refuse("pair", pair=sorted(map(str, p)), limit=line[0])
-    return None if again else dict(time=w.now, unit=unit, pairs=pairs, n=n)
+    return None if again else dict(time=w.now, unit=unit, units=units, pairs=pairs, n=n)
 
 
 def count(w, record):

@@ -315,6 +315,10 @@ def _apply_due(w, names=None):
 def end_binding(w, b, how, author, at=None):
     b["live"], b["how"], b["ended_at"] = False, how, (w.now if at is None else at)
     w.entry(author, ("end", b["id"], how), due=b["ended_at"])
+    from .grants import end_grant
+    for gid, g in getattr(w, "powers", {}).items():   # §2: a grant ends with its source, as the plane's entry
+        if not g["revoked"] and g["source"] == b["id"]:
+            end_grant(w, gid, "source", at=b["ended_at"])
     from .tasks import return_custody
     return_custody(w, b["id"])                      # what was owed stays at the thing
 

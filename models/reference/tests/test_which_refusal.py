@@ -633,3 +633,46 @@ def test_a_plans_capacity_comes_after_its_seat_and_before_its_turn():
     w, _ = space()
     assert [code(S.send, w, "ana", seat, [CY], "planned", plan=True, capacity="b99", **more)
             for seat, more in ((BO, {}), (ANA, {"turn": "none-such"}))] == ["not_holder", "capacity_ended"]
+
+
+@pytest.mark.parametrize("state", ["its own chain current", "its own lease run out", "the act's expiry come"])
+def test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves(state):
+    """An approval of an id that names nothing is answered as an approval of a gated act its author may not see: the
+    same refusal, with the same details, recording the same entries, which are its own facts alone; and a witness of
+    an act whose expiry came is refused `closed`.
+
+    Scenario: `agent` holds with a lease of 100 where a lease runs out, and else none; ana, bo and cy attend their
+    agents' seats. Bo sends `agent/cy` a message gated on cy's approval, expiring at 300. Ana, no witness, approves it
+    and approves `g99`, which names nothing: with her own chain current; at 500, her lease run out unrecorded and bo's
+    and cy's renewed; and at 500 with no lease, the act's expiry come and unrecorded. Cy approves it then too (§5:
+    until it passes, only its author and its witnesses can see a gated act; §8.1, "Whose before what": a refused act
+    records what fell due on its author's own facts alone).
+
+    Expected behavior:
+    - ana's two approvals are refused alike: `no_power` recording nothing, with her chain current or the act's expiry
+      come; `not_holder` recording her lapse alone, with her lease run out;
+    - with the act's expiry come, cy is refused `closed`.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any",
+               **({"lease": 100, "keepalive": True} if state == "its own lease run out" else {}))
+    for p in ("ana", "bo", "cy"):
+        w, _ = H.take(w, p, "agent", p)
+    w, gid = S.send(w, "bo", BO, CY, "needs cy", gate=("approval", {"cy"}), expires=300)
+    if state != "its own chain current":
+        w = H.tick(w, 500)
+    if state == "its own lease run out":
+        for p in ("bo", "cy"):
+            w = H.heartbeat(w, p, next(b for b, x in w.bindings.items() if x["holder"] == p))
+
+    def told(principal, seat, ref):
+        with pytest.raises(Refused) as r:
+            S.witness(w, principal, seat, ref)
+        kept = r.value.world if r.value.world is not None else w
+        return r.value.code, sorted(r.value.details.items()), [(e["act"], e["declared"]) for e in kept.entries[len(w.entries):]]
+    hidden, unknown = told("ana", ANA, gid), told("ana", ANA, "g99")
+    assert hidden == unknown
+    assert hidden[0] == ("not_holder" if state == "its own lease run out" else "no_power")
+    assert hidden[2] == ([("end", ["lapsed"])] if state == "its own lease run out" else [])
+    if state == "the act's expiry come":
+        assert told("cy", CY, gid)[0] == "closed"
