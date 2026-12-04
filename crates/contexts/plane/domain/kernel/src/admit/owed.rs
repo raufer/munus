@@ -166,6 +166,17 @@ fn owed<'a, 'r: 'a>(
     }
 }
 
+/// Returns whether `principal` is the scope's owner of the space `made` is in, who alone acts as
+/// no seat (§1.1).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the owner is not known.
+fn owns(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<bool, Stop> {
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    Ok(owner.as_ref() == Some(principal))
+}
+
 /// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
 /// any but the scope's owner; by the owner, `not_owed`, which no chain of its own brings anything
 /// due to, and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
@@ -180,8 +191,7 @@ fn unowed(
     id: &Id,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-    if owner.as_ref() != Some(principal) {
+    if !owns(made, principal, round)? {
         return Ok(refused("not_holder", None));
     }
     if made.capacity.is_some() {
@@ -397,8 +407,7 @@ pub fn assign(
 ) -> Result<Verdict, Stop> {
     let attending = match &made.seat {
         None => {
-            let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-            if owner.as_ref() != Some(principal) {
+            if !owns(made, principal, round)? {
                 return Ok(refused("not_holder", None));
             }
             None

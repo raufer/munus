@@ -10,9 +10,7 @@
 //! reads the same measure at the address and the principal (`guards::counts`). The principal is
 //! the one the act is made by: a charter's attribute of identity is not built.
 
-use alloc::collections::BTreeMap;
-use alloc::vec;
-use alloc::vec::Vec;
+use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 use crate::rules::guards::{self, Guard};
 use crate::shape::ask::{Fault, Round, Stop, kind};
