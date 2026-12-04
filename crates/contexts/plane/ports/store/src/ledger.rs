@@ -122,7 +122,7 @@ pub trait Ledger {
     /// count once in the group, as each fact's last step states what it counts in, and says the era
     /// and the space's head it was read at. Where a window is given, a fact counts where the window
     /// holds, read at `now`, the time it began to count, as the reference model holds it
-    /// ([`crate::kept::count::within`]), one that began after `now` included; where none is,
+    /// (`kernel::ledger::measure::within`), one that began after `now` included; where none is,
     /// every one counts. What the fact `without` counts in is left out, and another
     /// fact that counts the same id still counts it. A group in which nothing counts reads 0. Which
     /// facts count, and in what, the store is told and never decides.

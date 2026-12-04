@@ -318,6 +318,23 @@ def test_the_same_words_after_the_first_was_attended_or_from_another_seat_are_no
     assert check(w) == []
 
 
+def test_a_repeat_at_the_instant_of_the_first_is_refused_after_the_window_has_moved_as_at_its_start():
+    """The window counts from the instant a message was sent, wherever the clock stands: the same words at the same
+    instant are a repeat at time 0 and again once the clock has moved past the first window. A space's setting, not
+    an owner's limit, gives the window, so that the scenario reads no `limit`."""
+    w = World()
+    w.counts["repeats"] = 1
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = H.take(w, p, "agent", p)
+    w, _ = T.send(w, "ana", ANA, BO, "the same")
+    assert code(T.send, w, "ana", ANA, BO, "the same") == "repeat"
+    w = H.tick(w, 1)                                                   # the first is a window behind
+    w, _ = T.send(w, "ana", ANA, BO, "the same")
+    assert code(T.send, w, "ana", ANA, BO, "the same") == "repeat"
+    assert check(w) == []
+
+
 def test_a_selection_is_held_to_the_repeats_guard_and_copies_do_not_make_another_message():
     w = space_of_four()
     w, _ = T.send(w, "ana", ANA, BO, "the same words")

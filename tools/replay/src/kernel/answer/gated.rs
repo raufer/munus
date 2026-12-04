@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's questions about gated acts, answered from the driver's space: a gated act by its
-//! id, the messages that wait at their gates in a group of the repeats guard, and the rules a step
-//! that states a gate is answered with.
-//!
-//! A message counts for the repeats guard while it waits at its gate, from its admission and
-//! within the guard's window, as the model counts it (§6.7): its group is the seat its author
-//! acted as, its address, its content's digest, and nothing it is about.
+//! id, the acts that wait at their gates, and the rules a step that states a gate is answered
+//! with. What a waiting act counts in for the repeats guard is the kernel's to say
+//! (`guards::counts_waiting`), and `counted` reads it by its keys.
 
-use kernel::shape::act::{Act, Gated, Opens, Waiting};
+use kernel::shape::act::{Act, Gated};
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::{Digest, Id, Time};
-use kernel::shape::parties::{Author, Party};
+use kernel::shape::ledger::{ Id};
 use kernel::shape::rules::{Gate, Scope};
 
 use crate::kernel::Kernel;
@@ -39,52 +35,6 @@ pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
         .get(id)
         .and_then(super::facts::as_gated)
         .cloned()
-}
-
-/// One group of the repeats guard: from a seat, to an address, with one content's digest, about
-/// one fact or none, counted at a time within a window.
-#[derive(Clone, Copy, Debug)]
-pub struct Group<'a> {
-    /// The seat it is said from.
-    pub from: &'a Party,
-    /// The address it is to.
-    pub to: &'a Party,
-    /// Its content's digest.
-    pub content: &'a Digest,
-    /// What it is about.
-    pub about: Option<&'a Id>,
-    /// The guard's window.
-    pub window: Time,
-    /// The time it is counted at.
-    pub now: Time,
-}
-
-/// Returns how many messages wait at their gates in `group`, admitted less than its window
-/// before it is counted, the gated act `besides` left out where one is.
-#[must_use]
-pub fn repeating(space: &Kernel, group: &Group<'_>, besides: Option<&Id>) -> usize {
-    super::facts::waiting_acts(space)
-        .filter(|waiting| besides != Some(&waiting.id) && counts(waiting, group))
-        .count()
-}
-
-/// Returns whether a gated send that waits counts in `group`.
-fn counts(waiting: &Waiting, group: &Group<'_>) -> bool {
-    let from = match &waiting.author {
-        Author::Principal {
-            principal: _,
-            seat,
-            capacity: _,
-            chain: _,
-        } => Party::Seat(seat.clone()),
-        Author::Owner(_) | Author::Plane(_) => return false,
-    };
-    let Opens::Send(opened) = &waiting.opens;
-    from == *group.from
-        && Party::Seat(opened.to.clone()) == *group.to
-        && opened.content == *group.content
-        && group.about.is_none()
-        && waiting.admitted.0.saturating_add(group.window.0) > group.now.0
 }
 
 #[cfg(test)]
