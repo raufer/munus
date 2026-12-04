@@ -12,7 +12,7 @@ use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::due;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{Rooting, rooting, sent};
+use crate::admit::owed::{Rooting, owner, rooting, sent};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -20,12 +20,16 @@ use crate::saying::task as read;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
+use crate::shape::rules::Scope;
 use crate::shape::task::{Canceled, Ending, Task};
 
 /// Names every read a cancel of the root needs once its id is looked up: the chain at the seat it
 /// is made as, its role and what falls due on its registration, the message, the copies it opened
 /// and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
     due::chained(made, principal, round);
     round.read::<kind::Message>(id.clone());
     round.read::<kind::Copies>(id.clone());
@@ -41,6 +45,10 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// ends `canceled`, served to the sender as an `ending`, with what each ending moves of each
 /// budget and the overruns that follow.
 ///
+/// Made as no seat, it is decided by the scope's owner's rule (`owner`): `not_holder` by any but
+/// the owner; by the owner, `not_owed` for a message another principal sent, or one that opened
+/// no task, and not built for one it sent itself, as one of its seats.
+///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a message that
@@ -54,6 +62,19 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if made.seat.is_none() {
+        if let Some(refusal) = owner::seatless(made, principal, round)? {
+            return Ok(refusal);
+        }
+        let sender = copies(id, round)?
+            .first()
+            .and_then(|copy| crate::parties::principal(&read::envelope(copy).source.author));
+        return owner::against(
+            principal,
+            sender,
+            "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
+        );
+    }
     let Rooting {
         attending,
         at,
@@ -62,17 +83,7 @@ pub fn cancel(
         Ok(rooting) => rooting,
         Err(refusal) => return Ok(refusal),
     };
-    if round.need::<kind::Message>(id.clone())?.is_none() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a message that does not exist",
-        )));
-    }
-    let opened = round.need::<kind::Copies>(id.clone())?;
-    if opened.iter().any(|copy| read::history(copy).set.is_some()) {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a cancel naming the message of copies under a line, whose root is their set (§4.7)",
-        )));
-    }
+    let opened = copies(id, round)?;
     let mut copies: Vec<Task> = Vec::new();
     for copy in opened {
         let (copy, after) = fallen::expire(copy.clone(), fallen, at, now, round)?;
@@ -116,4 +127,25 @@ pub fn cancel(
         done.budgets.extend(ends.budgets);
     }
     Ok(fallen.carried(done))
+}
+
+/// Returns the copies the message `id` opened, none under a line.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the message or its copies are not known; [`Stop::NotBuilt`] for a message
+/// that does not exist or whose copies are under a line, whose root is their set (§4.7).
+fn copies<'r>(id: &Id, round: &mut Round<'r>) -> Result<&'r [Task], Stop> {
+    if round.need::<kind::Message>(id.clone())?.is_none() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a message that does not exist",
+        )));
+    }
+    let opened = round.need::<kind::Copies>(id.clone())?;
+    if opened.iter().any(|copy| read::history(copy).set.is_some()) {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a cancel naming the message of copies under a line, whose root is their set (§4.7)",
+        )));
+    }
+    Ok(opened)
 }

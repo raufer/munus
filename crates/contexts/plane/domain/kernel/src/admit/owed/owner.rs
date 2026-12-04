@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The scope's owner acting as no seat on a task (§1.1, §4.5): only the owner acts so, and the act
-//! of a task's sender made as no seat is decided here, as the text's table of the places that read
-//! two ways states and the reference model decides it.
+//! The scope's owner acting as no seat on a task, a message's copies or a set (§1.1, §4.5, §4.7):
+//! only the owner acts so, and the act of a sender made as no seat is decided here, as the text's
+//! table of the places that read two ways states and the reference model decides it.
 
 use crate::acts::Made;
 use crate::admit::due;
@@ -44,19 +44,56 @@ pub(super) fn unowed(
     id: &Id,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if let Some(refusal) = seatless(made, principal, round)? {
+        return Ok(refusal);
+    }
+    let found = fallen::named(id, &due::Fallen::default(), round)?;
+    let sender = crate::parties::principal(&read::envelope(&found).source.author);
+    against(
+        principal,
+        sender,
+        "an act on a task made as no seat by the scope's owner, who sent it as a seat",
+    )
+}
+
+/// Returns the refusal of an act of the party a thing is owed to made as no seat, where its author
+/// is not the scope's owner (`not_holder`), or none, for the owner (§1.1).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the owner is not known; [`Stop::NotBuilt`] for an act in a capacity it
+/// names.
+pub(super) fn seatless(
+    made: &Made,
+    principal: &Principal,
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
     if !owns(made, principal, round)? {
-        return Ok(refused("not_holder", None));
+        return Ok(Some(refused("not_holder", None)));
     }
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act in a capacity it names, on a task or a turn",
         )));
     }
-    let found = fallen::named(id, &due::Fallen::default(), round)?;
-    if crate::parties::principal(&read::envelope(&found).source.author) == Some(principal) {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a task made as no seat by the scope's owner, who sent it as a seat",
-        )));
+    Ok(None)
+}
+
+/// Returns the refusal `not_owed` of the scope's owner's act made as no seat on a thing `sender`
+/// sent, where another principal sent it or none did, as the text's table of the places that read
+/// two ways states, which commits nothing of it (§1.1, §4.5).
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] in `own` where the owner sent it itself, as one of its seats, which the
+/// reference model decides as that sender's act.
+pub(super) fn against(
+    principal: &Principal,
+    sender: Option<&Principal>,
+    own: &'static str,
+) -> Result<Verdict, Stop> {
+    if sender == Some(principal) {
+        return Err(Stop::NotBuilt(NotBuilt(own)));
     }
     Ok(refused("not_owed", None))
 }

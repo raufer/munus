@@ -9,7 +9,7 @@ use crate::acts::Made;
 use crate::admit::custody;
 use crate::admit::due;
 use crate::admit::entry::{refused, stating};
-use crate::admit::owed::{Rooting, rooting};
+use crate::admit::owed::{Rooting, owner, rooting};
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::acting::Attending;
@@ -18,6 +18,7 @@ use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
+use crate::shape::rules::Scope;
 use crate::shape::saying::{Ending, Set};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
@@ -25,6 +26,9 @@ use crate::shape::saying::{Ending, Set};
 /// falls due on its registration, the set, what waits on it and the revision; and once the set is
 /// known to hold copies, the copies of its root.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
     due::chained(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
@@ -132,6 +136,10 @@ pub fn named<'a, 'r: 'a>(
 /// open ended `canceled` at the close by the plane after it, its ending served to the set's tally,
 /// and the set's `ending` served to its sender.
 ///
+/// Made as no seat, it is decided by the scope's owner's rule (`owner`): `not_holder` by any but
+/// the owner; by the owner, `not_owed` for a set another principal sent, and not built for one it
+/// sent itself, as one of its seats.
+///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
@@ -145,6 +153,21 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if made.seat.is_none() {
+        if let Some(refusal) = owner::seatless(made, principal, round)? {
+            return Ok(refusal);
+        }
+        let Some(found) = round.need::<kind::Set>(id.clone())? else {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "an act on a set that does not exist",
+            )));
+        };
+        return owner::against(
+            principal,
+            Some(owing::sender(found).1),
+            "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
+        );
+    }
     let Named {
         attending,
         at,
