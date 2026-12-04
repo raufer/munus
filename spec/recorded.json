@@ -827,6 +827,13 @@
   }
  },
  {
+  "test": "tests/test_default_guards.py::test_a_repeat_at_the_instant_of_the_first_is_refused_after_the_window_has_moved_as_at_its_start",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_repeat_at_the_instant_of_the_first_is_refused_after_the_window_has_moved_as_at_its_start": 8
+  }
+ },
+ {
   "test": "tests/test_default_guards.py::test_a_repeat_within_24_hours_is_refused_and_after_them_admitted",
   "status": "recorded",
   "vectors": {
