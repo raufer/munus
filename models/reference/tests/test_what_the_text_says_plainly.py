@@ -43,13 +43,21 @@ def code(fn, *a, **kw):
 
 
 # ---- §1.1: the ends admission recorded on its way to a refusal stay ----
-def test_a_refused_act_keeps_the_ends_that_admission_recorded_on_its_way():
+def test_a_refused_act_keeps_the_ends_on_its_authors_own_facts_and_none_on_what_it_acts_on():
+    """A refused act keeps what fell due on its author's own facts, and records nothing of what it acts on.
+
+    Scenario: ana sends bo a task due at 10; at 20, with no courier since, bo takes it, and is refused, as it has
+    closed (§1.1: a refused act makes no entry, and the ends admission recorded on its author's own facts stay; §8.1,
+    "Whose before what": a task's end past its deadline is the plane's own step to record).
+
+    Expected behavior:
+    - the take is refused `closed`, and its refusal keeps nothing: the task's end is not recorded by it.
+    """
     w = space()
     w, t = T.send(w, "ana", ANA, BO, "x", deadline=10)
     with pytest.raises(Refused) as r:
         T.take_task(H.tick(w, 20), "bo", t, via="agent")
-    assert r.value.code == "closed" and r.value.world is not None
-    assert r.value.world.tasks[t]["ending"] == "expired" and brief(r.value.world.entries[-1]) == ("end", t, "expired")
+    assert (r.value.code, r.value.world) == ("closed", None)
 
 
 # ---- §1.1: a reaction of the plane is `applied`, with the time it was due ----

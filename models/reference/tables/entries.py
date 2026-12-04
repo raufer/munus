@@ -168,7 +168,8 @@ def shapes():
 
 
 TASK_SEATS = ('t["to"]', 'w.tasks[tid]["to"]',  # a sender is always an agent's seat (§2)
-              '_recorded_as(t, principal)', 'seat or t["to"]')   # the task's seat, or the agent's seat a successor named
+              '_recorded_as(t, principal)', 'seat or t["to"]',   # the task's seat, or the agent's seat a successor named
+              'held', 'held or t["to"]')                # a late act's: the seat its author held the task as
 CAPACITY = ("send", "witness")                         # the surface's acts that may name a capacity (§2)
 
 

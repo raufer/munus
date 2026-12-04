@@ -133,14 +133,22 @@ def _():
     return outcome(lambda: S.take(w, "bo", "agent", "bo"))
 
 
-@case("a late completion report by the task's former custodian; by a party that never held it", "§4.5, §8.1")
+def late_as(w):
+    """How a late act's entry names its author: the seat it is recorded as."""
+    return "admitted, as late, as %s" % "/".join(w.entries[-1]["author"]["seat"])
+
+
+@case("a late completion report by the task's former custodian, as the seat it held the task as; as another of its "
+      "seats; by a party that never held it", "§4.5, §8.1")
 def _():
-    w, t = S.send(space(), "ana", ANA, BO, "x")
+    w, _ = S.take(space(), "bo", "agent", "bo-2")
+    w, t = S.send(w, "ana", ANA, BO, "x")
     w, _ = S.take(w, "bo", t, as_seat=BO)
     w = S.cancel(w, "ana", t, as_seat=ANA)
-    a = outcome(lambda: S.report(w, "bo", t, completion=True, as_seat=BO))
-    b = outcome(lambda: S.report(w, "cy", t, completion=True, as_seat=CY))
-    return "%s, as late; %s" % (a, b)
+    a = late_as(S.report(w, "bo", t, completion=True, as_seat=BO))
+    b = outcome(lambda: S.report(w, "bo", t, completion=True, as_seat=("agent", "bo-2")))
+    c = outcome(lambda: S.report(w, "cy", t, completion=True, as_seat=CY))
+    return "%s; %s; %s" % (a, b, c)
 
 
 def team():
@@ -160,8 +168,8 @@ def _():
         outcome(lambda: S.send(w, "bo", BO, CY, "z"))
 
 
-@case("each act on a task that has closed and is no copy under a line, by its former custodian or its sender",
-      "§4.5, §8.1")
+@case("each act on a task that has closed and is no copy under a line, by its former custodian as the seat it held the "
+      "task as, or by its sender", "§4.5, §8.1")
 def _():
     w, t = S.send(space(), "ana", ANA, BO, "x")
     w, _ = S.take(w, "bo", t, as_seat=BO)
@@ -177,8 +185,11 @@ def _():
             ("amend", lambda: S.amend(w, "ana", t, 10 ** 6, as_seat=ANA))]
     out = []
     for name, fn in acts:
-        o = outcome(fn)
-        out.append("%s: %s" % (name, "admitted, as late" if o == "admitted" else o.replace("refused ", "")))
+        try:
+            told = late_as(fn())
+        except Refused as r:
+            told = "`%s`" % r.code
+        out.append("%s: %s" % (name, told))
     return "; ".join(out)
 
 

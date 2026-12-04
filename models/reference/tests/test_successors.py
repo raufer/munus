@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A transfer and its successor, by seat (§3.3, §4.4): custody is held as the agent's seat a take was made as, a
-transfer is its custodian's act as that seat, and a successor's acts are recorded as the seat it took the task as."""
+"""A transfer and its successor, by seat (§3.3, §4.4, §8.1): custody is held as the agent's seat a take was made as, a
+transfer is its custodian's act as that seat, a successor's acts are recorded as the seat it took the task as, and a
+former custodian's late act is decided by the seat it held the task as."""
 import pytest
 
 from kernel import surface as S
@@ -80,3 +81,59 @@ def test_a_successors_acts_are_each_recorded_as_the_seat_it_took_the_task_as(act
     authors = {(e["act"], e["author"]["principal"], e["author"]["seat"])
                for e in w.entries[n:] if e["author"] != "plane"}
     assert authors and all((p, seat) == ("ola", OLA) for _, p, seat in authors) and check(w) == []
+
+
+def test_a_successors_take_of_an_amendment_is_recorded_as_the_seat_it_took_the_task_as():
+    """A successor's take of an amendment offered is its act as the seat it holds the custody as, recorded so.
+
+    Scenario: nia transfers mo's task to ola, who takes it as `agent/ola`; mo amends the task to an earlier deadline,
+    which is an offer; ola takes the amendment as `agent/ola` (§7: an earlier deadline is offered, and taken by the
+    custodian; §4.4: a successor acts on the task only as the seat it took it as).
+
+    Expected behavior:
+    - the take of the amendment is recorded as ola at `agent/ola`, and the deadline is the one offered.
+    """
+    w, t = space()
+    w = S.transfer(w, "nia", t, "ola", as_seat=NIA)
+    w, _ = S.take(w, "ola", t, as_seat=OLA)
+    w = S.amend(w, "mo", t, 3_600, as_seat=MO)
+    w, _ = S.take(w, "ola", t, as_seat=OLA, amend=True)
+    assert author(w) == ("take", "ola", OLA)
+    assert w.tasks[t]["deadline"] == 3_600 and check(w) == []
+
+
+def ended(how):
+    """mo's task, once nia's custody of it as `agent/nia` has ended: mo canceled it; or nia handed it on to ola, who
+    took it as `agent/ola` and answered it."""
+    w, t = space()
+    if how == "canceled":
+        return S.cancel(w, "mo", t, as_seat=MO), t
+    w = S.transfer(w, "nia", t, "ola", as_seat=NIA)
+    w, _ = S.take(w, "ola", t, as_seat=OLA)
+    return S.answer(w, "ola", t, as_seat=OLA), t
+
+
+LATE = {"answer": lambda w, t, seat: S.answer(w, "nia", t, as_seat=seat),
+        "completion report": lambda w, t, seat: S.report(w, "nia", t, completion=True, as_seat=seat)}
+
+
+@pytest.mark.parametrize("how", ["canceled", "handed on"])
+@pytest.mark.parametrize("act", list(LATE))
+def test_a_late_act_is_decided_by_the_seat_its_author_held_the_task_as(act, how):
+    """A late answer or completion report by a former custodian is decided by the seat it held the task as, as every
+    act on a custody is: made as another of its principal's seats it is refused, and made as that seat it is recorded
+    as that seat.
+
+    Scenario: nia holds mo's task as `agent/nia`; the task ends, canceled by mo, or answered by ola once nia handed it
+    on. nia then makes the late act as `agent/nia-2`, then as `agent/nia` (§4.5: an act after the end is late, and
+    counts for nothing; §8.1: of a task its author held, as the seat it held it as; §2, §4.4).
+
+    Expected behavior:
+    - the act as `agent/nia-2` is refused `not_custodian`;
+    - the act as `agent/nia` is admitted, late, recorded as nia at `agent/nia`.
+    """
+    w, t = ended(how)
+    assert code(LATE[act], w, t, NIA2) == "not_custodian"
+    w = LATE[act](w, t, NIA)
+    assert author(w) == (w.entries[-1]["act"], "nia", NIA) and "late" in w.entries[-1]["declared"]
+    assert check(w) == []

@@ -228,15 +228,43 @@ def admitted(w):
     return w
 
 
+def _its_own(w, principal, n):
+    """Is the name `n`, among what an act names, one of its author's own facts (§8.1, "Whose before what")? Its own
+    chain, by its principal, and a hold that it or a seat it attends holds, are, among them one of a place it would
+    take; a task, a set, a gated act, a message, and another's hold, of that place too, are what it acts on."""
+    if isinstance(n, tuple):
+        return n[0] == "principal"
+    b = w.bindings.get(n)
+    if b is not None:
+        return b["holder"] == principal or (not isinstance(b["holder"], str) and acts_as(w, principal, b["holder"]))
+    return not (n in w.tasks or n in w.sets or n in w.gated or n in w.messages)
+
+
 def apply_due(w, names=None):
+    """Record what has fallen due on what an act names (§8.1, step 4), first on its author's own facts and then on
+    what it acts on. Were the act refused, it records only the first (§1.1): what a refused act commits depends only
+    on what its author may see, and what fell due on what it acts on is the plane's own step to record."""
     w.__dict__.pop("after_due", None)
+    principal = None
     for n in names or ():                             # §1.1: a refusal is counted by its author
         if isinstance(n, tuple) and n[0] == "principal":
-            w._author = n[1]
+            w._author = principal = n[1]
     before = len(w.entries)
-    _apply_due(w, names)
-    if names is not None and len(w.entries) > before:
-        w.after_due = w.clone()                       # §1.1: what an act recorded on its way stays, were it refused
+    if names is None:
+        _apply_due(w)
+        return
+    own = {n for n in names if _its_own(w, principal, n)}
+    places = {n for n in names if isinstance(n, tuple) and n[0] == "place"}
+    own |= {b["id"] for b in w.bindings.values()      # a hold it holds of a place it would take
+            if b["live"] and places and _named_hold(w, b, places) and _its_own(w, principal, b["id"])}
+    _apply_due(w, own)
+    if len(w.entries) > before:
+        w.after_due = w.clone()                       # §1.1: what an act recorded on its own facts stays, were it refused
+    if own != set(names):
+        after = w.__dict__.pop("after_due", None)
+        _apply_due(w, names)
+        if after is not None:
+            w.after_due = after
 
 
 def _last_attended(w, b):

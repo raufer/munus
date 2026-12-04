@@ -112,6 +112,16 @@ def _recorded_as(t, principal):
     return t["to"]
 
 
+def _held_as(w, t, principal):
+    """The seat a late act of `principal` on the task `t` is recorded as (§4.5, §8.1), where it held the task's custody
+    as the seat the act is made as, as every act on a custody is decided (§2, §4.4); None where it never held it as
+    that seat. A custody held as another of its principal's seats does not count."""
+    for x in reversed(t["custody"]):
+        if _is_custodian(w, t, x, principal):
+            return x.get("seat") or t["to"]
+    return None
+
+
 def _party(w, t, principal, as_seat):
     """§4.3: which of a task's two parties is the seat this act is made as: the sender's seat, or the seat it is
     addressed to (directly, or as an agent's seat that holds it)? By seat, not by principal."""
@@ -862,9 +872,10 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
         attends(w, principal, as_seat)                # §8.1: the seat again, before the task's own checks
     t = w.tasks[ref]
     if not t["open"]:                                  # late: recorded as evidence, and counts for nothing
-        if principal not in [x["principal"] for x in t["custody"]] and _binding(w, principal, t["to"]) is None:
-            w.refuse("not_custodian", task=ref)       # §8.1: of a task its author neither held nor could hold
-        w.entry(_recorded_as(t, principal), ("answer", ref, "late"))
+        held = _held_as(w, t, principal)
+        if held is None and _binding(w, principal, t["to"]) is None:
+            w.refuse("not_custodian", task=ref)       # §8.1: of a task its author neither held nor could hold, as this seat
+        w.entry(held or t["to"], ("answer", ref, "late"))
         (w.sets[t["parent"]]["late"] if t["parent"] else t.setdefault("late", [])).append(principal)
         return w
     c = _custodian(t)
@@ -918,9 +929,10 @@ def complete(w, principal, tid, as_seat=None):
     t = w.tasks[tid]
     c = _custodian(t)
     if not t["open"]:                                  # the set closed first: recorded, and counts for nothing
-        if principal not in [x["principal"] for x in t["custody"]]:
-            w.refuse("not_custodian", task=tid)       # §8.1: of a task its author never held
-        w.entry(_recorded_as(t, principal), ("complete", tid, "late"))
+        held = _held_as(w, t, principal)
+        if held is None:
+            w.refuse("not_custodian", task=tid)       # §8.1: of a task its author never held as this seat
+        w.entry(held, ("complete", tid, "late"))
         return w
     c = _landed(w, t, principal)
     if c is None:
@@ -1203,7 +1215,7 @@ def take_amend(w, principal, tid):
     if not _is_custodian(w, t, c, principal) or "offer" not in t:
         w.refuse("no_offer")
     t["deadline"], t["gen"] = t.pop("offer"), t.get("gen", 1) + 1
-    w.entry(t["to"], ("take", tid, "amend"))
+    w.entry(_recorded_as(t, principal), ("take", tid, "amend"))   # as the seat it holds the custody as (§4.4)
     work(w, c["binding"])
     return w
 
