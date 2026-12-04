@@ -129,9 +129,8 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act. The scope's owner, who
-/// alone acts as no seat (§1.1), sent no task: its act is refused `not_owed`, as the text's table
-/// of the places that read two ways states.
+/// finds has had nothing fall due on the way: an end there refuses the act. An act made as no seat
+/// is decided by `unowed`: only the scope's owner acts so (§1.1).
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -178,13 +177,15 @@ fn owns(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<boo
 }
 
 /// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
-/// any but the scope's owner; by the owner, `not_owed`, which no chain of its own brings anything
-/// due to, and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
+/// any but the scope's owner; by the owner, on a task another principal sent, `not_owed`, as the
+/// text's table of the places that read two ways states, which no chain of its own brings anything
+/// due to and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
-/// capacity it names, and on a task that does not exist.
+/// capacity it names, on a task that does not exist, and by the owner on a task it sent itself, as
+/// one of its seats, which the reference model decides as that sender's act.
 fn unowed(
     made: &Made,
     principal: &Principal,
@@ -199,8 +200,26 @@ fn unowed(
             "an act in a capacity it names, on a task or a turn",
         )));
     }
-    fallen::named(id, &due::Fallen::default(), round)?;
+    let found = fallen::named(id, &due::Fallen::default(), round)?;
+    if sender(&found) == Some(principal) {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a task made as no seat by the scope's owner, who sent it as a seat",
+        )));
+    }
     Ok(refused("not_owed", None))
+}
+
+/// Returns the principal that sent `found`, where a principal did.
+fn sender(found: &Task) -> Option<&Principal> {
+    match &read::envelope(found).source.author {
+        Author::Principal {
+            principal,
+            seat: _,
+            capacity: _,
+            chain: _,
+        } => Some(principal),
+        Author::Owner(_) | Author::Plane(_) => None,
+    }
 }
 
 /// Returns the refusal of `act`, a cancel or an amend by the party `found` is owed to, made by
@@ -243,20 +262,12 @@ fn checked(
 ///
 /// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
 fn sent(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
-    let envelope = read::envelope(found);
-    let sent_by = match &envelope.source.author {
-        Author::Principal {
-            principal: sender,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(sender),
-        Author::Owner(_) | Author::Plane(_) => None,
-    };
-    if sent_by != Some(principal) {
+    if sender(found) != Some(principal) {
         return Ok(Some(refused("not_owed", None)));
     }
-    if read::sender(envelope) != Some(&crate::shape::parties::Party::Seat(seat.clone())) {
+    if read::sender(read::envelope(found))
+        != Some(&crate::shape::parties::Party::Seat(seat.clone()))
+    {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as",
         )));
