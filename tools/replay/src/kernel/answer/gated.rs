@@ -24,7 +24,7 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
     if let Some(gate) = gate {
         known.put::<kind::Rules>(
             (Scope::Space(space.start.space.clone()), Act::Send),
-            space.start.gating(gate),
+            space.gating(gate),
         );
     }
     known
@@ -41,7 +41,8 @@ pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Offer(_)
-            | Fact::Set(_),
+            | Fact::Set(_)
+            | Fact::Clause(_),
         )
         | None => None,
     }

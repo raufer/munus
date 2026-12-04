@@ -57,8 +57,10 @@ use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::ledger::{self, State};
 use kernel::project::{Project, Read, Seen, Thing};
+use kernel::rules::guards::{self, Guard};
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
+use kernel::shape::rules::{Bound, Clause, Effect, Gate, Layer, Modal, Reads, RolloutState, Scope};
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Driver, Fault, Observation};
@@ -66,7 +68,7 @@ use crate::form::Query;
 pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::{Handed, Transcript};
 use crate::kernel::reader::reader;
-use crate::kernel::start::Start;
+use crate::kernel::start::{GATE, Start};
 
 /// The most rounds a decider is given before the driver gives up on it.
 pub const ROUNDS: usize = 16;
@@ -89,6 +91,55 @@ pub struct Kernel {
     pub outside: resource::Outside,
     /// What the driver answered of the space while someone listens, which is no part of it.
     pub transcript: Transcript,
+}
+
+impl Kernel {
+    /// Returns the clauses in force in `scope`: the grammar's lines the space started with, then
+    /// the clauses the space's acts put there, an owner's lines among them, which replace the
+    /// grammar's for their guard (`guards::line`).
+    #[must_use]
+    pub fn rules(&self, scope: &Scope) -> Vec<Clause> {
+        let mut clauses = self.start.clauses();
+        clauses.extend(ledger::state::clauses(&self.state, scope).cloned());
+        clauses
+    }
+
+    /// Returns the clauses that may match a send whose step states `gate`: the rules in force, and
+    /// one clause of the space's charter in force that gates the send so. The kit's `gate` states
+    /// what a rule decided, since an act waits because a rule says so (§5).
+    #[must_use]
+    pub fn gating(&self, gate: Gate) -> Vec<Clause> {
+        let scope = Scope::Space(self.start.space.clone());
+        let mut clauses = self.rules(&scope);
+        clauses.push(Clause {
+            name: Name(GATE.to_owned()),
+            scope,
+            layer: Layer::Charter,
+            modal: Modal::Must,
+            rollout: RolloutState::Enforce,
+            reads: Reads::Nothing,
+            effect: Effect::Gate(gate),
+        });
+        clauses
+    }
+
+    /// Returns the window of the repeats guard in force: what was recorded less than that length
+    /// before counts (§6.2), the owner's length where one is set, else the grammar's; none where
+    /// the guard has no line, or its line cannot be read, where the kernel's own read of it
+    /// faults or stops.
+    #[must_use]
+    pub fn repeats(&self) -> Option<Time> {
+        let rules = self.rules(&Scope::Space(self.start.space.clone()));
+        match guards::line(&rules, Guard::Repeats).ok().flatten()?.bound {
+            Bound::Length(window) => Some(window),
+            Bound::Count(_)
+            | Bound::PerWindow {
+                count: _,
+                window: _,
+            }
+            | Bound::Share(_) => None,
+        }
+    }
 }
 
 /// The kernel's state as a decider of a read `P` reads it: the abstraction function over a

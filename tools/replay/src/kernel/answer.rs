@@ -138,7 +138,7 @@ fn answered(
         Question::Role(name) => {
             into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
         }
-        Question::Rules(key) => into.put::<kind::Rules>(key.clone(), space.start.clauses()),
+        Question::Rules(key) => into.put::<kind::Rules>(key.clone(), space.rules(&key.0)),
         Question::Measure(key) => measured(space, question, key, into)?,
         Question::Without(key) => without(space, question, key, into)?,
         Question::Gated(id) => into.put::<kind::Gated>(id.clone(), gated::found(space, id)),

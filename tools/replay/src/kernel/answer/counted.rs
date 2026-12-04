@@ -36,7 +36,7 @@ pub fn counted(
                 Grouped::About(about),
             ],
         ) => {
-            let window = space.start.repeats()?;
+            let window = space.repeats()?;
             let mut unattended: Vec<&Id> = tasks
                 .filter(|found| {
                     let envelope = task::envelope(found);

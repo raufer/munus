@@ -27,7 +27,8 @@ pub fn waiting_acts(space: &Kernel) -> impl Iterator<Item = &Waiting> {
         | Fact::Message(_)
         | Fact::Task(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     })
 }
 
@@ -85,7 +86,8 @@ pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -99,7 +101,8 @@ pub const fn as_task(fact: &Fact) -> Option<&Task> {
         | Fact::Hold(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -114,7 +117,8 @@ pub fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::sayi
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_),
+            | Fact::Set(_)
+            | Fact::Clause(_),
         )
         | None => None,
     }

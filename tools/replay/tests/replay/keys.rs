@@ -70,7 +70,8 @@ impl Keyed {
                             | Fact::Task(_)
                             | Fact::Gated(_)
                             | Fact::Offer(_)
-                            | Fact::Set(_) => None,
+                            | Fact::Set(_)
+                            | Fact::Clause(_) => None,
                         })
                 });
                 let keys = keys::of(fact, &With { role, message });
@@ -79,7 +80,7 @@ impl Keyed {
             .collect();
         Self {
             facts,
-            repeats: space.start.repeats(),
+            repeats: space.repeats(),
         }
     }
 }
@@ -160,7 +161,8 @@ const fn held(fact: &Fact) -> Option<&Hold> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 

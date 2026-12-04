@@ -153,7 +153,7 @@ pub fn aimed<'f>(made: Made, fact: impl Fn(&Id) -> Option<&'f Fact>) -> Built<Ma
 }
 
 /// Returns the fields of `step` beyond `allowed`, as the words of what is not built.
-fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
+pub(super) fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
     match step
         .keys()
         .find(|key| !WHO.contains(&key.as_str()) && !allowed.contains(&key.as_str()))
@@ -163,15 +163,18 @@ fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
     }
 }
 
-/// A `rule` that declares a role.
+/// A `rule` that declares a role, or a limit (`limit`).
 fn rule(step: &Map<String, Value>) -> Result<Stated, String> {
-    beyond(step, &["declares", "name", "declaration"])?;
-    if !matches!(
-        step.get("declares").and_then(Value::as_str),
-        Some("role" | "role amendment")
-    ) {
-        return Err("a rule that declares no role".to_owned());
+    match step.get("declares").and_then(Value::as_str) {
+        Some("role" | "role amendment") => role(step),
+        Some("limit") => limit::limit(step),
+        _ => Err("a rule that declares neither a role nor a limit".to_owned()),
     }
+}
+
+/// A `rule` that declares a role.
+fn role(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["declares", "name", "declaration"])?;
     let name = step
         .get("name")
         .and_then(Value::as_str)
@@ -456,6 +459,7 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
 
 mod ask;
 mod gated;
+mod limit;
 pub mod line;
 mod send;
 
