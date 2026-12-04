@@ -1,4 +1,4 @@
-The repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+The repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` and `replay-machine` replay the kit's vectors.
 What each may import: `crates/map.toml`.
 
 ## Rules
