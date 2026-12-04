@@ -75,7 +75,7 @@ class World:
         self.rev = 0               # the revision
         self.now = 0               # ledger time
         self.entries = []          # the ledger
-        self.ids = {}              # (author seat, id) -> (digest, kind, ref)
+        self.ids = {}              # (principal, seat or none, id) -> (digest, kind, ref)
         self.roles = {}            # declared names: agents, kinds of claim, roles
         self.bindings = {}         # holds on seats
         self.tasks = {}            # what is owed

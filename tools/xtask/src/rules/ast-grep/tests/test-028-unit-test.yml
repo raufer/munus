@@ -6,6 +6,43 @@ valid:
     #[cfg(test)]
     mod tests {
         #[test]
+        fn none_is_no_turn() {
+            assert_eq!(super::parent(None, None, Time(0)), Err(Refused::NoSuchTurn));
+            assert!(saying::parent(None).is_err());
+            assert!(crate::under::parent(None).is_none());
+            assert!(nodes.iter().map(Node::parent).all(|parent| parent.is_none()));
+        }
+    }
+  - |
+    #[cfg_attr(unix, path = "sys/unix.rs")]
+    mod sys;
+  - |
+    #[cfg_attr(not(test), path = "../../../../docs/x.rs")]
+    mod x;
+  - |
+    #[cfg_attr(test, allow(dead_code))]
+    fn up(path: &Path) -> Option<&Path> { path.parent() }
+  - |
+    #![cfg(not(test))]
+
+    fn up(path: &Path) -> Option<&Path> { path.parent() }
+  - |
+    #[cfg(test)]
+    const MAP: &str = std::include_str!("../../../../crates/map.toml");
+  - |
+    #[cfg(feature = "test-utils")]
+    mod helpers {
+        fn up(path: &Path) -> Option<&Path> { path.parent() }
+    }
+  - |
+    #[cfg(not(any(test, miri)))]
+    mod real {
+        fn up(path: &Path) -> Option<&Path> { path.parent() }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
         fn a_climb_is_taken_up() { assert_eq!(joined("a", "../../b"), "b"); }
     }
   - |
@@ -15,7 +52,86 @@ valid:
     mod tests {
         const MAP: &str = include_str!("../../../../crates/map.toml");
     }
+  - |
+    #[cfg(not(test))]
+    mod real {
+        fn up(path: &Path) -> Option<&Path> { path.parent() }
+    }
+  - |
+    #[path = "sys/unix.rs"]
+    mod unix;
 invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn up() { assert!(Some(here()).and_then(Path::parent).is_some()); }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn up() { assert!(Some(here()).and_then(<std::path::Path as AsRef<Path>>::parent).is_some()); }
+    }
+  - |
+    #![cfg(test)]
+
+    const HUB: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/AGENTS.md"));
+  - |
+    #![cfg(test)]
+
+    use std::path::Path;
+
+    fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+  - |
+    #[cfg_attr(test, path = "../../../../docs/x.rs")]
+    mod x;
+  - |
+    #[cfg_attr(not(miri), test)]
+    fn root() { assert!(Path::new(env!("CARGO_MANIFEST_DIR")).parent().is_some()); }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn root() { assert!(here().ancestors().nth(5).is_some()); }
+    }
+  - |
+    #[cfg(test)]
+    const HUB: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/AGENTS.md"));
+  - |
+    #[cfg(test)]
+    pub(crate) fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+  - |
+    #[cfg(test)]
+    impl Store {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[cfg(test)]
+    use std::path::Path as Place;
+  - |
+    #[cfg(test)]
+    type Place = std::path::PathBuf;
+  - |
+    #[cfg(test)]
+    mod tests {
+        const PAGE: &str = concat!(env!(r"CARGO_MANIFEST_DIR"), "/../../docs/AGENTS.md");
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        const MAP: &str = std::include_str!("../../a/./crates/map.toml");
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn root(climb: &str) -> PathBuf { Path::new(std::env!("CARGO_MANIFEST_DIR")).join(climb) }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn root(climb: &str) -> PathBuf { Path::new(env!(r"CARGO_MANIFEST_DIR")).join(climb) }
+    }
   - |
     #[cfg(test)]
     mod tests {
@@ -32,3 +148,23 @@ invalid:
     mod tests {
         const MAP: &str = include_str!("../../a/../crates/map.toml");
     }
+  - |
+    #[cfg(all(test, feature = "x"))]
+    mod tests {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[cfg( test )]
+    mod tests {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[test]
+    fn root() { assert!(Path::new(env!("CARGO_MANIFEST_DIR")).parent().is_some()); }
+  - |
+    #[tokio::test(flavor = "current_thread")]
+    async fn root() { let _ = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors(); }
+  - |
+    #[cfg(test)]
+    #[path = "checks.rs"]
+    mod tests;

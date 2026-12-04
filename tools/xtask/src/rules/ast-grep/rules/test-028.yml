@@ -11,11 +11,19 @@
 #   an empty name, `.` or `..`, stands only `written` in one of the forms; a
 #   `..` right after a name cancels it, and stays where it started
 #   (`spec/x/../vectors`);
-# - no string spells `.` or `/` by an escape (`\x2e`, `\u{2f}`), which the scan
-#   cannot read.
-# It reads literals: every way a test can name a path outside its crate written
-# as a literal is held, and a path built at run time (`pop`, `with_file_name`,
-# `Component::ParentDir`, `format!` of parts, or a program's answer) is not.
+# - no string spells `.` or `/` by an escape (`\x2e`, `\u{2f}`), or puts a
+#   line continuation (`\` then a new line) beside a `.`, where it may join two
+#   into a `..`: the scan reads neither;
+# - no `concat!` joins parts of a path, a part that holds `.` or `/`, whether
+#   the macro stands alone, named alone or by a path (`std::concat!`), or
+#   inside another macro's arguments: its parts may each stay where they start
+#   and climb together (`".", "./x"`).
+# It reads literals: every idiomatic way a test can name a path outside its
+# crate written as a literal is held. A path built at run time (`pop`,
+# `with_file_name`, `Component::ParentDir`, `format!` of parts, or a program's
+# answer) is not, and neither is one spelled to hide it from this rule, as a
+# macro of the test's own that climbs: CI's `--all` runs every test whatever
+# a change reads, so such a test still runs before a merge.
 # Unit tests in `src/` meet `read-unseen` alone (`test-028-unit*.yml`): they
 # may hold a climbing string as the data a path function is tested with.
 id: TEST-028
@@ -46,4 +54,11 @@ rule:
       regex: '^[bc]?r?#*"(\.?/)*\.\.(/|"#*$)|/(\.\.?)?/\.\.(/|"#*$)'
       not: { matches: in-a-form }
     - kind: string_literal
-      regex: '(^|[^\\])(\\\\)*\\(x2[eEfF]|u\{[0_]*2_*[eEfF]_*\})'
+      regex: '(^|[^\\])(\\\\)*\\(x2[eEfF]|u\{[0_]*2_*[eEfF]_*\}|\r?\n\s*\.)|\.\\\r?\n'
+    - matches: text
+      regex: '[./]'
+      inside:
+        kind: token_tree
+        any:
+          - inside: { kind: macro_invocation, has: { field: macro, regex: '^(::)?(\w+\s*::\s*)*concat$' } }
+          - follows: { regex: ^!$, follows: { kind: identifier, regex: ^concat$ } }
