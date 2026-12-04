@@ -440,17 +440,18 @@ def test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its
     """A send of a declared kind that waits on an approval keeps its kind and fields, and its pass opens a task of that
     kind, stamped then.
 
-    Scenario: the quoting desk with no clause enforced; `quote` is declared as a kind with the field `amount`. pq sends
-    `agent/kc` a `quote` with `amount` 4,000, gated on pr's approval; pr approves it (§5; §6.6: a task of a declared
-    kind is stamped when it opens).
+    Scenario: a space with no judged clause; pq, pr and pc attend their agents' seats, and `quote` is declared as a kind
+    with the field `amount`. pq sends `agent/kc` a `quote` with `amount` 4,000, gated on pr's approval; pr approves it
+    (§5; §6.6: a task of a declared kind is stamped when it opens).
 
     Expected behavior:
     - the send waits, opening nothing;
     - pr's approval passes it, and it opens one task of the kind `quote`, with `amount` 4,000, and its message reads
       the kind's name.
     """
-    w = desk(enforce=False)
-    J._j(w)["clauses"].clear()
+    w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("pq", "kq"), ("pr", "kr"), ("pc", "kc")):
+        w, _ = H.take(w, p, "agent", k)
     w = S.rule(w, "owner", "kind", name="quote", fields=("amount",))
     w, gid = S.send(w, "pq", KQ, KC, "our price", kind="quote", fields={"amount": 4000}, gate=("approval", {"pr"}))
     assert state(w, gid) == "waiting" and not w.tasks

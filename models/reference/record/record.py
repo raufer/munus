@@ -651,8 +651,8 @@ def _gate(g):
         return g
     if isinstance(g, tuple) and g[0] == "approval" and g[2:] in ((), ("distinct",)):
         return {"approval": sorted(g[1])}
-    if isinstance(g, tuple) and g[0] == "approval" and g[2:] == ("named",):
-        return {"approval": sorted(g[1]), "mode": "named"}   # §6.3: only `named` is marked
+    if isinstance(g, tuple) and g[0] == "approval" and len(g) == 3 and isinstance(g[2], str):
+        return {"approval": sorted(g[1]), "mode": g[2]}   # §6.3: only `named` is marked; another, as stated
     if isinstance(g, tuple) and g[0] == "set":
         return {"after": g[1]}
     raise Unrecordable("a gate the format has no word for: %r" % (g,))
