@@ -220,8 +220,15 @@ questions! {
     /// A registration's two cursors at a seat, taken through and shown through (§4.6).
     Cursor, cursor: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => (Option<crate::shape::turn::Cursor>, Option<crate::shape::turn::Cursor>);
-    /// What falls due by a time (§8.2).
-    Due, due: crate::shape::ledger::Time => alloc::vec::Vec<crate::shape::ledger::Id>;
+    /// What falls due by a time (§8.2): each fact of the space whose one due time has come by it,
+    /// at its value, as the store's read by due time finds it. A fact falls due at the time its
+    /// keys state (`ledger::keys`), which a signal may have moved later, never earlier: the courier
+    /// decides what has come.
+    Due, due: crate::shape::ledger::Time => alloc::vec::Vec<crate::shape::ledger::Fact>;
+    /// The entries recorded under an id, of whichever author, in the order of their revisions (§9,
+    /// clause 3): the entry that made a fact is one of those under its source's act, the one whose
+    /// effects name it (§1.2).
+    Entries, entries: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Entry>;
     /// A registration's door and card (§3.1, §8.4).
     Door, door: crate::shape::ledger::Id => Option<(crate::shape::seats::Door, crate::shape::seats::Card)>;
     /// The hands at a registration's door (§8.2, §8.4).
@@ -404,6 +411,22 @@ pub struct Heard {
     pub facts: Vec<Fact>,
     /// What they serve to each seat's head, in order (§4.6).
     pub heads: Vec<Served>,
+}
+
+/// **reacted**: what the courier's decider decided at one time: the plane's own entries that fell
+/// due by it, in §8.2's order, each fact they make or move, what they serve and what they move of
+/// each budget. It holds everything decided, so that folding it computes nothing; it has no act, so
+/// nothing is refused (§8.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reacted {
+    /// The plane's entries, in the order of their revisions.
+    pub due: Vec<Entry>,
+    /// Each fact they make or move, at its new value.
+    pub facts: Vec<Fact>,
+    /// What they serve to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
+    /// What they move of each budget, at its new numbers (§1.5).
+    pub budgets: Vec<Carried>,
 }
 
 /// What a decider of an act decided: what fell due on the way, the take the act lands first, and

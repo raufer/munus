@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
 use crate::shape::envelope::{About, Declared, End, Envelope, Kind, Label, Lifetime, Source};
-use crate::shape::ledger::{Amount, Budget, Digest, Generation, Id, Meter, Name, Time};
+use crate::shape::ledger::{Amount, Budget, Digest, Fact, Generation, Id, Meter, Name, Time};
 use crate::shape::machine::{Audience, Grade, Timing};
 use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
@@ -276,5 +276,20 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
             word: Item::Task,
             fact: by.task,
         },
+    }
+}
+
+/// Returns the message a fact is, where it is one.
+#[must_use]
+pub const fn message_of(fact: &Fact) -> Option<&Message> {
+    match fact {
+        Fact::Message(found) => Some(found),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }

@@ -12,7 +12,7 @@ use kernel::project::Seen;
 use kernel::saying;
 use kernel::saying::task;
 use kernel::shape::act::Act;
-use kernel::shape::ask::{Heard, Verdict};
+use kernel::shape::ask::{Heard, Reacted, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
 use kernel::shape::machine::{Referred, Values};
@@ -79,11 +79,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
 ///
 /// A [`Fault`] for an entry whose effect names a fact the outcome does not carry.
 pub fn heard(heard: &Heard) -> Result<Observation, Fault> {
-    let entries = heard
-        .due
-        .iter()
-        .map(|entry| self::entry(entry, &heard.facts))
-        .collect::<Result<Vec<_>, Fault>>()?;
+    let entries = followed(&heard.due, &heard.facts)?;
     let refusal = heard.kept.as_ref().err().map(|refusal| {
         let mut said = Map::new();
         said.insert("code".to_owned(), json!(refusal.code.0));
@@ -95,6 +91,25 @@ pub fn heard(heard: &Heard) -> Result<Observation, Fault> {
         receipt: None,
         entries,
     })
+}
+
+/// Returns the observation the courier's pass gives (§8.2): `ok`, and the entries it recorded.
+///
+/// # Errors
+///
+/// A [`Fault`] for an entry whose effect names a fact the pass does not carry.
+pub fn reacted(reacted: &Reacted) -> Result<Observation, Fault> {
+    Ok(Observation {
+        outcome: "ok".to_owned(),
+        refusal: None,
+        receipt: None,
+        entries: followed(&reacted.due, &reacted.facts)?,
+    })
+}
+
+/// The plane's entries `due` as the kit writes them, each effect's kind read off `facts`.
+fn followed(due: &[Entry], facts: &[Fact]) -> Result<Vec<Value>, Fault> {
+    due.iter().map(|entry| self::entry(entry, facts)).collect()
 }
 
 /// An entry as the kit writes it (§1.1).

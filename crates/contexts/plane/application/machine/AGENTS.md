@@ -8,7 +8,8 @@ The crate `machine`, the plane's first of `application`: it imports `kernel` and
 - **The machine decides nothing:** what an entry, a fact and a fact's keys are is the kernel's, so that one rule has one home. The verdict it commits is the kernel's, and the step gives each fact the keys `kernel::ledger::keys::of` makes and no other (`src/admit/step.rs`); `machine::spell::fact` passes the keys it is given. Held by `tests/machine/journey.rs`, whose repeats are refused only while the keys the store counts by are the kernel's.
 - **Every read of one conversation is made at one head, and at a time read before it:** the first read pins the head; a read at another, an advance of the anchor that another writer passed, or a commit that finds the head moved each decide again from the store's time, from an empty table, so that nothing rests on answers read at two heads, and no step is decided at a time older than its head; a commit refused as behind in time is such a step, since the store's time never runs back. A read may be decided at a time just before its head's last entry, where a writer lands between the two, and nothing commits on it. Held by `tests/machine/again.rs`, and the moved heads of `tests/machine/admit.rs`.
 - **The store's era is the anchor's:** a first read at another era, the store having been restored, stops as not built, and so does an empty space the anchor holds no generation of, so that no step is decided on a ledger the anchor does not vouch for. The check holds while nothing but a restore's own entry moves the anchor's era, so that a store restored without one reads at an era the anchor does not hold. A restore's own entry is owed to its piece. Held by `tests/machine/again.rs`.
-- **A question the machine has not built is left unanswered, and a round of only such stops the act as not built, naming them;** so does a fact it does not spell, a verdict that carries a budget or a turn, a chain in a capacity named, and a chain of two registrations of the principal that cover the seat. A stop writes nothing and makes no id. Held by `tests/machine/admit.rs`.
+- **A question the machine has not built is left unanswered, and a round of only such stops the act as not built, naming them;** so does a fact it does not spell, a verdict that carries a budget or a turn, a pass that closes a budget, a chain in a capacity named, and a chain of two registrations of the principal that cover the seat. A stop writes nothing and makes no id. Held by `tests/machine/admit.rs`.
+- **A courier's pass reads what has fallen due through the ledger, at the head it pins (`By::Due`), and commits what the kernel's `React` records as one step;** the store's list across the spaces (`Courier::due`) is for a loop of passes to find the spaces it passes over, never what a pass decides on, so that nothing is decided on a list read at no head. A pass with nothing due writes nothing. Held by `tests/machine/react.rs`.
 - **A machine serves one space:** an act made in another is the machine's fault, before anything is read or written, so that no act lands in a ledger it was not made for. Held by `tests/machine/admit.rs`.
 - **The anchor moves past each id a decision made, and past the step's last revision, before the commit,** so that an id is never made twice, whether or not a commit whose answer was lost landed. Held by `tests/machine/admit.rs`.
 - **An answer given by construction holds only while no act the machine takes makes its state:** `Revoked` and `Offered` are `false`, `Door`, `OpenTurn` and `Turn` none, `Shown` empty. An act that makes an offer stops at its spelling (`tests/machine/admit.rs`); one that makes a turn stops at the step; no act of the kernel revokes a principal or opens a door.
@@ -28,14 +29,15 @@ Owns:
 - **standing**: of a line of §6.7, that it holds in the space; a line that does not stand is not named.
 - **conversation**: the rounds of one decider over the store's reads at one head (`converse`), from an empty table; the kernel's word is a round.
 - **admission**: what the machine answers an act it took to its end (`Admission`), landed or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
+- **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
 - **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.
 
-Reads from below: entry, fact, id, keys, verdict, question, head, era, anchor, step, as the kernel and the store's port name them.
+Reads from below: entry, fact, id, keys, verdict, reacted, question, head, era, anchor, step, as the kernel and the store's port name them.
 
 ## Commands
 
 ```sh
-cargo nextest run -p munus-machine                           # the journey, each branch, each spelling
+cargo nextest run -p munus-machine                           # the journey, each branch, each pass, each spelling
 cargo clippy -p munus-machine --all-targets -- -D warnings   # the workspace's lints
 ```
 

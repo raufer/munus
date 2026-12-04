@@ -10,7 +10,7 @@
 //! The answer is given only once the store answers the commit, which it does only once the step
 //! is durable (§8.1, step 6); a store with no failover gives no more than that.
 
-mod step;
+pub(crate) mod step;
 
 use kernel::acts::Made;
 use kernel::admit::Admit;

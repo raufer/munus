@@ -296,20 +296,21 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
     assert_eq!(handed, Keys::default());
 }
 
-/// A copy under a set falls due at no time of its own, and its set at its deadline while it is
-/// open and at no time once it has closed.
+/// A copy under a set falls due at its deadline, which is its set's and which no `amend` moves, so
+/// that the courier meets the end of a copy that a close detached; and its set at its deadline
+/// while it is open and at no time once it has closed.
 ///
 /// Scenario: ana and bo bind `review/space`; cy sends `x` there in two copies under the line
 /// `one`, its deadline 1000; then the same set closed at 500, completed (§4.7).
 ///
 /// Expected behavior:
-/// - `task-1` is keyed by cy's and `review/space`'s seats, due at no time, counting in
+/// - `task-1` is keyed by cy's and `review/space`'s seats, due at 1000, counting in
 ///   `unattended` at `review/space`, itself once, and in `repeats` from cy there, `message-1`
 ///   once, each since 0;
 /// - `set-1` by cy's seat, due at 1000, counting in nothing;
 /// - closed, by cy's seat alone, due at no time.
 #[test]
-fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
+fn a_copy_under_a_set_and_its_set_are_each_due_at_the_set_s_deadline() {
     let world = under(ClosingRule::One, Rest::Cancel);
     let review = Party::Seat(seat("review", "space"));
 
@@ -341,7 +342,7 @@ fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
         keys_of(
             vec![party("cy"), review.clone()],
             Vec::new(),
-            None,
+            Some(Time(1_000)),
             vec![
                 count("unattended", &review, "task-1", 0),
                 repeat(
@@ -428,7 +429,8 @@ fn a_gated_act_counts_as_itself_while_it_waits_and_not_once_it_has_passed() {
 /// §6.7); the role `agent`; an offer of `agent/bo` to bo (§3.3, rule 1).
 ///
 /// Expected behavior:
-/// - the task is keyed by ana's and bo's seats, due at its deadline, counting in `gated` at bo,
+/// - the task is keyed by ana's and bo's seats, due from its opening at 0, since it starts at the
+///   courier's step 7 wherever a place is free (§8.2), counting in `gated` at bo,
 ///   itself once, since 0, and neither in `unattended` nor in `repeats`;
 /// - the role by nothing;
 /// - the offer by bo's seat alone.
@@ -460,7 +462,7 @@ fn a_task_at_a_cap_counts_in_gated_alone_a_role_is_keyed_by_nothing_and_an_offer
         keys_of(
             vec![party("ana"), party("bo")],
             Vec::new(),
-            Some(FORTNIGHT),
+            Some(Time(0)),
             vec![count("gated", &party("bo"), "task-1", 0)]
         )
     );
@@ -469,4 +471,29 @@ fn a_task_at_a_cap_counts_in_gated_alone_a_role_is_keyed_by_nothing_and_an_offer
         offered,
         keys_of(vec![party("bo")], Vec::new(), None, Vec::new())
     );
+}
+
+/// A task whose clock a question stops falls due at the earlier of its deadline and the
+/// question's time to reply, so that the courier meets a reply that never came (§5; §8.2, step 3).
+///
+/// Scenario: ana sends `x` to bo, `task-1` with the deadline of fourteen days, and a question on it
+/// waits since 0 for a reply by 100, and then by a time past the deadline (§4.3).
+///
+/// Expected behavior:
+/// - it is due at 100, and then at its deadline.
+#[test]
+fn a_task_a_question_stops_is_due_at_the_earlier_of_its_deadline_and_its_time_to_reply() {
+    let mut world = sent(&seat("agent", "bo"));
+    let mut due = Vec::new();
+    for by in [Time(100), Time(FORTNIGHT.0 + 5)] {
+        let mut asked = world.task(&one()).cloned().expect("task-1");
+        if let Task::Waiting(waiting) = &mut asked {
+            waiting.history.pause.reply =
+                Some(munus_kernel::shape::task::Reply { since: Time(0), by });
+        }
+        world.state.facts.insert(one(), Fact::Task(asked));
+        due.push(keyed(&world, "task-1").due);
+    }
+
+    assert_eq!(due, [Some(Time(100)), Some(FORTNIGHT)]);
 }

@@ -28,7 +28,7 @@ pub mod beat;
 mod cost;
 pub mod cursor;
 mod custody;
-mod due;
+pub(crate) mod due;
 mod entry;
 mod hold;
 pub mod nearest;
@@ -37,7 +37,7 @@ pub mod pull;
 mod rule;
 mod send;
 mod take;
-mod task;
+pub(crate) mod task;
 
 use crate::acts::{
     Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
