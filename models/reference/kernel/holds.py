@@ -230,8 +230,8 @@ def admitted(w):
 
 def _its_own(w, principal, n):
     """Is the name `n`, among what an act names, one of its author's own facts (§8.1, "Whose before what")? Its own
-    chain, by its principal, and a hold that it or a seat it attends holds, are, among them one of a place it would
-    take; a task, a set, a gated act, a message, and another's hold, of that place too, are what it acts on."""
+    chain, by its principal, and a hold that it or a seat it attends holds, are; a task, a set, a gated act and a
+    message are what it acts on. Of the holds of a place a take would take, see `apply_due`."""
     if isinstance(n, tuple):
         return n[0] == "principal"
     b = w.bindings.get(n)
@@ -241,9 +241,11 @@ def _its_own(w, principal, n):
 
 
 def apply_due(w, names=None):
-    """Record what has fallen due on what an act names (§8.1, step 4), first on its author's own facts and then on
-    what it acts on. Were the act refused, it records only the first (§1.1): what a refused act commits depends only
-    on what its author may see, and what fell due on what it acts on is the plane's own step to record."""
+    """Record what has fallen due on what an act names (§8.1, step 4), in one pass, each hold in the order it was
+    taken. Were the act refused, only what fell due on its author's own facts stays (§1.1): what a refused act
+    commits depends only on what its author may see, and what fell due on what it acts on is the plane's own step to
+    record. Of the holds of a place a take would take, its own are those held as exactly what the take is made as,
+    the seat it names or, naming none, its principal: a hold of another seat of the same principal is not."""
     w.__dict__.pop("after_due", None)
     principal = None
     for n in names or ():                             # §1.1: a refusal is counted by its author
@@ -255,16 +257,16 @@ def apply_due(w, names=None):
         return
     own = {n for n in names if _its_own(w, principal, n)}
     places = {n for n in names if isinstance(n, tuple) and n[0] == "place"}
-    own |= {b["id"] for b in w.bindings.values()      # a hold it holds of a place it would take
-            if b["live"] and places and _named_hold(w, b, places) and _its_own(w, principal, b["id"])}
-    _apply_due(w, own)
-    if len(w.entries) > before:
-        w.after_due = w.clone()                       # §1.1: what an act recorded on its own facts stays, were it refused
-    if own != set(names):
-        after = w.__dict__.pop("after_due", None)
+    made_as = w.acting()[0] or principal
+    own |= {b["id"] for b in w.bindings.values()      # a hold it holds, as what it acts as, of a place it would take
+            if b["live"] and places and b["holder"] == made_as and _named_hold(w, b, places)}
+    mine = w.clone() if own != set(names) else w
+    _apply_due(mine, own if mine is not w else names)
+    kept = mine.clone() if len(mine.entries) > before else None   # §1.1: what stays, were the act refused
+    if mine is not w:
         _apply_due(w, names)
-        if after is not None:
-            w.after_due = after
+    if kept is not None:
+        w.after_due = kept
 
 
 def _last_attended(w, b):
