@@ -97,7 +97,7 @@ impl Start {
             return Built::NotBuilt(format!("new: the setting `{name}`"));
         }
         let mut standing = Vec::new();
-        for guard in guards::SEND.into_iter().chain([Guard::Selections]) {
+        for guard in guards::read() {
             if let Some((_, value)) = lines.iter().find(|(name, _)| name == guard.name()) {
                 match bound(guard, value) {
                     Built::Answered(bound) => standing.push((guard, bound)),

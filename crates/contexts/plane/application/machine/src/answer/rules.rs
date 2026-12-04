@@ -32,7 +32,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The clauses in force in `scope`: the lines that stand in the setting, then the clause the
     /// store holds for each line admission reads, an owner's line, which replaces the setting's
     /// for its guard (`guards::line`). A scope other than the space's has the setting's lines
-    /// alone: no act puts a clause there.
+    /// alone: no act puts a clause there. The store's clauses are read once a conversation and
+    /// kept in `asking`, so that the rules and each count's window read them once.
     ///
     /// # Errors
     ///
@@ -46,13 +47,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if *scope != Scope::Space(self.setting.space.clone()) {
             return Ok(clauses);
         }
-        for guard in guards::SEND.into_iter().chain([Guard::Selections]) {
+        if let Some(charter) = &asking.charter {
+            clauses.extend(charter.iter().cloned());
+            return Ok(clauses);
+        }
+        let mut charter = Vec::new();
+        for guard in guards::read() {
             let id = spell::clause(scope, &Name(guard.name().into()))
                 .map_err(|refused| Halt::fault(refused.0.to_owned()))?;
             if let Some(clause) = self.fact(asking, &id).await?.and_then(as_clause) {
-                clauses.push(clause);
+                charter.push(clause);
             }
         }
+        clauses.extend(charter.iter().cloned());
+        asking.charter = Some(charter);
         Ok(clauses)
     }
 
