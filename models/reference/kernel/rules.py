@@ -92,11 +92,17 @@ def _carries(w, as_seat, power, capacity=None):
 
 
 def witness(w, principal, as_seat, tid, capacity=None):
+    """A record over a task (§6.3), made as a seat its author attends. The power to witness lets a seat act on every
+    task, so it sees them (§8.3); a task its author may not see as that seat, nor in the capacity it names, is refused
+    as an id that names no task, and records nothing (§8.1, "Whose before what")."""
     w = w.clone()
-    t = w.tasks[tid]
     from .holds import acts_as
+    from .tasks import sees_task
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
+    if tid not in w.tasks or not sees_task(w, principal, as_seat, w.tasks[tid], capacity):
+        w.refuse("no_such_fact", task=tid)
+    t = w.tasks[tid]
     if not _carries(w, as_seat, "witness", capacity):
         w.refuse("no_power", power="witness")        # §8.1 step 5: a power must exist for an act that needs one
     if w.sw["distinct_by_principal"]:                   # §6.3: over the thing and whatever was opened under it

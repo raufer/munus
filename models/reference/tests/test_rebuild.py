@@ -165,7 +165,7 @@ def test_e6_a_record_that_closed_a_task_still_counts_when_its_witness_speaks_of_
     w = fleet()
     w, t = T.send(w, "p1", K1, K2, "fix the build")
     w = T.complete(worked(w, "p2", t), "p2", t)
-    w = R.witness(w, "p1", K1, t)                              # p1 never held it; it sent it, so it sees it (§4.3)
+    w = R.witness(w, "p1", K1, t)                              # p1 never held it; it sent it, so it sees it (§8.3)
     w, t2 = T.send(w, "p1", K1, K3, "a note on that fix", about=t)   # the task is closed: this opens a task of its own
     records = [f for f in w.evidence if f["kind"] == "record" and f["task"] == t]
     assert t2 != t and not records[0].get("void") and w.tasks[t]["closes"] == 1 and check(w) == []

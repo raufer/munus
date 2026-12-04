@@ -251,7 +251,7 @@ def test_a_strangers_message_about_a_thread_it_may_not_see_is_refused_as_about_n
     Scenario: rae is no party to pia's threads and in none of their audiences. rae sends `agent/uma`, as `agent/rae`, a
     message about each of: pia's task in each state the act on a task meets; pia's sets, copies and an ask, in each
     state; the message behind the task in each of those states, quin's answer joined to it, the message of pia's ask,
-    and pia's post to `agent/quin`; and an id that names nothing (§4.3: a thread is seen by its parties, its
+    and pia's post to `agent/quin`; and an id that names nothing (§8.3: a thread is seen by its parties, its
     custodians and its audience; §8.1, "Whose before what": a thread its sender may not see is a lookup that missed).
 
     Expected behavior:

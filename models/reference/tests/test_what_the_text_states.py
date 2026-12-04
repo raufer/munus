@@ -849,9 +849,9 @@ def test_a_message_about_a_thread_is_refused_as_about_no_fact_from_a_seat_that_d
     `agent/eve`. ana sends bo a task, and asks `agent/bo`, expecting `agent/cy`, with the escalation `agent/di`; ana
     sends `review/space` a task, which eve takes and gives back, and eve then releases her hold. Each thread is then
     the `about` of a send to `agent/zed`, a third party: bo's about the task and the ask's message, cy's about the set, and eve's
-    about the task she held; and di's about each of the task, the set and the ask's message (§4.3: a task is seen by
-    its sender's seat, its seat and each seat that holds it, and by the seat a principal held its custody as; a set as
-    §4.7 says, the escalation's seats not until it is put; a message by the seat it was said as, the seat it is to
+    about the task she held; and di's about each of the task, the set and the ask's message (§8.3: a task is seen by
+    its sender's seat, its seat and each seat that holds it, and by the seat a principal held its custody as; a set by
+    the seat it was sent as and an ask's seats, the escalation's not until it is put (§4.7); a message by the seat it was said as, the seat it is to
     and its audience; §8.1, "Whose before what").
 
     Expected behavior:
