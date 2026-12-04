@@ -23,12 +23,16 @@
 //! change affects every crate. A file that belongs to no crate, and that
 //! neither the build nor a crate's source reads, affects none.
 //!
-//! A tool whose tests depend on a crate that the change affects, by what it
-//! owns or reads, is affected too: a tool's tests are a second driver of what
-//! they take, as `replay-machine`'s are of the kernel, the machine, the store
-//! and `replay`, and no tool's tests start a container. It is one step: a tool
-//! whose tests take that tool is not affected for it, since its tests link the
-//! other's library alone, which the map lets import no tool. The crates of the
+//! A tool whose tests take a crate that the change affects, by what it owns or
+//! reads, is affected too. Its tests take what they link, the members its
+//! `[dependencies]` and `[dev-dependencies]` declare: a tool's tests are a
+//! second driver of what they take, as `replay`'s are of the kernel and
+//! `replay-machine`'s of the kernel, the machine, the store and `replay`, and
+//! no tool's tests start a container. A change to a crate's own `tests/` alone
+//! runs them too, which a tool's tests do not link; it costs little, so it is
+//! left. It is one step: a tool whose tests take that tool is not affected for
+//! it, since its tests link the other's library alone, which the map lets
+//! import no tool. The crates of the
 //! rows that depend on a changed crate are not affected: their tests are CI's,
 //! since the kernel's and the store suite's dependents include the suites that
 //! run on a throwaway Postgres or versitygw.

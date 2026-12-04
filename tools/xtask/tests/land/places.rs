@@ -29,13 +29,12 @@ use crate::{LAND, NOT_MERGED, Viewed, key, landable, pages};
 /// none where `name` is no page of the places, which a test then reads as a
 /// page missing from the tree.
 fn page(name: &str) -> PathBuf {
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
     let written = [
-        tool.join("../../AGENTS.md"),
-        tool.join("../../CONTRIBUTING.md"),
-        tool.join("../../GOVERNANCE.md"),
-        tool.join("../../docs/review.md"),
-        tool.join("../../.github/workflows/ci.yml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../AGENTS.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CONTRIBUTING.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../GOVERNANCE.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/review.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
     ];
     written
         .into_iter()

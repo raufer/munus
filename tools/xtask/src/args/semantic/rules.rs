@@ -28,6 +28,9 @@ use crate::finding::lints::Staged;
 use crate::finding::{Finding, relative};
 use crate::system::System;
 
+/// The tier's folder, from the root.
+pub const FOLDER: &str = ".perch";
+
 /// The folder of the rules, from the root.
 pub const RULES: &str = ".perch/rules";
 
@@ -101,10 +104,14 @@ impl Tree {
     }
 }
 
-/// Reads the rules and the cases under `root`, and holds them to their form;
-/// `gating` names the rules their owner approved to gate.
+/// Reads the rules and the cases of the tier's folder `perch`, which is
+/// [`FOLDER`] of the root that holds it, and the root's files that stop the
+/// tier, and holds them to their form; `gating` names the rules their owner
+/// approved to gate. It is given the folder, not the root, so that a test
+/// names what it reads by a written path.
 #[must_use]
-pub fn read(root: &Path, system: &dyn System, gating: &[&str]) -> Tree {
+pub fn read(perch: &Path, system: &dyn System, gating: &[&str]) -> Tree {
+    let root = perch.parent().unwrap_or(perch);
     let mut tree = Tree::default();
     let listed = system.list(root);
     for blocker in BLOCKERS {

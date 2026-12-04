@@ -328,7 +328,7 @@ registered! {
         /// `TEST-028`.
         Test028 => Entry {
             id: "TEST-028",
-            rule: "A test reads a file outside its crate by a path written whole, of the file or of its folder, joined to its crate's folder: no path of `.` and `..` alone, and no climb from it by `parent`, `ancestors` or `concat!`.",
+            rule: "A test reads a file outside its crate only in a form `verify` sees: an include, a module's `#[path]`, or a path written whole joined to its crate's folder in one call; no string that climbs stands elsewhere, no `parent` or `ancestors` climbs, and no `concat!` builds on the crate's folder.",
             reason: "so that a change to a file a test reads runs that test",
             fix: Fix::Note(include_str!("../../rules/ast-grep/rules/test-028.yml")),
             held: &[rule!("test-028"), "tools/xtask/src/change/reads.rs"],

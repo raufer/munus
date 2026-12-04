@@ -30,15 +30,14 @@ const HOME: &str = "tools/xtask/";
 /// read it: a file of the tool, under its folder, or one of the root's files
 /// the registry names; none for any other, which then cannot be read.
 fn file(path: &str) -> PathBuf {
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
     if let Some(own) = path.strip_prefix(HOME) {
-        return tool.join(own);
+        return Path::new(env!("CARGO_MANIFEST_DIR")).join(own);
     }
     let written = [
-        tool.join("../../Cargo.toml"),
-        tool.join("../../.cargo/config.toml"),
-        tool.join("../../clippy.toml"),
-        tool.join("../../deny.toml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../clippy.toml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deny.toml"),
     ];
     written
         .into_iter()

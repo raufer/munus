@@ -6,6 +6,8 @@
 //! other for their tests, around a circle of any length. A map that fails one
 //! of these is not judged by.
 
+mod tools;
+
 use crate::finding::Finding;
 use crate::map::table::{Holds, Lines, Listed, Table, fault, quoted};
 
@@ -222,76 +224,6 @@ impl Check<'_> {
                         "Name a context, or a context's layer as `<context>.<layer>`.",
                     );
                 }
-            }
-        }
-    }
-}
-
-impl Check<'_> {
-    /// A tool names another only in `tests_may_import`, and no tools list
-    /// each other there: Cargo takes such a circle through the tests, and then
-    /// neither tool's tests run without the other's library. A circle is one
-    /// fault, at the first of its tools by name.
-    fn tools(&mut self, table: &Table) {
-        let tool = |name: &String| table.tools.iter().any(|known| &known.name == name);
-        for known in &table.tools {
-            for named in known.may_import.iter().filter(|name| tool(name)) {
-                self.refuse(
-                    &format!("tool.{}", known.name),
-                    &format!(
-                        "`may_import` of `[tool.{}]` names the tool `{named}`, and a tool imports another in its tests alone.",
-                        known.name
-                    ),
-                    &format!("Move `{named}` to `tests_may_import` of `[tool.{}]`.", known.name),
-                );
-            }
-        }
-        let reach = |from: &String| {
-            let mut reached: Vec<&String> = Vec::new();
-            let mut pending = vec![from];
-            while let Some(at) = pending.pop() {
-                let next = table
-                    .tools
-                    .iter()
-                    .filter(|known| &known.name == at)
-                    .flat_map(|known| known.tests_may_import.iter())
-                    .filter(|name| tool(name));
-                for name in next {
-                    if !reached.contains(&name) {
-                        reached.push(name);
-                        pending.push(name);
-                    }
-                }
-            }
-            reached
-        };
-        for known in &table.tools {
-            let name = &known.name;
-            let mut circle: Vec<&String> = reach(name)
-                .into_iter()
-                .filter(|other| reach(other).contains(&name))
-                .collect();
-            circle.sort();
-            if circle.first() != Some(&name) {
-                continue;
-            }
-            if circle.len() == 1 {
-                self.refuse(
-                    &format!("tool.{name}"),
-                    &format!(
-                        "`tests_may_import` of `[tool.{name}]` names `{name}` itself, and a tool's tests take its own library without naming it."
-                    ),
-                    &format!("Take `{name}` out of its own `tests_may_import`."),
-                );
-            } else {
-                self.refuse(
-                    &format!("tool.{name}"),
-                    &format!(
-                        "The tools {} list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
-                        quoted(&circle)
-                    ),
-                    "Take one of the tools out of another's `tests_may_import`, and move what both tests need into a crate the map lets each import.",
-                );
             }
         }
     }

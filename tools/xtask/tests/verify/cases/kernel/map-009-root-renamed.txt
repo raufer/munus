@@ -28,7 +28,7 @@ M crates/contexts/plane/domain/kernel/src/lib.rs M crates/contexts/plane/domain/
 === $ git ls-files -z --others --exclude-standard
 exit 0
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-module\nlanguage: Rust\nrule:\n  kind: attribute_item\n  has:\n    kind: attribute\n    all:\n      - has: { kind: identifier, regex: ^path$ }\n      - has: { field: value, kind: string_literal, pattern: $PATH }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule: { kind: string_literal, matches: included, pattern: $PATH }\n---\nid: reads-module\nlanguage: Rust\nrule: { kind: string_literal, matches: a-module-s-path, pattern: $PATH }\n---\nid: reads-folder\nlanguage: Rust\nrule: { kind: string_literal, matches: joined-to-the-crate, pattern: $PATH }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
 exit 0
 {"file":"crates/hosts/munus/tests/munus/main.rs","metaVariables":{"single":{"PATH":{"text":"\"tests/munus/snapshots\""}}},"range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
 {"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../../../../docs/spec/kernel.md\""}}},"range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
@@ -247,7 +247,7 @@ exit 0
 === $ git ls-tree -z --name-only 248b19edd325 -- crates/contexts/plane/domain/kernel/src/lib.rs crates/contexts/plane/domain/kernel/src/seats/read.rs
 exit 0
 crates/contexts/plane/domain/kernel/src/lib.rs crates/contexts/plane/domain/kernel/src/seats/read.rs 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 1
 {"file":"crates/contexts/plane/domain/kernel/src/lib.rs","message":"The kernel's root file holds more than the declarations of its folders, and a name it gives would reach a section with no folder named.","note":"Declare the folder alone here, and let each module name what it uses by the folder that holds it.","range":{"byteOffset":{"end":1541,"start":1509},"start":{"line":28}},"ruleId":"MAP-009-root"}
 
@@ -3060,7 +3060,7 @@ exit 0
 exit 0
 (cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 {"file":"tools/xtask/src/gen/copies.rs","message":"","metaVariables":{"single":{"NAME":{"text":"the_notice_is_read_between_its_source_s_markers"}}},"note":null,"range":{"byteOffset":{"end":5938,"start":5574},"start":{"line":141}},"ruleId":"docstring-test","text":"fn the_notice_is_read_between_its_source_s_markers() {\n        let source = \"# The specification\\n\\n<!-- begin notice -->\\nIt is under revision.\\n<!-- end notice -->\\n\";\n\n        assert_eq!(\n            between(source, SOURCE_MARKERS),\n            Some(\"It is under revision.\\n\")\n        );\n        assert_eq!(between(\"# No notice\\n\", SOURCE_MARKERS), None);\n    }"}
 {"file":"tools/xtask/src/gen/copies.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_markdown_copy_and_a_script_copy_are_written_between_their_markers"}}},"note":null,"range":{"byteOffset":{"end":7642,"start":6707},"start":{"line":166}},"ruleId":"docstring-test","text":"fn a_markdown_copy_and_a_script_copy_are_written_between_their_markers() {\n        let markdown = \"# munus\\n\\n<!-- begin generated notice -->\\nIt is finished.\\n<!-- end generated notice -->\\n\\n## More\\n\";\n        let script = \"  bar: {\\n    // begin generated notice\\n    content: 'old',\\n    // end generated notice\\n  },\\n\";\n\n        assert_eq!(\n            with_notice(markdown, \"It is under revision.\").as_deref(),\n            Some(\n                \"# munus\\n\\n<!-- begin generated notice -->\\nIt is under revision.\\n<!-- end generated notice -->\\n\\n## More\\n\"\n            )\n        );\n        assert_eq!(\n            with_notice(script, \"It is \\\"under\\\" revision.\").as_deref(),\n            Some(\n                \"  bar: {\\n    // begin generated notice\\n    content: \\\"It is \\\\\\\"under\\\\\\\" revision.\\\",\\n    // end generated notice\\n  },\\n\"\n            )\n        );\n        assert_eq!(with_notice(\"no markers\\n\", \"x\"), None);\n    }"}
@@ -11445,7 +11445,7 @@ exit 0
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/head/crates/contexts/plane/domain/kernel/src/lib.rs","metaVariables":{"single":{"NAME":{"text":"shape"}}},"range":{"byteOffset":{"end":1635,"start":1621},"start":{"line":34}},"ruleId":"rust-scope"}
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/head/crates/contexts/plane/domain/kernel/src/lib.rs","range":{"byteOffset":{"end":1636,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
 
-=== $ cargo shear --offline --format json -p munus-kernel -p xtask
+=== $ cargo shear --offline --format json -p munus-kernel -p replay -p xtask
 exit 0
 {
   "summary": {
@@ -11456,7 +11456,7 @@ exit 0
   "findings": []
 }
 
-=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel tools/xtask
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
@@ -11470,7 +11470,7 @@ exit 0
 === $ cargo build -p munus-kernel --lib --target wasm32v1-none --message-format json
 exit 0
 
-=== $ cargo clippy -p munus-kernel -p xtask --all-targets --message-format json -- -D warnings
+=== $ cargo clippy -p munus-kernel -p replay -p xtask --all-targets --message-format json -- -D warnings
 exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
@@ -12968,6 +12968,37 @@ workspace = true
 
 === /r/crates/wire/src/lib.rs
 //! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/tools/replay/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay"
+version.workspace = true
+description = "Replays the conformance kit's vectors against a driver of three calls."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The kernel whose driver this tool holds (`crates/map.toml` lets `replay` import it).
+kernel.workspace = true
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+# `preserve_order` keeps an object's keys in the order the vector gives them, so
+# that the first difference inside an answer is the one the kit's own replayer
+# reports first.
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+
+# The tests hold the committed schemas to the vectors: each of the tool's own
+# vectors meets them, and the one written to break them does not. No program
+# ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
+# no feature: the schemas carry no reference to fetch.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
 
 === /r/tools/replay/src/lib.rs
 //! Replays the conformance kit's vectors against a driver of three calls.

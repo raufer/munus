@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# The value of a module's `#[path = "…"]`. `change::reads` reads such a path
+# from the folder of the file that holds it, and `TEST-028` lets a test climb
+# out of its crate by it.
+id: a-module-s-path
+language: Rust
+rule:
+  inside:
+    kind: attribute
+    has: { kind: identifier, regex: ^path$ }

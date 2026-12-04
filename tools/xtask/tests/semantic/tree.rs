@@ -34,12 +34,13 @@ const RULES: [&str; 3] = [
 /// - each rule holds at least one breach and one hold.
 #[test]
 fn the_tree_s_rules_each_report_and_state_their_floor_and_hold_both_labels() {
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let perch = tool.join("../../.perch");
-    let blockers = [tool.join("../../perch.yaml"), tool.join("../../.env")];
-    let root = perch.parent().unwrap_or(tool);
+    let perch = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.perch");
+    let blockers = [
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../perch.yaml"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env"),
+    ];
 
-    let tree = read(root, &OsSystem, &GATING);
+    let tree = read(&perch, &OsSystem, &GATING);
 
     assert_eq!(GATING, [""; 0]);
     assert_eq!(tree.findings, Vec::new());
@@ -53,7 +54,8 @@ fn the_tree_s_rules_each_report_and_state_their_floor_and_hold_both_labels() {
     assert_eq!(names, RULES);
     for rule in &tree.rules {
         assert!(!rule.gates, "{}", rule.name);
-        let text = OsSystem.read(&root.join(&rule.file)).unwrap_or_default();
+        let inside = rule.file.strip_prefix(".perch/").unwrap_or(&rule.file);
+        let text = OsSystem.read(&perch.join(inside)).unwrap_or_default();
         let stated: Vec<&str> = text.lines().map(str::trim).collect();
         assert!(stated.contains(&"gate: false"), "{}", rule.file);
         assert!(stated.contains(&"min: 70"), "{}", rule.file);

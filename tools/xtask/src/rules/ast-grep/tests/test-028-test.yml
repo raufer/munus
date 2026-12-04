@@ -8,22 +8,27 @@ valid:
     }
   - |
     fn vector(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors").join(format!("{name}.jsonl"))
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors").join(format!("{name}.jsonl"))
     }
   - |
-    fn own() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots")
+    fn rules() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.perch")
     }
   - |
-    fn folder(path: &Path) -> Option<&Path> {
-        path.parent()
+    fn own(file: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").join(file)
     }
+  - |
+    const WORDS: &str = include_str!("../../src/words.rs");
+  - |
+    fn replayed() { assert_eq!(read(include_str!("../cases/kept/named.txt")), 0); }
+  - |
+    #[path = "../../../../cli/cli/tests/cli/spec.rs"]
+    mod spec;
   - |
     const NAME: &str = concat!("munus-", "kernel");
   - |
-    fn opened(folder: &Path) -> PathBuf {
-        folder.join("")
-    }
+    const NORMAL: &str = "spec/x/../vectors/a.jsonl";
 invalid:
   - |
     fn root() -> PathBuf {
@@ -34,8 +39,38 @@ invalid:
         folder.join("..")
     }
   - |
+    fn page() -> PathBuf {
+        let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
+        tool.join("../../docs/review.md")
+    }
+  - |
     fn root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(r"../..")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(Path::new("../.."))
+    }
+  - |
+    fn docs() -> PathBuf {
+        let climb = "../..";
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(climb).join("docs")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/../")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("spec/../../x")
+    }
+  - |
+    fn own() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(r"tests/snapshots")
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        perch.parent()
     }
   - |
     fn root() -> Option<PathBuf> {
@@ -45,5 +80,7 @@ invalid:
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_path_buf()
     }
+  - |
+    const WORDS: &str = include_str!(r"../../src/words.rs");
   - |
     const FLOOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/passed.txt");

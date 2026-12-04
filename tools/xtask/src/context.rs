@@ -119,7 +119,8 @@ pub struct Package {
     /// When it may be published, what it does not state of [`STATED`];
     /// `None` when its manifest says `publish = false`.
     pub published: Option<Vec<&'static str>>,
-    /// The members its tests depend on, `[dev-dependencies]`, by name.
+    /// The members its tests link, `[dependencies]` and `[dev-dependencies]`,
+    /// by name.
     pub tests_take: Vec<String>,
 }
 
@@ -318,18 +319,29 @@ fn models(system: &dyn System, root: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The names of what a member's `[dev-dependencies]` declare; the members
-/// among them are kept by the caller.
+/// The names of what a member's `[dependencies]` and `[dev-dependencies]`
+/// declare, each once, in the manifest's order: its tests link both, and not
+/// what its build script takes. The members among them are kept by the
+/// caller.
 fn tests_take(member: &Value) -> Vec<String> {
-    member
+    let mut taken: Vec<String> = Vec::new();
+    let linked = member
         .get("dependencies")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|dependency| dependency.get("kind").and_then(Value::as_str) == Some("dev"))
-        .filter_map(|dependency| dependency.get("name").and_then(Value::as_str))
-        .map(str::to_owned)
-        .collect()
+        .filter(|dependency| {
+            dependency
+                .get("kind")
+                .is_none_or(|kind| kind.is_null() || kind.as_str() == Some("dev"))
+        })
+        .filter_map(|dependency| dependency.get("name").and_then(Value::as_str));
+    for name in linked {
+        if !taken.iter().any(|known| known == name) {
+            taken.push(name.to_owned());
+        }
+    }
+    taken
 }
 
 /// Whether a member may be published, and what of [`STATED`] it lacks: Cargo
@@ -455,38 +467,40 @@ mod tests {
         assert_eq!(context.packages[1].published, Some(vec!["readme"]));
     }
 
-    /// What a member's tests take is read from its `[dev-dependencies]`
-    /// alone, and only the members among them are kept.
+    /// What a member's tests take is read from its `[dependencies]` and its
+    /// `[dev-dependencies]`, each once, and only the members among them are
+    /// kept.
     ///
     /// Scenario: what `cargo metadata` prints for `xtask`, `munus-kernel`,
-    /// `munus-cel` and `replay-machine`, whose manifest declares
-    /// `munus-kernel` as a dependency of its library, `munus-cel` for its
-    /// build script, and for its tests `serde_json`, which is no member, and
-    /// `munus-kernel` and `munus-cel` again.
+    /// `munus-cel`, `munus-wire` and `replay-machine`, whose manifest declares
+    /// `munus-kernel` as a dependency of its library, `munus-wire` for its
+    /// build script, and for its tests `serde_json`, which is no member,
+    /// `munus-cel`, and `munus-kernel` again.
     ///
     /// Expected behavior:
     /// - `replay-machine`'s tests take `munus-kernel` and `munus-cel`, in the
-    ///   order its manifest declares them, and nothing else;
+    ///   order its manifest declares them, once each, and not `munus-wire`;
     /// - `xtask`, which declares nothing, takes nothing.
     #[test]
-    fn what_a_member_s_tests_take_is_read_from_its_dev_dependencies_alone() {
+    fn what_a_member_s_tests_take_is_read_from_its_dependencies_and_dev_dependencies() {
         let text = r#"{"packages":[
             {"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[]},
             {"name":"munus-kernel","manifest_path":"/r/crates/kernel/Cargo.toml"},
             {"name":"munus-cel","manifest_path":"/r/crates/cel/Cargo.toml"},
+            {"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml"},
             {"name":"replay-machine","manifest_path":"/r/tools/replay-machine/Cargo.toml","dependencies":[
                 {"name":"munus-kernel","kind":null},
-                {"name":"munus-cel","kind":"build"},
+                {"name":"munus-wire","kind":"build"},
                 {"name":"serde_json","kind":"dev"},
-                {"name":"munus-kernel","kind":"dev"},
-                {"name":"munus-cel","kind":"dev"}
+                {"name":"munus-cel","kind":"dev"},
+                {"name":"munus-kernel","kind":"dev"}
             ]}
         ],"workspace_root":"/r","target_directory":"/r/target"}"#;
 
         let context = Context::from_metadata(text, "cargo").expect("the metadata is whole");
 
         assert_eq!(
-            context.packages[3].tests_take,
+            context.packages[4].tests_take,
             ["munus-kernel", "munus-cel"]
         );
         assert_eq!(context.packages[0].tests_take, Vec::<String>::new());

@@ -64,14 +64,17 @@ mod tests {
     /// `store`; then the map with `kernell` in `replay`'s `may_import`; then
     /// the tree's map against a workspace that holds `xtask` and `replay`
     /// alone, whose names `kernel`, `cel` and `wire` each have a section of
-    /// the map.
+    /// the map; then against a workspace that holds `replay-machine` and the
+    /// crates it names but `replay` and `store`.
     ///
     /// Expected behavior:
     /// - `store` in `tests_may_import` of `replay-machine` is one fault, at
     ///   line 126;
     /// - `kernell` in `may_import` of `replay` is one more, at line 123;
     /// - with no `replay-machine` held, nothing is a fault: a name the map
-    ///   gives a section is known.
+    ///   gives a section is known;
+    /// - with no `replay` held, `store` alone is a fault: `replay` is a tool
+    ///   the map gives a section, so it is known.
     #[test]
     fn a_name_in_a_held_tool_s_lists_that_is_no_member_is_a_fault_at_its_section() {
         let held = [
@@ -111,5 +114,20 @@ mod tests {
             ]
         );
         assert_eq!(found(MAP, &["xtask", "replay"]), Vec::<String>::new());
+        assert_eq!(
+            found(
+                MAP,
+                &[
+                    "xtask",
+                    "replay-machine",
+                    "kernel",
+                    "machine",
+                    "store-embedded"
+                ]
+            ),
+            [
+                "126: `tests_may_import` of `[tool.replay-machine]` names `store`, which is no crate or tool of the workspace."
+            ]
+        );
     }
 }

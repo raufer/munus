@@ -1,30 +1,53 @@
 # SPDX-License-Identifier: Apache-2.0
-# TEST-028: a test reads a file outside its crate by a path written whole, of
-# the file or of the folder that holds it, joined to its crate's folder:
-# `verify` finds such a path with ast-grep (`change::reads`), and a change to
-# that file alone then runs the test. A path that climbs out and names
-# nothing, a root to join names to later, hides what is read, and a change to
-# it runs no test on a laptop. So in a crate's tests no `.join` takes a path
-# of `.` and `..` alone; no `parent` or `ancestors` climbs from
-# `env!("CARGO_MANIFEST_DIR")`; and no `concat!` builds on it. It reads by
-# syntax: a root reached through a variable's `parent` is not seen.
+# TEST-028: a test reads a file outside its crate only in a form that `verify`
+# sees (`change::reads`), so that a change to that file alone runs the test:
+# by an `include_str!`, `include_bytes!` or `include!`, by a module's `#[path]`,
+# or by a path written whole joined to its crate's folder in one call,
+# `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`. The forms
+# are `utils/`, which the scan reads too, so the two see the same. So in a
+# crate's tests:
+# - a string that climbs, opening with `..`, stands only in one of those forms,
+#   not in a variable, a `Path::new` or a join to anything else;
+# - what is joined to the crate's folder is one plain string, which climbs, if
+#   at all, at its start and then names a file or a folder, never `..` after a
+#   name or `.`, so that it names what it reads;
+# - no `parent` or `ancestors` climbs from any path, and no `concat!` builds
+#   on `env!("CARGO_MANIFEST_DIR")`.
+# It reads by syntax: a path built at run time from parts that do not climb,
+# or read from a program's answer, is not seen.
 id: TEST-028
 language: Rust
 severity: error
-message: The test climbs out of its crate by a path that names nothing, so `verify` cannot see which file it reads, and a change to that file alone runs no test.
-note: Join the file, or the folder that holds it, to `env!("CARGO_MANIFEST_DIR")` by one written path, such as `.join("../../spec/vectors")`.
+message: The test reads a path outside its crate in a form that `verify` does not see, so a change to that file alone runs no test.
+note: Join the file, or the folder that holds it, to the crate's folder by one written path, `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`, or include it; climb by no variable, `parent` or `ancestors`.
 files:
   - "**/tests/**/*.rs"
+utils:
+  text:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
 rule:
   any:
-    - kind: call_expression
+    - matches: text
+      regex: '^r?#*"(\./)*\.\.(/|"#*$)'
+      not:
+        any:
+          - matches: joined-to-the-crate
+          - { kind: string_literal, matches: included }
+          - { kind: string_literal, matches: a-module-s-path }
+    - matches: text
       all:
-        - has: { field: function, kind: field_expression, has: { field: field, regex: ^join$ } }
-        - has: { field: arguments, has: { kind: string_literal, regex: '^"(\.\.?/?)+"$' } }
+        - matches: joined-to-the-crate
+        - not:
+            kind: string_literal
+            regex: '^"((\.\./)*([^/."]|\.[^/."]|\.\.[^/"])[^/"]*(/([^/."]|\.[^/."]|\.\.[^/"])[^/"]*)*/?)?"$'
     - kind: call_expression
-      all:
-        - has: { field: function, kind: field_expression, has: { field: field, regex: ^(parent|ancestors)$ } }
-        - has: { field: function, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }
+      has:
+        field: function
+        any:
+          - { kind: field_expression, has: { field: field, regex: ^(parent|ancestors)$ } }
+          - { kind: scoped_identifier, has: { field: name, regex: ^(parent|ancestors)$ } }
     - kind: macro_invocation
       all:
         - has: { field: macro, regex: ^concat$ }

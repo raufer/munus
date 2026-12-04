@@ -70,8 +70,8 @@ fn text(path: &Path) -> String {
 
 /// The floor's file. Each file these tests read is joined to the crate's folder by a written
 /// path, of the file or of the folder that holds it, so that `verify` sees that they read it, and
-/// a change to it alone runs them; in a test, `TEST-028` refuses a path that climbs to the root
-/// and names nothing.
+/// a change to it alone runs them; in a test, `TEST-028` refuses every other form that climbs out
+/// of the crate.
 fn floor_file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
 }

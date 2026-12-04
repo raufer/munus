@@ -5,15 +5,17 @@
 //!
 //! They are read from the source with ast-grep, the tree's one reader of
 //! syntax, by the rules of [`RULES`]: an `include_str!`, `include_bytes!` or
-//! `include!` of a path, or a module's `#[path]`, from the folder of the file
-//! that holds it; and a
-//! path joined to `env!("CARGO_MANIFEST_DIR")`, from the crate's folder,
+//! `include!` of a path, standing alone or inside another macro's arguments,
+//! or a module's `#[path]`, from the folder of the file that holds it; and a
+//! path joined to the crate's folder in one call,
+//! `Path::new(env!("CARGO_MANIFEST_DIR")).join("…")`, from the crate's folder,
 //! which may name a folder, such as the kit's vectors, and then reads every
-//! file under it. A path that is built otherwise, from a variable or with
-//! `concat!`, is not seen; in a crate's tests `TEST-028` refuses the forms
-//! that climb to the root without naming what they read, so that a test reads
-//! outside its crate by a written path alone. When the source cannot be read, which crate reads a file is
-//! unknown, and a change affects every crate: more than it needs, never less.
+//! file under it. A path that is built otherwise, as a folder bound to a
+//! variable and joined later, is not seen; in a crate's tests `TEST-028`
+//! refuses every form that climbs out of the crate but these, whose syntax it
+//! shares, so that a test reads outside its crate by a written path alone.
+//! When the source cannot be read, which crate reads a file is unknown, and a
+//! change affects every crate: more than it needs, never less.
 
 use serde_json::Value;
 
@@ -21,37 +23,20 @@ use crate::affected::owner;
 use crate::context::{Context, Read, Reads};
 use crate::system::{Invocation, Parser, System};
 
-/// The rules that find a path that a crate's source reads.
+/// The rules that find a path that a crate's source reads, each a plain
+/// string in one of the forms of the parser's `utils/`, which `TEST-028`
+/// reads too: what a test may climb out of its crate by is what these see.
 pub const RULES: &str = r"id: reads-include
 language: Rust
-rule:
-  kind: macro_invocation
-  all:
-    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }
-    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }
+rule: { kind: string_literal, matches: included, pattern: $PATH }
 ---
 id: reads-module
 language: Rust
-rule:
-  kind: attribute_item
-  has:
-    kind: attribute
-    all:
-      - has: { kind: identifier, regex: ^path$ }
-      - has: { field: value, kind: string_literal, pattern: $PATH }
+rule: { kind: string_literal, matches: a-module-s-path, pattern: $PATH }
 ---
 id: reads-folder
 language: Rust
-rule:
-  kind: call_expression
-  all:
-    - has:
-        field: function
-        kind: field_expression
-        all:
-          - has: { field: field, regex: ^join$ }
-          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }
-    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }
+rule: { kind: string_literal, matches: joined-to-the-crate, pattern: $PATH }
 ";
 
 /// Reads, from every crate's source, the files that it reads from outside
