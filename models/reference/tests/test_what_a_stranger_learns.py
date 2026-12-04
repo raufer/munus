@@ -82,7 +82,7 @@ ACTS = {   # each act rae, a stranger, may make on what an id names, and whether
     "take of an amendment": (lambda w, x: S.take(w, "rae", x, as_seat=RAE, amend=True), False),
     "report": (lambda w, x: S.report(w, "rae", x, as_seat=RAE), False),
     "completion report": (lambda w, x: S.report(w, "rae", x, completion=True, as_seat=RAE), False),
-    "answer": (lambda w, x: S.answer(w, "rae", x, as_seat=RAE), False),
+    "answer": (lambda w, x: S.answer(w, "rae", x, as_seat=RAE), True),
     "release": (lambda w, x: S.release(w, "rae", x, as_seat=RAE), False),
     "refuse": (lambda w, x: S.refuse(w, "rae", x, as_seat=RAE), False),
     "transfer": (lambda w, x: S.transfer(w, "rae", x, "pia", as_seat=RAE), False),
@@ -119,9 +119,9 @@ def test_a_strangers_act_on_a_task_is_refused_the_same_whatever_its_state_and_wh
     Scenario: rae holds no seat of pia's task. rae makes the act, as `agent/rae`, on the task in each of its states: at
     quin's agent's seat waiting, taken, taken on, answered, completed by report, released, refused, offered to uma by
     transfer, offered an earlier deadline, canceled, set aside, past its deadline, and gated at the cap; at
-    `desk/front`, a seat that parties hold, waiting and taken; and, for a take and a cost, on an id that names nothing
-    (§5; §8.1, "Whose before what": a stranger learns no seat, and a refused act commits only what fell due on its
-    author's own facts; the other acts' unknown id stops the model today, and is owed).
+    `desk/front`, a seat that parties hold, waiting and taken; and, for a take, an answer and a cost, on an id that
+    names nothing (§5; §8.1, "Whose before what": a stranger learns no seat, and a refused act commits only what fell
+    due on its author's own facts; the other acts' unknown id stops the model today, and is owed).
 
     Expected behavior:
     - every refusal is the same, the id named aside, and records nothing: not the end of the task past its deadline;
@@ -149,3 +149,117 @@ def test_a_strangers_approval_of_a_gated_act_is_refused_the_same_whatever_its_st
     """
     told = {refusal(lambda w, g: S.witness(w, "rae", RAE, g), w, g) for w, g in gated_acts().values()}
     assert len(told) == 1 and next(iter(told))[0] == "no_power" and next(iter(told))[3] == (), told
+
+
+def sets():
+    """pia's sets in each state a stranger might probe, by name: copies to quin's agent's seat and to `desk/front`
+    under the line `one`, open, completed by quin's answer of a copy, canceled, and past its deadline with no courier
+    since; and an ask of `agent/quin` alone, open, completed by quin's answer, and past its deadline."""
+    w = space()
+    out = {}
+    w0, copies = S.send(w, "pia", PIA, [QUIN, FRONT], "either of you", line={"n": 1}, deadline=100)
+    out["copies, open"] = (w0, copies)
+    first = S.read(w0, {"set": copies})["copies"][0]
+    taken, _ = S.take(w0, "quin", first, as_seat=QUIN)
+    out["copies, completed"] = (S.answer(taken, "quin", first, as_seat=QUIN), copies)
+    out["copies, canceled"] = (S.cancel(w0, "pia", copies, as_seat=PIA), copies)
+    out["copies, past its deadline"] = (S.tick(w0, 200), copies)
+    w1, asked = S.ask(w, "pia", PIA, QUIN, "agree?", expected=[QUIN], line={"n": 1}, deadline=100)
+    out["ask, open"] = (w1, asked)
+    out["ask, completed"] = (S.answer(w1, "quin", asked, as_seat=QUIN), asked)
+    out["ask, past its deadline"] = (S.tick(w1, 200), asked)
+    return out
+
+
+def test_a_strangers_answer_naming_a_set_is_refused_as_a_task_it_may_not_read_whatever_the_set():
+    """A stranger's answer naming a set is refused as an answer of a task it may not read, with one code, rule and
+    details, and records the same, whatever the set is, whatever state it is in, and whether the id names anything.
+
+    Scenario: rae is no party to pia's sets. rae answers, as `agent/rae`, each set: copies to `agent/quin` and
+    `desk/front` under the line `one`, open, completed, canceled, and past its deadline with no courier since; an ask
+    of `agent/quin`, open, completed, and past its deadline; then a task of pia's she may not read, and an id that names
+    nothing (§4.7; §8.1, "Whose before what": a set its author may not see is answered as a fact it is not party to,
+    and its kind is told only to one who may see it).
+
+    Expected behavior:
+    - every refusal is `not_custodian`, the same, the id named aside, and records nothing.
+    """
+    answer = ACTS["answer"][0]
+    probes = list(sets().values()) + [tasks()["waiting"], (space(), "set-none")]
+    told = {refusal(answer, w, x) for w, x in probes}
+    assert len(told) == 1 and next(iter(told))[0] == "not_custodian" and next(iter(told))[3] == (), told
+
+
+def facts():
+    """The facts no thread a stranger might name as what a message is about, by name: quin's binding of `desk/front`,
+    live and released; pia's message gated on quin's approval, waiting, passed and past its expiry; pia's grant to quin,
+    live and revoked; and uma's record on pia's task."""
+    w = space()
+    out = {}
+    front = next(k for k, b in w.bindings.items() if b["role"] == "desk")
+    out["a binding"] = (w, front)
+    out["a released binding"] = (S.release(w, "quin", front, as_seat=QUIN), front)
+    for state, (wg, g) in gated_acts().items():
+        out["a gated act, %s" % state] = (wg, g)
+    wg, grant = S.grant(w, "pia", "quin", {"send"}, as_seat=PIA)
+    out["a grant"] = (wg, grant)
+    out["a revoked grant"] = (S.revoke(wg, "pia", grant, as_seat=PIA), grant)
+    w1 = S.rule(w, "owner", "role", "agent", carries=("witness",))
+    w1, t = S.send(w1, "pia", PIA, QUIN, "x")
+    w1 = S.witness(w1, "uma", UMA, t)
+    out["a record"] = (w1, w1.evidence[-1]["id"])
+    return out
+
+
+def test_a_strangers_message_about_a_fact_it_may_not_see_is_refused_as_about_no_fact_whatever_the_fact():
+    """A stranger's message about a fact that is no thread and that it may not see is refused as one about an id that
+    names nothing, with one code, rule and details, and records the same, whatever the fact is and its state.
+
+    Scenario: rae holds none of these facts and is no party to them. rae sends `agent/uma`, as `agent/rae`, a message
+    about each of: quin's binding of `desk/front`, live and released; pia's message gated on quin's approval, waiting,
+    passed and past its expiry; pia's grant to quin, live and revoked; uma's record on pia's task; and an id that names
+    nothing (§4.3; §8.1, "Whose before what": a fact its sender may not see is a lookup that missed).
+
+    Expected behavior:
+    - every refusal is `no_such_fact`, the same, the id named aside, and records nothing.
+    """
+    def about(w, x):
+        return S.send(w, "rae", RAE, UMA, "about it", about=x)
+    probes = list(facts().values()) + [(space(), "fact-none")]
+    told = {refusal(about, w, x) for w, x in probes}
+    assert len(told) == 1 and next(iter(told))[0] == "no_such_fact" and next(iter(told))[3] == (), told
+
+
+def messages():
+    """The messages a stranger might name as what a message is about, by name: the message behind pia's task in each of
+    its states; quin's answer, joined to it; the message of pia's ask of `agent/quin`; and pia's post to quin's agent's
+    seat."""
+    out = {"the message of a task %s" % state: (w, w.tasks[t]["message"]) for state, (w, t) in tasks().items()}
+    w, t = tasks()["answered"]
+    out["an answer"] = (w, w.tasks[t]["joined"][-1])
+    w, asked = sets()["ask, open"]
+    out["the message of an ask"] = (w, w.sets[asked]["message"])
+    w, posted = S.post(space(), "pia", PIA, {QUIN}, "for quin")
+    out["a post"] = (w, posted)
+    return out
+
+
+def test_a_strangers_message_about_a_thread_it_may_not_see_is_refused_as_about_no_fact_whatever_the_thread():
+    """A stranger's message about a task, a set or a message that it may not see is refused as one about an id that
+    names nothing, with one code, rule and details, and records the same, whatever the thread is and its state.
+
+    Scenario: rae is no party to pia's threads and in none of their audiences. rae sends `agent/uma`, as `agent/rae`, a
+    message about each of: pia's task in each state the act on a task meets; pia's sets, copies and an ask, in each
+    state; the message behind the task in each of those states, quin's answer joined to it, the message of pia's ask,
+    and pia's post to `agent/quin`; and an id that names nothing (§4.3: a thread is seen by its parties, its
+    custodians and its audience; §8.1, "Whose before what": a thread its sender may not see is a lookup that missed).
+
+    Expected behavior:
+    - every refusal is `no_such_fact`, the same, the id named aside, and records nothing: not the end of a task or a
+      set past its deadline.
+    """
+    def about(w, x):
+        return S.send(w, "rae", RAE, UMA, "about it", about=x)
+    probes = list(tasks().values()) + list(sets().values()) + list(messages().values()) + [(space(), "fact-none")]
+    told = {refusal(about, w, x) for w, x in probes}
+    assert len(told) == 1 and next(iter(told))[0] == "no_such_fact" and next(iter(told))[3] == (), told

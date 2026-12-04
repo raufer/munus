@@ -133,6 +133,42 @@ def _party(w, t, principal, as_seat):
     return None
 
 
+def _sees(w, principal, as_seat, fid):
+    """§8.3: whether a principal, as the seat it is made as, may see a fact that is no thread: a hold it holds, or that
+    a seat it attends holds; a gated act it made, or that names it as a witness (§5); a grant it made or was given; a
+    record it made, witnessed or is told. None, for an id that names nothing."""
+    from .holds import _acted_under_by
+    if fid in w.bindings:
+        return _acted_under_by(w, w.bindings[fid], principal)
+    if fid in w.gated:
+        g = w.gated[fid]
+        gate = g.get("gate")
+        witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+        return principal == g.get("principal") or principal in witnesses
+    grant = getattr(w, "powers", {}).get(fid)
+    if grant is not None:
+        return principal in (grant["grantor"], grant["grantee"])
+    f = next((f for f in w.evidence if f.get("id") == fid), None)
+    return f is not None and (principal in (f.get("author"), f.get("witness")) or principal in f.get("audience", ()))
+
+
+def sees_thread(w, principal, as_seat, ref):
+    """§4.3, §8.3: whether a principal, as the seat it is made as, may see the thread `ref` names: a task as its
+    sender's seat, as its seat or an agent's seat that holds that seat, or as the seat it held the task's custody as; a
+    set as `sees_set` has it; a message as the seat it was said as, the seat it is to, or one of its audience. True for
+    an id that names no thread, which is judged as one."""
+    if ref in w.tasks:
+        t = w.tasks[ref]
+        if as_seat in (t["sender"], t["to"]) or any(b["live"] and b["holder"] == as_seat and (b["role"], b["region"])
+                                                    == t["to"] for b in w.bindings.values()):
+            return True
+        return any(c["principal"] == principal and custody_seat(w, t, c) == as_seat for c in t["custody"])
+    if ref in w.sets:
+        return sees_set(w, w.sets[ref], as_seat)
+    m = w.messages.get(ref)
+    return m is None or as_seat in (m["author"], m.get("to")) or as_seat in m.get("audience", ())
+
+
 def counted_as(w, principal, asserted=None):
     """What the guards on a rate or a share count an act's author as: its principal, or, where the charter names an
     attribute of identity, the principal together with the value asserted for the act. No value, an empty one
@@ -212,8 +248,11 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
     sender_key = counted_as(w, principal, asserted)   # a task counts, until it ends, as the act that opened it was counted
     _looked_up(w, [to])                               # an exact lookup that missed answers with candidates
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
-        # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
-        w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
+        # §4.3: a message is about a task, a set or a message; about any other fact it may see, refused `not_a_thread`,
+        # and about one it may not see, as about an id that names nothing (§8.1, whose before what)
+        w.refuse("not_a_thread" if _sees(w, principal, as_seat, about) else "no_such_fact", about=about)
+    if about is not None and not sees_thread(w, principal, as_seat, about):
+        w.refuse("no_such_fact", about=about)           # §4.3, §8.1: a thread its sender may not see, as no fact
     _in_capacity(w, capacity, as_seat)
     joins = False                                     # a message joins a task only by one of its parties, to the other
     if about and w.sw["message_kind"] and about in w.tasks and w.tasks[about]["open"]:
@@ -861,13 +900,15 @@ def take_on(w, principal, tid):
 def answer(w, principal, ref, kind="answer", as_seat=None):
     """The reply that discharges: it ends a task, or counts in an ask."""
     w = w.clone()
-    if ref in w.sets and (as_seat is None or not acts_as(w, principal, as_seat)):
-        # §4.7: an answer naming a set, as a seat its author does not attend, is refused before anything falls due, in
-        # the codes `_answer_ask` gives
-        w.refuse("answer_a_copy" if w.sets[ref]["expected"] is None else "not_asked")
-    apply_due(w, {("principal", principal), ref})
-    if ref in w.sets:
+    if ref not in w.tasks:                             # a set, or an id that names nothing
+        apply_due(w, {("principal", principal)})
+        if as_seat is not None:
+            attends(w, principal, as_seat)            # §8.1: the seat, once its own chain is brought up to date
+        if ref not in w.sets or not sees_set(w, w.sets[ref], as_seat):
+            w.refuse("not_custodian", task=ref)       # §8.1: whose before what, answered as a task it may not read
+        apply_due(w, {ref})
         return _answer_ask(w, principal, w.sets[ref], kind, as_seat)
+    apply_due(w, {("principal", principal), ref})
     if as_seat is not None:
         attends(w, principal, as_seat)                # §8.1: the seat again, before the task's own checks
     t = w.tasks[ref]
@@ -901,6 +942,18 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
         w.serve(t["sender"], "joined", mid)           # served to the other party by notice
     _end(w, t, "completed", "answer", PLANE)
     return w
+
+
+def sees_set(w, s, as_seat):
+    """§8.3: a set is seen, as the seat an act is made as, by its sender's seat, by a member seat of an ask's expected
+    set, and by a seat one of its copies is addressed to or that holds such a seat."""
+    if as_seat is None:
+        return False
+    if as_seat == s["sender"] or as_seat in (s["expected"] or ()):
+        return True
+    tos = {w.tasks[c]["to"] for c in s["copies"] if c in w.tasks}
+    return as_seat in tos or any(b["live"] and b["holder"] == as_seat and (b["role"], b["region"]) in tos
+                                 for b in w.bindings.values())
 
 
 def _answer_ask(w, principal, s, kind, as_seat=None):

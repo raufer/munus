@@ -184,6 +184,7 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
         return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
+    _attends(w, principal, as_seat)                   # §8.1, step 3: the seat first, whatever the id names
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
 

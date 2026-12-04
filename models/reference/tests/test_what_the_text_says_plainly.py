@@ -233,8 +233,9 @@ def test_a_message_joins_by_the_tasks_two_seats_and_not_by_principal():
     w, t = T.send(w, "ana", ANA, BO, "x")
     w, m = T.send(w, "bo", BO, ANA, "about it, before taking it", about=t)    # the addressed seat: it joins
     assert m not in w.tasks and T._custodian(w.tasks[t])["principal"] == "bo"
-    w, n = T.send(w, "ana", ("agent", "ana2"), BO, "from another of ana's seats", about=t)
-    assert n in w.tasks                                                       # a third party by seat: a task of its own
+    w, n = T.send(w, "ana", ANA, CY, "to a third party", about=t)
+    assert n in w.tasks                                                       # to a third party: a task of its own
+    assert code(T.send, w, "ana", ("agent", "ana2"), BO, "from another of ana's seats", about=t) == "no_such_fact"
 
 
 # ---- §4.3: a message about a fact that does not exist is refused ----

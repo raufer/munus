@@ -71,7 +71,7 @@ def test_an_ask_that_names_a_member_twice_is_refused():
 
 def test_an_answer_to_an_ask_is_made_as_a_member_seat_the_answerer_attends():
     w, s = S.ask(base(), "ana", ANA, BO, "q", expected=[BO, CY], line={"n": 2})
-    assert code(S.answer, w, "bo", s, as_seat=CY) == "not_asked"
+    assert code(S.answer, w, "bo", s, as_seat=CY) == "not_holder"
     w = S.answer(w, "bo", s, as_seat=BO)
     assert S.read(w, {"set": s})["answers"] == {"bo": "answer"}
     assert w.entries[-1]["author"]["seat"] == BO
@@ -797,27 +797,30 @@ def test_a_record_over_a_task_is_named_by_its_entry_and_read():
     assert S.read(w, {"record": effects[1]["id"]}) == {"task": t, "witness": "di", "counts": True}
 
 
-def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused():
-    """A send about a fact of a kind that is no task, set or message is refused under a code of its own, and one whose
-    `about` is the id of no fact is refused as a lookup that missed, a seat's address or a declared name included.
+def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused_and_told_to_a_stranger_as_no_fact():
+    """A send about a fact of a kind that is no task, set or message is refused under a code of its own where its
+    sender may see the fact, and where it may not, as one whose `about` is the id of no fact: a lookup that missed, a
+    seat's address or a declared name included.
 
-    Scenario: under no line of §6.7, `agent` declared with the power to witness, and `review` with one place; ana, bo
-    and cy attend their own seats, and bo holds `review/space` as `agent/bo`; ana sends bo a task, which cy witnesses,
-    sends bo a message that waits for an approval, and grants bo `send`; then ana sends bo a message about each of the
-    hold, the waiting act, the grant and cy's record, and one about each of `t99`, an id that names nothing,
+    Scenario: under no line of §6.7, `agent` declared with the power to witness, and `review` with one place; ana, bo,
+    cy and di attend their own seats, and bo holds `review/space` as `agent/bo`; ana sends bo a task, which cy
+    witnesses, sends bo a message that waits for an approval, and grants bo `send`. Each fact is then the `about` of a
+    send by a party that may see it: bo's about his hold, ana's about the waiting act and the grant, and cy's about
+    her record; and of a send by di, who may see none of them. ana also sends about `t99`, an id that names nothing,
     `agent/bo`, a seat's address, and `review`, a declared name (§4.3: a message is about a task, a set or a message
-    alone, which `about` names by its id; one about a fact of any other kind is refused, and one whose `about` is the
-    id of no fact, as a lookup that missed).
+    alone, which `about` names by its id; §8.1, "Whose before what": a fact its sender may not see is answered as an
+    id that names nothing).
 
     Expected behavior:
-    - each send about the hold, the waiting act, the grant and the record is refused `not_a_thread`;
+    - each send by a party that may see the fact is refused `not_a_thread`;
+    - each send by di is refused `no_such_fact`, with the same details, the id named aside, as ana's about `t99`;
     - each send about the id that names nothing, the seat's address and the declared name is refused `no_such_fact`.
     """
-    ana, bo, cy = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
+    ana, bo, cy, di = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("agent", "di")
     w = S.space(**NO_LINES)
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", carries=("witness",))
     w = S.rule(w, "owner", "role", "review", eligible="any")
-    for p in ("ana", "bo", "cy"):
+    for p in ("ana", "bo", "cy", "di"):
         w, _ = S.take(w, p, "agent", p)
     w, hold = S.take(w, "bo", "review", "space", as_seat=bo)
     w, t = S.send(w, "ana", ana, bo, "a task")
@@ -825,9 +828,56 @@ def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused():
     record = w.evidence[-1]["id"]
     w, waiting = S.send(w, "ana", ana, bo, "needs approval", gate="approval")
     w, grant = S.grant(w, "ana", "bo", {"send"}, as_seat=ana)
-    codes = []
-    for about in (hold, waiting, grant, record, "t99", "agent/bo", "review"):
+
+    def told(principal, seat, about):
         with pytest.raises(Refused) as r:
-            S.send(w, "ana", ana, bo, "about it", about=about)
-        codes.append(r.value.code)
-    assert codes == ["not_a_thread"] * 4 + ["no_such_fact"] * 3
+            S.send(w, principal, seat, ana if seat != ana else bo, "about it", about=about)
+        return r.value.code, sorted((k, "<id>" if v == about else v) for k, v in r.value.details.items())
+    seen = [told("bo", bo, hold), told("ana", ana, waiting), told("ana", ana, grant), told("cy", cy, record)]
+    assert [c for c, _ in seen] == ["not_a_thread"] * 4
+    unseen = {repr(told("di", di, about)) for about in (hold, waiting, grant, record, "t99")}
+    assert unseen == {repr(("no_such_fact", [("about", "<id>")]))}
+    assert {told("ana", ana, about)[0] for about in ("t99", "agent/bo", "review")} == {"no_such_fact"}
+
+
+def test_a_message_about_a_thread_is_refused_as_about_no_fact_from_a_seat_that_does_not_see_it():
+    """A message about a task, a set or a message from a seat that may see it opens a task of its own, though that
+    seat is neither of the task's two; from a seat that may not see it, it is refused as one about an id that names
+    nothing, and records nothing.
+
+    Scenario: under no line of §6.7, ana, bo, cy, di and eve attend their own seats, and eve holds `review/space` as
+    `agent/eve`. ana sends bo a task, and asks `agent/bo`, expecting `agent/cy`, with the escalation `agent/di`; ana
+    sends `review/space` a task, which eve takes and gives back, and eve then releases her hold. Each thread is then
+    the `about` of a send to `agent/zed`, a third party: bo's about the task and the ask's message, cy's about the set, and eve's
+    about the task she held; and di's about each of the task, the set and the ask's message (§4.3: a task is seen by
+    its sender's seat, its seat and each seat that holds it, and by the seat a principal held its custody as; a set as
+    §4.7 says, the escalation's seats not until it is put; a message by the seat it was said as, the seat it is to
+    and its audience; §8.1, "Whose before what").
+
+    Expected behavior:
+    - each send by bo, cy and eve opens a task of its own, about the thread it names;
+    - each send by di is refused `no_such_fact`, and records nothing.
+    """
+    ana, bo, cy, di, eve = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("agent", "di"), ("agent", "eve")
+    zed = ("agent", "zed")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", eligible="any")
+    for p in ("ana", "bo", "cy", "di", "eve"):
+        w, _ = S.take(w, p, "agent", p)
+    w, hold = S.take(w, "eve", "review", "space", as_seat=eve)
+    w, t = S.send(w, "ana", ana, bo, "a task")
+    w, asked = S.ask(w, "ana", ana, bo, "agree?", expected=[cy], line={"n": 1}, escalation=[di])
+    w, held = S.send(w, "ana", ana, ("review", "space"), "for the desk")
+    w, _ = S.take(w, "eve", held, as_seat=eve)
+    w = S.release(w, "eve", held, as_seat=eve)
+    w = S.release(w, "eve", hold, as_seat=eve)
+    message = w.sets[asked]["message"]
+
+    for principal, seat, about in (("bo", bo, t), ("bo", bo, message), ("cy", cy, asked), ("eve", eve, held)):
+        w2, opened = S.send(w, principal, seat, zed, "about it", about=about)
+        assert (w2.tasks[opened]["about"], w2.tasks[opened]["to"]) == (about, zed)
+    for about in (t, asked, message):
+        with pytest.raises(Refused) as r:
+            S.send(w, "di", di, zed, "about it", about=about)
+        assert r.value.code == "no_such_fact" and (r.value.world is None or r.value.world.entries == w.entries)

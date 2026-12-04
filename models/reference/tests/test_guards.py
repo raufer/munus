@@ -136,7 +136,7 @@ def test_a_message_that_joins_a_task_under_another_value_moves_no_count():
     w, first = as_run(w, "svc1", "a", "one")
     w, _ = as_run(w, "svc1", "a", "two")
     w = T.take_task(w, "bo", first, via="door")                       # §6.7: taken, not taken on, so still unattended
-    w, _ = T.send(w, "svc1", ("workflow", "run/b"), ("agent", "bo"), "more on one", about=first, asserted={"run": "b"})
+    w, _ = T.send(w, "svc1", ("workflow", "run/a"), ("agent", "bo"), "more on one", about=first, asserted={"run": "b"})
     assert w.tasks[first]["sender_key"] == ("svc1", "a")              # counted as its opening act was
     assert held_back(as_run(w, "svc1", "a", "three")) == "share"
     assert check(w) == []
