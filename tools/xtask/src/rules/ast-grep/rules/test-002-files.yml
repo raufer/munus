@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-002, in a unit test module of its own file in `src/`: no name of the file
+# system, the network, another process or the environment stands
+# (`names-the-machine`), as in `test-002.yml`. The files are known by their
+# names, `tests.rs` or a folder `tests/`. `kills.rs` and `scratch.rs`, the other
+# names `TEST-028-unit-files` knows, are a store's tests on a real file and a
+# process, and the folder they keep their files in: they reach the machine by
+# design, and neither rule of `TEST-002` reads them. ast-grep holds one rule to
+# one id, so its findings carry the lint its `metadata` names.
+id: TEST-002-files
+language: Rust
+severity: error
+message: A unit test names the file system, the network, a process or the environment, so its result depends on the machine.
+note: Pass what the code reaches in as a port, as one value, and give the test a fake of it.
+files:
+  - "**/src/**/tests.rs"
+  - "**/src/**/tests/**/*.rs"
+rule:
+  matches: names-the-machine
+metadata:
+  lint: TEST-002

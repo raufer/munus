@@ -274,10 +274,19 @@ registered! {
         /// `TEST-002`.
         Test002 => Entry {
             id: "TEST-002",
-            rule: "A unit test names no file system, network, process or environment, and reads no clock and sleeps through no disallowed method.",
+            rule: "A unit test names no file system, network, process or environment, and reads no clock and sleeps through no disallowed method; a unit test in `src/` is any item under a `cfg` that names `test` for the tests alone, a file or module that `#![cfg(test)]` marks, a test function, or a test module's own file, `tests.rs` or one under `tests/`, apart from a store's tests on a real file (`kills.rs`, `scratch.rs`); such a module named bare, as `use super::*` brings it, counts, and the build's `env!` does not.",
             reason: "so that a failure repeats on every machine",
-            fix: Fix::Note(include_str!("../../rules/ast-grep/rules/test-002.yml")),
-            held: &[rule!("test-002"), "clippy.toml"],
+            fix: Fix::Said("Pass what the code reaches in as a port, as one value, and give the test a fake of it."),
+            held: &[
+                rule!("test-002"),
+                rule!("test-002-files"),
+                "tools/xtask/src/rules/ast-grep/utils/names-the-machine.yml",
+                "tools/xtask/src/rules/ast-grep/utils/in-a-unit-test.yml",
+                "tools/xtask/src/rules/ast-grep/utils/cfg-attr-test.yml",
+                "tools/xtask/src/rules/ast-grep/utils/cfg-test.yml",
+                "tools/xtask/src/rules/ast-grep/utils/test-attribute.yml",
+                "clippy.toml",
+            ],
             case: rule_cases!("test-002"),
             shown: None,
         },
@@ -328,7 +337,7 @@ registered! {
         /// `TEST-028`.
         Test028 => Entry {
             id: "TEST-028",
-            rule: "A test names a path outside its crate, as a literal, only in a form `verify` sees: an include, a module's `#[path]` outside any module with a body, or a path joined to its crate's folder in one call, each a plain string with no escape that climbs only by a leading run of `../`; in an integration test no other string climbs out of where it starts or spells `.` or `/` by an escape, and in any test no `parent` or `ancestors` climbs and no `concat!` builds on the crate's folder.",
+            rule: "A test names a path outside its crate, as a literal, only in a form `verify` sees: an include, a module's `#[path]` outside any module with a body, or a path joined to its crate's folder in one call, each macro named alone or by a path, and each a plain string with no escape that climbs only by a leading run of `../`; in an integration test no other string climbs out of where it starts or spells `.` or `/` by an escape or beside a line continuation, and no `concat!` joins parts of a path; in any test no include's path is built by a macro, the crate's folder is named in no other macro's arguments, and no `parent` or `ancestors` climbs, by a method, `Path::parent` or `<Path>::parent`, in code or among a macro's arguments, nor `Path` under another name, and no `cfg_attr` gives a module's path; a unit test is any item under a `cfg` that names `test` for the tests alone, a file or module that `#![cfg(test)]` marks, a test function, its attribute given alone or by a `cfg_attr`, or a test module's own file known by its name, which no `#[path]` moves; a path built at run time, or spelled to hide it, is not held, since CI runs every test.",
             reason: "so that a change to a file a test reads runs that test",
             fix: Fix::Said("Join the file, or the folder that holds it, to the crate's folder by one plain written path, `Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../spec/vectors\")`, or include it; climb by no variable, escape, `parent` or `ancestors`."),
             held: &[
@@ -337,6 +346,10 @@ registered! {
                 rule!("test-028-unit-files"),
                 "tools/xtask/src/rules/ast-grep/utils/read-unseen.yml",
                 "tools/xtask/src/rules/ast-grep/utils/written.yml",
+                "tools/xtask/src/rules/ast-grep/utils/cfg-test.yml",
+                "tools/xtask/src/rules/ast-grep/utils/test-attribute.yml",
+                "tools/xtask/src/rules/ast-grep/utils/in-a-unit-test.yml",
+                "tools/xtask/src/rules/ast-grep/utils/cfg-attr-test.yml",
                 "tools/xtask/src/change/reads.rs",
             ],
             case: rule_cases!("test-028"),
