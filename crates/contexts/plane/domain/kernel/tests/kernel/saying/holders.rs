@@ -68,7 +68,7 @@ fn sent_to_review() -> World {
         upper: Some(2),
     });
     let mut review = declaration();
-    review.keys = false;
+    review.keys = Some(false);
     review.eligible = Some(Eligible::Any);
     for (role, declared) in [("agent", agent), ("review", review)] {
         world.must(

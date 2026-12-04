@@ -279,7 +279,7 @@ pub fn declare_for(term: Option<u64>) -> Stated {
     Stated::Rule(Rule::Role {
         name: name("agent"),
         declaration: Declaration {
-            keys: true,
+            keys: Some(true),
             eligible: Some(Eligible::Any),
             places: None,
             carries: Vec::new(),

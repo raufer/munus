@@ -47,7 +47,7 @@ fn rule(role: &str, eligible: Eligible) -> Stated {
     Stated::Rule(munus_kernel::acts::rule::Rule::Role {
         name: name(role),
         declaration: Declaration {
-            keys: false,
+            keys: Some(false),
             eligible: Some(eligible),
             ..declaration()
         },
@@ -110,7 +110,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
     answers.put::<kind::Role>(name("agent"), Some(agent()));
     answers.put::<kind::Owner>(scope(), Some(principal("owner")));
     let declared = Declaration {
-        keys: false,
+        keys: Some(false),
         eligible: Some(Eligible::Declarer),
         ..declaration()
     };

@@ -39,7 +39,7 @@ pub fn team(upper: u32) -> Role {
     declare::role(
         name("team"),
         &Declaration {
-            keys: false,
+            keys: Some(false),
             places: Some(Places {
                 lower: 1,
                 upper: Some(upper),
