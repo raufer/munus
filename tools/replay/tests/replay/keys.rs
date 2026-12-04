@@ -16,13 +16,13 @@ use kernel::ledger::measure;
 use kernel::rules::guards;
 use kernel::seats::region::{covers, overlaps};
 use kernel::shape::ask::{Answers, Question, kind};
-use kernel::shape::ledger::{Fact, Grouped, Id, Keys, Measure, Time, Window};
+use kernel::shape::ledger::{Grouped, Id, Keys, Measure, Time, Window};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Hold;
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor;
 use replay::form::{self, Query};
-use replay::kernel::answer::{Transcript, counted};
+use replay::kernel::answer::{Transcript, counted, facts};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
@@ -51,7 +51,7 @@ impl Keyed {
     /// state: a hold's role, by its region, and a task's message.
     fn new(space: &Kernel) -> Self {
         let facts = counted::keyed(space)
-            .map(|(id, fact, keys)| (id.clone(), held(fact).cloned(), keys))
+            .map(|(id, fact, keys)| (id.clone(), facts::as_hold(fact).cloned(), keys))
             .collect();
         Self {
             facts,
@@ -124,19 +124,6 @@ impl Driver for Agreeing {
         self.agree(&keyed, &self.transcript.take());
         self.keyed = Some(keyed);
         seen
-    }
-}
-
-/// The hold a fact is, where it is one.
-const fn held(fact: &Fact) -> Option<&Hold> {
-    match fact {
-        Fact::Hold(hold) => Some(hold),
-        Fact::Role(_)
-        | Fact::Message(_)
-        | Fact::Task(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_)
-        | Fact::Set(_) => None,
     }
 }
 

@@ -20,15 +20,8 @@ use crate::kernel::Kernel;
 pub fn keyed(space: &Kernel) -> impl Iterator<Item = (&Id, &Fact, Keys)> {
     let state = &space.state;
     state.facts.iter().map(move |(id, fact)| {
-        let role = match fact {
-            Fact::Hold(hold) => state.roles.get(of(read::held(hold).1).1),
-            Fact::Role(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_)
-            | Fact::Set(_) => None,
-        };
+        let role =
+            super::facts::as_hold(fact).and_then(|hold| state.roles.get(of(read::held(hold).1).1));
         let message =
             task::of(fact).and_then(|found| super::facts::message(space, task::message(found)));
         (id, fact, keys::of(fact, &With { role, message }))
