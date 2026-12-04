@@ -4,8 +4,8 @@
 //! an act and a read, and how it fails.
 
 use kernel::rules::guards::{self, Guard};
-use kernel::shape::ask::Verdict;
-use kernel::shape::ledger::{Bookmark, Measure, Name, Space, Window};
+use kernel::shape::ask::{Stop, Verdict};
+use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
@@ -88,28 +88,28 @@ impl Setting {
             .collect()
     }
     // jscpd:ignore-end
+}
 
-    /// The window a measure over live facts is read over: the rolling window of the repeats
-    /// guard's line, a length, where it stands (§6.2: "less than that length before"); none for
-    /// any other measure. A guard that counts over a window of its own adds it with its piece.
-    pub(crate) fn window(&self, measure: &Measure) -> Option<Window> {
-        if Guard::named(&measure.name.0) != Some(Guard::Repeats) {
-            return None;
-        }
-        self.standing
-            .iter()
-            .find(|standing| standing.guard == measure.name)
-            .and_then(|standing| match standing.line.bound {
-                Bound::Length(window) => Some(window),
-                Bound::PerWindow {
-                    count: _,
-                    window: _,
-                }
-                | Bound::Count(_)
-                | Bound::Share(_) => None,
-            })
-            .map(Window::Rolling)
-    }
+/// Returns the window the repeats guard counts over among `clauses`: the rolling window of its line
+/// in force, a length, the owner's where one is set, else the setting's (§6.2: "less than that
+/// length before"; `guards::line`); none where it has no line. A guard that counts over a window of
+/// its own adds it with its piece.
+///
+/// # Errors
+///
+/// As `guards::line`, for the clauses of the repeats guard.
+pub(crate) fn window(clauses: &[Clause]) -> Result<Option<Window>, Stop> {
+    Ok(guards::line(clauses, Guard::Repeats)?
+        .and_then(|line| match line.bound {
+            Bound::Length(window) => Some(window),
+            Bound::PerWindow {
+                count: _,
+                window: _,
+            }
+            | Bound::Count(_)
+            | Bound::Share(_) => None,
+        })
+        .map(Window::Rolling))
 }
 
 /// What the machine answers an act it took to its end: its admission, landed or refused. Named

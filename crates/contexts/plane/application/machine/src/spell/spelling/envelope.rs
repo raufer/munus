@@ -28,6 +28,7 @@ cases!(envelope::Said {
     Digest(first),
     Number(first),
     Waits(first),
+    Lines(first),
 });
 cases!(envelope::Kind {
     Scope,
