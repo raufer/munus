@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `MAP-002` for a tool: nothing imports a tool, and a tool imports what its `may_import` lists,
-//! and in its tests what its `tests_may_import` lists too, so long as none of its examples and
-//! benches names it: Cargo gives them every dependency of the tests.
+//! `MAP-002` for a tool: no crate of the rows imports a tool, and a tool imports what its
+//! `may_import` lists, and in its tests what its `tests_may_import` lists too, another tool among
+//! them. That a tool with such a list has no example and no bench, which Cargo would give the
+//! tests' dependencies, is held where the tool is placed (`map/place.rs`).
 
 use super::{Breach, Placed, Verdict, may, verb};
 use crate::map::place::{self, Place};
-use crate::map::programs::spelled;
 use crate::map::table::{Table, quoted};
-use crate::map::workspace::{Dependency, Section};
+use crate::map::workspace::Section;
 
-/// `MAP-002` for an import of a tool, or a tool's import: what its `may_import` lists, and in
-/// its tests what its `tests_may_import` lists too, unless an example or a bench names it.
+/// `MAP-002` for an import of a tool by a crate of the rows, or a tool's import: what its
+/// `may_import` lists, and in its tests what its `tests_may_import` lists too.
 pub(super) fn tools(
     table: &Table,
     from: &Placed<'_>,
     to: &Placed<'_>,
-    dependency: &Dependency,
+    section: Section,
 ) -> Verdict {
-    let section = dependency.section;
     let verb = verb(section);
     let (a, b) = (&from.member.word, &to.member.word);
-    if let Place::Tool(_) = to.place {
+    if let (Place::Tool(_), Place::Row(_) | Place::Layer { .. }) = (&to.place, &from.place) {
         return Verdict::Breaks(Breach {
             lint: place::LINT,
             message: format!(
-                "`{a}` {verb} `{b}`, the tool in `{}`, and nothing imports a tool.",
+                "`{a}` {verb} `{b}`, the tool in `{}`, and no crate of the rows imports a tool.",
                 to.member.folder
             ),
             fix: format!(
@@ -42,25 +41,8 @@ pub(super) fn tools(
             known.tests_may_import.as_slice(),
         )
     });
-    if may_import.contains(b) {
+    if may_import.contains(b) || (section == Section::Tests && tests.contains(b)) {
         return Verdict::Holds;
-    }
-    if section == Section::Tests && tests.contains(b) {
-        let name = spelled(&dependency.key);
-        return match from.named.get(&name) {
-            None => Verdict::Holds,
-            Some(mention) => Verdict::Breaks(Breach {
-                lint: place::LINT,
-                message: format!(
-                    "The tool `{a}` {verb} `{b}`, which `tests_may_import` of `[tool.{tool}]` in `crates/map.toml` lists for its tests alone, and its {} names `{name}` at line {} of `{}`, while Cargo gives an example or a bench every dependency of the tests.",
-                    mention.program, mention.line, mention.file
-                ),
-                fix: format!(
-                    "Take `{name}` out of the {}, or move the {} to a crate whose tests do not depend on `{b}`.",
-                    mention.program, mention.program
-                ),
-            }),
-        };
     }
     let also = if tests.is_empty() {
         String::new()

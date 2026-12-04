@@ -4,8 +4,19 @@
 //! and lines are the vector's. A step's act is spelled by the replayer's own `spell` and admitted
 //! through the machine; a read is made through the machine and spelled by the replayer's own
 //! `observe`. What the machine stops is out of scope, in its own words; what the store refuses is
-//! a failure, never a stop ([`stopped`]). The driver stops a gate and every signal itself, in its
-//! own words, before the machine is asked.
+//! a failure, never a stop ([`stopped`]). These tests are the tool's alone, and the one place
+//! the embedded store is taken: the tool has no example and no bench, which Cargo would give it.
+//!
+//! The driver stops these itself, before the machine is asked, in its own words or the
+//! replayer's:
+//! - a setting of the vector that the replayer does not build;
+//! - a step of any kind but `act` and `time`, every signal among them;
+//! - an act that the replayer does not spell or aim, or that a clause of `differs` stops;
+//! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
+//! - a `time` whose advance is no whole number of seconds;
+//! - a read of a thing that is no `<role>/<point>` or id, or that no party attends to read;
+//! - a read of a door, wakes, a grant, a measure or a record, which [`Space`] does not take to
+//!   the machine, in the replayer's words for a read not built (`read door`, …).
 //!
 //! The kit names a thing by its seat or its id, and the driver chooses whom it is read as, and
 //! aims a cancel at a task or a message, as the replayer's own driver does, from the kernel's

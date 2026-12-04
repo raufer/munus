@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The vectors of `spec/passed.txt` that pass through the machine, the kit's second driver, one
-# name a line, in the order of their names. `SNAPSHOTS=overwrite cargo nextest run -p replay
-# machine::kit` writes it; the tests of `tools/replay/tests/replay/machine/kit.rs` hold each name
-# to pass through the machine, and each vector of the floor that passes there to be named.
+# name a line, in the order of their names. `SNAPSHOTS=overwrite cargo nextest run -p
+# replay-machine machine::kit` writes it; the tests of
+# `tools/replay-machine/tests/replay/machine/kit.rs` hold each name to pass through the machine,
+# and each vector of the floor that passes there to be named.
 test_budgets__test_a_cost_on_a_task_with_no_budgeted_task_above_counts_against_no_budget
 test_budgets__test_an_ask_with_a_budget_and_a_line_above_its_members_is_refused_for_its_line
 test_copies__test_a_refusal_by_act_that_lands_its_take_meets_one_copy_each

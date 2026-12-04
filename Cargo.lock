@@ -1742,11 +1742,20 @@ version = "0.1.0"
 dependencies = [
  "jsonschema",
  "munus-kernel",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "replay-machine"
+version = "0.1.0"
+dependencies = [
+ "munus-kernel",
  "munus-machine",
  "munus-store",
  "munus-store-embedded",
- "schemars",
- "serde",
+ "replay",
  "serde_json",
 ]
 

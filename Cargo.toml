@@ -19,6 +19,7 @@ members = [
     "crates/contexts/plane/domain/kernel",
     "crates/wire",
     "tools/replay",
+    "tools/replay-machine",
     "tools/xtask",
 ]
 

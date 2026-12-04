@@ -111,14 +111,18 @@ imports = "nothing of the workspace"
 # never a bench or an example.
 tests_of = ["plane.application", "plane.api", "search"]
 
-# The members outside the rows, in `tools/<name>`. Nothing imports either.
-# `tests_may_import` names what a tool's tests alone may import, and never its
-# library or a program of it: Cargo gives an example or a bench the tests'
-# dependencies, so MAP-002 reads them and refuses one that names such a crate.
+# The members outside the rows, in `tools/<name>`. No crate of the rows imports
+# a tool; a tool imports another only where its map lists it. `tests_may_import`
+# names what a tool's tests alone may import, and a tool that lists any has no
+# example and no bench, since Cargo gives those the tests' dependencies too
+# (MAP-002).
 
 [tool.xtask]
 may_import = []
 
 [tool.replay]
-may_import = ["kernel", "cel", "wire", "machine", "store"]
-tests_may_import = ["store-embedded"]
+may_import = ["kernel", "cel", "wire"]
+
+[tool.replay-machine]
+may_import = []
+tests_may_import = ["kernel", "machine", "replay", "store", "store-embedded"]

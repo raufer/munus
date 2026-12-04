@@ -1,8 +1,9 @@
 === cargo metadata --format-version 1 --no-deps
-{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null},{"name":"serde_json","kind":null,"rename":null},{"name":"toml","kind":null,"rename":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"copies","kind":["example"]},{"name":"hubs","kind":["example"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}}},{"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml","dependencies":[],"targets":[{"name":"munus_wire","kind":["lib"]}]},{"name":"munus-egress","manifest_path":"/r/crates/utils/egress/Cargo.toml","dependencies":[],"targets":[{"name":"munus_egress","kind":["lib"]}]},{"name":"munus-cel","manifest_path":"/r/crates/mechanisms/cel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_cel","kind":["lib"]}]},{"name":"munus-kernel","manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kernel","kind":["lib"]}]},{"name":"munus-store-embedded","manifest_path":"/r/crates/contexts/plane/infrastructure/store-embedded/Cargo.toml","dependencies":[],"targets":[{"name":"munus_store_embedded","kind":["lib"]}]},{"name":"replay","manifest_path":"/r/tools/replay/Cargo.toml","dependencies":[{"name":"munus-kernel","kind":null,"rename":"kernel","path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store-embedded","kind":null,"rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"},{"name":"munus-store-embedded","kind":"dev","rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"},{"name":"munus-store-embedded","kind":"build","rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"}],"targets":[{"name":"replay","kind":["lib"]}]},{"name":"munus-server","manifest_path":"/r/crates/hosts/server/Cargo.toml","dependencies":[],"targets":[{"name":"munus_server","kind":["lib"]}]}],"workspace_root":"/r","target_directory":"/r/target","version":1}
+{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null},{"name":"serde_json","kind":null,"rename":null},{"name":"toml","kind":null,"rename":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"copies","kind":["example"]},{"name":"hubs","kind":["example"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}}},{"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml","dependencies":[],"targets":[{"name":"munus_wire","kind":["lib"]}]},{"name":"munus-egress","manifest_path":"/r/crates/utils/egress/Cargo.toml","dependencies":[],"targets":[{"name":"munus_egress","kind":["lib"]}]},{"name":"munus-cel","manifest_path":"/r/crates/mechanisms/cel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_cel","kind":["lib"]}]},{"name":"munus-kernel","manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kernel","kind":["lib"]}]},{"name":"munus-store-embedded","manifest_path":"/r/crates/contexts/plane/infrastructure/store-embedded/Cargo.toml","dependencies":[],"targets":[{"name":"munus_store_embedded","kind":["lib"]}]},{"name":"replay","manifest_path":"/r/tools/replay/Cargo.toml","dependencies":[{"name":"munus-kernel","kind":null,"rename":"kernel","path":"/r/crates/contexts/plane/domain/kernel"},{"name":"replay-machine","kind":"dev","rename":null,"path":"/r/tools/replay-machine"}],"targets":[{"name":"replay","kind":["lib"]}]},{"name":"replay-machine","manifest_path":"/r/tools/replay-machine/Cargo.toml","dependencies":[{"name":"munus-store-embedded","kind":null,"rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"},{"name":"munus-kernel","kind":"dev","rename":"kernel","path":"/r/crates/contexts/plane/domain/kernel"},{"name":"replay","kind":"dev","rename":null,"path":"/r/tools/replay"},{"name":"munus-store-embedded","kind":"dev","rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"},{"name":"munus-store-embedded","kind":"build","rename":"store-embedded","path":"/r/crates/contexts/plane/infrastructure/store-embedded"}],"targets":[{"name":"replay_machine","kind":["lib"]}]},{"name":"munus-server","manifest_path":"/r/crates/hosts/server/Cargo.toml","dependencies":[],"targets":[{"name":"munus_server","kind":["lib"]}]}],"workspace_root":"/r","target_directory":"/r/target","version":1}
 === verify --fast
-[MAP-002] tools/replay/Cargo.toml:14: The tool `replay` depends on `store-embedded`, and the tool `replay` may import only `kernel`, `cel`, `wire`, `machine` and `store`, and in its tests `store-embedded` too. — fix: Move the dependency to `[dev-dependencies]`: `tests_may_import` of `[tool.replay]` in `crates/map.toml` lists `store-embedded` for the tests of `replay` alone.
-[MAP-002] tools/replay/Cargo.toml:20: The tool `replay` depends in its build script on `store-embedded`, and the tool `replay` may import only `kernel`, `cel`, `wire`, `machine` and `store`, and in its tests `store-embedded` too. — fix: Move the dependency to `[dev-dependencies]`: `tests_may_import` of `[tool.replay]` in `crates/map.toml` lists `store-embedded` for the tests of `replay` alone.
+[MAP-002] tools/replay-machine/Cargo.toml:13: The tool `replay-machine` depends on `store-embedded`, and the tool `replay-machine` imports nothing of the workspace, and in its tests `kernel`, `machine`, `replay`, `store` and `store-embedded` too. — fix: Move the dependency to `[dev-dependencies]`: `tests_may_import` of `[tool.replay-machine]` in `crates/map.toml` lists `store-embedded` for the tests of `replay-machine` alone.
+[MAP-002] tools/replay-machine/Cargo.toml:21: The tool `replay-machine` depends in its build script on `store-embedded`, and the tool `replay-machine` imports nothing of the workspace, and in its tests `kernel`, `machine`, `replay`, `store` and `store-embedded` too. — fix: Move the dependency to `[dev-dependencies]`: `tests_may_import` of `[tool.replay-machine]` in `crates/map.toml` lists `store-embedded` for the tests of `replay-machine` alone.
+[MAP-002] tools/replay/Cargo.toml:16: The tool `replay` depends in its tests on `replay-machine`, and the tool `replay` may import only `kernel`, `cel` and `wire`. — fix: Remove the dependency: `[tool.replay]` in `crates/map.toml` lists what `replay` may import.
 === Cargo.toml
 # SPDX-License-Identifier: Apache-2.0
 # The Rust workspace. A crate's folder under crates/ is its row, its context
@@ -20,6 +21,7 @@ members = [
     "crates/contexts/plane/domain/kernel",
     "crates/contexts/plane/infrastructure/store-embedded",
     "tools/replay",
+    "tools/replay-machine",
     "crates/hosts/server",
 ]
 
@@ -172,9 +174,27 @@ workspace = true
 
 [dependencies]
 kernel = { path = "../../crates/contexts/plane/domain/kernel", package = "munus-kernel" }
+
+[dev-dependencies]
+replay-machine = { path = "../replay-machine" }
+=== tools/replay-machine/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay-machine"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
 store-embedded = { path = "../../crates/contexts/plane/infrastructure/store-embedded", package = "munus-store-embedded" }
 
 [dev-dependencies]
+kernel = { path = "../../crates/contexts/plane/domain/kernel", package = "munus-kernel" }
+replay = { path = "../replay" }
 store-embedded = { path = "../../crates/contexts/plane/infrastructure/store-embedded", package = "munus-store-embedded" }
 
 [build-dependencies]
@@ -369,6 +389,7 @@ The tools.
 
 <!-- begin generated map -->
 - `replay/`: a planted crate.
+- `replay-machine/`: a planted crate.
 - `xtask/`: the tool.
 <!-- end generated map -->
 
@@ -376,4 +397,6 @@ The tools.
 
 It owns no word.
 === tools/replay/src/lib.rs
+//! A planted crate.
+=== tools/replay-machine/src/lib.rs
 //! A planted crate.

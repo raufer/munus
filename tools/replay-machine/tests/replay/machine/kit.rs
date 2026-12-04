@@ -5,7 +5,7 @@
 //! not built, in its own words, so the machine's passes are among the kernel's. Which pass is held
 //! both ways by [`MACHINE`], a file written the way the floor is: a vector it names that no longer
 //! passes fails its part, and so does one that passes and that it does not name, until it is
-//! written in. `SNAPSHOTS=overwrite cargo nextest run -p replay machine::kit` writes it again from
+//! written in. `SNAPSHOTS=overwrite cargo nextest run -p replay-machine machine::kit` writes it again from
 //! the machine, on purpose; `cargo xtask verify` never does. The floor is replayed in eight
 //! parts, every eighth vector a part, so that each test is quick. The journey of one message from
 //! its send to its ending must pass.
@@ -30,9 +30,10 @@ const MACHINE: &str = "spec/machine-passed.txt";
 /// What [`MACHINE`] says above its names.
 const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # The vectors of `spec/passed.txt` that pass through the machine, the kit's second driver, one
-# name a line, in the order of their names. `SNAPSHOTS=overwrite cargo nextest run -p replay
-# machine::kit` writes it; the tests of `tools/replay/tests/replay/machine/kit.rs` hold each name
-# to pass through the machine, and each vector of the floor that passes there to be named.
+# name a line, in the order of their names. `SNAPSHOTS=overwrite cargo nextest run -p
+# replay-machine machine::kit` writes it; the tests of
+# `tools/replay-machine/tests/replay/machine/kit.rs` hold each name to pass through the machine,
+# and each vector of the floor that passes there to be named.
 ";
 
 /// The vector the machine must pass, which a machine that stops it fails.
@@ -126,7 +127,7 @@ fn wrong(part: usize) -> Vec<String> {
             match came {
                 failed @ Replayed::Failed { .. } => Some(format!("{name}: {failed:?}")),
                 Replayed::Passed { .. } if judged && !written_in => Some(format!(
-                    "{name} passes through the machine, and `{MACHINE}` does not name it: run `SNAPSHOTS=overwrite cargo nextest run -p replay machine::kit`, and commit what it writes"
+                    "{name} passes through the machine, and `{MACHINE}` does not name it: run `SNAPSHOTS=overwrite cargo nextest run -p replay-machine machine::kit`, and commit what it writes"
                 )),
                 stopped @ Replayed::OutOfScope { .. } if judged && written_in => Some(format!(
                     "{name} is named in `{MACHINE}`, and no longer passes through the machine: {stopped:?}"

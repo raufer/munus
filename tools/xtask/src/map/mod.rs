@@ -9,13 +9,12 @@
 //! entries of `members` in the root `Cargo.toml`, and the crates on disk
 //! ([`workspace`]). A crate's folder gives its place ([`place`]), and each
 //! declared dependency is judged against the places of both crates
-//! ([`judge`]); and the source of a tool's examples and benches is read for
-//! the crates that its map lists for its tests alone ([`programs`]):
+//! ([`judge`]):
 //!
 //! | Id | Rule |
 //! |---|---|
 //! | `MAP-001` | a crate imports only what its row and its layer may import, and in tests its context's fakes and suites too |
-//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, its tests alone what it lists for them, and nothing imports them |
+//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, and their tests alone what it lists for them, while a tool with such a list has no example and no bench; no crate of the rows imports a tool |
 //! | `MAP-003` | `connectors` and `cli` never import a context |
 //! | `MAP-004` | `kernel` has no dependency at all, in its tests either |
 //! | `MAP-005` | `wire` and `cel` import nothing of the workspace |
@@ -35,7 +34,6 @@ pub mod check;
 pub mod judge;
 pub mod modules;
 pub mod place;
-pub mod programs;
 pub mod read;
 mod reader;
 pub mod table;
@@ -191,12 +189,7 @@ impl Workspace {
             let (found, misplaced) = place::locate(table, member);
             outcome.findings.extend(misplaced);
             if let Some(place) = found {
-                let named = programs::named(table, member, &place, &context.root, system);
-                placed.push(Placed {
-                    member,
-                    place,
-                    named,
-                });
+                placed.push(Placed { member, place });
             }
         }
         let mut manifests = BTreeMap::new();
