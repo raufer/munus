@@ -22,3 +22,4 @@
 {"step":21,"do":"act","act":"release","by":"p1","task":"@task2","as":"agent/k1","expect":{"outcome":"refused","refusal":{"code":"not_custodian"},"entries":[],"reads":[]}}
 {"step":22,"do":"act","act":"take","by":"p3","as":"agent/k3","seat":"review/space","expect":{"outcome":"admitted","receipt":{"ref":"@hold6"},"entries":[{"generation":1,"revision":25,"time":0,"author":{"principal":"p3","seat":"agent/k3","capacity":null},"act":"take","declared":["review","space"],"outcome":"admitted","effects":[{"kind":"hold","id":"@hold6"}]}],"reads":[]}}
 {"step":23,"do":"signal","signal":"cursor","by":"p1","shown":"@task1","expect":{"outcome":"ok","entries":[],"reads":[]}}
+{"step":24,"do":"act","act":"take","by":"p2","task":"@task2","as":"review/space","expect":{"outcome":"refused","refusal":{"code":"not_holder"},"entries":[],"reads":[]}}

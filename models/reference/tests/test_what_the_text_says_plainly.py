@@ -43,13 +43,167 @@ def code(fn, *a, **kw):
 
 
 # ---- §1.1: the ends admission recorded on its way to a refusal stay ----
-def test_a_refused_act_keeps_the_ends_that_admission_recorded_on_its_way():
+def test_a_refused_act_keeps_the_ends_on_its_authors_own_facts_and_none_on_what_it_acts_on():
+    """A refused act keeps what fell due on its author's own facts, and records nothing of what it acts on.
+
+    Scenario: ana sends bo a task due at 10; at 20, with no courier since, bo takes it, and is refused, as it has
+    closed (§1.1: a refused act makes no entry, and the ends admission recorded on its author's own facts stay; §8.1,
+    "Whose before what": a task's end past its deadline is the plane's own step to record).
+
+    Expected behavior:
+    - the take is refused `closed`, and its refusal keeps nothing: the task's end is not recorded by it.
+    """
     w = space()
     w, t = T.send(w, "ana", ANA, BO, "x", deadline=10)
     with pytest.raises(Refused) as r:
         T.take_task(H.tick(w, 20), "bo", t, via="agent")
-    assert r.value.code == "closed" and r.value.world is not None
-    assert r.value.world.tasks[t]["ending"] == "expired" and brief(r.value.world.entries[-1]) == ("end", t, "expired")
+    assert (r.value.code, r.value.world) == ("closed", None)
+
+
+def kept(fn, *a, **kw):
+    """The refusal of `fn`, and the ends it keeps: each as (act, the fact it ends, how, when it was due)."""
+    with pytest.raises(Refused) as r:
+        fn(*a, **kw)
+    w = r.value.world
+    return r.value.code, [] if w is None else [brief(e) + (e["due"],) for e in w.entries[len(a[0].entries):]]
+
+
+def locked():
+    """At 120, the hold of `lock/x` that `agent/cy` took at 0 has ended at its term of 100, and a delay of 50 keeps its
+    place; `agent/di`'s, taken at 60, stands, so the place is full; cy attends `agent/cy` and `agent/cy-2`."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=2, term=100, delay=50)
+    for p, k in (("cy", "cy"), ("cy", "cy-2"), ("di", "di")):
+        w, _ = S.take(w, p, "agent", k)
+    w, b = S.take(w, "cy", "lock", "x", as_seat=CY)
+    w, _ = S.take(S.tick(w, 60), "di", "lock", "x", as_seat=DI)
+    return S.tick(w, 60), b
+
+
+def test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_and_of_no_other_seat():
+    """Of the holds of the place a refused take would take, it keeps the end of one held as exactly the seat it is made
+    as; one held by another seat of the same principal is what it acts on, and its end is left to the plane.
+
+    Scenario: `lock`, of two places, with a term of 100 and a delay of 50; cy takes `lock/x` as `agent/cy` at 0, and di
+    as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as `agent/cy-2`, and then as `agent/cy`
+    (§3.2, §8.1, "Whose before what").
+
+    Expected behavior:
+    - each take is refused `full`, the ended hold's delay keeping its place beside di's;
+    - made as `agent/cy-2`, the refusal keeps nothing, so the end is still due;
+    - made as `agent/cy`, the refusal keeps that hold's end, `expired`, due at 100.
+    """
+    w, b = locked()
+    assert kept(S.take, w, "cy", "lock", "x", as_seat=("agent", "cy-2")) == ("full", [])
+    assert kept(S.take, w, "cy", "lock", "x", as_seat=CY) == ("full", [("end", b, "expired", 100)])
+
+
+def test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold():
+    """A take that names no seat is made as its principal, so of the holds of its place it keeps the end of one its
+    principal holds in its own name.
+
+    Scenario: `runner`, whose seats are its keys, of two places, with a term of 100, eligible to cy and di; cy takes
+    `runner/q` in its own name at 0, and di at 50; the owner then makes `runner` eligible to di alone. At 120, with no
+    courier since, cy takes `runner/q` in its own name again (§3.2, §8.1, "Whose before what").
+
+    Expected behavior:
+    - the take is refused `not_eligible`, and its refusal keeps the end of cy's hold, `expired`, due at 100.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible={"cy", "di"}, places=2, term=100)
+    w, b = S.take(w, "cy", "runner", "q")
+    w, _ = S.take(S.tick(w, 50), "di", "runner", "q")
+    w = S.rule(w, "owner", "role", "runner", eligible={"di"})
+    assert kept(S.take, S.tick(w, 70), "cy", "runner", "q") == ("not_eligible", [("end", b, "expired", 100)])
+
+
+def refused_at(w, principal, seat):
+    """A take of `lock/x` refused: its code, and each end it keeps as (the fact it ends, when it was due, its
+    revision). The kit makes the takes refused on one space one after the other, each on what the one before kept."""
+    with pytest.raises(Refused) as r:
+        S.take(w, principal, "lock", "x", as_seat=seat)
+    kept_by = r.value.world
+    return r.value.code, [] if kept_by is None else [(e["effects"][0]["id"], e["due"], e["revision"])
+                                                     for e in kept_by.entries[len(w.entries):]]
+
+
+def three_at_the_lock(first, second):
+    """`lock`, of three places, with a term of 100 and a delay of 50: `first` takes `lock/x` at 0, `second` at 10 and
+    `agent/di` at 60, each as the seat given; at 120 the first two have ended, their delays keeping their places, and
+    the place is full. Returns the space, the head's revision and the two ended holds."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=3, term=100, delay=50)
+    for p, k in (("bo", "bo"), ("cy", "cy"), ("cy", "cy-2"), ("di", "di")):
+        w, _ = S.take(w, p, "agent", k)
+    w, one = S.take(w, first[0], "lock", "x", as_seat=first[1])
+    w, two = S.take(S.tick(w, 10), second[0], "lock", "x", as_seat=second[1])
+    w, _ = S.take(S.tick(w, 50), "di", "lock", "x", as_seat=DI)
+    w = S.tick(w, 60)
+    return w, w.rev, one, two
+
+
+def test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it():
+    """A refused take keeps its own end at the next revision, though another holder's end at its place fell due
+    first and is left to the plane; the refusal after it keeps its end at the revision after that.
+
+    Scenario: `lock`, of three places, with a term of 100 and a delay of 50; bo takes `lock/x` as `agent/bo` at 0, cy
+    as `agent/cy` at 10, and di as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as `agent/cy`,
+    and then bo as `agent/bo` (§1.1; §8.1, "Whose before what"; §9, clause 2).
+
+    Expected behavior:
+    - both takes are refused `full`;
+    - cy's keeps the end of its own hold, due at 110, at the revision after the head;
+    - bo's keeps the end of its own hold, due at 100, at the next revision: in the kit, after cy's end.
+    """
+    w, head, bo, cy = three_at_the_lock(("bo", BO), ("cy", CY))
+    assert refused_at(w, "cy", CY) == ("full", [(cy, 110, head + 1)])
+    assert refused_at(w, "bo", BO) == ("full", [(bo, 100, head + 1)])
+
+
+def test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it():
+    """A take refused as one seat of its principal keeps its own end at the next revision, though the end of a hold
+    of another seat of the same principal fell due first and is another's; the refusal as that seat after it keeps
+    that end at the revision after.
+
+    Scenario: `lock`, of three places, with a term of 100 and a delay of 50; cy takes `lock/x` as `agent/cy` at 0 and
+    as `agent/cy-2` at 10, and di as `agent/di` at 60. At 120, with no courier since, cy takes `lock/x` as
+    `agent/cy-2`, and then as `agent/cy` (§1.1; §8.1, "Whose before what"; §9, clause 2).
+
+    Expected behavior:
+    - both takes are refused `full`;
+    - the take as `agent/cy-2` keeps the end of that seat's hold, due at 110, at the revision after the head;
+    - the take as `agent/cy` keeps the end of that seat's hold, due at 100, at the next revision: in the kit, after
+      the end the first kept.
+    """
+    two = ("cy", ("agent", "cy-2"))
+    w, head, first, second = three_at_the_lock(("cy", CY), two)
+    assert refused_at(w, *two) == ("full", [(second, 110, head + 1)])
+    assert refused_at(w, "cy", CY) == ("full", [(first, 100, head + 1)])
+
+
+def test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken():
+    """An admitted take records every end that fell due at its place, its taker's own among them, in the order their
+    holds were taken.
+
+    Scenario: `lock`, with two places and a term of 10; bo takes `lock/x` as `agent/bo` at 0, and cy as `agent/cy` at
+    3. At 20, with no courier since, cy takes `lock/x` as `agent/cy` again (§3.2, §8.1, step 4).
+
+    Expected behavior:
+    - the take is admitted, after the end of bo's hold, due at 10, and then of cy's, due at 13.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=2, term=10)
+    for p in ("bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, first = S.take(w, "bo", "lock", "x", as_seat=BO)
+    w, second = S.take(S.tick(w, 3), "cy", "lock", "x", as_seat=CY)
+    w0 = S.tick(w, 17)
+    w1, _ = S.take(w0, "cy", "lock", "x", as_seat=CY)
+    ends = [brief(e) + (e["due"],) for e in w1.entries[len(w0.entries):] if e["outcome"] == "applied"]
+    assert ends == [("end", first, "expired", 10), ("end", second, "expired", 13)]
 
 
 # ---- §1.1: a reaction of the plane is `applied`, with the time it was due ----

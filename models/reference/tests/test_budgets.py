@@ -297,7 +297,8 @@ def test_a_send_after_attend_or_as_another_seat_escapes_its_tasks_budget_and_not
         w = D.turn_ended(w, "eng", seat, "work")
     else:
         seat = ("agent", "fleet/b")
-    w, c = M.send_under(w, "eng", seat, ANA, "a child of 1000", {"money": 1000})   # bounded only by an owner's line
+    w, c = M.send_under(w, "eng", seat, ANA, "a child of 1000", {"money": 1000},     # bounded only by an owner's line
+                        **({"turn": "none"} if how == "as_another_seat" else {}))
     assert M._m(w)["budgets"][c]["source"]["money"] is None and M.left(w, t, "money") == 10
 
 

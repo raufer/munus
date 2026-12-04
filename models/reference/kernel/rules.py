@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waiting, witnessing, serving and reading (specification §5, §6, §8)."""
 from .holds import apply_due
-from .tasks import _binding, _custodian, _open, _void_records, read_again
+from .tasks import _binding, _custodian, _is_custodian, _open, _recorded_as, _void_records, read_again
 from .world import PLANE, Refused
 
 
@@ -11,15 +11,15 @@ def approve(w, principal, gid):
     w = w.clone()
     apply_due(w, {("principal", principal), gid})
     g = w.gated[gid]
-    if g["state"] != "waiting":
-        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
-    gate = g.get("gate")
-    if principal == g.get("principal"):
+    gate = g.get("gate")                              # §8.1: whose before what state; only its author and its
+    if principal == g.get("principal"):               # witnesses may see a gated act (§5)
         w.refuse("not_distinct")                      # §5, §6.3: an act's author never witnesses its own act
     witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}   # none named: the owner
     if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") or principal not in witnesses:
         w.refuse("no_power")                          # §5: a plan passes by its apply, a condition by the acts; a rule's
                                                       # gate by the witnesses it names, and this is none of them
+    if g["state"] != "waiting":
+        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
     w.entry(principal, ("witness", gid, "approved"))
     if not read_again(w, g, gid):                       # §5: its capacity, then repeats, the act itself left out
         return w
@@ -69,13 +69,14 @@ def revoke_principal(w, by, principal, since=0):
 
 # ---- custody that moves ----
 def hand_task(w, principal, tid, to_seat, taker):
-    """A custodian hands a task to a successor, which takes it."""
+    """A custodian hands a task to a successor, which takes it. Custody is counted by the seat the transfer is made
+    as, as for any act on the task (§2, §4.4)."""
     w = w.clone()
     t = w.tasks[tid]
     mine = _custodian(t)
-    if not mine or mine["principal"] != principal or to_seat != t["to"]:
+    if not _is_custodian(w, t, mine, principal) or to_seat != t["to"] or taker == principal:
         w.refuse("cannot_hand")
-    w.entry(t["to"], ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
+    w.entry(_recorded_as(t, principal), ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
     t.setdefault("offers", set()).add(taker)           # and it makes the one it names eligible to take the task
     return w
 

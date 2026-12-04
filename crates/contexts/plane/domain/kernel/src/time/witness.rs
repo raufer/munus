@@ -4,7 +4,7 @@
 //! act's author's principal; one such record lets it pass. An act that waits on a judged clause, a
 //! set or its author's `apply` passes by none.
 
-use crate::shape::act::{Waiting, Waits};
+use crate::shape::act::Waits;
 use crate::shape::parties::{Author, Principal};
 
 /// Why an approval of an act that still waits is refused, by the code of §8.1's table, in its
@@ -28,23 +28,26 @@ impl Refused {
     }
 }
 
-/// Returns whether `witness` may let `waiting` pass by its approval, where `owner` is the scope's
-/// owner (§5): refused `not_distinct` where it is the act's author's principal, and then `no_power`
-/// where it is none of the witnesses the act's gate names, or, where the gate names none, not the
-/// owner, and for an act that waits on anything but an approval.
+/// Returns whether `witness` may approve a gated act by `by` that waits on `waits`, where `owner`
+/// is the scope's owner (§5): refused `not_distinct` where it is the act's author's principal, and
+/// then `no_power` where it is none of the witnesses the act's gate names, or, where the gate names
+/// none, not the owner, and for an act that waits on anything but an approval. It reads no state
+/// of the act, so that whose comes before what state (§8.1): only the act's author and its
+/// witnesses may see a gated act (§5).
 ///
 /// # Errors
 ///
 /// The [`Refused`] that comes first in §8.1's order for an approval.
 pub fn may(
-    waiting: &Waiting,
+    by: &Author,
+    waits: &Waits,
     witness: &Principal,
     owner: Option<&Principal>,
 ) -> Result<(), Refused> {
-    if author(&waiting.author) == Some(witness) {
+    if author(by) == Some(witness) {
         return Err(Refused::NotDistinct);
     }
-    let named = match &waiting.waits {
+    let named = match waits {
         Waits::Approval(witnesses) if witnesses.is_empty() => owner == Some(witness),
         Waits::Approval(witnesses) => witnesses.contains(witness),
         Waits::Judged(_) | Waits::Set(_) | Waits::Apply => false,

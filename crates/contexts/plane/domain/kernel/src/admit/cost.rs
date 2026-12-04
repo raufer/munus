@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A cost's record (§1.5, §8.1): a `witness` of what was spent on a task, made as a seat its
 //! author attends. Its checks come in the order that §8.1's table gives a cost: `undeclared_meter`,
-//! `no_such_fact`, `no_power`, `negative_cost`. What it moves is `ledger::budget::cost`, on the
+//! `no_power`, `no_such_fact`, `negative_cost`. What it moves is `ledger::budget::cost`, on the
 //! chain from the nearest budget at or above its task, and the plane's `overrun` follows for each
 //! budget it passes.
 
@@ -34,8 +34,8 @@ pub fn reads(made: &Made, cost: &Cost, principal: &Principal, round: &mut Round<
 /// Makes the cost's checks and returns its verdict (§1.5): the seat it is made as, attended
 /// (`not_holder`); what falls due on its registration and on its task, recorded first (§8.1,
 /// step 4), an author whose registration ended on the way refused `not_holder`; a meter neither
-/// built in nor declared; a task that does not exist; a party that neither held custody of the
-/// task, as the seat it acts as, nor is named by the meter; and an amount below 0. It counts
+/// built in nor declared; a party that neither held custody of the task, as the seat it acts as,
+/// nor is named by the meter; a task that does not exist; and an amount below 0. It counts
 /// against the nearest budget at or above its task, as what fell due left it, and reaches each
 /// above it through tasks that have ended.
 ///
@@ -78,16 +78,21 @@ pub fn checks(
     if let Err(why) = meter::named(&cost.meter, recorders) {
         return Ok(fallen.carried(refused(why.code(), None)));
     }
-    let Some(found) = named else {
-        return Ok(fallen.carried(refused("no_such_fact", None)));
-    };
+    // Whose before what is there (§8.1): a party with no power over the meter learns nothing of
+    // the task, an id that names nothing included; a task that does not exist is held by nobody.
+    let held = named
+        .as_ref()
+        .map_or_default(|found| on::held_as(found, principal));
     let by = match meter::recorder(
         &Party::Seat(seat.clone()),
-        &on::held_as(&found, principal),
+        &held,
         recorders.unwrap_or_default(),
     ) {
         Ok(by) => by,
         Err(why) => return Ok(fallen.carried(refused(why.code(), None))),
+    };
+    let Some(found) = named else {
+        return Ok(fallen.carried(refused("no_such_fact", None)));
     };
     if let Err(why) = meter::spent(cost.amount) {
         return Ok(fallen.carried(refused(why.code(), None)));

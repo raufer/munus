@@ -197,7 +197,7 @@ def test_undeclared_names_are_refused_with_the_nearest_and_never_crash():
     w, _ = S.take(w, "bo", t, as_seat=("agent", "bo"))
     assert code(S.witness, w, "bo", BO, t, meter="minutes", amount=3) == "undeclared_meter"
     assert code(S.witness, w, "cy", CY, t, meter="minutes", amount=3) == "undeclared_meter"
-    assert code(S.witness, w, "bo", BO, "t99", meter="money", amount=3) == "no_such_fact"
+    assert code(S.witness, w, "bo", BO, "t99", meter="money", amount=3) == "no_power"
 
 
 # §3.1: a seat whose places is `any` is never vacant, and can be taken

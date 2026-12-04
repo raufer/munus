@@ -282,12 +282,14 @@ fn covering<'a>(held: impl Iterator<Item = &'a Live>, named: &Seat) -> Option<&'
 }
 
 /// The name of a turn that the registration `id`, at the incarnation it now holds, has open at
-/// `seat`, where it has one; the first by its name where it has several.
+/// `seat`, where it has one; the first by its name where it has several. A turn is open at every
+/// seat its registration covers, wherever it was pulled (§4.6).
 fn open_turn(space: &Kernel, (id, seat): &(Id, Seat)) -> Option<Name> {
-    let incarnation = holds(space)
-        .filter_map(live)
-        .find(|live| live.id == *id)?
-        .generation;
+    let registration = holds(space).filter_map(live).find(|live| live.id == *id)?;
+    if !covers(&registration.region, seat) {
+        return None;
+    }
+    let incarnation = registration.generation;
     space
         .state
         .turns
@@ -296,7 +298,6 @@ fn open_turn(space: &Kernel, (id, seat): &(Id, Seat)) -> Option<Name> {
             Turn::Open(open)
                 if registration == id
                     && *at == incarnation
-                    && open.seat == *seat
                     && saying::turn::open(turn, space.now) =>
             {
                 Some(name.clone())

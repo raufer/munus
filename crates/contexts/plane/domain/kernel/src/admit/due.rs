@@ -95,10 +95,63 @@ impl Fallen {
 
     /// Returns `verdict` with what fell due on its way: the plane's entries first; each hold they
     /// ended, each task they returned or expired and each task an overrun names, among its facts;
-    /// and what they serve and move of a budget, before the verdict's own; whether or not the act
-    /// was admitted (§1.1).
+    /// and what they serve and move of a budget, before the verdict's own (§1.1). A refusal carries
+    /// only what fell due on its author's own facts, the holds of its chain and the tasks their ends
+    /// returned, and nothing of what it acts on: what a refused act commits depends only on what its
+    /// author may see, and an expiry is the plane's own step to record (§8.1, "Whose before what").
     #[must_use]
-    pub fn carried(&self, mut verdict: Verdict) -> Verdict {
+    pub fn carried(&self, verdict: Verdict) -> Verdict {
+        if verdict.act.is_err() {
+            self.own().carry(verdict)
+        } else {
+            self.carry(verdict)
+        }
+    }
+
+    /// What fell due on the holds it keeps alone: each one's end and the tasks that end returned,
+    /// with no end of another hold, no expiry of a task, a set or a gated act, nor what an expiry
+    /// serves or moves. The ends it keeps take the next revisions one by one from where the first
+    /// entry on the way took its own, so that what a refusal commits leaves no gap (§1.1; §9,
+    /// clause 2).
+    fn own(&self) -> Self {
+        let ids: Vec<&Id> = self
+            .holds
+            .iter()
+            .map(|hold| match hold {
+                Hold::Ended(ended) => &ended.id,
+                Hold::Live(live) => &live.id,
+            })
+            .collect();
+        let ends = |entry: &&Entry| {
+            entry
+                .effects
+                .iter()
+                .any(|effect| ids.contains(&&effect.fact))
+        };
+        let back = |found: &&Task| {
+            task::history(found)
+                .formers
+                .last()
+                .is_some_and(|former| ids.contains(&&former.custody.source))
+        };
+        let mut due: Vec<Entry> = self.due.iter().filter(ends).cloned().collect();
+        if let Some(first) = self.due.first() {
+            let mut next = first.revision;
+            for entry in &mut due {
+                entry.revision = next;
+                next = Revision(next.0.saturating_add(1));
+            }
+        }
+        Self {
+            due,
+            holds: self.holds.clone(),
+            returned: self.returned.iter().filter(back).cloned().collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Returns `verdict` with all that fell due on its way, as [`Fallen::carried`] lists it.
+    fn carry(&self, mut verdict: Verdict) -> Verdict {
         if self.due.is_empty() {
             return verdict;
         }

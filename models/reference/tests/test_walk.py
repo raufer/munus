@@ -404,17 +404,16 @@ def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_s
     assert late(True) == [None] * 5
 
 
-def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
-    """An act on a task at another agent's seat its principal attends, made as the seat it names, is a known
-    difference; made as the task's own seat, or by a principal that attends only the seat it names, it is not.
+def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_walked():
+    """An act on a task at another agent's seat its principal attends, made as the seat it names, is walked: the model
+    decides it by the seat it is made as, as the text does, so it is no known difference; nor is one made as the
+    task's own seat, or by a principal that attends only the seat it names.
 
     Scenario: `agent` declared; p1 registers `agent/k1` and `agent/k2`, p2 `agent/k3` and p3 `agent/k4`; p2 sends to
     `agent/k2`; then a refusal of that task by p1 as `agent/k1`, by p1 as `agent/k2`, and by p3 as `agent/k4` (§2).
 
     Expected behavior:
-    - p1's refusal as `agent/k1` is known, by the clause of §2;
-    - p1's as `agent/k2`, the task's own seat, is not;
-    - p3's, who attends only `agent/k4`, is not.
+    - none of the three refusals is known.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p1", "agent/k2"),
                take("p2", "agent/k3"), take("p3", "agent/k4"),
@@ -422,7 +421,7 @@ def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     task = next(iter(w.tasks))
     refuse = {"do": "act", "act": "refuse", "task": task}
 
-    assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k1"})) is None
     assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k2"})) is None
     assert WALK.known(w, dict(refuse, by="p3", **{"as": "agent/k4"})) is None
 
@@ -716,13 +715,13 @@ def test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked():
     assert (ended(backed, restore), WALK.known(backed, restore)) == (list(backed.bindings), None)
 
 
-def test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat():
-    """Every step the walk gives as known is under one of two clauses, `RELEASE` and `OTHER_SEAT`, and it gives both.
+def test_every_step_the_walk_gives_as_known_is_under_release():
+    """Every step the walk gives as known is under one clause, `RELEASE`, and it gives it.
 
     Scenario: the walks of the seeds 0 to 39, of 60 steps each, every step that is not known kept.
 
     Expected behavior:
-    - the clauses given, over every step drawn, are those two and no other.
+    - the clauses given, over every step drawn, are that one and no other.
     """
     given = set()
     for seed in range(40):
@@ -733,21 +732,21 @@ def test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat():
             else:
                 walker.answered({"kept": True})
 
-    assert given == {WALK.RELEASE, WALK.OTHER_SEAT}
+    assert given == {WALK.RELEASE}
 
 
-def test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat():
-    """Whatever its state, `known` returns none or one of two clauses: a clause that no state reaches is found too.
+def test_no_answer_that_known_can_return_is_a_clause_but_release():
+    """Whatever its state, `known` returns none or one clause: a clause that no state reaches is found too.
 
     Scenario: the source of `known`, and the value of each of its `return`s, a literal's or a name's of its module.
 
     Expected behavior:
-    - the values are none, `RELEASE` and `OTHER_SEAT`, and each `return` is a literal or such a name.
+    - the values are none and `RELEASE`, and each `return` is a literal or such a name.
     """
     returns = [node.value for node in ast.walk(ast.parse(inspect.getsource(WALK.known))) if isinstance(node, ast.Return)]
     values = {vars(WALK)[x.id] if isinstance(x, ast.Name) else ast.literal_eval(x) for x in returns}
 
-    assert values == {None, WALK.RELEASE, WALK.OTHER_SEAT}
+    assert values == {None, WALK.RELEASE}
 
 
 def other_seat():
@@ -758,71 +757,67 @@ def other_seat():
     return w, next(iter(w.tasks))
 
 
-def test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known():
-    """A take of a task, made as another agent's seat than the task's, which its principal also attends, is a known
-    difference; made as the task's own seat it is not.
+def test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_walked():
+    """A take of a task, made as another agent's seat than the task's, which its principal also attends, is walked,
+    as one made as the task's own seat is: the model decides it by the seat it is made as.
 
     Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
 
     Expected behavior:
-    - as `agent/k1` it is known, by the clause of §2;
-    - as `agent/k2` it is not.
+    - as neither `agent/k1` nor `agent/k2` is it known.
     """
     w, task = other_seat()
     raw = {"do": "act", "act": "take", "by": "p1", "task": task}
 
-    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) is None
     assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
 
 
-def test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known():
-    """An answer of a task, made as another agent's seat than the task's, which its principal also attends, is a known
-    difference; made as the task's own seat it is not.
+def test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_walked():
+    """An answer of a task, made as another agent's seat than the task's, which its principal also attends, is walked,
+    as one made as the task's own seat is: the model decides it by the seat it is made as.
 
     Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
 
     Expected behavior:
-    - as `agent/k1` it is known, by the clause of §2;
-    - as `agent/k2` it is not.
+    - as neither `agent/k1` nor `agent/k2` is it known.
     """
     w, task = other_seat()
     raw = {"do": "act", "act": "answer", "by": "p1", "to": task}
 
-    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) is None
     assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
 
 
-def test_a_completion_report_made_as_another_seat_its_principal_attends_is_known():
-    """A completion report on a task, made as another agent's seat than the task's, which its principal also attends, is a known
-    difference; made as the task's own seat it is not.
+def test_a_completion_report_made_as_another_seat_its_principal_attends_is_walked():
+    """A completion report on a task, made as another agent's seat than the task's, which its principal also attends, is walked,
+    as one made as the task's own seat is: the model decides it by the seat it is made as.
 
     Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
 
     Expected behavior:
-    - as `agent/k1` it is known, by the clause of §2;
-    - as `agent/k2` it is not.
+    - as neither `agent/k1` nor `agent/k2` is it known.
     """
     w, task = other_seat()
     raw = {"do": "act", "act": "report", "by": "p1", "task": task, "kind": "completion"}
 
-    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) is None
     assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
 
 
-def test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known():
-    """A release of a task, made as another agent's seat than the task's, which its principal also attends, is a known
-    difference; made as the task's own seat it is not.
+def test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_walked():
+    """A release of a task, made as another agent's seat than the task's, which its principal also attends, is walked,
+    as one made as the task's own seat is: the model decides it by the seat it is made as.
 
     Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
 
     Expected behavior:
-    - as `agent/k1` it is known, by the clause of §2;
-    - as `agent/k2` it is not.
+    - as neither `agent/k1` nor `agent/k2` is it known.
     """
     w, task = other_seat()
     raw = {"do": "act", "act": "release", "by": "p1", "task": task}
 
-    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) is None
     assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
 
 

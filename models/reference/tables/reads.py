@@ -84,7 +84,7 @@ HOLDS = {
     ("budget", "left"): "a number (§1.5)",
     ("budget", "overrun"): "true once a cost passed it",
     ("turn", "open"): "true until it is attended, its hour passes, or its registration ends or starts again",
-    ("turn", "fetched"): "the tasks its pulls fetched, as a list in the order fetched",
+    ("turn", "fetched"): "the tasks its pulls fetched, as a list, each pull's in the order of the seat's head",
     ("door", "state"): "`present` or `unreached`",
     ("door", "outstanding"): "its hands awaiting a reply, as a list of `[task, attempt]`, in the order handed",
     ("door", "wait"): "a number of seconds",

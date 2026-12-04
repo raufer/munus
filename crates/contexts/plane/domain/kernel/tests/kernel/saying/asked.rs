@@ -10,7 +10,7 @@ use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::Time;
-use munus_kernel::shape::task::{Ending, Pause, Reply, Task};
+use munus_kernel::shape::task::{Pause, Reply, Task};
 
 use crate::saying::acts::{AGENTS, by, one, refusal, send};
 use crate::saying::joined::about;
@@ -59,8 +59,9 @@ fn pause(world: &World) -> Pause {
 /// - after bo's question the task reads `input-required`, its pause open since 90 until 150;
 /// - bo's report at 120 is admitted, and nothing falls due on its way;
 /// - ana's message ends the pause: 40 taken, the deadline 140, and the task reads `working`;
-/// - at 141 the task's end at 140 is recorded first, the task closed `expired` at 140, and the
-///   report is refused `not_custodian`.
+/// - at 141 the report is refused `not_custodian`, and records nothing: the task's end at 140 is
+///   the plane's own step, and the task still stands with its deadline at 140 (§8.1, "Whose
+///   before what").
 #[test]
 fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message() {
     let mut world = taken();
@@ -107,10 +108,9 @@ fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message
     assert_eq!(task::deadline(task::envelope(&answered)), Some(Time(140)));
     assert_eq!(task::position(&answered), task::Position::Working);
     assert_eq!(late, Ok(Err(refusal("not_custodian"))));
-    assert!(matches!(
-        world.task(&one()),
-        Some(Task::Closed(closed)) if closed.ending == Ending::Expired && closed.ended == Time(140)
-    ));
+    let standing = world.task(&one()).expect("the task");
+    assert!(!matches!(standing, Task::Closed(_)));
+    assert_eq!(task::deadline(task::envelope(standing)), Some(Time(140)));
 }
 
 /// A later question keeps the pause's start and replaces the time to reply by, and every pause of
