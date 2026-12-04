@@ -7,6 +7,10 @@ valid:
         Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
     }
   - |
+    fn floor() -> PathBuf {
+        Path::new(env!(r"CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+    }
+  - |
     const WORDS: &str = ::std::include_str!("../../src/words.rs");
   - |
     fn floor() -> PathBuf {
