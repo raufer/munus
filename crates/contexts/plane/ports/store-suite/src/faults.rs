@@ -185,8 +185,13 @@ impl<S: Beside> Beside for Faults<S> {
 }
 
 impl<S: Courier> Courier for Faults<S> {
-    fn due(&self, by: Time, limit: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
-        self.store.due(by, limit)
+    fn due(
+        &self,
+        by: Time,
+        after: Option<&Due>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+        self.store.due(by, after, limit)
     }
 }
 

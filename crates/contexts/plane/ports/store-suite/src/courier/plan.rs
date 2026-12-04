@@ -48,12 +48,14 @@ pub(crate) struct Beat {
     pub(crate) decided: (u64, u64),
 }
 
-/// Holds one question of what is due: by a time, at most a limit, and what is due then, the
-/// earliest first, as space, id and time.
+/// Holds one question of what is due: by a time, after an item or from the start, at most a
+/// limit, and what is due then, the earliest first, as space, id and time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Ask {
     /// The time asked.
     pub(crate) by: u64,
+    /// The item it reads on after, as space, id and time, or none to read from the start.
+    pub(crate) after: Option<(&'static str, &'static str, u64)>,
     /// The most items asked.
     pub(crate) limit: usize,
     /// What a right store answers.
@@ -116,12 +118,26 @@ const fn progress(id: &'static str, due: Option<u64>, decided: (u64, u64)) -> Be
     }
 }
 
-/// Returns a question of what is due.
+/// Returns a question of what is due, from the start.
 fn ask(by: u64, limit: usize, due: &[(&'static str, &'static str, u64)]) -> Ask {
     Ask {
         by,
+        after: None,
         limit,
         due: due.to_vec(),
+    }
+}
+
+/// Returns a question of what is due after an item, given as space, id and time.
+fn on(
+    by: u64,
+    after: (&'static str, &'static str, u64),
+    limit: usize,
+    due: &[(&'static str, &'static str, u64)],
+) -> Ask {
+    Ask {
+        after: Some(after),
+        ..ask(by, limit, due)
     }
 }
 
@@ -192,6 +208,36 @@ pub(crate) fn spread() -> Vec<Stage> {
     }]
 }
 
+/// Returns the plan of what is read on after an item: seven facts in two spaces, two due at one
+/// time in one space and others in either, where the order of id would differ from the order of
+/// space; each asked after an item, in the list or not.
+pub(crate) fn read_on() -> Vec<Stage> {
+    let all = [
+        ("a", "a1", 10),
+        ("b", "b1", 10),
+        ("a", "a2", 20),
+        ("a", "a3", 20),
+        ("b", "b2", 20),
+        ("a", "z1", 30),
+        ("b", "b3", 30),
+    ];
+    vec![Stage {
+        what: "seven facts due at times two or three share were written in two spaces",
+        facts: all.iter().map(|(s, i, t)| due_at(s, i, *t)).collect(),
+        asks: vec![
+            on(1000, ("a", "a0", 0), 100, &all),
+            on(1000, ("a", "a1", 10), 100, &all[1..]),
+            on(1000, ("a", "a2", 20), 2, &all[3..5]),
+            on(1000, ("a", "zz", 20), 100, &all[4..]),
+            on(1000, ("b", "b2", 20), 100, &all[5..]),
+            on(25, ("a", "a3", 20), 100, &all[4..5]),
+            on(1000, ("b", "b3", 30), 100, &[]),
+            on(1000, ("b", "a", 5), 1, &all[..1]),
+        ],
+        ..Stage::default()
+    }]
+}
+
 /// Returns the plan of what is due as steps move it: one moved later, one cleared, one that a
 /// refused step would make due, and each asked again after the steps.
 pub(crate) fn moved() -> Vec<Stage> {
@@ -244,6 +290,27 @@ pub(crate) fn answer(ask: &Ask) -> Vec<Due> {
             at: Time(*at),
         })
         .collect()
+}
+
+/// Returns the item a question reads on after, where it names one.
+fn cursor(question: &Ask) -> Option<Due> {
+    question.after.map(|(s, about, at)| Due {
+        space: space(s),
+        about: id(about),
+        at: Time(at),
+    })
+}
+
+/// Holds an answer against what a right store gives to a question: in its order exactly where the
+/// question reads on after an item, since a reader reads on by that order; otherwise by
+/// [`judge::due`], in any order among those due at one time.
+pub(crate) fn judged(which: &str, found: &[Due], question: &Ask) -> Result<(), String> {
+    let wanted = answer(question);
+    if question.after.is_some() {
+        judge::equal(which, &found, &wanted.as_slice())
+    } else {
+        judge::due(which, found, &wanted)
+    }
 }
 
 /// Carries a plan out on a store: each stage's facts moved by one step in each space they name,
@@ -302,7 +369,8 @@ async fn kept<B: Beside>(store: &B, time: Time, signal: &Beat, what: &str) -> Re
     judge::equal(&which, &last, &Some(value))
 }
 
-/// Asks one question twice, and, where its answer is whole, reads each space named by due time.
+/// Asks one question twice, and, where its answer is whole, from the start and short of its
+/// limit, reads each space named by due time.
 async fn asked_twice<S: Ledger + Courier>(
     store: &S,
     question: &Ask,
@@ -311,13 +379,16 @@ async fn asked_twice<S: Ledger + Courier>(
 ) -> Result<(), String> {
     for asking in ["", ", asked again"] {
         let which = format!(
-            "what is due by {}, at most {}, once {what}{asking}",
-            question.by, question.limit
+            "what is due by {}, after {:?}, at most {}, once {what}{asking}",
+            question.by, question.after, question.limit
         );
-        let found = store.due(Time(question.by), question.limit).await;
-        judge::due(&which, &answered("due", found)?, &answer(question))?;
+        let after = cursor(question);
+        let found = store
+            .due(Time(question.by), after.as_ref(), question.limit)
+            .await;
+        judged(&which, &answered("due", found)?, question)?;
     }
-    if question.due.len() >= question.limit {
+    if question.due.len() >= question.limit || question.after.is_some() {
         return Ok(());
     }
     for name in named {

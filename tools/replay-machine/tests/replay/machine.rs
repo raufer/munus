@@ -279,9 +279,8 @@ fn time(mut space: Space, input: &Map<String, Value>) -> Built<(Space, Observati
     ))
 }
 
-/// The most items of the store's due list one pass of the courier's loop reads: more than any
-/// vector holds at once.
-const DUE: usize = 10_000;
+/// The most spaces one call of the courier's loop passes: the vector's one space.
+const SPACES: usize = 1;
 
 /// The kit's step `courier`: one pass of the machine's courier's loop over the vector's one space,
 /// whose recorded entries the replayer's own `observe` spells, and which the kernel's `reacted`
@@ -293,7 +292,12 @@ fn courier(
     if let Some(field) = input.keys().find(|key| key.as_str() != "do") {
         return Ok(Built::NotBuilt(format!("courier: the field `{field}`")));
     }
-    let passes = match answered(courier::pass(space.machine.store(), &[&space.machine], DUE)) {
+    let passes = match answered(courier::pass(
+        space.machine.store(),
+        &[&space.machine],
+        None,
+        SPACES,
+    )) {
         Ok(passes) => passes,
         Err(failed) => return stopped("courier", failed),
     };

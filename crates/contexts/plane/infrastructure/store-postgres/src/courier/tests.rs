@@ -10,7 +10,7 @@
 use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
-use super::DUE;
+use super::{DUE, DUE_AFTER};
 use crate::beside::KEEP;
 use crate::ledger::{BY_DUE, reading};
 use crate::migration::written;
@@ -117,16 +117,24 @@ pub(crate) async fn loaded(client: &Client, schema: &str) {
 }
 
 /// Returns the server's plans, each as its nodes, of what is due in every space by the time 50,000,
-/// at most 100; of the read by due time of the space `s10` by that time; and of a keep of a
+/// at most 100, from the start and after the item `f110` of `s10` at 110; of the read by due time of the space `s10` by that time; and of a keep of a
 /// heartbeat about the fact `f110` that moves its due time to 7, decided at generation 1 and
 /// revision 900.
-async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
+async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 4] {
     let (by, limit, space, about) = (50_000_i64, 100_i64, b"s10".to_vec(), b"f110".to_vec());
     let (signal, value, at, due) = (b"beat".to_vec(), b"v".to_vec(), 1_i64, Some(7_i64));
     let (generation, revision) = (1_i64, 900_i64);
     let due_list = [
         (&by as &(dyn ToSql + Sync), Type::INT8),
         (&limit, Type::INT8),
+    ];
+    let after = 110_i64;
+    let due_after = [
+        (&by as &(dyn ToSql + Sync), Type::INT8),
+        (&limit, Type::INT8),
+        (&after, Type::INT8),
+        (&space, Type::BYTEA),
+        (&about, Type::BYTEA),
     ];
     let by_due = [
         (&space as &(dyn ToSql + Sync), Type::BYTEA),
@@ -146,6 +154,7 @@ async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
     // jscpd:ignore-end
     [
         nodes(&planned(client, schema, DUE, &due_list).await),
+        nodes(&planned(client, schema, DUE_AFTER, &due_after).await),
         nodes(&planned(client, schema, &reading(BY_DUE), &by_due).await),
         nodes(&planned(client, schema, KEEP, &keep).await),
     ]
@@ -160,18 +169,52 @@ pub(crate) async fn dropped(client: &Client, schema: &str) {
         .unwrap();
 }
 
+/// Holds the plans of what is due in every space, from the start and after an item: each a scan
+/// of `fact` by `fact_due` under its limit, sorted only among the facts due at one time, its
+/// condition on the due time, from the item's where it reads on.
+fn listed(due_list: &[Node], due_after: &[Node]) {
+    let kinds =
+        |plan: &[Node]| -> Vec<String> { plan.iter().map(|node| node.kind.clone()).collect() };
+    let condition = |plan: &[Node]| -> String {
+        (plan.iter().find(|node| node.index == "fact_due"))
+            .map_or_else(String::new, |node| node.condition.clone())
+    };
+    let sorted = ["Limit", "Incremental Sort", "Index Scan"];
+    assert_eq!(
+        (kinds(due_list), kinds(due_after)),
+        (
+            sorted.map(String::from).to_vec(),
+            sorted.map(String::from).to_vec()
+        )
+    );
+    assert_eq!(
+        (reads(due_list), reads(due_after)),
+        (
+            vec![read("Index Scan", "fact", "fact_due")],
+            vec![read("Index Scan", "fact", "fact_due")]
+        )
+    );
+    assert_eq!(condition(due_list), "(due <= '50000'::bigint)");
+    assert_eq!(
+        condition(due_after),
+        "((due <= '50000'::bigint) AND (due >= '110'::bigint))"
+    );
+}
+
 /// Every statement of the due list is a search by the index it is written for, and none reads a
 /// table of the ledger whole.
 ///
 /// Scenario: a store on a real Postgres holding 100,000 facts and entries in 100 spaces, every
 /// tenth fact due, its statistics taken; the server's plan of what is due in every space by the
-/// time 50,000, at most 100; of the read by due time of the space `s10`; and of a keep of a signal
+/// time 50,000, at most 100, from the start and after an item; of the read by due time of the
+/// space `s10`; and of a keep of a signal
 /// about the fact `f110` that moves its due time, decided at generation 1 and revision 900.
 ///
 /// Expected behavior:
 /// - no node of any plan is a scan of a whole table of the ledger;
 /// - what is due in every space is one scan of `fact` by `fact_due`, under its limit, its
-///   condition on the due time;
+///   condition on the due time, sorted only among the facts due at one time; after an item, the
+///   same, its condition on the due time from the item's to the time asked;
 /// - the read by due time reads `fact` by `fact_space_due` alone, its condition on the space and
 ///   the due time;
 /// - the keep's move updates `fact` once the entry it was decided at is found, by `entry`'s
@@ -186,10 +229,10 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         let _place = made(&client, &name).await;
         let schema = quoted(&name);
         loaded(&client, &schema).await;
-        let [due_list, by_due, moved] = plans(&client, &schema).await;
+        let [due_list, due_after, by_due, moved] = plans(&client, &schema).await;
         dropped(&client, &schema).await;
 
-        let whole: Vec<&Node> = [&due_list, &by_due, &moved]
+        let whole: Vec<&Node> = [&due_list, &due_after, &by_due, &moved]
             .into_iter()
             .flatten()
             .filter(|node| {
@@ -198,11 +241,7 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
             })
             .collect();
         assert_eq!(whole, Vec::<&Node>::new());
-        assert_eq!(
-            (due_list[0].kind.as_str(), reads(&due_list)),
-            ("Limit", vec![read("Index Scan", "fact", "fact_due")])
-        );
-        assert_eq!(due_list[1].condition, "(due <= '50000'::bigint)");
+        listed(&due_list, &due_after);
         let by_due_fact: Vec<(String, String, String)> = reads(&by_due)
             .into_iter()
             .filter(|(_, relation, index)| relation == "fact" || index.starts_with("fact"))

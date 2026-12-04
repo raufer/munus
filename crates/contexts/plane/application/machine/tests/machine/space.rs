@@ -22,7 +22,7 @@ use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
 use munus_machine::courier::{self, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
-use store::{Advance, Anchor, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
+use store::{Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 
@@ -236,14 +236,15 @@ impl World {
             .collect()
     }
 
-    /// One pass of the courier's loop over the spaces `machines` serve, on the world's store, the
-    /// due list read to at most `limit` items.
+    /// One call of the courier's loop over the spaces `machines` serve, on the world's store, read
+    /// on from `from` or from the start, at most `limit` spaces.
     pub fn courier(
         &self,
         machines: &[&Machine<Store, Shared>],
+        from: Option<&Due>,
         limit: usize,
     ) -> Result<Passes, Failed> {
-        answered(courier::pass(self.machine.store(), machines, limit))
+        answered(courier::pass(self.machine.store(), machines, from, limit))
     }
 
     /// Passes over the space once, as the courier, through the machine.

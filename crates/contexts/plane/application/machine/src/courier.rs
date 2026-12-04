@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The courier's loop (§8.2): one pass over every space that has something due, each space's pass
+//! The courier's loop (§8.2): one pass over each space that has something due, each space's pass
 //! its machine's own ([`Machine::react`]). The store's due list across the spaces
-//! ([`store::Courier::due`]) names the spaces, the earliest due first; each pass then reads its own
-//! space by due time at the head it pins, and decides on that alone.
+//! ([`store::Courier::due`]) names the spaces; each pass then reads its own space by due time at
+//! the head it pins, and decides on that alone.
+//!
+//! The loop reads the list on, page by page, from where its caller says, past each space it has
+//! passed: a space whose pass stops at what is not built keeps its items on the list, the earliest
+//! perhaps, and is passed once and read past, so that it never holds back the spaces after it.
 //!
 //! The text's properties of the courier hold by construction, each where it is kept:
 //! - **no reaction is lost:** what is due stays on the list until a step moves its fact, so a pass
-//!   that stops, fails or loses its commit's answer leaves it for the next; and a list read to its
-//!   limit says more may wait ([`Passes::more`]);
+//!   that stops, fails or loses its commit's answer leaves it for the next; and a call that stops
+//!   at its limit says where to read on ([`Passes::more`]);
 //! - **none takes effect twice:** a pass commits only at the head it read, and the plane's entry of
 //!   an end has its id from the fact and the generation, which the store records once; a pass
 //!   after a pass finds nothing left of what the first did;
 //! - **a pass that meets what is not built stops its own space alone:** each space's pass is its
 //!   own conversation and step, and its stop is told beside the others' passes.
 //!
-//! The loop is one pass: when to pass again is its caller's.
+//! The loop is one call: when to call it again, and from where, is its caller's.
 
 use kernel::shape::ledger::Space;
-use store::{Anchor, Beside, Courier, Ledger};
+use store::{Anchor, Beside, Courier, Due, Ledger};
 
 use crate::machine::{Failed, Machine, Pass};
 
@@ -30,51 +34,73 @@ pub struct Passed {
     pub pass: Result<Pass, Failed>,
 }
 
-/// What one pass of the courier over the spaces came to.
+/// What one call of the courier's loop came to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Passes {
-    /// Each space the due list named, in the order it first named them.
+    /// Each space passed, once each, in the order the due list first named them.
     pub spaces: Vec<Passed>,
-    /// Whether the list was read to its limit, so that more may be due than it named.
-    pub more: bool,
+    /// Where the call stopped short of the list's end, at its limit of spaces: the last item it
+    /// read, of the last space it passed, after which spaces may be due that it did not pass, and
+    /// from which the next call reads on to reach them. None where it read the list to its end:
+    /// then every space due by the call's time after where it began was passed once.
+    pub more: Option<Due>,
 }
 
 /// Passes once over each space with something due by the store's time, as the due list of `store`
-/// names them, read to at most `limit` items, and at least one: each through the machine among `machines` that
-/// serves it, all of them on `store`.
+/// names them after `from`, or from its start: at most `limit` spaces, and at least one; the list
+/// read on in pages of `limit` items, each space passed once and its later items read past, and
+/// so the items of the space of `from`, which the call that stopped there passed. Each space is
+/// passed through the machine among `machines` that serves it, all of them on `store`.
 ///
 /// # Errors
 ///
-/// The store's error where its time or its due list cannot be read: then no space is passed. A
-/// space's own pass that stops or fails is told in its [`Passed`], and the others go on; so is a
-/// space the list names that no machine among `machines` serves, as a fault.
+/// The store's error where its time or a page of its due list cannot be read: then the call ends
+/// there, and the spaces it passed keep what their passes did, each safe to pass again. A space's
+/// own pass that stops or fails is told in its [`Passed`], and the others go on; so is a space the
+/// list names that no machine among `machines` serves, as a fault.
 pub async fn pass<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
     store: &C,
     machines: &[&Machine<S, A>],
+    from: Option<&Due>,
     limit: usize,
 ) -> Result<Passes, Failed> {
     let limit = limit.max(1);
     let now = store.time().await.map_err(Failed::Store)?;
-    let due = store.due(now, limit).await.map_err(Failed::Store)?;
-    let mut spaces: Vec<Space> = Vec::new();
-    for item in &due {
-        if !spaces.contains(&item.space) {
-            spaces.push(item.space.clone());
+    let mut after = from.cloned();
+    let began = from.map(|item| &item.space);
+    let mut passed: Vec<Passed> = Vec::new();
+    loop {
+        let page = (store.due(now, after.as_ref(), limit).await).map_err(Failed::Store)?;
+        let ended = page.len() < limit;
+        let mut items = page.into_iter().peekable();
+        while let Some(item) = items.next() {
+            if began == Some(&item.space) || passed.iter().any(|one| one.space == item.space) {
+                after = Some(item);
+                continue;
+            }
+            let space = item.space.clone();
+            let pass = match machines.iter().find(|machine| machine.serves(&space)) {
+                Some(machine) => machine.react().await,
+                None => Err(Failed::Fault(format!(
+                    "the space `{}` has something due, and no machine given serves it",
+                    space.0.0
+                ))),
+            };
+            passed.push(Passed { space, pass });
+            if passed.len() >= limit {
+                let read = ended && items.peek().is_none();
+                return Ok(Passes {
+                    spaces: passed,
+                    more: (!read).then_some(item),
+                });
+            }
+            after = Some(item);
+        }
+        if ended {
+            return Ok(Passes {
+                spaces: passed,
+                more: None,
+            });
         }
     }
-    let mut passed = Vec::with_capacity(spaces.len());
-    for space in spaces {
-        let pass = match machines.iter().find(|machine| machine.serves(&space)) {
-            Some(machine) => machine.react().await,
-            None => Err(Failed::Fault(format!(
-                "the space `{}` has something due, and no machine given serves it",
-                space.0.0
-            ))),
-        };
-        passed.push(Passed { space, pass });
-    }
-    Ok(Passes {
-        spaces: passed,
-        more: due.len() >= limit,
-    })
 }

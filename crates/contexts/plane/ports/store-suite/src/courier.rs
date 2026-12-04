@@ -2,7 +2,9 @@
 //! The clauses of the courier: what is due by a time, in every space and by the index of due
 //! time, against the time asked and never the store's own clock (§8.2).
 //!
-//! A fact has one due time at most, so it is one item of the due list: a step makes, moves or
+//! The list has one order, of due time, space and id, and is read on after an item, so that a
+//! space whose items stand first never hides the spaces after it. A fact has one due time at
+//! most, so it is one item of the due list: a step makes, moves or
 //! removes it, and a signal kept with a due time moves one that stands, where the fact's last step
 //! is at or before the bookmark the signal was decided at. Each clause writes facts with their due
 //! times and keeps signals, and asks what is due after each stage, twice, since nothing reserves
@@ -13,11 +15,11 @@
 mod plan;
 
 use kernel::shape::ledger::Time;
-use store::{Beside, By, Courier, Error, Keys, Ledger};
+use store::{Beside, By, Courier, Due, Error, Keys, Ledger};
 
 use crate::calls::{Clock, commit, found_at, opened, read};
 use crate::factory::answered;
-use crate::fixture::{EMPTY, at, author, entry, fact, space, step};
+use crate::fixture::{EMPTY, at, author, entry, fact, id, space, step};
 use crate::{Broken, Factory, Ran, Run, judge};
 
 /// How far past the store's time the far fact falls due.
@@ -33,7 +35,7 @@ const PAST: u64 = 1 << 63;
 /// ```
 /// use munus_store_suite::courier::Clause;
 ///
-/// assert_eq!(Clause::ALL.len(), 7);
+/// assert_eq!(Clause::ALL.len(), 8);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -41,6 +43,8 @@ pub enum Clause {
     WhatIsDueIsReadByTheTimeAskedAndNeverTheStoreSClock,
     /// [`what_is_due_comes_earliest_first_across_spaces_at_most_the_limit`].
     WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit,
+    /// [`what_is_due_is_read_on_after_an_item_in_the_order_of_due_time_space_and_id`].
+    WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId,
     /// [`what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it`].
     WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt,
     /// [`a_signal_moves_its_fact_s_due_time_where_the_fact_has_not_moved_since_it_was_decided`].
@@ -58,6 +62,7 @@ impl Clause {
     pub const ALL: &'static [Self] = &[
         Self::WhatIsDueIsReadByTheTimeAskedAndNeverTheStoreSClock,
         Self::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit,
+        Self::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId,
         Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt,
         Self::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided,
         Self::ASignalNeverMakesOrRemovesAFactSDueTime,
@@ -74,6 +79,9 @@ impl Clause {
             }
             Self::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit => {
                 "what_is_due_comes_earliest_first_across_spaces_at_most_the_limit"
+            }
+            Self::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId => {
+                "what_is_due_is_read_on_after_an_item_in_the_order_of_due_time_space_and_id"
             }
             Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
                 "what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it"
@@ -103,6 +111,11 @@ impl Clause {
             }
             Self::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit => {
                 "what is due comes from every space, the earliest first, at most the limit asked"
+            }
+            Self::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId => {
+                "what is due after an item is what comes after it in the order of due time, then \
+                 space, then id, each by its bytes, whether the list holds the item or not, at \
+                 most the limit asked, and an item's time past 2^63 is too large (§8.2)"
             }
             Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
                 "what is due follows each step that makes, moves or removes a fact's due time, a \
@@ -152,6 +165,10 @@ where
         }
         Clause::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit => {
             what_is_due_comes_earliest_first_across_spaces_at_most_the_limit(factory).await
+        }
+        Clause::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId => {
+            what_is_due_is_read_on_after_an_item_in_the_order_of_due_time_space_and_id(factory)
+                .await
         }
         Clause::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
             what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it(factory).await
@@ -230,9 +247,9 @@ where
             .first()
             .and_then(|stage| stage.asks.get(1))
             .map_or_else(Vec::new, plan::answer);
-        let largest = answered("due", store.due(Time(PAST - 1), 100).await)?;
+        let largest = answered("due", store.due(Time(PAST - 1), None, 100).await)?;
         judge::due("what is due by 2^63 - 1", &largest, &all)?;
-        let past = store.due(Time(PAST), 100).await;
+        let past = store.due(Time(PAST), None, 100).await;
         judge::equal("what is due by 2^63", &past, &Err(Error::TooLarge))?;
         Ok(Ran::Held)
     };
@@ -257,6 +274,48 @@ where
 {
     let clause = Clause::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit;
     clause.judged(planned(factory, |_| plan::spread()).await)
+}
+
+/// Holds that what is due after an item is what comes after it in the order of due time, then
+/// space, then id, each by its bytes, whether the list holds the item or not, at most the limit
+/// asked, and that an item's time past 2^63 is too large (§8.2).
+///
+/// Seven facts in two spaces fall due at 10, 20 and 30, two or three at each, the ids of those at
+/// 30 in the other order from their spaces. Asked after an item before them all, the store gives
+/// the seven in that order; after an item of the list, those after it; after one the list does
+/// not hold, those after where it would stand; at a limit, by an earlier time, and after the last,
+/// what comes after it of those. Asked after an item due at 2^63 it answers `too_large`.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn what_is_due_is_read_on_after_an_item_in_the_order_of_due_time_space_and_id<
+    F: Factory,
+>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside + Courier,
+{
+    let clause = Clause::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId;
+    let found = async {
+        let (_place, store, _, era) = opened(factory).await?;
+        let now = Clock::default().read(&store, "before the plan").await?;
+        plan::carried(&store, era, now, &plan::read_on()).await?;
+        let past = Due {
+            space: space("a"),
+            about: id("a1"),
+            at: Time(PAST),
+        };
+        let refused = store.due(Time(1000), Some(&past), 10).await;
+        judge::equal(
+            "what is due after an item at 2^63",
+            &refused,
+            &Err(Error::TooLarge),
+        )?;
+        Ok(Ran::Held)
+    };
+    clause.judged(found.await)
 }
 
 /// Holds that what is due follows each step that makes, moves or removes a fact's due time, a

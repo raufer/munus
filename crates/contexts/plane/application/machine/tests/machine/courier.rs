@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's loop through the machines of two spaces on one store (§8.2): one pass over each
-//! space the due list names, safe to make twice; a space whose pass stops, alone; a list read to
-//! its limit; and a pass whose commit's answer is lost, or whose head another writer moved, which
-//! records nothing twice. The clock is the test's own.
+//! space the due list names, safe to make twice; a space whose pass stops, alone, and never ahead
+//! of the others under a limit; a call read on from where the last stopped; and a pass whose
+//! commit's answer is lost, or whose head another writer moved, which records nothing twice. The
+//! clock is the test's own.
 
 use kernel::acts::{Stated, Taking};
 use kernel::seats::take::Take;
@@ -10,6 +11,7 @@ use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::seats::Seat;
 use munus_machine::courier::{Passed, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass};
+use store::Due;
 use store_suite::Point as Lost;
 
 use crate::moving::{Point, Shared};
@@ -94,6 +96,14 @@ fn told(passes: &Passes) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Where a call stopped short of the list's end: the space and the due time of its last item.
+fn stopped(passes: &Passes) -> Option<(String, u64)> {
+    (passes.more.as_ref()).map(|item| (item.space.0.0.clone(), item.at.0))
+}
+
+/// How a pass told of `play`'s holds' ends, which the machine does not commit.
+const NOT_BUILT: &str = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
+
 /// The pair of `space` and `came`, owned.
 fn pair(space: &str, came: &str) -> (String, String) {
     (space.to_owned(), came.to_owned())
@@ -115,12 +125,12 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
     let (work_before, play_before) = (world.ledger(), world.ledger_in(PLAY));
     world.at(10);
 
-    let first = world.courier(&[&world.machine, &play], 100).unwrap();
+    let first = world.courier(&[&world.machine, &play], None, 100).unwrap();
     let (work_after, play_after) = (world.ledger(), world.ledger_in(PLAY));
-    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+    let second = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
     assert_eq!(told(&first), [pair("work", "landed"), pair(PLAY, "landed")]);
-    assert!(!first.more);
+    assert_eq!(first.more, None);
     assert_eq!(
         (work_after.len(), play_after.len()),
         (work_before.len() + 1, play_before.len() + 1)
@@ -148,43 +158,105 @@ fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
     let play_before = world.ledger_in(PLAY);
     world.at(10);
 
-    let first = world.courier(&[&world.machine, &play], 100).unwrap();
-    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+    let first = world.courier(&[&world.machine, &play], None, 100).unwrap();
+    let second = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
-    let stopped = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
-    assert_eq!(told(&first), [pair(PLAY, stopped), pair("work", "landed")]);
-    assert_eq!(told(&second), [pair(PLAY, stopped)]);
+    assert_eq!(
+        told(&first),
+        [pair(PLAY, NOT_BUILT), pair("work", "landed")]
+    );
+    assert_eq!(told(&second), [pair(PLAY, NOT_BUILT)]);
     assert_eq!(world.ledger_in(PLAY), play_before);
 }
 
-/// A due list read to its limit says more may wait, and the passes after it reach the rest.
+/// A call that stops at its limit of spaces says where it stopped, and the calls read on from it
+/// reach the rest.
 ///
-/// Scenario: as in the first test; the loop passes at 10 three times, its list read to one item
-/// each time (§8.2).
+/// Scenario: as in the first test; the loop is called at 10 three times, at most one space each,
+/// each call read on from where the one before stopped (§8.2).
 ///
 /// Expected behavior:
-/// - the first pass lands `work` alone, and says more may wait;
-/// - the second lands `play`, and says so too, its list full again;
-/// - the third names no space, and says nothing waits.
+/// - the first call lands `work` alone, and stops at `work`'s task, due at 5;
+/// - the second lands `play`, and stops at `play`'s task, due at 8, its limit met again;
+/// - the third names no space, and says it read the list to its end.
 #[test]
-fn a_list_read_to_its_limit_says_more_may_wait_and_the_next_passes_reach_it() {
+fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
     let (world, play) = two("limited", None);
     world.at(10);
 
-    let passes: Vec<Passes> = (0..3)
-        .map(|_| world.courier(&[&world.machine, &play], 1).unwrap())
-        .collect();
+    let mut from: Option<Due> = None;
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let passes = (world.courier(&[&world.machine, &play], from.as_ref(), 1)).unwrap();
+        from.clone_from(&passes.more);
+        seen.push((told(&passes), stopped(&passes)));
+    }
 
-    let seen: Vec<_> = passes
-        .iter()
-        .map(|passes| (told(passes), passes.more))
-        .collect();
     assert_eq!(
         seen,
         [
-            (vec![pair("work", "landed")], true),
-            (vec![pair(PLAY, "landed")], true),
-            (Vec::new(), false),
+            (vec![pair("work", "landed")], Some(("work".to_owned(), 5))),
+            (vec![pair(PLAY, "landed")], Some((PLAY.to_owned(), 8))),
+            (Vec::new(), None),
+        ]
+    );
+}
+
+/// A space stuck at what is not built, its items first on the due list and enough to fill a
+/// page, never holds back the space after it: one call passes it once, reads on past it, and
+/// passes the other.
+///
+/// Scenario: as in the first test, but `play`'s two holds end after a term of 3, an end the
+/// machine does not commit, so that the list holds `play`'s two holds at 3, `work`'s task at 5
+/// and `play`'s at 8; the loop is called at 10 at most two spaces (§8.2).
+///
+/// Expected behavior:
+/// - `play` stops, and `work` lands, in the one call;
+/// - the call stops at its limit at `work`'s task, due at 5.
+#[test]
+fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
+    let (world, play) = two("crowded", Some(3));
+    world.at(10);
+
+    let passes = (world.courier(&[&world.machine, &play], None, 2)).unwrap();
+
+    assert_eq!(
+        told(&passes),
+        [pair(PLAY, NOT_BUILT), pair("work", "landed")]
+    );
+    assert_eq!(stopped(&passes), Some(("work".to_owned(), 5)));
+}
+
+/// Calls of one space each, read on from where the last stopped, pass the space after a stuck
+/// one: the stuck space holds the list's first place, and never the others' turn, since a call
+/// reads past the items of the space the last one stopped at.
+///
+/// Scenario: as in the last test; the loop is called at 10 three times, at most one space each,
+/// each call read on from where the one before stopped (§8.2).
+///
+/// Expected behavior:
+/// - the first call stops `play`, and stops at its first hold;
+/// - the second reads past `play`'s second hold, lands `work`, and stops at `work`'s task;
+/// - the third passes `play` again, at its task due at 8, and stops there.
+#[test]
+fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() {
+    let (world, play) = two("turns", Some(3));
+    world.at(10);
+
+    let mut from: Option<Due> = None;
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let passes = (world.courier(&[&world.machine, &play], from.as_ref(), 1)).unwrap();
+        from.clone_from(&passes.more);
+        seen.push((told(&passes), stopped(&passes)));
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 3))),
+            (vec![pair("work", "landed")], Some(("work".to_owned(), 5))),
+            (vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 8))),
         ]
     );
 }
@@ -205,8 +277,8 @@ fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
     world.machine.store().inner().arm(Lost::BeforeTheAnswer);
     world.at(10);
 
-    let first = world.courier(&[&world.machine, &play], 100).unwrap();
-    let second = world.courier(&[&world.machine, &play], 100).unwrap();
+    let first = world.courier(&[&world.machine, &play], None, 100).unwrap();
+    let second = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
     assert_eq!(
         told(&first),
@@ -237,7 +309,7 @@ fn a_pass_another_writer_beat_decides_again_and_records_nothing_twice() {
     });
     world.at(10);
 
-    let passes = world.courier(&[&world.machine, &play], 100).unwrap();
+    let passes = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
     assert_eq!(told(&passes), [pair("work", "quiet"), pair(PLAY, "landed")]);
     let ends = (world.ledger().iter())
@@ -259,7 +331,7 @@ fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
     let play_before = world.ledger_in(PLAY);
     world.at(10);
 
-    let passes = world.courier(&[&world.machine], 100).unwrap();
+    let passes = world.courier(&[&world.machine], None, 100).unwrap();
 
     let unserved = Failed::Fault(
         "the space `play` has something due, and no machine given serves it".to_owned(),
@@ -289,7 +361,7 @@ fn a_pass_whose_head_an_act_moved_decides_again_and_lands() {
     });
     world.at(10);
 
-    let passes = world.courier(&[&world.machine, &play], 100).unwrap();
+    let passes = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
     assert_eq!(
         told(&passes),
