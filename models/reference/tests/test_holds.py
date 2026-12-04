@@ -7,6 +7,7 @@ crossing told to its two holders (§3.3, rule 6), and what renews a lease: a hea
 import pytest
 
 from kernel import holds as H, surface as S
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
 from record.driver import NO_LINES
@@ -651,19 +652,24 @@ def under_review():
     return S.amend(S.tick(w, 50), "ana", t, 900, as_seat=ANA), b, t
 
 
+def acted(w, act, t):
+    """bo's act on task `t` as `agent/bo`, through the surface: the space it leaves."""
+    if act == "answer":
+        return S.answer(w, "bo", t, as_seat=BO)
+    if act == "completion report":
+        return S.report(w, "bo", t, completion=True, as_seat=BO)
+    if act == "refuse":
+        return S.refuse(w, "bo", t, as_seat=BO)
+    if act == "release":
+        return S.release(w, "bo", t, as_seat=BO)
+    return S.take(w, "bo", t, as_seat=BO, amend=True)[0]
+
+
 def on_the_task(w, act, t):
     """bo's act on task `t` as `agent/bo`, through the surface: the space it leaves, or, refused, the space it was
     handed."""
     try:
-        if act == "answer":
-            return S.answer(w, "bo", t, as_seat=BO)
-        if act == "completion report":
-            return S.report(w, "bo", t, completion=True, as_seat=BO)
-        if act == "refuse":
-            return S.refuse(w, "bo", t, as_seat=BO)
-        if act == "release":
-            return S.release(w, "bo", t, as_seat=BO)
-        return S.take(w, "bo", t, as_seat=BO, amend=True)[0]
+        return acted(w, act, t)
     except Refused:
         return w
 
@@ -706,6 +712,31 @@ def test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renew
     w = S.courier(S.tick(on_the_task(S.tick(w, 50), act, t), 60))
     read = S.read(w, {"hold": b})
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+
+
+@pytest.mark.parametrize("at", [100, 150])
+@pytest.mark.parametrize("act", ["answer", "completion report", "refuse", "release", "take of the amendment"])
+def test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first(act, at):
+    """An act on a task records what is due on the facts it names before it is judged, the binding it is made under
+    among them: one whose lease ran out has ended, so the act is no custodian's, and the binding's end is recorded
+    first, the act's author's own fact.
+
+    Scenario: as `under_review`. At 100 seconds, the instant the lease runs out, or at 150, with no courier since, bo
+    makes one act on the task as `agent/bo` (§2: each link must be live when the act is admitted; §8.1, step 4: what is
+    due on the facts an act names is recorded first). What varies is the act: an answer, a completion report, a
+    refuse, a release, or a take of the amendment offered.
+
+    Expected behavior:
+    - the act is refused: `no_offer` for the take of the amendment, `not_custodian` for every other;
+    - its refusal records the binding's end, `lapsed` at 100 seconds, and nothing else.
+    """
+    w, b, t = under_review()
+    w = S.tick(w, at - 50)
+    with pytest.raises(Refused) as refused:
+        acted(w, act, t)
+    kept = refused.value.world.entries[len(w.entries):]
+    assert refused.value.code == ("no_offer" if act == "take of the amendment" else "not_custodian")
+    assert [(brief(e), e.get("due")) for e in kept] == [(("end", b, "lapsed"), 100)]
 
 
 def test_a_refused_act_on_a_task_renews_nothing():

@@ -108,6 +108,8 @@ class World:
             if after_due is not None:
                 self.after_due = after_due
         w.refusals = refusals                         # §1.1: counted outside the revision, so a refused act's count stays
+        if after_due is not None:                     # §8.1 step 4: what the act's step kept so far, were it refused,
+            w.after_due = after_due                   # stays with it however often the step copies the state
         return w
 
     def acting(self):
