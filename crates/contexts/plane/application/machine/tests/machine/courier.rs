@@ -261,6 +261,29 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
     );
 }
 
+/// A call that meets its limit of spaces at the list's last item says it read the list to its end,
+/// so that its caller begins again from the start.
+///
+/// Scenario: as in the last test, but the loop is called at 7, before `play`'s task falls due, so
+/// that the list holds `play`'s two holds at 3 and `work`'s task at 5; at most two spaces, a page
+/// of two items (§8.2).
+///
+/// Expected behavior:
+/// - `play` stops, and `work` lands, its second space at the list's last item;
+/// - the call says it read the list to its end.
+#[test]
+fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end() {
+    let (world, play) = two("ended", Some(3));
+    world.at(7);
+
+    let passes = (world.courier(&[&world.machine, &play], None, 2)).unwrap();
+
+    assert_eq!(
+        (told(&passes), stopped(&passes)),
+        (vec![pair(PLAY, NOT_BUILT), pair("work", "landed")], None)
+    );
+}
+
 /// A pass whose commit's answer is lost is unsure, and the pass after it finds its step landed:
 /// the end is recorded once.
 ///
