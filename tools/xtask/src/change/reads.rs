@@ -11,9 +11,12 @@
 //! `Path::new(env!("CARGO_MANIFEST_DIR")).join("…")`, from the crate's folder,
 //! which may name a folder, such as the kit's vectors, and then reads every
 //! file under it. A path that is built otherwise, as a folder bound to a
-//! variable and joined later, is not seen; in a crate's tests `TEST-028`
-//! refuses every form that climbs out of the crate but these, whose syntax it
-//! shares, so that a test reads outside its crate by a written path alone.
+//! variable and joined later, is not seen. In a crate's tests `TEST-028`
+//! accepts a path in these forms only as these rules read one, a plain
+//! string with no escape that climbs only by a leading run of `../`
+//! (`utils/written.yml`), and refuses every other way of naming a path
+//! outside the crate written as a literal; a path built at run time it does
+//! not see.
 //! When the source cannot be read, which crate reads a file is unknown, and a
 //! change affects every crate: more than it needs, never less.
 
@@ -25,7 +28,8 @@ use crate::system::{Invocation, Parser, System};
 
 /// The rules that find a path that a crate's source reads, each a plain
 /// string in one of the forms of the parser's `utils/`, which `TEST-028`
-/// reads too: what a test may climb out of its crate by is what these see.
+/// reads too: what a test may climb out of its crate by, written as a
+/// literal, is what these see.
 pub const RULES: &str = r"id: reads-include
 language: Rust
 rule: { kind: string_literal, matches: included, pattern: $PATH }

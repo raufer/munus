@@ -53,7 +53,7 @@ test on `main` for each pattern. Load
 | `TEST-016` | a test removed, skipped, loosened or unhooked with no `Test-Change` trailer that gives a reason | `tools/xtask/tests/verify/weakened.rs` |
 | `TEST-017` | a test that asserts nothing | `tools/xtask/src/rules/ast-grep/tests/test-017-test.yml` |
 | `TEST-027` | a test that runs past its time allowance | `tools/xtask/tests/verify/rules.rs` |
-| `TEST-028` | a test that climbs out of its crate by a path that names nothing, so `verify` cannot see the file it reads | `tools/xtask/src/rules/ast-grep/tests/test-028-test.yml` |
+| `TEST-028` | a test that names a path outside its crate, as a literal, in a form `verify` cannot see the file it reads by | `tools/xtask/src/rules/ast-grep/tests/test-028-test.yml` |
 | `[rewrite]` | a cargo configuration that tells tests to write their snapshots again | `tools/xtask/tests/verify/selection/rewrite.rs` |
 
 ## Running tests

@@ -29,6 +29,12 @@ valid:
     const NAME: &str = concat!("munus-", "kernel");
   - |
     const NORMAL: &str = "spec/x/../vectors/a.jsonl";
+  - |
+    const TEXT: &str = "a\\x2e and \u{1b}[2J, wait...";
+  - |
+    fn up(folder: &Path) -> PathBuf {
+        folder.join("x/..")
+    }
 invalid:
   - |
     fn root() -> PathBuf {
@@ -84,3 +90,59 @@ invalid:
     const WORDS: &str = include_str!(r"../../src/words.rs");
   - |
     const FLOOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/passed.txt");
+  - |
+    fn page() -> String {
+        std::fs::read_to_string("tests/../../../docs/AGENTS.md").unwrap()
+    }
+  - |
+    fn page() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..\x2f..\x2fdocs/AGENTS.md")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from(".//../..")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("\x2e\x2e/")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("\u{2e}\u{0_2E}\u{2f}docs")
+    }
+  - |
+    fn root() -> &'static OsStr {
+        OsStr::from_bytes(b"../..")
+    }
+  - |
+    fn root() -> &'static CStr {
+        c"../.."
+    }
+  - |
+    const WORDS: &str = include_str!("../../src/../words.rs");
+  - |
+    mod inner {
+        #[path = "../../../../cli/cli/tests/cli/spec.rs"]
+        mod spec;
+    }
+  - |
+    #[path = "walk"]
+    mod outer {
+        mod laws;
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        Path::parent(perch)
+    }
+  - |
+    fn root(perch: Option<&Path>) -> Option<&Path> {
+        perch.and_then(std::path::Path::parent)
+    }
+  - |
+    fn floor() -> PathBuf {
+        Path::new(env!("OUT_DIR")).join("../../spec/passed.txt")
+    }
+  - |
+    fn floor() {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).push("../../spec/passed.txt");
+    }

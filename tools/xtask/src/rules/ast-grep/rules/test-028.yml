@@ -1,54 +1,49 @@
 # SPDX-License-Identifier: Apache-2.0
-# TEST-028: a test reads a file outside its crate only in a form that `verify`
-# sees (`change::reads`), so that a change to that file alone runs the test:
-# by an `include_str!`, `include_bytes!` or `include!`, by a module's `#[path]`,
-# or by a path written whole joined to its crate's folder in one call,
-# `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`. The forms
-# are `utils/`, which the scan reads too, so the two see the same. So in a
-# crate's tests:
-# - a string that climbs, opening with `..`, stands only in one of those forms,
-#   not in a variable, a `Path::new` or a join to anything else;
-# - what is joined to the crate's folder is one plain string, which climbs, if
-#   at all, at its start and then names a file or a folder, never `..` after a
-#   name or `.`, so that it names what it reads;
-# - no `parent` or `ancestors` climbs from any path, and no `concat!` builds
-#   on `env!("CARGO_MANIFEST_DIR")`.
-# It reads by syntax: a path built at run time from parts that do not climb,
-# or read from a program's answer, is not seen.
+# TEST-028, in a crate's integration tests: a test reads a file outside its
+# crate only in a form that `verify` sees (`change::reads`), so that a change to
+# that file alone runs the test: an `include_str!`, `include_bytes!` or
+# `include!`, a module's `#[path]`, or a path joined to its crate's folder in
+# one call, `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`,
+# each `written` as the scan reads it. The forms are `utils/`, which the scan
+# reads too. It is a whitelist of how a literal may name a path:
+# - `read-unseen`: a read in no form the scan sees, as in every test;
+# - a string that climbs out of where it starts, by a leading `..`, a `..` after
+#   an empty name, `.` or `..`, stands only `written` in one of the forms; a
+#   `..` right after a name cancels it, and stays where it started
+#   (`spec/x/../vectors`);
+# - no string spells `.` or `/` by an escape (`\x2e`, `\u{2f}`), which the scan
+#   cannot read.
+# It reads literals: every way a test can name a path outside its crate written
+# as a literal is held, and a path built at run time (`pop`, `with_file_name`,
+# `Component::ParentDir`, `format!` of parts, or a program's answer) is not.
+# Unit tests in `src/` meet `read-unseen` alone (`test-028-unit*.yml`): they
+# may hold a climbing string as the data a path function is tested with.
 id: TEST-028
 language: Rust
 severity: error
 message: The test reads a path outside its crate in a form that `verify` does not see, so a change to that file alone runs no test.
-note: Join the file, or the folder that holds it, to the crate's folder by one written path, `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`, or include it; climb by no variable, `parent` or `ancestors`.
+note: Join the file, or the folder that holds it, to the crate's folder by one plain written path, `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")`, or include it; climb by no variable, escape, `parent` or `ancestors`.
 files:
   - "**/tests/**/*.rs"
+ignores:
+  - "**/src/**"
 utils:
   text:
     any:
       - kind: string_literal
       - kind: raw_string_literal
+  in-a-form:
+    all:
+      - matches: written
+      - any:
+          - matches: included
+          - matches: a-module-s-path
+          - matches: joined-to-the-crate
 rule:
   any:
+    - matches: read-unseen
     - matches: text
-      regex: '^r?#*"(\./)*\.\.(/|"#*$)'
-      not:
-        any:
-          - matches: joined-to-the-crate
-          - { kind: string_literal, matches: included }
-          - { kind: string_literal, matches: a-module-s-path }
-    - matches: text
-      all:
-        - matches: joined-to-the-crate
-        - not:
-            kind: string_literal
-            regex: '^"((\.\./)*([^/."]|\.[^/."]|\.\.[^/"])[^/"]*(/([^/."]|\.[^/."]|\.\.[^/"])[^/"]*)*/?)?"$'
-    - kind: call_expression
-      has:
-        field: function
-        any:
-          - { kind: field_expression, has: { field: field, regex: ^(parent|ancestors)$ } }
-          - { kind: scoped_identifier, has: { field: name, regex: ^(parent|ancestors)$ } }
-    - kind: macro_invocation
-      all:
-        - has: { field: macro, regex: ^concat$ }
-        - has: { stopBy: end, kind: token_tree, regex: CARGO_MANIFEST_DIR }
+      regex: '^[bc]?r?#*"(\.?/)*\.\.(/|"#*$)|/(\.\.?)?/\.\.(/|"#*$)'
+      not: { matches: in-a-form }
+    - kind: string_literal
+      regex: '(^|[^\\])(\\\\)*\\(x2[eEfF]|u\{[0_]*2_*[eEfF]_*\})'

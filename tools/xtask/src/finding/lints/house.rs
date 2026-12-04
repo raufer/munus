@@ -328,10 +328,17 @@ registered! {
         /// `TEST-028`.
         Test028 => Entry {
             id: "TEST-028",
-            rule: "A test reads a file outside its crate only in a form `verify` sees: an include, a module's `#[path]`, or a path written whole joined to its crate's folder in one call; no string that climbs stands elsewhere, no `parent` or `ancestors` climbs, and no `concat!` builds on the crate's folder.",
+            rule: "A test names a path outside its crate, as a literal, only in a form `verify` sees: an include, a module's `#[path]` outside any module with a body, or a path joined to its crate's folder in one call, each a plain string with no escape that climbs only by a leading run of `../`; in an integration test no other string climbs out of where it starts or spells `.` or `/` by an escape, and in any test no `parent` or `ancestors` climbs and no `concat!` builds on the crate's folder.",
             reason: "so that a change to a file a test reads runs that test",
-            fix: Fix::Note(include_str!("../../rules/ast-grep/rules/test-028.yml")),
-            held: &[rule!("test-028"), "tools/xtask/src/change/reads.rs"],
+            fix: Fix::Said("Join the file, or the folder that holds it, to the crate's folder by one plain written path, `Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../spec/vectors\")`, or include it; climb by no variable, escape, `parent` or `ancestors`."),
+            held: &[
+                rule!("test-028"),
+                rule!("test-028-unit"),
+                rule!("test-028-unit-files"),
+                "tools/xtask/src/rules/ast-grep/utils/read-unseen.yml",
+                "tools/xtask/src/rules/ast-grep/utils/written.yml",
+                "tools/xtask/src/change/reads.rs",
+            ],
             case: rule_cases!("test-028"),
             shown: None,
         },

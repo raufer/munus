@@ -13,7 +13,7 @@
 //! takes that rule's note as its fix.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use xtask::finding::lints::{Entry, Fix, Lint};
 use xtask::rules::structural::{lint_of, must_fail};
@@ -25,13 +25,22 @@ const RULES: &str = "tools/xtask/src/rules/ast-grep/rules";
 /// The tool's own folder, from the repository's root.
 const HOME: &str = "tools/xtask/";
 
-/// Returns the file that `path`, from the repository's root, names, by a
-/// path written beside the tool's folder, so that `verify` sees these tests
-/// read it: a file of the tool, under its folder, or one of the root's files
-/// the registry names; none for any other, which then cannot be read.
+/// Returns the file that `path`, from the repository's root, names: a file of
+/// the tool, under its folder, from the tool's folder, where its tests run,
+/// with no climb, so that it stays the tool's own; or one of the root's files
+/// the registry names, by a path written beside the tool's folder, so that
+/// `verify` sees these tests read it; none for any other, which then cannot be
+/// read.
 fn file(path: &str) -> PathBuf {
     if let Some(own) = path.strip_prefix(HOME) {
-        return Path::new(env!("CARGO_MANIFEST_DIR")).join(own);
+        let plain = Path::new(own)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        return if plain {
+            PathBuf::from(own)
+        } else {
+            PathBuf::new()
+        };
     }
     let written = [
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"),

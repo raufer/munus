@@ -8,9 +8,26 @@
 use xtask::change::reads;
 use xtask::context::{Context, Reads};
 use xtask::finding::Exit;
-use xtask::system::OsSystem;
+use xtask::system::{Invocation, OsSystem, Parser, System};
 
 use crate::fake::{Fake, exits, metadata, run};
+
+/// The rule of `TEST-028` for a unit test module of its own file, which knows
+/// such a file by its name.
+const UNIT_FILES: &str = include_str!("../../../src/rules/ast-grep/rules/test-028-unit-files.yml");
+
+/// What finds each module that `#[cfg(test)]` declares with no body, whose
+/// source is a file of its own.
+const OWN_FILE_TEST_MODULES: &str = r"id: own-file-test-module
+language: Rust
+rule:
+  kind: mod_item
+  not: { has: { kind: declaration_list } }
+  follows:
+    kind: attribute_item
+    regex: '^#\[cfg\(test\)\]$'
+    stopBy: { not: { kind: attribute_item } }
+";
 
 /// What ast-grep printed for the tree's crates.
 const SCANNED: &str = include_str!("../cases/selection/reads-scan.txt");
@@ -233,4 +250,61 @@ fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
         .map(|read| (read.package.as_str(), read.path.as_str()))
         .collect();
     assert_eq!(found, TREE_READS);
+}
+
+/// Each unit test module of its own file in the tree is one whose file the
+/// rule of `TEST-028` for such files reads, by its name.
+///
+/// Scenario: the sources of the tree's crates, as the tree holds them,
+/// scanned by ast-grep for each module that `#[cfg(test)]` declares in `src/`
+/// with no body; and the files that `test-028-unit-files.yml` names.
+///
+/// Expected behavior:
+/// - the sources can be read, and some such modules are found;
+/// - each module's name is one of those files' names, `tests`, `kills` or
+///   `scratch`, and the rule names a file of each.
+#[test]
+fn each_unit_test_module_of_its_own_file_is_one_that_test_028_reads() {
+    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let args = [
+        "--inline-rules",
+        OWN_FILE_TEST_MODULES,
+        "--json=stream",
+        "crates",
+        "tools",
+    ];
+    let invocation = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
+
+    let output = OsSystem
+        .run(&invocation)
+        .unwrap_or_else(|failure| panic!("{failure:?}"));
+
+    assert!(output.succeeded(), "{}", output.last_words());
+    let names: Vec<String> = output
+        .stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|found| {
+            found
+                .pointer("/file")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|file| file.contains("/src/"))
+        })
+        .filter_map(|found| {
+            let text = found.pointer("/text")?.as_str()?;
+            let name = text.trim_end_matches(';').split_whitespace().last()?;
+            Some(name.to_owned())
+        })
+        .collect();
+    assert_ne!(names, Vec::<String>::new());
+    for name in &names {
+        assert!(
+            ["tests", "kills", "scratch"].contains(&name.as_str()),
+            "{name}"
+        );
+        assert!(
+            UNIT_FILES.contains(&format!("\"**/src/**/{name}.rs\"")),
+            "{name}"
+        );
+    }
 }

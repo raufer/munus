@@ -1,24 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# A path joined to the crate's folder by one call written whole:
-# `Path::new(env!("CARGO_MANIFEST_DIR")).join(<path>)`, or the same through any
-# function that takes the folder, as `PathBuf::from`. It matches what lies in
-# the arguments of that `join`. `change::reads` reads such a path from the
-# crate's folder, and `TEST-028` lets a test climb out of its crate by it alone.
+# What lies in the arguments of a join to the crate's folder
+# (`a-join-to-the-crate`). `change::reads` reads such a path from the crate's
+# folder, and `TEST-028` lets a test climb out of its crate by it, written as
+# the scan reads it (`written`).
 id: joined-to-the-crate
 language: Rust
 rule:
   inside:
     kind: arguments
-    inside:
-      kind: call_expression
-      has:
-        field: function
-        kind: field_expression
-        all:
-          - has: { field: field, regex: ^join$ }
-          - has:
-              field: value
-              kind: call_expression
-              has:
-                field: arguments
-                has: { kind: macro_invocation, regex: '^env!\(\s*"CARGO_MANIFEST_DIR"\s*\)$' }
+    inside: { matches: a-join-to-the-crate }
