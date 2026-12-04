@@ -15,7 +15,6 @@ use alloc::vec::Vec;
 
 use crate::acts::Stated;
 use crate::admit::entry::reaction;
-use crate::admit::task::budgets::Reach;
 use crate::admit::task::{self, Order};
 use crate::ledger::budget;
 use crate::rules::guards::{self, Guard};
@@ -25,7 +24,7 @@ use crate::seats::{region, work};
 use crate::shape::act::{Act, Ended, Ending, Gated, Opens, Waiting};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Carried, Entry, Fact, Id, Name, Outcome, Space, Time};
+use crate::shape::ledger::{Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity};
 use crate::shape::rules::Scope;
@@ -295,13 +294,12 @@ pub fn end(
         &[&waiting.id],
     );
     end.outcome = Outcome::Applied { due: at };
-    let mut released = budget::Moved::default();
-    for given in &opened(&waiting.opens).budgets {
-        let chain = task::budgets::chain(&waiting.id, &given.meter, Reach::Ending, moved, round)?;
-        let step = budget::ended(chain);
-        released.budgets.extend(step.budgets);
-        released.overruns.extend(step.overruns);
-    }
+    let meters: Vec<Meter> = opened(&waiting.opens)
+        .budgets
+        .iter()
+        .map(|given| given.meter.clone())
+        .collect();
+    let released = task::budgets::ending(&waiting.id, &meters, moved, round)?;
     let mut entries = vec![end];
     entries.extend(task::budgets::overruns(&released.overruns, now, order));
     let served = Served {

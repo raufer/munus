@@ -13,7 +13,6 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{reaction, refused};
-use crate::ledger::budget::{self, Moved};
 use crate::ledger::order::next;
 use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
@@ -35,7 +34,7 @@ pub mod fallen;
 pub mod holding;
 pub mod set;
 
-use crate::admit::task::budgets::{Reach, carriers, chain, overruns};
+use crate::admit::task::budgets::{carriers, overruns};
 use crate::admit::task::fallen::{chained, expire, named};
 
 /// An act on a task as admission finds it: who makes it, as which seat, under which registration,
@@ -365,13 +364,7 @@ pub fn alone(
     order: &mut Order,
     round: &mut Round<'_>,
 ) -> Result<Ends, Stop> {
-    let mut step = Moved::default();
-    for meter in ending::budgeted(found) {
-        let chain = chain(task::id(found), &meter, Reach::Ending, moved, round)?;
-        let ended = budget::ended(chain);
-        step.budgets.extend(ended.budgets);
-        step.overruns.extend(ended.overruns);
-    }
+    let step = budgets::ending(task::id(found), &ending::budgeted(found), moved, round)?;
     let entries = overruns(&step.overruns, now, order);
     let above: Vec<Carried> = step
         .overruns
