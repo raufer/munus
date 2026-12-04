@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay-machine"
+version.workspace = true
+description = "Replays the conformance kit's vectors through the machine, over the embedded store in memory, in its tests alone."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The tool's library holds nothing, and it has no example and no bench: its
+# tests alone take these, which Cargo would give an example or a bench as well
+# (`crates/map.toml` lists them for its tests alone).
+[dev-dependencies]
+kernel.workspace = true
+machine.workspace = true
+replay = { path = "../replay" }
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+store.workspace = true
+store-embedded.workspace = true

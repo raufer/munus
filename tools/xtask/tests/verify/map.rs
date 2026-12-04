@@ -142,7 +142,7 @@ fn map_002_members_names_a_crate_twice_by_a_pattern_and_misses_one() {
     );
 }
 
-/// `MAP-002`: the tools import only what the map lists, and nothing imports them.
+/// `MAP-002`: the tools import only what the map lists, and no crate of the rows imports them.
 ///
 /// Scenario: a planted workspace in which the host `server` depends in its
 /// tests on the tool `xtask`, the tool `replay` depends on `egress`, and
@@ -154,7 +154,7 @@ fn map_002_members_names_a_crate_twice_by_a_pattern_and_misses_one() {
 ///   `crates/hosts/server/Cargo.toml:13`, at `tools/replay/Cargo.toml:16`, and
 ///   at `tools/xtask/Cargo.toml:34`.
 #[test]
-fn map_002_the_tools_import_only_what_the_map_lists_and_nothing_imports_them() {
+fn map_002_the_tools_import_only_what_the_map_lists_and_no_crate_of_the_rows_imports_them() {
     assert_eq!(
         replayed(include_str!("cases/map/map-002-tools.txt")),
         [
@@ -162,6 +162,65 @@ fn map_002_the_tools_import_only_what_the_map_lists_and_nothing_imports_them() {
             "[MAP-002] tools/replay/Cargo.toml:16",
             "[MAP-002] tools/xtask/Cargo.toml:34",
         ]
+    );
+}
+
+/// `MAP-002`: what a tool's map lists for its tests alone, its tests may import, and its library
+/// and its build script never; and a tool imports another tool only where its map lists it.
+///
+/// Scenario: a planted workspace made from the tools' case, beside a tool `replay-machine`,
+/// whose map lists `kernel`, `replay` and `store-embedded` among the crates for its tests alone.
+/// It depends on `store-embedded` in its library, its tests and its build script, and in its
+/// tests on `kernel` and the tool `replay`; and `replay` depends in its tests on
+/// `replay-machine`, which its map does not list.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three `MAP-002` findings, in order: at `replay-machine`'s library's and build
+///   script's dependencies, `tools/replay-machine/Cargo.toml:13` and `:21`, none at its tests';
+///   and at `replay`'s tests' dependency on the tool, `tools/replay/Cargo.toml:16`.
+#[test]
+fn map_002_what_a_tool_s_map_lists_for_its_tests_its_tests_alone_import() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tests-alone.txt")),
+        [
+            "[MAP-002] tools/replay-machine/Cargo.toml:13",
+            "[MAP-002] tools/replay-machine/Cargo.toml:21",
+            "[MAP-002] tools/replay/Cargo.toml:16",
+        ]
+    );
+}
+
+/// `MAP-002`: a tool whose map lists crates for its tests alone has no example, which Cargo
+/// gives those crates too.
+///
+/// Scenario: a planted workspace made from the case of a tool's tests, in which `replay-machine`
+/// depends only in its tests on what its map lists for them, and has the example `dump`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives one `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
+#[test]
+fn map_002_a_tool_with_a_tests_only_list_has_no_example() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tests-alone-example.txt")),
+        ["[MAP-002] tools/replay-machine/Cargo.toml:1"]
+    );
+}
+
+/// `MAP-002`: a tool whose map lists crates for its tests alone has no bench, which Cargo gives
+/// those crates too.
+///
+/// Scenario: the workspace of the example's case, with the bench `speed` in place of the example.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives one `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
+#[test]
+fn map_002_a_tool_with_a_tests_only_list_has_no_bench() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tests-alone-bench.txt")),
+        ["[MAP-002] tools/replay-machine/Cargo.toml:1"]
     );
 }
 

@@ -256,7 +256,7 @@ mod tests {
     /// Scenario: the map as the tree holds it.
     ///
     /// Expected behavior:
-    /// - it reads, with 7 rows, 5 layers, 2 contexts, 4 crates and 2 tools;
+    /// - it reads, with 7 rows, 5 layers, 2 contexts, 4 crates and 3 tools;
     /// - the row that holds the contexts is `contexts`.
     #[test]
     fn the_tree_s_map_reads_whole() {
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(table.layers.len(), 5);
         assert_eq!(table.contexts.len(), 2);
         assert_eq!(table.crates.len(), 4);
-        assert_eq!(table.tools.len(), 2);
+        assert_eq!(table.tools.len(), 3);
         assert_eq!(
             table
                 .contexts_row()

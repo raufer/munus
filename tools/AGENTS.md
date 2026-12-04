@@ -1,5 +1,5 @@
 The repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
-Members outside the rows: `xtask` imports nothing of the workspace, `replay` only what `crates/map.toml` lets it, and nothing imports either.
+What each may import: `crates/map.toml`.
 
 ## Rules
 
@@ -37,6 +37,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 
 <!-- begin generated map -->
 - `replay/`: replays the conformance kit's vectors against a driver of three calls.
+- `replay-machine/`: replays the kit's vectors through the machine, in its tests alone.
 - `xtask/`: judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 <!-- end generated map -->
 

@@ -97,6 +97,8 @@ pub struct Tool {
     pub name: String,
     /// The crates it may import.
     pub may_import: Vec<String>,
+    /// The crates its tests alone may import, and never its library or a program of it.
+    pub tests_may_import: Vec<String>,
 }
 
 /// Holds the whole map, rows and layers from the top down.

@@ -1748,6 +1748,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "replay-machine"
+version = "0.1.0"
+dependencies = [
+ "munus-kernel",
+ "munus-machine",
+ "munus-store",
+ "munus-store-embedded",
+ "replay",
+ "serde_json",
+]
+
+[[package]]
 name = "reqwest"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
