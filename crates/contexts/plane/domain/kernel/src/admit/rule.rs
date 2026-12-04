@@ -116,12 +116,10 @@ fn role(
         let amended = declare::amended(standing, declaration);
         let held = round.need::<kind::Overlapping>(every(made, name))?;
         let mut facts = vec![Fact::Role(amended)];
-        facts.extend(
-            (held.iter())
-                .filter(|hold| matches!(hold, Hold::Live(_)))
-                .cloned()
-                .map(Fact::Hold),
-        );
+        facts.extend(held.iter().filter_map(|hold| match hold {
+            Hold::Live(_) => Some(Fact::Hold(hold.clone())),
+            Hold::Ended(_) => None,
+        }));
         let mut written = entry(made, author, at, now, &[]);
         written.declared.said.push(Said::Name(Name("amend".into())));
         return Ok(admitted(written, facts, Vec::new(), None));
