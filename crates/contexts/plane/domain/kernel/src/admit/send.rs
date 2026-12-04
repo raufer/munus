@@ -21,9 +21,9 @@ use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
 use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
-use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
+use crate::rules::{caps, gate};
 use crate::saying::send::{self as said, Addressed, Send};
 use crate::saying::{copies, selection};
 use crate::shape::act::Act;
@@ -68,6 +68,9 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         opened(send, rules, round);
     }
     gated::reads(rules, round);
+    if let Some(Ok(lines)) = rules.map(|rules| caps::lines(rules)) {
+        caps::reads(&lines, principal, apart(&send.to, rules), now, round);
+    }
     for to in apart(&send.to, rules) {
         round.read::<kind::Measure>(repeats(seat, to, send, now));
     }
@@ -169,11 +172,12 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// against the places of its address, then its line (§4.7); its parent and turn by §10's table,
 /// and the hold of its parent where it states a budget; the guards in force, of which repeats
 /// refuses a message said again to an address while the first is unattended there, a message
-/// counting once whatever its copies (§6.7); what its budget draws, for every task, from the
-/// nearest budget at or above its parent (§1.5); and no wake owed at any address (§8.4, rule 7).
-/// Each of its tasks is stamped with its depth and its nearest budgets. Admitted in the capacity of
-/// a binding, it is work under it, which its verdict keeps (§3.2). A send about a fact is first
-/// decided by `joined`, and goes on here only where it opens a task of its own.
+/// counting once whatever its copies, and the caps on open tasks gate a task or refuse the send
+/// whole (§6.7); what its budget draws, for every task, from the nearest budget at or above its
+/// parent (§1.5); and no wake owed at any address (§8.4, rule 7). Each of its tasks is stamped with
+/// its depth and its nearest budgets, and each that a cap gates waits there. Admitted in the
+/// capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about a fact
+/// is first decided by `joined`, and goes on here only where it opens a task of its own.
 ///
 /// # Errors
 ///
@@ -279,6 +283,11 @@ fn decided(
     if let Some(refusal) = guarded(&counting, send, parent, rules, now, round)? {
         return Ok(refusal);
     }
+    let tasks = opens::seats(send);
+    let placed = match caps::placed(&caps::lines(rules)?, counting.principal, &tasks, now, round)? {
+        Ok(placed) => placed,
+        Err(past) => return Ok(refused(past.code(), Some(caps::RULE))),
+    };
     let (given, drawn) = match under::drawn(send, parent, round)? {
         Ok(drawn) => drawn,
         Err(refusal) => return Ok(refusal),
@@ -320,7 +329,9 @@ fn decided(
         }
     }
     let author = acting.author(&lent);
-    let mut verdict = opens::opened(made, send, seat, author, (parent, given, drawn), now, round)?;
+    let under = (parent, given, drawn);
+    let by = (seat, author);
+    let mut verdict = opens::opened(made, send, by, under, &placed, now, round)?;
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)
