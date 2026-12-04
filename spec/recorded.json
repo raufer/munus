@@ -896,6 +896,20 @@
   }
  },
  {
+  "test": "tests/test_default_guards.py::test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards[task deadlin]",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards_task_deadlin_": 7
+  }
+ },
+ {
+  "test": "tests/test_default_guards.py::test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards[task deadline]",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards_task_deadline_": 7
+  }
+ },
+ {
   "test": "tests/test_default_guards.py::test_copies_count_once_each_against_the_burst",
   "status": "recorded",
   "vectors": {
@@ -2271,6 +2285,20 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_role_declared_again_with_keys_is_taken_in_its_principals_own_name",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_role_declared_again_with_keys_is_taken_in_its_principals_own_name": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_role_declared_again_with_keys_keeps_the_delay_that_holds_a_place",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_role_declared_again_with_keys_keeps_the_delay_that_holds_a_place": 10
   }
  },
  {
@@ -4715,6 +4743,20 @@
   "reason": "changes the model's state directly (sw)"
  },
  {
+  "test": "tests/test_restores.py::test_a_restore_keeps_no_receipt_and_no_wake_owed_for_a_send_made_after_its_backup",
+  "status": "recorded",
+  "vectors": {
+   "test_restores__test_a_restore_keeps_no_receipt_and_no_wake_owed_for_a_send_made_after_its_backup": 13
+  }
+ },
+ {
+  "test": "tests/test_restores.py::test_a_restore_keeps_nothing_made_after_its_backup_and_never_remakes_a_grant_id",
+  "status": "recorded",
+  "vectors": {
+   "test_restores__test_a_restore_keeps_nothing_made_after_its_backup_and_never_remakes_a_grant_id": 17
+  }
+ },
+ {
   "test": "tests/test_restores.py::test_a_restore_keeps_the_count_of_refusals_made_after_the_backup",
   "status": "recorded",
   "vectors": {
@@ -4733,6 +4775,13 @@
   "status": "recorded",
   "vectors": {
    "test_restores__test_a_task_whose_served_ending_a_restore_lost_ends_again_in_the_new_generation": 11
+  }
+ },
+ {
+  "test": "tests/test_restores.py::test_an_act_a_restore_lost_made_again_under_its_id_is_a_new_act",
+  "status": "recorded",
+  "vectors": {
+   "test_restores__test_an_act_a_restore_lost_made_again_under_its_id_is_a_new_act": 15
   }
  },
  {
@@ -5812,6 +5861,13 @@
   "reason": "changes the model's state directly (judged)"
  },
  {
+  "test": "tests/test_surface.py::test_a_take_in_its_principals_own_name_is_authored_by_the_seat_it_takes",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_a_take_in_its_principals_own_name_is_authored_by_the_seat_it_takes": 8
+  }
+ },
+ {
   "test": "tests/test_surface.py::test_a_take_of_a_task_at_an_agents_own_seat_takes_nothing_on",
   "status": "recorded",
   "vectors": {
@@ -5819,10 +5875,34 @@
   }
  },
  {
+  "test": "tests/test_surface.py::test_an_act_retried_under_its_id_with_another_keyword_is_another_act",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_an_act_retried_under_its_id_with_another_keyword_is_another_act": 8
+  }
+ },
+ {
+  "test": "tests/test_surface.py::test_an_attend_is_authored_by_the_seat_it_attends",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_an_attend_is_authored_by_the_seat_it_attends": 11
+  }
+ },
+ {
   "test": "tests/test_surface.py::test_attend_names_a_turn_and_completes_what_it_showed",
   "status": "recorded",
   "vectors": {
    "test_surface__test_attend_names_a_turn_and_completes_what_it_showed": 9
+  }
+ },
+ {
+  "test": "tests/test_surface.py::test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors.1": 7,
+   "test_surface__test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors.2": 7,
+   "test_surface__test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors.3": 9,
+   "test_surface__test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors.4": 10
   }
  },
  {

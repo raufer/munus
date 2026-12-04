@@ -347,7 +347,7 @@ fn a_pass_is_work_under_the_hold_its_act_names_as_its_capacity() {
     let mut world = approving(Gated::Waiting(held), 0);
     world.put::<kind::Hold>(Id("desk-1".to_owned()), Some(Hold::Live(desk())));
     let role = Declaration {
-        keys: false,
+        keys: Some(false),
         lease: Some(Lease {
             silence: Time(60),
             breaks: Breaks::Work,

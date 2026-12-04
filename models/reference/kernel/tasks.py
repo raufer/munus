@@ -1225,7 +1225,7 @@ def retire(w, tid):
     w = w.clone()
     w.tasks.pop(tid)
     for key, val in list(w.ids.items()):
-        if val[2] == tid and not w.sw["id_forever"]:
+        if val[1] in ("task", "gated") and val[2] == tid and not w.sw["id_forever"]:
             del w.ids[key]
     return w
 

@@ -16,8 +16,7 @@ from .world import Refused, World  # noqa: F401  (a driver catches Refused, and 
 LINES = {"rate": "rate", "burst": "burst", "limit for a pair": "pair", "hops": "hops", "unattended": "unattended_cap",
          "gated": "gated_cap", "share": "share", "selections": "selection_cap", "showings": "showings",
          "releases": "releases", "turns": "turn_line", "taken, not fetched": "unfetched_line", "wakes": "wakes",
-         "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "task deadline": "task_deadline",
-         "spend on wakes": "spend"}
+         "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "spend on wakes": "spend"}
 
 
 def _as(w, principal, seat=None, capacity=None, agent_seat=None):
@@ -39,6 +38,16 @@ def _agent_seat(w, principal, seat):
     return b["holder"] if b is not None and not isinstance(b["holder"], str) else seat
 
 
+def _author_seat(fn, w, principal, a, kw):
+    """§9 clause 3: the seat an act is made as, which with its principal is its author: the seat it names, a take
+    in its principal's own name the seat it takes, the owner none."""
+    b = inspect.signature(fn).bind(w, principal, *a, **kw).arguments
+    seat = b.get("as_seat", b.get("seat") if fn.__name__ == "attend" else None)
+    if seat is None and fn.__name__ == "take" and not b.get("task") and b.get("what") not in w.tasks:
+        seat = (b.get("what"), b.get("region"))
+    return seat
+
+
 def _with_id(fn):
     """§8.1 step 2, §9 clause 3: every write carries an id; a retry under it with the same act is answered with what
     was recorded, decided before anything else, and another act under it is refused."""
@@ -48,16 +57,16 @@ def _with_id(fn):
             return _done(fn(w, principal, *a, **kw))
         if fn.__name__ == "send" and len(a) > 1 and not isinstance(a[1], list) and not kw.get("plan"):
             return _done(fn(w, principal, *a, id=id, **kw))   # a send keeps its id where the model's own ids are kept
-        key = ("act", fn.__name__, principal, id)
-        digest = repr((a, sorted(kw.items(), key=str)))
+        key = (principal, _author_seat(fn, w, principal, a, kw), id)   # one map: the author and the id
+        digest = repr((fn.__name__, a, sorted(kw.items(), key=str)))    # the act's word is part of the act
         known = w.ids.get(key)
         if known is not None:
             if known[0] != digest:
-                w.refuse("id_conflict", recorded=known[1])
-            return (w, known[1]) if known[2] else w
+                w.refuse("id_conflict", recorded=known[2])
+            return (w, known[2]) if known[1] != "act" else w
         out = _done(fn(w, principal, *a, **kw))
         w2, ref, pair = (out[0], out[1], True) if isinstance(out, tuple) else (out, None, False)
-        w2.ids[key] = (digest, ref, pair)
+        w2.ids[key] = (digest, "pair" if pair else "act", ref)
         return out
     sig = inspect.signature(fn)                        # the act's own inputs, and its id
     params = [p for p in sig.parameters.values() if p.kind != p.VAR_KEYWORD]
