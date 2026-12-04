@@ -149,9 +149,9 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    if made.seat.is_none() {
+    let Some(_) = made.seat else {
         return by_the_owner_of_the_set(made, principal, id, round);
-    }
+    };
     let Named {
         attending,
         at,

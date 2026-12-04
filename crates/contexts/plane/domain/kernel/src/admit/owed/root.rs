@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{Rooting, rooting, sent};
+use crate::admit::owed::{Rooting, rooting, sender_reads, sent};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -25,7 +25,7 @@ use crate::shape::task::{Canceled, Ending, Task};
 /// is made as, its role and what falls due on its registration, the message, the copies it opened
 /// and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    super::sender_reads(made, principal, round);
+    sender_reads(made, principal, round);
     round.read::<kind::Message>(id.clone());
     round.read::<kind::Copies>(id.clone());
     round.read::<kind::Revision>(());
