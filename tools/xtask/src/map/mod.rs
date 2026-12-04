@@ -4,7 +4,8 @@
 //! each crate but the kernel, its modules to one direction, from its source
 //! ([`modules`], `MAP-011`).
 //!
-//! It reads the map ([`read`] into [`table`], checked whole by [`check`]), cargo's own
+//! It reads the map ([`read`] into [`table`], checked whole by [`check`], its tools' names
+//! against the members by [`names`]), cargo's own
 //! description of the members and of the dependencies each declares, the
 //! entries of `members` in the root `Cargo.toml`, and the crates on disk
 //! ([`workspace`]). A crate's folder gives its place ([`place`]), and each
@@ -33,6 +34,7 @@
 pub mod check;
 pub mod judge;
 pub mod modules;
+pub mod names;
 pub mod place;
 pub mod read;
 mod reader;
@@ -127,7 +129,9 @@ fn declared(context: &Context, system: &dyn System) -> Outcome {
                 .map(|member| member.word.as_str())
                 .collect();
             let mut judged = workspace.judged(&table, context, system);
-            judged.findings.extend(check::named(&table, &text, &words));
+            judged
+                .findings
+                .extend(names::unknown(&table, &text, &words));
             judged
         }
         Err(failed) => failed,
