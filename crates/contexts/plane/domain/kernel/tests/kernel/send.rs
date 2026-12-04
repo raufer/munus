@@ -28,6 +28,7 @@ mod budget;
 mod copies;
 mod hops;
 mod selection;
+mod sight;
 
 /// ana's send to bo, under the id `s1`.
 pub fn send() -> munus_kernel::acts::Made {

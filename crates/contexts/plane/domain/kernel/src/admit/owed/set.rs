@@ -5,8 +5,6 @@
 //! entry, which states `canceled` and names the set (§1.1), and the plane ends each copy still
 //! open, `canceled` at the close, right after it; the sender is told the set's one ending.
 
-use alloc::vec::Vec;
-
 use crate::acts::Made;
 use crate::admit::custody;
 use crate::admit::due;
@@ -16,13 +14,11 @@ use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
-use crate::saying::ask;
 use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
-use crate::shape::seats::{Hold, Holder, Seat};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
 /// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
@@ -33,10 +29,12 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
-    if let Some(Some(found)) = found
-        && crate::saying::ask::asked(found).is_none()
-    {
-        round.read::<kind::Copies>(owing::root(found).clone());
+    if let Some(Some(found)) = found {
+        if crate::saying::ask::asked(found).is_none() {
+            round.read::<kind::Copies>(owing::root(found).clone());
+        } else {
+            crate::admit::send::sight::reads(made, principal, &found.clone(), round);
+        }
     }
 }
 
@@ -160,38 +158,4 @@ pub fn cancel(
         round,
     )?;
     Ok(fallen.carried(closes.after(entry)))
-}
-
-/// Returns whether `seat` sees the set `found` (§4.7, §8.3): it is the seat the set was sent as, a
-/// member seat of an ask's expected set, or the seat a copy of it is at or a seat that holds that
-/// seat.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the copies, or the holders of a copy's seat, are not known.
-pub fn sees(found: &Set, seat: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
-    if owing::sender(found).0 == seat || ask::member(found, seat) {
-        return Ok(true);
-    }
-    if ask::asked(found).is_some() {
-        return Ok(false);
-    }
-    let at: Vec<Seat> = round
-        .need::<kind::Copies>(owing::root(found).clone())?
-        .iter()
-        .map(|copy| crate::saying::task::to(copy).clone())
-        .collect();
-    for to in &at {
-        if to == seat {
-            return Ok(true);
-        }
-        let holders = round.need::<kind::Holders>(to.clone())?;
-        if holders.iter().any(|hold| match hold {
-            Hold::Live(live) => live.holder == Holder::Seat(seat.clone()),
-            Hold::Ended(_) => false,
-        }) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

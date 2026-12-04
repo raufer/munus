@@ -387,7 +387,9 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_refused_not_holder()
 ///
 /// Expected behavior:
 /// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Set`, `Waiting` and
-///   `Revision`, then the chain's what falls due, and no `Copies` in any round.
+///   `Revision`; then what its sight of the ask reads (§8.3): the ask's message and cy's chain in
+///   the capacity of each other member seat, then in that of the seat the ask is served at, once
+///   the message names it; and no `Copies` in any round.
 #[test]
 fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
     let mut world = asked(ClosingRule::One);
@@ -397,7 +399,13 @@ fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
 
     assert_eq!(
         kinds(&rounds),
-        vec!["Principal", "Entry", "Chain Role Set Waiting Revision"]
+        vec![
+            "Principal",
+            "Entry",
+            "Chain Role Set Waiting Revision",
+            "Message Chain Chain",
+            "Chain"
+        ]
     );
 }
 
@@ -481,4 +489,24 @@ fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_refused_n
     let escalated = answered(&mut world, "bo", &seat("agent", "di"), "answer");
 
     assert_eq!(escalated, Ok(Err(refusal("not_holder"))));
+}
+
+/// An ask is seen as the seat it is served at, which is no member: its answer there is refused
+/// `not_asked`, the answer of one that sees the ask, and a stranger's as an answer of a task it may
+/// not read.
+///
+/// Scenario: ana's ask of `agent/bo`, expecting `agent/k1`, `agent/k2` and `agent/cy`; bo answers
+/// it as `agent/bo`, and di as `agent/di` (§4.7: an ask is served at the seat it is `to`; §8.3).
+///
+/// Expected behavior:
+/// - bo's answer is refused `not_asked`, and di's `not_custodian`.
+#[test]
+fn an_ask_is_seen_as_the_seat_it_is_served_at() {
+    let mut world = asked(ClosingRule::One);
+
+    let served = answered(&mut world, "bo", &seat("agent", "bo"), "answer");
+    let stranger = answered(&mut world, "di", &seat("agent", "di"), "answer");
+
+    assert_eq!(served, Ok(Err(refusal("not_asked"))));
+    assert_eq!(stranger, Ok(Err(refusal("not_custodian"))));
 }

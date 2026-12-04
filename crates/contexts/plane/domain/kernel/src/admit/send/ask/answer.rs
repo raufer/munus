@@ -14,6 +14,7 @@ use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
 use crate::admit::owed::{self, set::Named};
+use crate::admit::send::sight::Seer;
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::capacity::InCapacity;
@@ -54,13 +55,19 @@ pub fn checks(
     let Named {
         attending,
         at,
-        fallen,
+        mut fallen,
         found,
     } = match owed::set::named(made, principal, &answer.set, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
-    if !owed::set::sees(&found, attending.seat(), round)? {
+    let seer = Seer {
+        principal,
+        seat: attending.seat(),
+        at,
+        now,
+    };
+    if !seer.set(&found, &mut fallen, round)? {
         return Ok(fallen.carried(refused("not_custodian", None)));
     }
     if ask::asked(&found).is_none() {

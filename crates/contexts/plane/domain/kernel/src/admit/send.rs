@@ -40,6 +40,7 @@ mod joined;
 mod lent;
 mod opens;
 mod pass;
+pub(crate) mod sight;
 mod under;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
