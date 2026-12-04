@@ -32,10 +32,14 @@ const MESSAGE: &str = "message";
 pub mod root;
 pub mod set;
 
-/// Names every read an act of a task's sender needs once its id is looked up: the chain at the
-/// seat it is made as, its role and what falls due on its registration, the task and the revision;
-/// and once the task is known, what a copy under a line needs of its set.
+/// Names every read an act of a task's sender needs once its id is looked up: the scope's owner,
+/// where it is made as no seat; the chain at the seat it is made as, its role and what falls due on
+/// its registration, the task and the revision; and once the task is known, what a copy under a
+/// line needs of its set.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
     due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
@@ -125,7 +129,9 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act.
+/// finds has had nothing fall due on the way: an end there refuses the act. The scope's owner, who
+/// alone acts as no seat (§1.1), sent no task: its act is refused `not_owed`, as the text's table
+/// of the places that read two ways states.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -134,6 +140,9 @@ fn owed<'a, 'r: 'a>(
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
+    if made.seat.is_none() {
+        return unowed(made, principal, id, round).map(Err);
+    }
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(Err(refusal)),
@@ -155,6 +164,33 @@ fn owed<'a, 'r: 'a>(
             task: found,
         })),
     }
+}
+
+/// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
+/// any but the scope's owner; by the owner, `not_owed`, which no chain of its own brings anything
+/// due to, and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
+/// capacity it names, and on a task that does not exist.
+fn unowed(
+    made: &Made,
+    principal: &Principal,
+    id: &Id,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    if owner.as_ref() != Some(principal) {
+        return Ok(refused("not_holder", None));
+    }
+    if made.capacity.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act in a capacity it names, on a task or a turn",
+        )));
+    }
+    fallen::named(id, &due::Fallen::default(), round)?;
+    Ok(refused("not_owed", None))
 }
 
 /// Returns the refusal of `act`, a cancel or an amend by the party `found` is owed to, made by

@@ -120,6 +120,46 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
     assert_eq!(by(&mut world, "ana", amend(9)), Ok(Err(refusal("closed"))));
 }
 
+/// The scope's owner, acting as no seat, sent no task: its cancel and its amend are refused
+/// `not_owed`; any other party acting as no seat is refused `not_holder`.
+///
+/// Scenario: ana sends `x` to bo, opening `task-1` (§1.1, §4.5, §8.1; the text's table of the
+/// places that read two ways: "the scope's owner's `cancel` of a task | refused `not_owed`"). The
+/// owner, as no seat, cancels `task-1` and amends it; cy, as no seat, cancels it.
+///
+/// Expected behavior:
+/// - the owner's cancel and amend are refused `not_owed`;
+/// - cy's cancel is refused `not_holder`;
+/// - `task-1` stays waiting.
+#[test]
+fn the_scope_s_owner_acting_as_no_seat_is_refused_not_owed() {
+    let mut world = sent(&seat("agent", "bo"));
+
+    let canceled = world.act("owner", None, Stated::Cancel(Canceling::Task(one())));
+    let amended = world.act(
+        "owner",
+        None,
+        Stated::Amend(Amend {
+            task: one(),
+            deadline: Time(10),
+        }),
+    );
+    let stranger = world.act("cy", None, Stated::Cancel(Canceling::Task(one())));
+
+    assert_eq!(
+        (canceled, amended, stranger),
+        (
+            Ok(Err(refusal("not_owed"))),
+            Ok(Err(refusal("not_owed"))),
+            Ok(Err(refusal("not_holder"))),
+        )
+    );
+    assert_eq!(
+        world.task(&one()).map(task::position),
+        Some(task::Position::Waiting)
+    );
+}
+
 /// A redrive is refused of a task that was not set aside, and of a party without the power.
 ///
 /// Scenario: ana sends `x` to bo; bo assigns `task-1` again; then the owner does, acting with no
