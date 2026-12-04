@@ -47,7 +47,8 @@ fn binding(world: &World) -> Id {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
         .expect("bo's binding")
 }

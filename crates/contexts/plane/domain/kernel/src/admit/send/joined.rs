@@ -95,24 +95,8 @@ pub fn checks(
         Ok(on) => on,
         Err(refusal) => return Ok(Some(refusal)),
     };
-    if round.need::<kind::Role>(to.role.clone())?.is_none() {
-        let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&to.role, roles));
-        return Ok(Some(on.fallen.carried(refusal)));
-    }
-    let seer = Seer {
-        principal: on.principal,
-        seat: on.seat,
-        at: *round.need::<kind::Revision>(())?,
-        now,
-    };
-    let seated = if read::to(&on.task) == on.seat || on.hold.is_some() {
-        Seated::At
-    } else {
-        Seated::Away
-    };
-    if !seer.task_by(&on.task, seated, round)? {
-        return Ok(Some(on.fallen.carried(refused("no_such_fact", None))));
+    if let Some(refusal) = unseen(&on, to, now, round)? {
+        return Ok(Some(refusal));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
         if on.fallen.task(about).is_some() {
@@ -176,6 +160,41 @@ struct Joining<'a> {
     send: &'a Send,
     /// The task it is about.
     about: &'a Id,
+}
+
+/// Returns the refusal of a send to `to` about the task `on` found, before it is known whether it
+/// joins: the address's role, not declared (`undeclared`); then a task its author does not see as
+/// the seat it is made as, as no fact (`no_such_fact`, §8.3); none where neither refuses.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known.
+fn unseen(
+    on: &On<'_>,
+    to: &Seat,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
+    if round.need::<kind::Role>(to.role.clone())?.is_none() {
+        let roles = round.need::<kind::Roles>(())?;
+        let refusal = missed("undeclared", nearest(&to.role, roles));
+        return Ok(Some(on.fallen.carried(refusal)));
+    }
+    let seer = Seer {
+        principal: on.principal,
+        seat: on.seat,
+        at: *round.need::<kind::Revision>(())?,
+        now,
+    };
+    let seated = if read::to(&on.task) == on.seat || on.hold.is_some() {
+        Seated::At
+    } else {
+        Seated::Away
+    };
+    if seer.task_by(&on.task, seated, round)? {
+        return Ok(None);
+    }
+    Ok(Some(on.fallen.carried(refused("no_such_fact", None))))
 }
 
 /// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it
