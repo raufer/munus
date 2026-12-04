@@ -352,8 +352,10 @@ pub fn closing(
 /// Returns what ending `found` as `closed` makes of itself and the budgets above it, as
 /// [`closing`] says, and nothing of a set it is a copy under: its overruns, and an `ending` to its
 /// sender where it is owed to a seat. Each task whose budget records an overrun is carried as it
-/// stands, and none is `found` itself: an ending reaches only the budgets above its task
-/// (`budgets::ending`), and `found`'s own overrun is recorded at the cost that passes it.
+/// stands, and none is `found` itself: the ending's chain starts at `found`'s own budget
+/// (`budgets::chain`), but the ending changes neither what that budget has used nor what it allots,
+/// so it never newly passes it; `found`'s own overrun is recorded by the cost, or the ending of a
+/// task below it, that passed it (`budgets::ending`).
 ///
 /// # Errors
 ///
