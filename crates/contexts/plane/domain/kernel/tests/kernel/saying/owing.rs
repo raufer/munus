@@ -378,16 +378,17 @@ fn a_cost_that_passes_a_budget_above_carries_the_task_of_that_budget() {
 type Written = (Act, Vec<munus_kernel::shape::envelope::Said>, Vec<Effect>);
 
 /// The entries of di's completion of `task-3`, at the end of a chain whose middle budget was
-/// stated in the order of `middle`.
+/// stated on the meters of `middle`, in its order.
 ///
 /// ana sends bo `x` with 5 on `tokens` and 5 on `money`, stated in that order; bo takes `task-1`
-/// and, in his turn `u1`, sends cy `y` with 5 on each meter of `middle`, in its order; cy takes
+/// and, in his turn `u1`, sends cy `y` with 5 on each meter of `middle`, in its order, so that a
+/// meter `middle` leaves out is drawn on `task-1`'s budget alone; cy takes
 /// `task-2` and, in her turn `u2`, sends di `z` with 5 on `tokens` and 5 on `money`. di takes
 /// `task-3` and records a cost of 9 on each meter; cy completes `task-2` while `task-3` is open;
 /// then di completes `task-3`, and what it used reaches both budgets above it, past each (§1.5).
-fn ending_below(middle: [&str; 2]) -> Vec<Written> {
+fn ending_below(middle: &[&str]) -> Vec<Written> {
     let meter = |named: &str| Meter(name(named));
-    let budget = |meters: [&str; 2]| {
+    let budget = |meters: &[&str]| {
         meters
             .iter()
             .map(|named| (meter(named), Amount(5)))
@@ -398,11 +399,11 @@ fn ending_below(middle: [&str; 2]) -> Vec<Written> {
     world.must(
         "ana",
         Some(seat("agent", "ana")),
-        Stated::Send(send(&seat("agent", "bo"), budget(["tokens", "money"]))),
+        Stated::Send(send(&seat("agent", "bo"), budget(&["tokens", "money"]))),
     );
     for (from, to, turn, number, meters) in [
         ("bo", "cy", "u1", 1, middle),
-        ("cy", "di", "u2", 2, ["tokens", "money"]),
+        ("cy", "di", "u2", 2, &["tokens", "money"]),
     ] {
         world.must(
             from,
@@ -490,8 +491,8 @@ fn the_overruns_of_one_ending_follow_their_budgets_in_the_order_given_then_their
         ]
     };
 
-    let in_order = ending_below(["tokens", "money"]);
-    let reversed = ending_below(["money", "tokens"]);
+    let in_order = ending_below(&["tokens", "money"]);
+    let reversed = ending_below(&["money", "tokens"]);
 
     let mut stated = ended();
     stated.extend([overrun(2, "tokens"), overrun(2, "money")]);
@@ -499,4 +500,49 @@ fn the_overruns_of_one_ending_follow_their_budgets_in_the_order_given_then_their
     let mut stated = ended();
     stated.extend([overrun(2, "money"), overrun(2, "tokens")]);
     assert_eq!(reversed, stated);
+}
+
+/// A budget that leaves out a meter keeps its place among the overruns of the meters it carries:
+/// the chain on the meter it leaves out skips it, and its overrun on the one it carries still
+/// follows the older budget's.
+///
+/// Scenario: a chain of three tasks, as `ending_below` makes it, whose middle budget, `task-2`'s,
+/// is stated on `tokens` alone, so that `task-3`'s budget on `money` is drawn on `task-1`'s; the
+/// last ends past every budget above it (§1.5).
+///
+/// Expected behavior:
+/// - di's completion records its `report`, then the plane's `end` of `task-3`;
+/// - then the overruns of `task-1` on `tokens` and on `money`, then of `task-2` on `tokens`, and
+///   none of `task-2` on `money`.
+#[test]
+fn a_budget_that_leaves_out_a_meter_keeps_its_place_among_the_overruns() {
+    let task = |number: u8| Id(format!("task-{number}"));
+    let overrun = |number: u8, named: &str| {
+        (
+            Act::Reaction(Reaction::Overrun),
+            vec![bare(named)],
+            vec![Effect::from(task(number))],
+        )
+    };
+
+    let skipped = ending_below(&["tokens"]);
+
+    assert_eq!(
+        skipped,
+        [
+            (
+                Act::Report,
+                vec![bare("report")],
+                vec![Effect::from(task(3))],
+            ),
+            (
+                Act::Reaction(Reaction::End),
+                vec![bare("completed")],
+                vec![Effect::from(task(3))],
+            ),
+            overrun(1, "tokens"),
+            overrun(1, "money"),
+            overrun(2, "tokens"),
+        ]
+    );
 }
