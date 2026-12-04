@@ -12,10 +12,10 @@ use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Time};
 use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::Author;
-use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::rules::{
     Bound, Clause, Effect, Gate, Installation, Layer, Line, Modal, Reads, RolloutState, Scope,
 };
+use munus_kernel::shape::seats::Seat;
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::{Came, World};
@@ -412,8 +412,16 @@ fn an_owner_s_line_raised_past_the_grammar_s_holds_a_selection_up_to_it() {
     };
 
     let raised = owner(&mut world, limit(&[("selections", Bound::Count(10_050))]));
-    let at = by(&mut world, "ana", selected(&many(10_050), None, 0, None::<Turned>));
-    let past = by(&mut world, "ana", selected(&many(10_051), None, 0, None::<Turned>));
+    let at = by(
+        &mut world,
+        "ana",
+        selected(&many(10_050), None, 0, None::<Turned>),
+    );
+    let past = by(
+        &mut world,
+        "ana",
+        selected(&many(10_051), None, 0, None::<Turned>),
+    );
 
     assert!(matches!(raised, Ok(Ok(_))), "{raised:?}");
     assert!(
