@@ -7840,7 +7840,7 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
-  "test": "tests/test_walk.py::test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_completion_report_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7865,7 +7865,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7910,7 +7910,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7925,7 +7925,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7955,7 +7955,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "test": "tests/test_walk.py::test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7965,12 +7965,12 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat",
+  "test": "tests/test_walk.py::test_every_step_the_walk_gives_as_known_is_under_release",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
+  "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -8259,6 +8259,20 @@
   }
  },
  {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_in_its_principals_own_name_keeps_the_end_of_the_principals_own_hold": 7
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_and_of_no_other_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_keeps_the_end_of_a_hold_held_as_the_seat_it_is_made_as_and_of_no_other_seat": 11
+  }
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_reply_that_is_none_of_the_three_leaves_the_hand_waiting",
   "status": "recorded",
   "vectors": {
@@ -8297,6 +8311,13 @@
   "test": "tests/test_what_the_text_says_plainly.py::test_a_transfer_keeps_the_task_at_its_seat_and_makes_two_entries",
   "status": "unrecordable",
   "reason": "a transfer to another seat than the task's: the surface's `transfer` stays at the seat"
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_an_admitted_take_records_the_ends_at_its_place_in_the_order_their_holds_were_taken": 9
+  }
  },
  {
   "test": "tests/test_what_the_text_says_plainly.py::test_an_amend_counts_against_the_rate",
