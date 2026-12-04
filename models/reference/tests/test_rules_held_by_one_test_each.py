@@ -212,6 +212,19 @@ def test_an_act_applies_what_is_due_only_on_what_it_names_and_the_courier_applie
     assert not w.tasks[t2]["open"] and w.tasks[t2]["ending"] == "expired"
 
 
+def test_a_late_courier_ends_the_tasks_due_in_the_order_they_were_made_whatever_their_deadlines():
+    """§8.2: within one kind, reactions follow the order of the revisions that made the facts. A courier that runs late
+    meets two deadlines in one pass, and ends first the task made first, though its deadline is the later."""
+    w = space()
+    w, first = T.send(w, "ana", ANA, BO, "made first, due later", deadline=50)
+    w = H.tick(w, 1)
+    w, second = T.send(w, "ana", ANA, CY, "made second, due earlier", deadline=40)
+    w = H.tick(w, 59)
+    w = H.courier(w)
+    ends = [(e["effects"][0]["id"], e["due"]) for e in w.entries if e["act"] == "end"]
+    assert ends == [(first, 50), (second, 40)]
+
+
 def test_two_principals_at_one_seat_each_have_their_own_ids():
     w = World()
     w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any", places=2)
