@@ -107,6 +107,8 @@ pub struct Package {
     /// When it may be published, what it does not state of [`STATED`];
     /// `None` when its manifest says `publish = false`.
     pub published: Option<Vec<&'static str>>,
+    /// The members its tests depend on, `[dev-dependencies]`, by name.
+    pub tests_take: Vec<String>,
 }
 
 /// What a crate that may be published states, each a key of `[package]` that
@@ -223,7 +225,15 @@ impl Context {
                 name,
                 manifest,
                 published: published(member),
+                tests_take: tests_take(member),
             });
+        }
+        let names: Vec<String> = packages
+            .iter()
+            .map(|package| package.name.clone())
+            .collect();
+        for package in &mut packages {
+            package.tests_take.retain(|name| names.contains(name));
         }
         let home = home.ok_or("no member named `xtask`")?;
         Ok(Self {
@@ -293,6 +303,20 @@ fn models(system: &dyn System, root: &Path) -> Vec<String> {
             })
         })
         .map(|folder| relative(&folder.to_string_lossy(), root))
+        .collect()
+}
+
+/// The names of what a member's `[dev-dependencies]` declare; the members
+/// among them are kept by the caller.
+fn tests_take(member: &Value) -> Vec<String> {
+    member
+        .get("dependencies")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|dependency| dependency.get("kind").and_then(Value::as_str) == Some("dev"))
+        .filter_map(|dependency| dependency.get("name").and_then(Value::as_str))
+        .map(str::to_owned)
         .collect()
 }
 

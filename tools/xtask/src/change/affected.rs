@@ -21,6 +21,13 @@
 //! ([`crate::change::reads`]); when which crate reads what is unknown, a
 //! change affects every crate. A file that belongs to no crate, and that
 //! neither the build nor a crate's source reads, affects none.
+//!
+//! A tool whose tests depend on an affected tool is affected too: a tool
+//! imports another only in its tests, so those tests are a second driver of
+//! the other, as `replay-machine`'s are of `replay`. The crates that depend on
+//! a changed crate are otherwise not affected: their tests are CI's, since
+//! the kernel's and the store suite's dependents include the suites that run
+//! on a throwaway Postgres or versitygw.
 
 use std::path::Path;
 
@@ -96,12 +103,36 @@ pub fn scope(context: &Context) -> Scope {
             }
         }
     }
+    let mut at = 0;
+    while let Some(affected) = crates.get(at) {
+        let driven = affected.package.clone();
+        if tools(&context.packages).any(|tool| tool.name == driven) {
+            for tool in tools(&context.packages).filter(|tool| tool.tests_take.contains(&driven)) {
+                if crates.iter().all(|affected| affected.package != tool.name) {
+                    crates.push(Affected {
+                        package: tool.name.clone(),
+                    });
+                }
+            }
+        }
+        at += 1;
+    }
     if crates.is_empty() {
         Scope::Nothing
     } else {
         Scope::Crates(crates)
     }
 }
+
+/// The members that are tools, in `tools/`.
+fn tools(packages: &[Package]) -> impl Iterator<Item = &Package> {
+    packages
+        .iter()
+        .filter(|package| package.manifest.starts_with(TOOLS))
+}
+
+/// The folder that holds the tools, from the root.
+const TOOLS: &str = "tools/";
 
 /// Whether every crate's build or tests read `path`: a file of
 /// [`WORKSPACE_FILES`], this tool's configuration of nextest, or a
@@ -170,6 +201,7 @@ mod tests {
             name: name.to_owned(),
             manifest: manifest.to_owned(),
             published: None,
+            tests_take: Vec::new(),
         };
         Context {
             root: PathBuf::from("/r"),
@@ -423,5 +455,34 @@ mod tests {
         context.change = Change::Unknown("Not a repository.".to_owned());
 
         assert_eq!(scope(&context), Scope::Workspace);
+    }
+
+    /// A tool whose tests depend on an affected tool is affected too, and no crate else that
+    /// depends on a changed one.
+    ///
+    /// Scenario: beside the workspace of these tests, a tool `driver` whose tests depend on the
+    /// tool `xtask` and on the crate `graph`; first `xtask`'s source is changed, then `graph`'s.
+    ///
+    /// Expected behavior:
+    /// - the change to `xtask` affects `xtask`, then `driver`;
+    /// - the change to `graph` affects `graph` alone.
+    #[test]
+    fn a_tool_whose_tests_take_an_affected_tool_is_affected_and_no_other_dependent() {
+        let with_driver = |path: &str| {
+            let mut context = context(&[(path, false)]);
+            context.packages.push(Package {
+                name: "driver".to_owned(),
+                manifest: "tools/driver/Cargo.toml".to_owned(),
+                published: None,
+                tests_take: vec!["xtask".to_owned(), "graph".to_owned()],
+            });
+            scope(&context)
+        };
+
+        assert_eq!(
+            with_driver("tools/xtask/src/lib.rs"),
+            crates(&["xtask", "driver"])
+        );
+        assert_eq!(with_driver("crates/graph/src/lib.rs"), crates(&["graph"]));
     }
 }

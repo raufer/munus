@@ -263,6 +263,7 @@ mod tests {
             name: "munus-wire".to_owned(),
             manifest: "crates/wire/Cargo.toml".to_owned(),
             published: Some(missing.to_vec()),
+            tests_take: Vec::new(),
         }
     }
 
@@ -370,6 +371,7 @@ mod tests {
             name: "xtask".to_owned(),
             manifest: "tools/xtask/Cargo.toml".to_owned(),
             published: Some(Vec::new()),
+            tests_take: Vec::new(),
         };
 
         assert_eq!(
