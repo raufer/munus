@@ -22,11 +22,11 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
-use crate::talk::{kinds, line, made, name, principal, scope, seat};
+use crate::talk::{kinds, made, name, principal, scope, seat};
 
 /// An ask of `content` by its author to `to`, expecting `expected`, under `line`, with no
 /// escalation, deadline, turn or budget, its default `stop`.
-fn asking(to: &Seat, expected: &[Member], line: ClosingRule) -> Ask {
+pub(crate) fn asking(to: &Seat, expected: &[Member], line: ClosingRule) -> Ask {
     Ask {
         to: to.clone(),
         content: Digest("q".to_owned()),
@@ -41,12 +41,12 @@ fn asking(to: &Seat, expected: &[Member], line: ClosingRule) -> Ask {
 }
 
 /// The act that states `ask`.
-fn stated(ask: Ask) -> Stated {
+pub(crate) fn stated(ask: Ask) -> Stated {
     Stated::Ask(Asking::Ask(ask))
 }
 
 /// The agents' seats of `points`, each a member.
-fn members(points: &[&str]) -> Vec<Member> {
+pub(crate) fn members(points: &[&str]) -> Vec<Member> {
     points
         .iter()
         .map(|point| Member::Seat(seat("agent", point)))
@@ -342,30 +342,23 @@ fn an_ask_s_line_is_held_to_its_expected_set_alone() {
     }
 }
 
-/// An ask that a guard with a line, a gating rule or a capacity would decide stops as not built.
+/// An ask that a gating rule or a capacity would decide stops as not built.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting
-/// `agent/cy` under `one`: with the rate in force; with a clause
-/// of the charter that gates an ask on an approval; and in the capacity of a hold (§6.7; §5; §2).
+/// `agent/cy` under `one`: with a clause of the charter that gates an ask on an approval; and in
+/// the capacity of a hold (§5; §2).
 ///
 /// Expected behavior:
-/// - with the rate, it stops on the rate, with a line;
 /// - with the gating clause, it stops on an ask that a rule gates;
 /// - in a capacity, it stops on an act in a capacity it names.
 #[test]
-fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
+fn an_ask_that_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
     let ask = || {
         stated(asking(
             &seat("agent", "bo"),
             &members(&["cy"]),
             ClosingRule::One,
         ))
-    };
-    let with = |lines: &[&str], charter: Vec<Clause>| {
-        let mut world = World::new(&AGENTS, &[]);
-        world.lines = lines.iter().map(|named| line(named)).collect();
-        world.charter = charter;
-        by(&mut world, "ana", ask())
     };
     let gating = Clause {
         name: name("two eyes"),
@@ -380,11 +373,11 @@ fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
     let mut capacity = made("ana", Some(seat("agent", "ana")), "act-9", ask());
     capacity.capacity = Some(Capacity::Hold(id("hold-1")));
 
-    let rate = with(&["rate"], Vec::new());
-    let gated = with(&[], vec![gating]);
+    let mut charter = World::new(&AGENTS, &[]);
+    charter.charter = vec![gating];
+    let gated = by(&mut charter, "ana", ask());
     let in_capacity = held.decided(&capacity);
 
-    assert_eq!(rate, Err(NotBuilt("the rate, with a line")));
     assert_eq!(
         gated,
         Err(NotBuilt(

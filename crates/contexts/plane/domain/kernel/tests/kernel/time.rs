@@ -19,4 +19,4 @@ mod gated;
 mod pass;
 mod seen;
 mod together;
-mod waits;
+pub(crate) mod waits;

@@ -119,7 +119,8 @@ fn every_default_line() -> Vec<Clause> {
 ///
 /// Expected behavior:
 /// - ana's send under the fourth is refused `hops`, rule `hops`, with no values;
-/// - di's under the third passes the line and stops at the rate, which is not built;
+/// - di's under the third passes the line and the guards on messages, and stops at the caps,
+///   which are not built;
 /// - with the line on hops alone, di's is admitted, and `task-5` is stamped depth 4.
 #[test]
 fn a_send_under_the_fourth_task_is_refused_hops_and_one_under_the_third_is_not() {
@@ -132,7 +133,7 @@ fn a_send_under_the_fourth_task_is_refused_hops_and_one_under_the_third_is_not()
     let admitted = by(&mut world, "di", Stated::Send(under(3, "bo", "at")));
 
     assert_eq!(past, Ok(Err(hops())));
-    assert_eq!(at, Err(NotBuilt("the rate, with a line")));
+    assert_eq!(at, Err(NotBuilt("the caps on open tasks, with a line")));
     assert!(matches!(admitted, Ok(Ok(_))), "{admitted:?}");
     assert_eq!(depth(&world, &task(5)), Some(4));
 }

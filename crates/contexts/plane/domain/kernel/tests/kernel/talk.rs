@@ -224,7 +224,7 @@ pub fn lined(guard: &str, bound: Bound) -> Clause {
 }
 
 /// A count over a window of `seconds`.
-const fn per(count: u32, seconds: u64) -> Bound {
+pub const fn per(count: u32, seconds: u64) -> Bound {
     Bound::PerWindow {
         count,
         window: Time(seconds),

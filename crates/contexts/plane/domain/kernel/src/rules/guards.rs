@@ -7,8 +7,9 @@
 //! has the grammar's effect, or the clause of the charter that the owner's limit put for it, which
 //! replaces the grammar's (§6.7: "sets another value"); a guard whose line is set to none is no
 //! clause at all, and holds nothing. Of the guards a send meets at its admission, hops and repeats
-//! are built here: every other one with a line stops the send as not built. A send to a selection
-//! meets each guard once for each address, and the line on its size, a line like any other.
+//! are built here, and the rate, the burst and the limit for a pair in `rules::messages`: the caps
+//! with a line stop the send as not built. A send to a selection meets each guard once for each
+//! address, and the line on its size, a line like any other.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -349,14 +350,12 @@ pub fn past_hops(parent: Option<&Task>, line: u32) -> bool {
 }
 
 /// Returns why a guard in force with a line stops a send to one seat as not built, or none for
-/// the guard on hops and the repeats guard, which are built.
+/// the guard on hops, the repeats guard and the guards on messages that count what is said, which
+/// are built.
 #[must_use]
 pub const fn not_built(guard: Guard) -> Option<NotBuilt> {
     match guard {
-        Guard::Hops | Guard::Repeats => None,
-        Guard::Rate => Some(NotBuilt("the rate, with a line")),
-        Guard::Burst => Some(NotBuilt("the burst, with a line")),
-        Guard::Pair => Some(NotBuilt("the limit for a pair, with a line")),
+        Guard::Hops | Guard::Repeats | Guard::Rate | Guard::Burst | Guard::Pair => None,
         Guard::Unattended | Guard::Gated | Guard::Share => {
             Some(NotBuilt("the caps on open tasks, with a line"))
         }
@@ -378,8 +377,9 @@ pub fn repeats() -> Measure {
     measure(Guard::Repeats)
 }
 
-/// The measure over live facts a guard counts in, by its name (§1.4, §6.7).
-fn measure(guard: Guard) -> Measure {
+/// The measure a guard counts in, by its name (§1.4, §6.7): over live facts for repeats and the
+/// caps, over a window for the guards on messages that count what is said.
+pub(crate) fn measure(guard: Guard) -> Measure {
     Measure {
         name: Name(guard.name().into()),
     }

@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::act::{Act, Gated};
-use crate::shape::parties::{Author, Party};
+use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::saying::{Message, Set};
 use crate::shape::seats::{Hold, Offer, Region, Role};
 use crate::shape::task::Task;
@@ -260,6 +260,8 @@ pub enum Grouped {
     /// What a message is about: the same thing when "they are `about` the same fact, or both
     /// about none" (§6.7).
     About(Option<Id>),
+    /// A principal: the rate and the burst count "the messages one principal says" (§6.7).
+    Principal(Principal),
 }
 
 /// A number the plane keeps about the record, a declared name of a closed list, taken over live
