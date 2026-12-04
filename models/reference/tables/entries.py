@@ -74,7 +74,7 @@ def sites():
             stated += [k.arg for k in node.keywords if k.arg and k.arg not in ("due", "outcome")]   # named pairs
             stated += [n for k in node.keywords if k.arg is None for n in _splatted(k.value)]
             shown = ", ".join(stated[:bare] + ["[%s, …]" % n for n in sorted(stated[bare:])]) or "nothing"
-            if p.stem == "grants" and word in ("grant", "revoke"):
+            if p.stem == "grants" and word in ("grant", "revoke", "end"):
                 facts = ["grant" if f == "gated act" else f for f in facts]
             if word == "send" and stated[:1] == ["to"]:      # the facts it makes, added to its entry after it begins
                 facts = ["gated act"] if "waits" in stated else ["message", "task (each)", "set (under a line)"]

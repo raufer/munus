@@ -105,7 +105,7 @@ INPUTS = {
     J: ["declare_kind", "declare_clause", "enforce", "record", "override", "revoke_judge", "send", "due"],
     N: ["declare_kind", "reads", "require_from_epoch", "declare_clause", "apply_rules", "send_kind"],
     W: ["card", "send", "spend_line", "serve_notice"],
-    GR: ["grant", "revoke", "send_for", "approve"],
+    GR: ["grant", "revoke", "send_for"],
     SURF: ["take", "transfer", "send", "apply", "ask", "post", "answer", "report", "attend", "release", "refuse",
            "cancel", "amend", "assign", "revoke", "grant", "witness", "rule", "heartbeat", "pull", "cursor", "reply",
            "wake_reply", "courier", "tick", "outage", "backup", "restore", "door", "card", "show_token", "unsent"],
@@ -377,11 +377,6 @@ def to_step(mod, fn, a):
         return act("grant", a["grantor"], to=a["grantee"], acts=sorted(a["acts"]))
     if key == "grants.revoke":
         return act("revoke", a["by"], grant=a["gid"])
-    if key == "grants.approve":
-        f = {"gated": a["gid"]}
-        if a.get("witness", "distinct") != "distinct":
-            raise Unrecordable("an approval that asks the grantor's own yes: the surface's `witness` has no such form")
-        return act("witness", a["principal"], **f)
     raise Unrecordable("calls `%s`, which the recorder does not translate" % key)
 
 
@@ -478,7 +473,8 @@ def _surface_step_body(fn, a, act, s):
             return act("revoke", a["by"], a.get("as_seat"), grant=t)
         return act("revoke", a["by"], a.get("as_seat"), principal=t, since=a.get("since", 0))
     if fn == "grant":
-        return act("grant", a["grantor"], a.get("as_seat"), to=a["grantee"], acts=sorted(a["acts"]))
+        return act("grant", a["grantor"], a.get("as_seat"), to=a["grantee"], acts=sorted(a["acts"]),
+                   **({"capacity": a["capacity"]} if a.get("capacity") is not None else {}))
     if fn == "witness" and a.get("capacity") is not None:
         a = dict(a)
         cap = a.pop("capacity")
@@ -486,7 +482,8 @@ def _surface_step_body(fn, a, act, s):
         st["capacity"] = cap
         return st
     if fn == "witness":
-        if a.get("ref") is not None and a["ref"] in w.gated:
+        if a.get("ref") is not None and a.get("meter") is None and a.get("kind") is None \
+                and (a["ref"] in w.gated or a["ref"] not in w.tasks):   # an approval, of an id that names nothing too
             return act("witness", a["principal"], a.get("as_seat"), gated=a["ref"])
         if a.get("meter") is not None:
             return act("witness", a["principal"], a.get("as_seat"), cost={"task": a["ref"], "meter": a["meter"], "amount": a["amount"]})
@@ -652,8 +649,10 @@ def _line(line):
 def _gate(g):
     if g is None or g == "approval":
         return g
-    if isinstance(g, tuple) and g[0] == "approval":
+    if isinstance(g, tuple) and g[0] == "approval" and g[2:] in ((), ("distinct",)):
         return {"approval": sorted(g[1])}
+    if isinstance(g, tuple) and g[0] == "approval" and g[2:] == ("named",):
+        return {"approval": sorted(g[1]), "mode": "named"}   # §6.3: only `named` is marked
     if isinstance(g, tuple) and g[0] == "set":
         return {"after": g[1]}
     raise Unrecordable("a gate the format has no word for: %r" % (g,))

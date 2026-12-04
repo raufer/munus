@@ -64,7 +64,7 @@ def test_a_revoked_principal_loses_its_grants_and_takes_nothing_again():
     w = space()
     w, g = S.grant(w, "ana", "bo", {"send"}, as_seat=seat_of(w, "ana"))
     w = S.revoke(w, "owner", "ana")
-    assert not w.powers[g]["live"]
+    assert not S.read(w, {"grant": g})["live"]
     assert code(H.take, w, "ana", "agent", "ana") == "revoked"
 
 

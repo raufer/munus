@@ -175,8 +175,8 @@ def l1_a_copys_ending_served_to_nobody(mp):
 def p5_a_gated_act_that_passes_twice(mp):
     real = R.approve
 
-    def again(w, principal, gid):
-        w = real(w, principal, gid)
+    def again(w, principal, gid, *a, **kw):
+        w = real(w, principal, gid, *a, **kw)
         w.gated[gid]["state"] = "waiting"
         return w
     mp.setattr(R, "approve", again)
