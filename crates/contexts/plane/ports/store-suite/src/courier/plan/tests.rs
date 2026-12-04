@@ -237,23 +237,16 @@ impl Kept {
         }
         if let Some((s, about, at)) = ask.after {
             let item = (at, s, about);
-            items.retain(|one| match rule {
-                Rule::AfterHolds => *one >= item,
-                Rule::AfterItsTime => one.0 > at,
-                Rule::IdBeforeSpace => (one.0, one.2, one.1) > (at, about, s),
-                Rule::Right
-                | Rule::EachKind
-                | Rule::Later
-                | Rule::Makes
-                | Rule::Strictly
-                | Rule::Head
-                | Rule::RevisionAlone
-                | Rule::RevisionFirst
-                | Rule::NoneClears
-                | Rule::StepNoneKeeps
-                | Rule::SameIsNoMove
-                | Rule::EverySpace
-                | Rule::BeforeTime => *one > item,
+            items.retain(|one| {
+                if rule == Rule::AfterHolds {
+                    *one >= item
+                } else if rule == Rule::AfterItsTime {
+                    one.0 > at
+                } else if rule == Rule::IdBeforeSpace {
+                    (one.0, one.2, one.1) > (at, about, s)
+                } else {
+                    *one > item
+                }
             });
         }
         items.truncate(limit);
