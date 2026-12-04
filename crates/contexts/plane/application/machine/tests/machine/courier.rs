@@ -154,7 +154,7 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
 /// - `play`'s ledger never changes.
 #[test]
 fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
-    let (world, play) = two("stopped", Some(3));
+    let (world, play) = two("loop-stopped", Some(3));
     let play_before = world.ledger_in(PLAY);
     world.at(10);
 
@@ -181,7 +181,7 @@ fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
 /// - the third names no space, and says it read the list to its end.
 #[test]
 fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
-    let (world, play) = two("limited", None);
+    let (world, play) = two("loop-limited", None);
     world.at(10);
 
     let mut from: Option<Due> = None;
@@ -375,7 +375,7 @@ fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
 /// - `work`'s ledger holds cy's take and then the `end` of `task-1`.
 #[test]
 fn a_pass_whose_head_an_act_moved_decides_again_and_lands() {
-    let (world, play) = two("moved", None);
+    let (world, play) = two("loop-moved", None);
     let other = world.another();
     world.machine.store().arm(Point::Commit, move || {
         let made = crate::space::made("cy", None, "act-cy", take(agent("cy")));
