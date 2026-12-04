@@ -280,7 +280,7 @@ def test_an_approval_at_the_instant_its_act_expires_is_refused():
     w = space()
     w, g = T.send(w, "ana", ANA, BO, "needs approval", gate="approval", expires=10)
     w = H.tick(w, 10)
-    assert code(S.witness, w, "cy", ("agent", "cy"), g) == "closed"
+    assert code(S.witness, w, "owner", None, g) == "closed"
 
 
 def test_an_answer_at_the_instant_its_task_expires_is_late():

@@ -109,10 +109,10 @@ pub fn checks(
         )));
     }
     let place = region::taken(role, &take.seat);
-    let (fallen, met) = on_the_way(made, principal, role, &place, at, now, round)?;
+    let (fallen, met, own) = on_the_way(made, principal, role, &place, at, now, round)?;
     let author = match attending(made, principal, &fallen, round)? {
         Ok(author) => author,
-        Err(refusal) => return Ok(fallen.carried(refusal)),
+        Err(refusal) => return Ok(own.carried(refusal)),
     };
     let holder = match &made.seat {
         Some(as_seat) => Holder::Seat(as_seat.clone()),
@@ -122,10 +122,10 @@ pub fn checks(
     if let (Some(presented), Some(live)) = (take.incarnation, mine)
         && presented < live.generation
     {
-        return Ok(fallen.carried(refused("superseded", None)));
+        return Ok(own.carried(refused("superseded", None)));
     }
     if let Err(refusal) = taker(made, take, principal, role, round)? {
-        return Ok(fallen.carried(refusal));
+        return Ok(own.carried(refusal));
     }
     let occupying = take::occupying(role, &met, now);
     let skip = mine.map(|live| &live.id);
@@ -134,7 +134,7 @@ pub fn checks(
         if let Err(refusal) = &mut verdict.act {
             refusal.values = Values::Holders(take::met(&place, &occupying, skip));
         }
-        return Ok(fallen.carried(verdict));
+        return Ok(own.carried(verdict));
     }
     let stepped = fallen.after(at);
     let (hold, starts) = if let Some(live) = mine {
@@ -167,8 +167,12 @@ fn first_register(take: &Take, principal: &Principal) -> Role {
 }
 
 /// Returns what fell due on a take's way, on the chain at the seat it is made as and then on the
-/// holds its place meets, each hold that ended among them; and the holds its place meets as they
-/// stand after, which alone decide whether a place is free (§8.1, step 4; §8.2).
+/// holds its place meets, each hold that ended among them; the holds its place meets as they
+/// stand after, which alone decide whether a place is free (§8.1, step 4; §8.2); and what fell due
+/// on the taker's own facts, the chain and the holds of the place held as exactly what the take is
+/// made as, the seat it names or, naming none, its principal, which is all a refused take carries:
+/// the place's other holds, another seat's of the same principal among them, are what it acts on
+/// (§8.1, "Whose before what").
 ///
 /// # Errors
 ///
@@ -181,7 +185,7 @@ fn on_the_way(
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<(Fallen, Vec<Hold>), Stop> {
+) -> Result<(Fallen, Vec<Hold>, Fallen), Stop> {
     let chain = chained(made, principal, at, now, round)?;
     let met = round.need::<kind::Overlapping>(place.clone())?;
     let after = Fallen {
@@ -191,6 +195,27 @@ fn on_the_way(
         ..Fallen::default()
     };
     let at_place = due::fallen(role, met, after, at, now, round)?;
+    let taker = match &made.seat {
+        Some(as_seat) => Holder::Seat(as_seat.clone()),
+        None => Holder::Principal(principal.clone()),
+    };
+    let mut kept = chain.holds.clone();
+    kept.extend(
+        at_place
+            .holds
+            .iter()
+            .filter(|hold| match hold {
+                Hold::Live(live) => live.holder == taker,
+                Hold::Ended(ended) => ended.holder == taker,
+            })
+            .cloned(),
+    );
+    let own = Fallen {
+        due: at_place.due.clone(),
+        holds: kept,
+        returned: at_place.returned.clone(),
+        ..Fallen::default()
+    };
     let mut holds = chain.holds;
     holds.extend(at_place.holds.iter().cloned());
     let fallen = Fallen {
@@ -199,7 +224,7 @@ fn on_the_way(
         returned: at_place.returned.clone(),
         ..Fallen::default()
     };
-    Ok((fallen, at_place.holds))
+    Ok((fallen, at_place.holds, own))
 }
 
 /// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its

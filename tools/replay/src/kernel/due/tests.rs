@@ -109,12 +109,14 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
 /// Scenario: the space of `sent`, read after 40 seconds, when the task's deadline of 30 has
 /// passed and cy's lease of 50 has not, and after 60, when cy's lease has passed too; then, after
 /// 40, bo's take of the task, and after 60, dee's take of `desk/cy`, which cy's hold covers (§5;
-/// §8.1, step 4; §8.3).
+/// §8.1, step 4, and "Whose before what": a refused act commits only what fell due on its author's
+/// own facts; §8.3).
 ///
 /// Expected behavior:
 /// - after 40, the task reads as waiting and bo's seat counts it unattended;
 /// - after 60, cy's hold reads as live;
-/// - bo's take of the task is refused `closed`, after the plane's `end` of it, due at 30;
+/// - bo's take of the task is refused `closed`, and records nothing: the task's end is the plane's
+///   own step;
 /// - dee's take is admitted, after the end of cy's hold, due at 50.
 #[test]
 fn a_read_reads_each_fact_as_it_stands_and_an_act_records_what_fell_due_on_what_it_names() {
@@ -163,7 +165,7 @@ fn a_read_reads_each_fact_as_it_stands_and_an_act_records_what_fell_due_on_what_
             late,
             json!({"do": "act", "act": "take", "by": "bo", "as": "agent/bo", "task": "task-1"})
         ),
-        ("refused".to_owned(), vec![json!("end")], vec![json!(30)])
+        ("refused".to_owned(), Vec::new(), Vec::new())
     );
     assert_eq!(
         taken(

@@ -139,11 +139,11 @@ pub struct Acting<'a> {
     pub task: Task,
 }
 
-/// Returns the act's standing once it may act on an open task (§4.4, §4.5, §8.4, rule 3): a
-/// task that waits at a cap is refused `gated`; its custodian acts on it as it is; a holder of its
-/// seat, where nobody holds it, lands the take first, at the next place after `order`'s, unless
-/// one copy each refuses it; anyone else is refused `not_custodian`. `lands` says who may land the
-/// take.
+/// Returns the act's standing once it may act on an open task (§4.4, §4.5, §8.4, rule 3), whose
+/// before what state (§8.1): anyone that may not act on it is refused `not_custodian`, and only
+/// then is a task that waits at a cap refused `gated`; its custodian acts on it as it is; a holder
+/// of its seat, where nobody holds it, lands the take first, at the next place after `order`'s,
+/// unless one copy each refuses it. `lands` says who may land the take.
 ///
 /// # Errors
 ///
@@ -156,6 +156,13 @@ pub fn acting<'a>(
     order: &mut Order,
     round: &mut Round<'_>,
 ) -> Result<Result<Acting<'a>, Verdict>, Stop> {
+    match on.stands {
+        Stands::Neither => return Ok(Err(refused("not_custodian", None))),
+        Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(&on.task) != on.seat => {
+            return Ok(Err(refused("not_custodian", None)));
+        }
+        Stands::Custodian | Stands::Lands => {}
+    }
     if read::position(&on.task) == read::Position::Gated {
         return Ok(Err(refused("gated", None)));
     }
@@ -166,9 +173,6 @@ pub fn acting<'a>(
             on,
         })),
         Stands::Neither => Ok(Err(refused("not_custodian", None))),
-        Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(&on.task) != on.seat => {
-            Ok(Err(refused("not_custodian", None)))
-        }
         Stands::Lands => match take(made, &on, now, order, round)? {
             Ok((task, landed)) => Ok(Ok(Acting {
                 on,
@@ -270,10 +274,10 @@ pub fn verdict(
 }
 
 /// Makes a `take` of a task and returns its verdict (§4.4, §8.1): the checks of an act on a task;
-/// a task that has ended is refused `closed`, and one that waits at a cap `gated`; one its author
-/// does not hold the seat of `not_holder`, and one another holds `taken`; and last, one copy each
-/// (`one_copy_each`, §4.7). At an agent's seat the take moves custody and lays no duty; at a seat
-/// that parties hold it takes the task on.
+/// whose before what state, a task its author does not hold the seat of is refused `not_holder`;
+/// then a task that has ended `closed`, and one that waits at a cap `gated`; one another holds
+/// `taken`; and last, one copy each (`one_copy_each`, §4.7). At an agent's seat the take moves
+/// custody and lays no duty; at a seat that parties hold it takes the task on.
 ///
 /// # Errors
 ///
@@ -287,6 +291,9 @@ pub fn task(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if on.hold.is_none() {
+        return Ok(refused("not_holder", None));
+    }
     match read::position(&on.task) {
         read::Position::Closed => return Ok(refused("closed", None)),
         read::Position::Gated => return Ok(refused("gated", None)),
@@ -302,7 +309,6 @@ pub fn task(
                 "a take of a task its taker holds already, a repeated hand",
             )));
         }
-        Stands::Neither if on.hold.is_none() => return Ok(refused("not_holder", None)),
         Stands::Neither => return Ok(refused("taken", None)),
         Stands::Lands => {}
     }
@@ -349,8 +355,8 @@ pub fn amendment(made: &Made, id: &Id, on: &On<'_>, mut order: Order, now: Time)
 
 /// Makes a `report` on a task and returns its verdict (§4.4, §4.5): a report on work takes the
 /// task on; a completion report completes it, by `report`, and the plane's `end` follows; a
-/// completion of a task that has ended, by a party that held it, is recorded as late and counts
-/// for nothing.
+/// completion of a task that has ended, made as the seat its author held it as, is recorded as
+/// late, as that seat, and counts for nothing.
 ///
 /// # Errors
 ///
@@ -363,7 +369,7 @@ pub fn report(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let after = if report.completion && on::ever_held(&on.task, on.principal) {
+    let after = if report.completion && on::ever_held_as(&on.task, on.principal, on.seat) {
         After::Late
     } else {
         After::Refused
@@ -408,8 +414,8 @@ pub fn report(
     )
 }
 
-/// The verdict of a completion or an answer after the task ended, by a party that held it: its
-/// entry states `late`, and changes nothing (§4.5).
+/// The verdict of a completion or an answer after the task ended, made as the seat its author
+/// held it as: its entry states `late`, and changes nothing (§4.5).
 pub fn late(made: &Made, on: &On<'_>, order: &mut Order, now: Time) -> Verdict {
     let entry = stating(
         made,

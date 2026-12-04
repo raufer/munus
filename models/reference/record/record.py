@@ -64,7 +64,7 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_a_read_named_unread_is_never_stated_again",
     "test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked",
     "test_a_release_with_something_due_on_what_it_names_is_known",
-    "test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
+    "test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_walked",
     "test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked",
     "test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_walked",
     "test_a_step_beside_a_hold_past_its_term_outside_its_chain_and_its_place_is_walked_and_so_is_one_inside",
@@ -78,12 +78,12 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
     "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
     "test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked",
-    "test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat",
-    "test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
-    "test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known",
-    "test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
-    "test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
-    "test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+    "test_every_step_the_walk_gives_as_known_is_under_release",
+    "test_no_answer_that_known_can_return_is_a_clause_but_release",
+    "test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
+    "test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
+    "test_a_completion_report_made_as_another_seat_its_principal_attends_is_walked",
+    "test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_walked",
     "test_an_act_is_not_known_where_the_courier_s_pass_fails",
 ))
 
@@ -290,7 +290,8 @@ def to_step(mod, fn, a):
     if key == "door.wake_reply":
         return dict(do="reply", door=a["bid"], wake=a["ref"], answer=a["answer"])
     if key == "door.pull":
-        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a["seat"])}, turn=a["turn"],
+        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a.get("as_seat") or a["seat"])},
+                    **({"seat": s(a["seat"])} if a.get("as_seat") not in (None, a["seat"]) else {}), turn=a["turn"],
                     fetch=list(a["fetch"]) if a.get("fetch") is not None else [])
     if key == "door.release":
         return act("release", a["principal"], task=a["tid"])
@@ -391,6 +392,8 @@ def _surface_step(fn, a, act, s):
         step["id"] = a["id"]
     if fn == "witness" and "as" not in step:
         step["as"] = None                               # the surface's witness takes the seat as the call names it,
+    if step.get("do") == "act" and "as" not in step and fn != "rule":
+        step["as"] = None                               # any act as its call names its seat, none included
     return step                                         # none included: never guessed
 
 
@@ -404,8 +407,10 @@ def _surface_step_body(fn, a, act, s):
     w = CURRENT["w"]
     kw = dict(a.get("kw", {}))
     if fn == "take":
-        if a["what"] in w.tasks:
-            return act("take", a["principal"], **({"amend": a["what"]} if a.get("amend") else {"task": a["what"]}))
+        if a["what"] in w.tasks or a.get("task"):
+            step = act("take", a["principal"], **({"amend": a["what"]} if a.get("amend") else {"task": a["what"]}))
+            step["as"] = s(a["as_seat"]) if a.get("as_seat") is not None else None   # the seat its call named
+            return step
         f = {"seat": s((a["what"], a["region"]))}
         units, presenting = a.get("units", kw.get("units", 1)), a.get("presenting", kw.get("presenting"))
         if units != 1:
@@ -572,7 +577,9 @@ def _surface_step_body(fn, a, act, s):
     if fn == "heartbeat":
         return dict(do="signal", signal="heartbeat", by=a["principal"], hold=a["bid"])
     if fn == "pull":
-        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a["seat"])}, turn=a["turn"], fetch=list(a["fetch"] or []))
+        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a.get("as_seat") or a["seat"])},
+                    **({"seat": s(a["seat"])} if a.get("as_seat") not in (None, a["seat"]) else {}), turn=a["turn"],
+                    fetch=list(a["fetch"] or []))
     if fn == "cursor":
         if a.get("tid") is None:
             raise Unrecordable("a cursor for a seat's head: it moves a runtime's memory, which no read shows")

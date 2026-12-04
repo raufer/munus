@@ -131,11 +131,6 @@ def draw(rng, w, n):
 # such step is given to the replayer as known, with its clause, and never walked.
 RELEASE = ("§8.1, step 4: a release, a refuse, a cancel, an amend, a report on work and a cost apply first what is "
            "due on the fact they name and on their author's own chain, which the model does not")
-OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
-              "the text refuses and the model makes as the task's seat")
-# `known` gives it only where the task's role declares its seats as keys, as the replayer's `differs.rs` does. A seat
-# held of a role whose seats are keys no more is reached only through that role declared again, and what that does
-# to the holds that stand awaits the model.
 # The acts on a task the walk draws, by the field that names the task.
 ON_A_TASK = {"take": "task", "answer": "to", "report": "task", "release": "task", "refuse": "task"}
 
@@ -195,12 +190,6 @@ def seat_of(text):
 
 def known(w, raw):
     """The clause by which an implementation that keeps to the text answers `raw` otherwise than this model, or none."""
-    t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
-    if t is not None and isinstance(raw.get("as"), str):
-        to = t["to"]
-        if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
-                and DM.H.acts_as(w, raw["by"], to)):
-            return OTHER_SEAT
     named = unapplied(w, raw)
     if named:
         try:

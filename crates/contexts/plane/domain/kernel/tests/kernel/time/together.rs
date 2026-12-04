@@ -8,13 +8,14 @@ use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said as Turned;
 use munus_kernel::saying::task::{self, Position};
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter, Outcome, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::Principal;
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
-use munus_kernel::shape::task::{Changed, Ending, Task};
+use munus_kernel::shape::task::{Changed, Task};
 
 use crate::saying::acts::{AGENTS, bare, one, send};
 use crate::saying::world::World;
@@ -93,25 +94,105 @@ fn ends_from(world: &World, from: usize) -> Vec<(Said, Outcome, Vec<Effect>)> {
         .collect()
 }
 
-/// An act on a task whose hold ends on its way records the task's end at its deadline on the task
-/// as that hold's end gave it back.
+/// A take refused records the end of its author's own registration and gives back no task that
+/// another's hold of its place held: the task that hold's end returns is what the take acts on,
+/// left to the plane with the end (§8.1, "Whose before what").
+///
+/// Scenario: cy bound `review/space` as `agent/cy`, and took `task-1`, which ana sent there, under
+/// that binding, at 0; `agent` and `review` then each state a term of 5. At 5, when bo's
+/// registration and cy's binding have both run out, bo takes `review/space` as `agent/bo` (§3.3,
+/// rule 5; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the take is refused `not_holder`, bo's registration having ended on its way;
+/// - the plane records the end of bo's registration alone, `expired` and due at 5;
+/// - `task-1` is still in cy's hand, taken on, under a binding still live.
+#[test]
+fn a_refused_take_gives_back_no_task_that_another_s_hold_of_its_place_held() {
+    let mut world = World::new(&AGENTS, &["cy"]);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("review", "space"), Vec::new())),
+    );
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Take(Taking::Task(one())),
+    );
+    for role in ["agent", "review"] {
+        if let Some(role) = world.state.roles.get_mut(&name(role)) {
+            role.term = Some(Time(5));
+        }
+    }
+    let registration = live_hold(
+        &world,
+        &Holder::Principal(Principal(name("bo"))),
+        &seat("agent", "bo"),
+    );
+    let binding = live_hold(
+        &world,
+        &Holder::Seat(seat("agent", "cy")),
+        &seat("review", "space"),
+    );
+    world.now = Time(5);
+    let before = world.state.entries.len();
+
+    let came = world.act(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("review", "space"),
+            incarnation: None,
+        })),
+    );
+
+    assert!(
+        matches!(&came, Ok(Err(refusal)) if refusal.code == name("not_holder")),
+        "{came:?}"
+    );
+    assert_eq!(
+        ends_from(&world, before),
+        vec![(
+            bare("expired"),
+            Outcome::Applied { due: Time(5) },
+            vec![Effect::from(registration)]
+        )]
+    );
+    assert_eq!(
+        world.task(&one()).map(task::position),
+        Some(Position::Working)
+    );
+    assert_eq!(
+        live_hold(
+            &world,
+            &Holder::Seat(seat("agent", "cy")),
+            &seat("review", "space")
+        ),
+        binding
+    );
+}
+
+/// An act on a task whose hold ends on its way, refused, records the hold's end, its author's own
+/// fact, which gives the task back, and not the task's end at its deadline, which is what it acts
+/// on.
 ///
 /// Scenario: bo took `task-1` at `review/space` under his binding, and `task-2` at `agent/bo` under
 /// his registration, both at 0, each task with a deadline of 5; a role then states a term of 5. At
 /// 5 bo acts on a task whose hold is of that role: a report on `task-2` and a cost of 1 on
 /// `money` on it, where `agent` states the term; a report on `task-1`, where `review` does (§3.3,
 /// rule 5; §5; §8.1, step 4; §8.2: a hold's end comes before a task's deadline). What varies is the
-/// act and the role.
+/// act and the role. A refused act commits only what fell due on its author's own facts (§8.1,
+/// "Whose before what").
 ///
 /// Expected behavior:
 /// - the reports and the cost on `task-2` are refused `not_holder`, the report on `task-1`
 ///   `not_custodian`;
-/// - the plane records the end of the hold by its term, then the task's end at its deadline, each
-///   `expired` and due at 5;
-/// - the task is closed `expired` at 5, and its last custody ended as returned at 5, when the hold's
-///   end gave it back.
+/// - the plane records the end of the hold by its term alone, `expired` and due at 5;
+/// - the task has not closed, and its last custody ended as returned at 5, when the hold's end
+///   gave it back.
 #[test]
-fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave_it_back() {
+fn a_refused_act_on_a_task_whose_hold_ends_on_its_way_records_the_return_and_not_the_expiry() {
     let bo = || Holder::Principal(Principal(name("bo")));
     let report = |task| {
         Stated::Report(Report {
@@ -166,10 +247,7 @@ fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave
         let due = Outcome::Applied { due: Time(5) };
         assert_eq!(
             ends_from(&world, before),
-            vec![
-                (bare("expired"), due, vec![Effect::from(hold)]),
-                (bare("expired"), due, vec![Effect::from(named.clone())]),
-            ],
+            vec![(bare("expired"), due, vec![Effect::from(hold)])],
             "{stated:?}"
         );
         let standing = world.task(&named).map(|found| {
@@ -182,10 +260,7 @@ fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave
         });
         assert_eq!(
             standing,
-            Some((
-                Some((Ending::Expired, Time(5))),
-                Some((Changed::Returned, Time(5)))
-            )),
+            Some((None, Some((Changed::Returned, Time(5))))),
             "{stated:?}"
         );
     }

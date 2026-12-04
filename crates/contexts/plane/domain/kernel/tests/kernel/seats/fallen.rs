@@ -69,7 +69,8 @@ fn due(verdict: &Verdict) -> Vec<(Revision, Author, Act, Outcome, Vec<Effect>, I
 }
 
 /// What fell due on the holds a take's place meets is recorded first, and frees the place unless
-/// the role's delay keeps it; the end stays when the take is refused.
+/// the role's delay keeps it; a take refused records nothing of another's hold, which is what it
+/// acts on (§8.1, "Whose before what").
 ///
 /// Scenario: bo's registration of `agent/ana`, of one place, has run out by its lease at time 0;
 /// ana takes the seat, the answers read at revision 1, where `agent` keeps no delay, and where it
@@ -80,7 +81,7 @@ fn due(verdict: &Verdict) -> Vec<(Revision, Author, Act, Outcome, Vec<Effect>, I
 ///   under the id the plane derives, and bo's hold is put as lapsed by its lease;
 /// - with no delay, ana's take is admitted after it, at revision 3, and begins her registration
 ///   at generation 2;
-/// - with a delay, it is refused `full`, naming bo, and carries the end and the ended hold alone.
+/// - with a delay, it is refused `full`, naming bo, and carries nothing: bo's hold is not ana's.
 #[test]
 fn what_fell_due_at_the_place_comes_first_and_frees_it_unless_its_delay_keeps_it() {
     let bo = registration("bo", &seat("agent", "ana"), 1);
@@ -104,7 +105,7 @@ fn what_fell_due_at_the_place_comes_first_and_frees_it_unless_its_delay_keeps_it
         (first, &taken.holder, taken.generation),
         (&lapsed, &Holder::Principal(principal("ana")), Generation(2))
     );
-    assert_eq!(due(&kept), [end_of(&bo, 2)]);
+    assert_eq!(due(&kept), []);
     assert_eq!(
         refused(&kept),
         Some((
@@ -112,7 +113,7 @@ fn what_fell_due_at_the_place_comes_first_and_frees_it_unless_its_delay_keeps_it
             &Values::Holders(vec![Holder::Principal(principal("bo"))])
         ))
     );
-    assert_eq!(kept.facts, [lapsed]);
+    assert_eq!(kept.facts, []);
 }
 
 /// A binding whose taker's registration fell due on its way is refused `not_holder`, after the

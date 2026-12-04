@@ -63,9 +63,7 @@ def approve(w, principal, gid, witness="distinct"):
     w = w.clone()
     apply_due(w, {("principal", principal), gid})
     g = w.gated[gid]
-    if g["state"] != "waiting":
-        w.refuse("closed", state=g["state"])          # §8.1: nothing to let pass, and P5: once
-    gate = g.get("gate")
+    gate = g.get("gate")                              # §8.1: whose before what state (§5: who may see a gated act)
     witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
     if witness == "distinct" and principal in (g["principal"], g.get("for_")):
         w.refuse("not_distinct")
@@ -73,6 +71,8 @@ def approve(w, principal, gid, witness="distinct"):
         w.refuse("no_power")                          # §5: the named witnesses, or the owner where none is named
     if witness == "grantor" and principal != g.get("for_"):
         w.refuse("not_the_grantor")
+    if g["state"] != "waiting":
+        w.refuse("closed", state=g["state"])          # §8.1: nothing to let pass, and P5: once
     w.entry(principal, ("witness", gid, "approved"))
     if g.get("grant") and not _g(w)[g["grant"]]["live"]:
         g["state"] = "ended"

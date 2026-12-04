@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Turns (§4.5, §4.6): a turn belongs to the registration that pulls it, at its incarnation, and
-//! at a seat that parties hold to the puller's registration of the agent's seat that holds it; it
-//! ends by its runtime's `attend`, by its hour, or by its registration's end or new start. Its
-//! showings are counted for the line that sets a task aside, and an `attend` completes what it
-//! fetched and showed that the seat has not taken on.
+//! Turns (§4.5, §4.6): a turn belongs to the registration of the agent's seat its pull is made
+//! as, at its incarnation, and is open at every seat that registration covers; it ends by its
+//! runtime's `attend`, by its hour, or by its registration's end or new start. Its showings are
+//! counted for the line that sets a task aside, and an `attend` completes what it fetched and
+//! showed that the seat has not taken on.
 
 use alloc::vec::Vec;
 
@@ -12,7 +12,7 @@ use crate::shape::ask::Fault;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
 use crate::shape::seats::{Hold, Holder, Live, Region, Seat};
 use crate::shape::task::Acted;
-use crate::shape::turn::{By, Ended, Fetched, Open, Turn};
+use crate::shape::turn::{By, Ended, Fetched, Open, Served, Turn};
 
 /// How many showings in a row, each ended unfinished, set a task aside, by default: the line of
 /// showings (§4.5, §6.7).
@@ -50,7 +50,6 @@ pub fn key(turn: &Turn) -> (Id, Generation, Name) {
             name,
             registration,
             incarnation,
-            seat: _,
             opened: _,
             fetched: _,
         })
@@ -58,7 +57,6 @@ pub fn key(turn: &Turn) -> (Id, Generation, Name) {
             name,
             registration,
             incarnation,
-            seat: _,
             opened: _,
             fetched: _,
             ended: _,
@@ -98,14 +96,12 @@ pub fn attended(turn: Turn, at: Revision, now: Time) -> Result<Turn, Fault> {
             name,
             registration,
             incarnation,
-            seat,
             opened,
             fetched,
         }) => Ok(Turn::Ended(Ended {
             name,
             registration,
             incarnation,
-            seat,
             opened,
             fetched,
             ended: now,
@@ -223,8 +219,8 @@ impl Unpulled {
 }
 
 /// What a pull a registration makes, as it pulls, holds: its turn as it stands, where it pulled it
-/// before, and for each task it names whether it holds it in custody at the seat and the showings
-/// in a row it has.
+/// before, for each task it names whether it holds it in custody at the seat and the showings in a
+/// row it has, and the head of the seat pulled at.
 #[derive(Clone, Debug)]
 pub struct Pulling<'a> {
     /// The turn under the name, at the registration's incarnation, where it was pulled before.
@@ -232,6 +228,8 @@ pub struct Pulling<'a> {
     /// Each task named, in the order named, with whether the registration holds it in custody at
     /// the seat, and its showings in a row.
     pub fetch: Vec<(Id, bool, u32)>,
+    /// What was served to the head of the seat pulled at, in its order.
+    pub head: &'a [Served],
 }
 
 /// What a pull leaves (§4.5, §4.6): the turn at its new value, and the tasks it fetched that met
@@ -240,15 +238,16 @@ pub struct Pulling<'a> {
 pub struct Pulled {
     /// The turn, opened or added to.
     pub turn: Turn,
-    /// The tasks set aside, in the order named.
+    /// The tasks set aside, in the order of the head.
     pub aside: Vec<Id>,
 }
 
-/// Returns what a pull of the turn `name` by `registration` at `seat` leaves at `now`, the
-/// revision it saw being `at` (§4.5, §4.6), in §8.1's order: a pull that names no task is refused;
-/// one of a turn that has ended is refused; one that names a task not held is refused whole. A task
-/// the turn fetched before is not shown again; one that has met the line of showings is set aside
-/// in place of being shown; every other is fetched, and is a showing of this turn.
+/// Returns what a pull of the turn `name` by `registration` leaves at `now`, the revision it saw
+/// being `at` (§4.5, §4.6), in §8.1's order: a pull that names no task is refused; one of a turn
+/// that has ended is refused; one that names a task not held is refused whole. The tasks are
+/// taken in the order of the head, each once, whatever the order named (see [`in_head_order`]). A
+/// task the turn fetched before is not shown again; one that has met the line of showings is set
+/// aside in place of being shown; every other is fetched, and is a showing of this turn.
 ///
 /// # Errors
 ///
@@ -256,7 +255,7 @@ pub struct Pulled {
 pub fn pulled(
     pulling: &Pulling<'_>,
     (registration, incarnation): (&Id, Generation),
-    (name, seat): (&Name, &crate::shape::seats::Seat),
+    name: &Name,
     at: Revision,
     now: Time,
 ) -> Result<Pulled, Unpulled> {
@@ -268,7 +267,6 @@ pub fn pulled(
             name: name.clone(),
             registration: registration.clone(),
             incarnation,
-            seat: seat.clone(),
             opened: now,
             fetched: Vec::new(),
         },
@@ -282,7 +280,7 @@ pub fn pulled(
         return Err(Unpulled::NotHeld);
     }
     let mut aside = Vec::new();
-    for (task, _, showings) in &pulling.fetch {
+    for (task, _, showings) in in_head_order(&pulling.fetch, pulling.head) {
         if open.fetched.iter().any(|fetched| fetched.task == *task) {
             continue;
         }
@@ -301,14 +299,40 @@ pub fn pulled(
     })
 }
 
-/// A pull as its runtime sends it: with its credential, at the seat it pulls at, naming the turn
-/// and the tasks it fetches (§4.6).
+/// Returns `fetch` in the order of `head`, each task once (§4.6): by the first place at which the
+/// head served it, then, for a task it never served, after every one it did; tasks at one place
+/// by their ids.
+#[must_use]
+pub fn in_head_order<'f>(
+    fetch: &'f [(Id, bool, u32)],
+    head: &[Served],
+) -> Vec<&'f (Id, bool, u32)> {
+    let place = |task: &Id| {
+        head.iter()
+            .position(|served| served.fact == *task)
+            .unwrap_or(head.len())
+    };
+    let mut ordered: Vec<&(Id, bool, u32)> = Vec::new();
+    for named in fetch {
+        if !ordered.iter().any(|kept| kept.0 == named.0) {
+            ordered.push(named);
+        }
+    }
+    ordered.sort_by(|one, other| (place(&one.0), &one.0).cmp(&(place(&other.0), &other.0)));
+    ordered
+}
+
+/// A pull as its runtime sends it: with its credential, made as the agent's seat it names, at the
+/// seat it pulls at, naming the turn and the tasks it fetches (§4.6).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pull {
     /// The credential it is sent with.
     pub credential: crate::shape::parties::Credential,
-    /// The seat it pulls at.
+    /// The agent's seat it is made as, whose registration's the turn is.
     pub seat: crate::shape::seats::Seat,
+    /// The seat it pulls at, where its tasks are: the seat it is made as, or one that parties
+    /// hold.
+    pub at: crate::shape::seats::Seat,
     /// The turn it names.
     pub turn: Name,
     /// The tasks it fetches, in the order named.

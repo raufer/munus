@@ -357,13 +357,14 @@ def test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_end
     `agent/k2` alone, stating neither; at 600, with no pass of the courier since, eli applies the first (§5: a gated
     act expires at the time its author stated as its expiry, or else at the deadline its author stated for what it
     would open, or else after 24 hours; an `apply` of a plan that no longer waits is refused `plan_ended`, carrying
-    how it stopped waiting; §8.1, step 4: an act records first what is due on the facts it names).
+    how it stopped waiting; §8.1, step 4: an act brings up to date what it names; "Whose before what": a refused act
+    commits only what fell due on its author's own facts, and a plan's expiry is the plane's own step).
 
     Expected behavior:
     - the three plans read as expiring at 500, at 200 and at 86400;
-    - the apply at 600 is refused `plan_ended`, carrying `expired`, and the plan's expiry, due at 500, is recorded on
-      its way;
-    - the plan reads `expired`, and the space holds no task.
+    - the apply at 600 is refused `plan_ended`, carrying `expired`, and records nothing;
+    - the courier's next pass records the plan's expiry, due at 500; the plan reads `expired`, and the space holds no
+      task.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
     w = fleet(n=3)
@@ -374,9 +375,11 @@ def test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_end
     assert [S.read(w, {"gated": g})["expires"] for g in w.gated] == [500, 200, 86400]
     late = S.tick(w, 600)
     r = refused(S.apply, late, "eli", ASKER, plan["plan"])
-    assert (r.code, r.details["state"], [(brief(e), e["due"]) for e in r.world.entries[len(late.entries):]]) == \
-        ("plan_ended", "expired", [(("end", due, "expired"), 500)])
-    assert (S.read(r.world, {"gated": due})["state"], r.world.tasks) == ("expired", {})
+    assert (r.code, r.details["state"], r.world) == ("plan_ended", "expired", None)
+    passed = S.courier(late)
+    assert (brief(passed.entries[len(late.entries)]), passed.entries[len(late.entries)]["due"]) == \
+        (("end", due, "expired"), 500)
+    assert (S.read(passed, {"gated": due})["state"], passed.tasks) == ("expired", {})
 
 
 def test_a_send_to_a_selection_in_a_capacity_is_admitted_in_that_capacity():

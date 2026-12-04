@@ -94,16 +94,16 @@ pub fn bare(text: &str) -> Said {
 /// seat is refused.
 ///
 /// Scenario: ana sends `x` to bo (§4.4, §8.1). bo takes `task-1`; cy then takes it, holding
-/// neither it nor its seat; bo takes it again; then bo completes it and cy's take of it, and di's
-/// as a seat it does not attend, follow. Apart, ana sends to `review/space` and bo, which holds
-/// it, takes that task as `agent/bo`, and then ana, which holds it too, takes it.
+/// neither it nor its seat; bo takes it again; then bo completes it and bo's take of it, cy's,
+/// and di's as a seat it does not attend, follow. Apart, ana sends to `review/space` and bo, which
+/// holds it, takes that task as `agent/bo`, and then ana, which holds it too, takes it.
 ///
 /// Expected behavior:
 /// - bo's take records a `take` stating `bo`, and the task is `taken` with bo's runtime as its
 ///   custodian under bo's registration;
 /// - cy's take is refused `not_holder`, and bo's second stops as not built;
-/// - after the completion, cy's take is refused `closed`; di as `agent/cy` is refused
-///   `not_holder`;
+/// - after the completion, bo's take is refused `closed`, and cy's `not_holder`, whose before what
+///   state (§8.1); di as `agent/cy` is refused `not_holder`;
 /// - at `review/space`, bo's take is made in the capacity of that seat, and the task is `working`
 ///   with bo as the custodian at `agent/bo`; ana's is refused `taken`.
 #[test]
@@ -129,8 +129,12 @@ fn a_take_of_a_task_moves_custody_or_takes_it_on_and_is_refused_where_it_may_not
     });
     by(&mut world, "bo", completion).unwrap().unwrap();
     assert_eq!(
-        by(&mut world, "cy", Stated::Take(Taking::Task(one()))),
+        by(&mut world, "bo", Stated::Take(Taking::Task(one()))),
         Ok(Err(refusal("closed")))
+    );
+    assert_eq!(
+        by(&mut world, "cy", Stated::Take(Taking::Task(one()))),
+        Ok(Err(refusal("not_holder")))
     );
     let stranger = world.act(
         "di",
