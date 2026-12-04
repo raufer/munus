@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an ending or a cost moves of the budgets above a task (§1.5): the chain of budgets a change
-//! at one carrier reaches, each task whose budget records an overrun, and the plane's entry for
-//! each overrun.
+//! at one carrier reaches, what an ending moves on each meter with its overruns in order, each task
+//! whose budget records an overrun, and the plane's entry for each overrun.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::admit::entry::reaction;
 use crate::admit::task::Order;
-use crate::ledger::budget;
+use crate::ledger::budget::{self, Moved};
+use crate::saying::{ending, task};
 use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Carried, Entry, Fact, Id, Meter, Time};
@@ -69,6 +70,52 @@ pub fn chain(
         chain.push(next);
     }
     Ok(chain)
+}
+
+/// Returns what the end of the one `own` carries moves, on each of `meters`, in the order its send
+/// stated them: on each, the chain the ending reaches, read as `moved` leaves it (§1.5).
+///
+/// The overruns come in §1.5's order: by budget in the order the budgets were given, oldest first,
+/// and each budget's in the order its send stated its meters. Every budget a chain reaches is at
+/// or above `own`, on the one line of its parents, so the older budget is the shallower task's, and
+/// `own`'s comes last. A meter is never the outer order: two budgets passed on two meters each give
+/// the first budget's both, then the second's.
+///
+/// # Errors
+///
+/// As [`chain`]; and [`Stop::Ask`] where the task of a budget above `own` that records an overrun
+/// is not known, or [`Stop::Fault`] where the store does not keep it.
+pub fn ending(
+    own: &Id,
+    meters: &[Meter],
+    moved: &[Carried],
+    round: &mut Round<'_>,
+) -> Result<Moved, Stop> {
+    let mut step = Moved::default();
+    for meter in meters {
+        let ended = budget::ended(chain(own, meter, Reach::Ending, moved, round)?);
+        step.budgets.extend(ended.budgets);
+        step.overruns.extend(ended.overruns);
+    }
+    let mut placed = Vec::with_capacity(step.overruns.len());
+    for carried in step.overruns {
+        let (depth, stated) = if carried.carrier == *own {
+            (u32::MAX, meters.to_vec())
+        } else {
+            let Some(found) = round.need::<kind::Task>(carried.carrier.clone())? else {
+                return Err(Stop::Fault(Fault("a budget whose task is not kept")));
+            };
+            (task::history(found).stamp.depth, ending::budgeted(found))
+        };
+        let place = stated
+            .iter()
+            .position(|meter| *meter == carried.budget.meter)
+            .unwrap_or(usize::MAX);
+        placed.push(((depth, place), carried));
+    }
+    placed.sort_by_key(|(key, _)| *key);
+    step.overruns = placed.into_iter().map(|(_, carried)| carried).collect();
+    Ok(step)
 }
 
 /// Returns each task whose budget among `overruns` records an overrun, as it stands, once each:

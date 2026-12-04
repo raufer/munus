@@ -19,7 +19,6 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
-use crate::shape::seats::Seat;
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
 /// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
@@ -57,19 +56,20 @@ pub struct Named<'a> {
 pub enum NotAttending {
     /// `not_holder`, whatever the set (§2; §8.1, step 3): a cancel and an addition.
     Holder,
-    /// `not_asked` where the set is an ask and the seat is a member of its expected set, as §13's
-    /// table of the sentences that read two ways has it; `not_holder` for any other: an answer.
+    /// What the set is decides, before the seat (§8.1): `answer_a_copy` for a set of copies, and
+    /// `not_asked` for an ask, made as a member of its expected set, as no member or as no seat,
+    /// as §13's table of the sentences that read two ways has it for a member: an answer.
     Member,
 }
 
-/// Returns the code of an act made as `seat`, which its author does not attend, on `found`, as
+/// Returns the code of an act which its author does not attend the seat of, on `found`, as
 /// `not_attending` says.
-fn refused_as(not_attending: NotAttending, found: &Set, seat: Option<&Seat>) -> &'static str {
-    let asked = match not_attending {
-        NotAttending::Member => seat.is_some_and(|seat| crate::saying::ask::member(found, seat)),
-        NotAttending::Holder => false,
-    };
-    if asked { "not_asked" } else { "not_holder" }
+fn refused_as(not_attending: NotAttending, found: &Set) -> &'static str {
+    match not_attending {
+        NotAttending::Member if crate::saying::ask::asked(found).is_none() => "answer_a_copy",
+        NotAttending::Member => "not_asked",
+        NotAttending::Holder => "not_holder",
+    }
 }
 
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
@@ -101,7 +101,7 @@ pub fn named<'a, 'r: 'a>(
             let Some(found) = round.need::<kind::Set>(id.clone())? else {
                 return Ok(Err(refusal));
             };
-            let code = refused_as(not_attending, found, made.seat.as_ref());
+            let code = refused_as(not_attending, found);
             return Ok(Err(refused(code, None)));
         }
     };
@@ -113,7 +113,7 @@ pub fn named<'a, 'r: 'a>(
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
-        let code = refused_as(not_attending, &found, Some(attending.seat()));
+        let code = refused_as(not_attending, &found);
         return Ok(Err(fallen.carried(refused(code, None))));
     }
     Ok(Ok(Named {

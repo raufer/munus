@@ -8,10 +8,11 @@ mod root;
 use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
+use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
+use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::task::{Canceled, Ending, Task};
 
@@ -274,4 +275,101 @@ fn a_cost_that_passes_a_budget_above_carries_the_task_of_that_budget() {
         Ok(Err(_)) | Err(_) => false,
     };
     assert!(carried);
+}
+
+/// The overruns that one ending records follow their budgets in the order given, oldest first,
+/// and each budget's meters in the order its send stated them.
+///
+/// Scenario: ana sends bo `x` with 5 on `tokens` and 5 on `money`, stated in that order; bo takes
+/// `task-1` and, in his turn `u1`, sends cy `y` with the same budget; cy takes `task-2` and, in her
+/// turn `u2`, sends di `z` with the same. di takes `task-3` and records a cost of 9 on each meter;
+/// cy completes `task-2` while `task-3` is open; then di completes `task-3`, and what it used
+/// reaches both budgets above it, past each (§1.5).
+///
+/// Expected behavior:
+/// - di's completion records its `report`, then the plane's `end` of `task-3`;
+/// - then the overruns of `task-1` on `tokens` and on `money`, then of `task-2` on `tokens` and on
+///   `money`.
+#[test]
+fn the_overruns_of_one_ending_follow_their_budgets_in_the_order_given_then_their_meters() {
+    let meter = |named: &str| Meter(name(named));
+    let budget = || vec![(meter("tokens"), Amount(5)), (meter("money"), Amount(5))];
+    let task = |number: u8| Id(format!("task-{number}"));
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), budget())),
+    );
+    for (from, to, turn, number) in [("bo", "cy", "u1", 1), ("cy", "di", "u2", 2)] {
+        world.must(
+            from,
+            Some(seat("agent", from)),
+            Stated::Take(Taking::Task(task(number))),
+        );
+        world.pull(from, &seat("agent", from), turn, &[&task(number)]);
+        let mut part = send(&seat("agent", to), budget());
+        part.turn = Some(Said::Turn(name(turn)));
+        part.content = Digest(format!("part {number}"));
+        world.must(from, Some(seat("agent", from)), Stated::Send(part));
+    }
+    world.must(
+        "di",
+        Some(seat("agent", "di")),
+        Stated::Take(Taking::Task(task(3))),
+    );
+    for named in ["tokens", "money"] {
+        world.must(
+            "di",
+            Some(seat("agent", "di")),
+            Stated::Witness(Witnessed::Cost(Cost {
+                task: task(3),
+                meter: meter(named),
+                amount: Amount(9),
+            })),
+        );
+    }
+    let complete = |number: u8| {
+        Stated::Report(Report {
+            task: task(number),
+            completion: true,
+        })
+    };
+    world.must("cy", Some(seat("agent", "cy")), complete(2));
+
+    let verdict = world.must("di", Some(seat("agent", "di")), complete(3));
+
+    let overrun = |number: u8, named: &str| {
+        (
+            Act::Reaction(Reaction::Overrun),
+            vec![bare(named)],
+            vec![Effect::from(task(number))],
+        )
+    };
+    assert_eq!(
+        verdict
+            .entries()
+            .map(|entry| (
+                entry.act,
+                entry.declared.said.clone(),
+                entry.effects.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                Act::Report,
+                vec![bare("report")],
+                vec![Effect::from(task(3))]
+            ),
+            (
+                Act::Reaction(Reaction::End),
+                vec![bare("completed")],
+                vec![Effect::from(task(3))]
+            ),
+            overrun(1, "tokens"),
+            overrun(1, "money"),
+            overrun(2, "tokens"),
+            overrun(2, "money"),
+        ]
+    );
 }
