@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-028-unit-files, and each of `invalid` must.
+id: TEST-028-unit-files
+valid:
+  - |
+    #[test]
+    fn a_climb_is_taken_up() { assert_eq!(joined("a", "../../b"), "b"); }
+  - |
+    #[path = "../../../../../../cli/cli/tests/cli/spec.rs"]
+    mod spec;
+invalid:
+  - |
+    fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2) }
+  - |
+    fn root() -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{}", "x")) }

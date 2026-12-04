@@ -266,9 +266,15 @@ const fn within(window: Window, now: Time, since: Time) -> bool {
     }
 }
 
-/// The root of the repository.
-fn root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The floor's file, joined to the crate's folder by a written path, as each file these tests read
+/// is, of the file or of the folder that holds it, so that `verify` sees that they read it.
+fn floor_file() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+}
+
+/// The folder of the kit's vectors, joined as [`floor_file`] says.
+fn vectors() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")
 }
 
 /// How many parts the floor is replayed in, each in a test of its own, so that each takes a share
@@ -298,7 +304,7 @@ const AGREED: Agreed = Agreed {
 /// Replays the vectors of the floor whose place in `spec/passed.txt` is `part` past a multiple of
 /// [`PARTS`] on the agreeing driver, and says what it came to.
 fn agree_over(part: usize) -> Agreed {
-    let floor = std::fs::read_to_string(root().join("spec/passed.txt")).unwrap_or_default();
+    let floor = std::fs::read_to_string(floor_file()).unwrap_or_default();
     let mut agreeing = Agreeing {
         driver: KernelDriver,
         transcript: Transcript::listening(),
@@ -308,7 +314,7 @@ fn agree_over(part: usize) -> Agreed {
     };
     let mut failed = Vec::new();
     for (_, name) in floor::names(&floor).into_iter().skip(part).step_by(PARTS) {
-        let path = root().join(format!("spec/vectors/{name}.jsonl"));
+        let path = vectors().join(format!("{name}.jsonl"));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let replayed = form::read(&text).map(|read| vector(&mut agreeing, &read));
         if !matches!(replayed, Ok(Replayed::Passed { .. })) {

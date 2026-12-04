@@ -28,7 +28,7 @@ M crates/contexts/plane/domain/kernel/src/shape/mod.rs 
 === $ git ls-files -z --others --exclude-standard
 exit 0
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule: { kind: string_literal, matches: included, pattern: $PATH }\n---\nid: reads-module\nlanguage: Rust\nrule: { kind: string_literal, matches: a-module-s-path, pattern: $PATH }\n---\nid: reads-folder\nlanguage: Rust\nrule: { kind: string_literal, matches: joined-to-the-crate, pattern: $PATH }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
 exit 0
 {"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../../../../docs/spec/kernel.md\""}}},"range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
 {"file":"crates/hosts/munus/tests/munus/main.rs","metaVariables":{"single":{"PATH":{"text":"\"tests/munus/snapshots\""}}},"range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
@@ -244,14 +244,14 @@ test result: ok. 9 passed; 0 failed;
 exit 0
 
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 1
 {"file":"crates/contexts/plane/domain/kernel/src/shape/mod.rs","message":"A module of `shape` uses another folder of the kernel, and `shape` holds the nouns that every folder stands on.","note":"Move what `shape` needs into `shape`, or move the code that needs the other folder out of `shape`.","range":{"byteOffset":{"end":2972,"start":2967},"start":{"line":86}},"ruleId":"MAP-009-shape-root"}
 
 === $ git ls-tree -z --name-only 248b19edd325 -- crates/contexts/plane/domain/kernel/src/shape/mod.rs
 exit 0
 crates/contexts/plane/domain/kernel/src/shape/mod.rs 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 0
 {"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table"}}},"note":null,"range":{"byteOffset":{"end":2741,"start":2465},"start":{"line":61}},"ruleId":"docstring-test","text":"fn each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table() {\n    let table = spec::table(TEXT).unwrap();\n\n    let faults = faults(&table.rows, WORDS);\n\n    assert_eq!(table.section, \"§12\");\n    assert!(faults.is_empty(), \"{}\", faults.join(\"\\n\"));\n}"}
 {"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault"}}},"note":null,"range":{"byteOffset":{"end":4343,"start":3566},"start":{"line":85}},"ruleId":"docstring-test","text":"fn a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault() {\n    let rows: Vec<(String, String)> = [\"plane\", \"door\", \"card\"]\n        .iter()\n        .map(|word| ((*word).to_owned(), String::new()))\n        .collect();\n    let words = [\n        (\"plane\", \"Plane\"),\n        (\"door\", \"Door\"),\n        (\"door\", \"Gate\"),\n        (\"hand\", \"Hand\"),\n    ];\n\n    assert_eq!(\n        faults(&rows, &words),\n        [\n            \"`door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one that is its meaning.\",\n            \"`card` has no type in the kernel: give it one in `WORDS` of `src/shape/mod.rs`.\",\n            \"`hand`, the word of `Hand`, is not in the table of words: a word enters the specification first.\",\n        ]\n    );\n}"}
@@ -581,10 +581,10 @@ exit 0
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/base/crates/contexts/plane/domain/kernel/src/shape/mod.rs","metaVariables":{"single":{"NAME":{"text":"turn"}}},"range":{"byteOffset":{"end":1120,"start":1107},"start":{"line":27}},"ruleId":"rust-scope"}
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/base/crates/contexts/plane/domain/kernel/src/shape/mod.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":1145,"start":1135},"start":{"line":30}},"ruleId":"rust-scope"}
 
-=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 0
 
-=== $ cargo shear --offline --format json -p munus-kernel
+=== $ cargo shear --offline --format json -p munus-kernel -p replay
 exit 0
 {
   "summary": {
@@ -606,7 +606,7 @@ exit 0
 === $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
 exit 0
 
-=== $ cargo clippy -p munus-kernel --all-targets --message-format json -- -D warnings
+=== $ cargo clippy -p munus-kernel -p replay --all-targets --message-format json -- -D warnings
 exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
@@ -2103,6 +2103,37 @@ workspace = true
 
 === /r/crates/wire/src/lib.rs
 //! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/tools/replay/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay"
+version.workspace = true
+description = "Replays the conformance kit's vectors against a driver of three calls."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The kernel whose driver this tool holds (`crates/map.toml` lets `replay` import it).
+kernel.workspace = true
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+# `preserve_order` keeps an object's keys in the order the vector gives them, so
+# that the first difference inside an answer is the one the kit's own replayer
+# reports first.
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+
+# The tests hold the committed schemas to the vectors: each of the tool's own
+# vectors meets them, and the one written to break them does not. No program
+# ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
+# no feature: the schemas carry no reference to fetch.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
 
 === /r/tools/replay/src/lib.rs
 //! Replays the conformance kit's vectors against a driver of three calls.

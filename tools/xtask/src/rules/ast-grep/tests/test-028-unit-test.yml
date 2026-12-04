@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-028-unit, and each of `invalid` must.
+id: TEST-028-unit
+valid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn a_climb_is_taken_up() { assert_eq!(joined("a", "../../b"), "b"); }
+    }
+  - |
+    fn up(path: &Path) -> Option<&Path> { path.parent() }
+  - |
+    #[cfg(test)]
+    mod tests {
+        const MAP: &str = include_str!("../../../../crates/map.toml");
+    }
+invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[cfg(test)]
+    #[expect(dead_code, reason = "a reason")]
+    mod tests {
+        fn root(climb: &str) -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join(climb) }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        const MAP: &str = include_str!("../../a/../crates/map.toml");
+    }

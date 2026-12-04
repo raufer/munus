@@ -4,7 +4,8 @@
 //! each crate but the kernel, its modules to one direction, from its source
 //! ([`modules`], `MAP-011`).
 //!
-//! It reads the map ([`read`] into [`table`], checked whole by [`check`]), cargo's own
+//! It reads the map ([`read`] into [`table`], checked whole by [`check`], its tools' names
+//! against the members by [`names`]), cargo's own
 //! description of the members and of the dependencies each declares, the
 //! entries of `members` in the root `Cargo.toml`, and the crates on disk
 //! ([`workspace`]). A crate's folder gives its place ([`place`]), and each
@@ -14,7 +15,7 @@
 //! | Id | Rule |
 //! |---|---|
 //! | `MAP-001` | a crate imports only what its row and its layer may import, and in tests its context's fakes and suites too |
-//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, and their tests alone what it lists for them, while a tool with such a list has no example and no bench; no crate of the rows imports a tool |
+//! | `MAP-002` | every crate sits in a row's folder, a context's crate in a layer, a tool in `tools/` as the map lists it; a crate of the product's package is `munus-` and its folder's name, the program's (`crates/hosts/munus`) `munus` alone, a tool's its folder's name; `members` names each crate once, by its folder; the tools import only what the map lists, and their tests alone what it lists for them, another tool only there, while a tool with such a list has no example and no bench; no crate of the rows imports a tool |
 //! | `MAP-003` | `connectors` and `cli` never import a context |
 //! | `MAP-004` | `kernel` has no dependency at all, in its tests either |
 //! | `MAP-005` | `wire` and `cel` import nothing of the workspace |
@@ -33,6 +34,7 @@
 pub mod check;
 pub mod judge;
 pub mod modules;
+pub mod names;
 pub mod place;
 pub mod read;
 mod reader;
@@ -120,7 +122,18 @@ fn declared(context: &Context, system: &dyn System) -> Outcome {
         Err(faults) => return Outcome::found(faults),
     };
     match Workspace::read(context, system) {
-        Ok(workspace) => workspace.judged(&table, context, system),
+        Ok(workspace) => {
+            let words: Vec<&str> = workspace
+                .members
+                .iter()
+                .map(|member| member.word.as_str())
+                .collect();
+            let mut judged = workspace.judged(&table, context, system);
+            judged
+                .findings
+                .extend(names::unknown(&table, &text, &words));
+            judged
+        }
         Err(failed) => failed,
     }
 }

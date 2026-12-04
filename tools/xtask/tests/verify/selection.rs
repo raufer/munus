@@ -463,7 +463,7 @@ fn the_graph_is_read_once_for_a_change_of_some_crates_and_not_for_any_other() {
 const UNUSED: &str = "error: unused dependency `alpha`
   --> crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:17:1
    |
-17 | alpha = { path = \"../../../../utils/alpha\" }
+17 | alpha = { path = \"../utils/alpha\" }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: `cargo::unused_dependencies` is set to `deny` in `[lints]`
@@ -471,14 +471,14 @@ help: consider removing the dependency on `alpha`
 error: unused dependency `beta`
   --> crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:18:1
    |
-18 | beta = { path = \"../../../../utils/beta\" }
+18 | beta = { path = \"../utils/beta\" }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
 help: consider removing the dependency on `beta`
 error: unused dependency `gamma`
   --> crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:19:1
    |
-19 | gamma = { path = \"../../../../utils/gamma\" }
+19 | gamma = { path = \"../utils/gamma\" }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
 help: consider removing the dependency on `gamma`

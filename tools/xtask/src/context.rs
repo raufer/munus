@@ -82,10 +82,22 @@ impl Change {
 /// Holds one file that a crate reads from outside its own folder.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Read {
-    /// The file, from the root.
+    /// The file, or the folder whose every file it reads, from the root.
     pub path: String,
     /// The crate that reads it.
     pub package: String,
+}
+
+impl Read {
+    /// Whether the read takes the file `path`: the file it names, or a file
+    /// under the folder it names.
+    #[must_use]
+    pub fn covers(&self, path: &str) -> bool {
+        path == self.path
+            || path
+                .strip_prefix(&self.path)
+                .is_some_and(|rest| rest.starts_with('/'))
+    }
 }
 
 /// Names what is known of the files the crates read.
@@ -107,6 +119,9 @@ pub struct Package {
     /// When it may be published, what it does not state of [`STATED`];
     /// `None` when its manifest says `publish = false`.
     pub published: Option<Vec<&'static str>>,
+    /// The members its tests link, `[dependencies]` and `[dev-dependencies]`,
+    /// by name.
+    pub tests_take: Vec<String>,
 }
 
 /// What a crate that may be published states, each a key of `[package]` that
@@ -223,7 +238,15 @@ impl Context {
                 name,
                 manifest,
                 published: published(member),
+                tests_take: tests_take(member),
             });
+        }
+        let names: Vec<String> = packages
+            .iter()
+            .map(|package| package.name.clone())
+            .collect();
+        for package in &mut packages {
+            package.tests_take.retain(|name| names.contains(name));
         }
         let home = home.ok_or("no member named `xtask`")?;
         Ok(Self {
@@ -294,6 +317,31 @@ fn models(system: &dyn System, root: &Path) -> Vec<String> {
         })
         .map(|folder| relative(&folder.to_string_lossy(), root))
         .collect()
+}
+
+/// The names of what a member's `[dependencies]` and `[dev-dependencies]`
+/// declare, each once, in the manifest's order: its tests link both, and not
+/// what its build script takes. The members among them are kept by the
+/// caller.
+fn tests_take(member: &Value) -> Vec<String> {
+    let mut taken: Vec<String> = Vec::new();
+    let linked = member
+        .get("dependencies")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|dependency| {
+            dependency
+                .get("kind")
+                .is_none_or(|kind| kind.is_null() || kind.as_str() == Some("dev"))
+        })
+        .filter_map(|dependency| dependency.get("name").and_then(Value::as_str));
+    for name in linked {
+        if !taken.iter().any(|known| known == name) {
+            taken.push(name.to_owned());
+        }
+    }
+    taken
 }
 
 /// Whether a member may be published, and what of [`STATED`] it lacks: Cargo
@@ -417,6 +465,45 @@ mod tests {
 
         assert_eq!(context.packages[0].published, None);
         assert_eq!(context.packages[1].published, Some(vec!["readme"]));
+    }
+
+    /// What a member's tests take is read from its `[dependencies]` and its
+    /// `[dev-dependencies]`, each once, and only the members among them are
+    /// kept.
+    ///
+    /// Scenario: what `cargo metadata` prints for `xtask`, `munus-kernel`,
+    /// `munus-cel`, `munus-wire` and `replay-machine`, whose manifest declares
+    /// `munus-kernel` as a dependency of its library, `munus-wire` for its
+    /// build script, and for its tests `serde_json`, which is no member,
+    /// `munus-cel`, and `munus-kernel` again.
+    ///
+    /// Expected behavior:
+    /// - `replay-machine`'s tests take `munus-kernel` and `munus-cel`, in the
+    ///   order its manifest declares them, once each, and not `munus-wire`;
+    /// - `xtask`, which declares nothing, takes nothing.
+    #[test]
+    fn what_a_member_s_tests_take_is_read_from_its_dependencies_and_dev_dependencies() {
+        let text = r#"{"packages":[
+            {"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[]},
+            {"name":"munus-kernel","manifest_path":"/r/crates/kernel/Cargo.toml"},
+            {"name":"munus-cel","manifest_path":"/r/crates/cel/Cargo.toml"},
+            {"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml"},
+            {"name":"replay-machine","manifest_path":"/r/tools/replay-machine/Cargo.toml","dependencies":[
+                {"name":"munus-kernel","kind":null},
+                {"name":"munus-wire","kind":"build"},
+                {"name":"serde_json","kind":"dev"},
+                {"name":"munus-cel","kind":"dev"},
+                {"name":"munus-kernel","kind":"dev"}
+            ]}
+        ],"workspace_root":"/r","target_directory":"/r/target"}"#;
+
+        let context = Context::from_metadata(text, "cargo").expect("the metadata is whole");
+
+        assert_eq!(
+            context.packages[4].tests_take,
+            ["munus-kernel", "munus-cel"]
+        );
+        assert_eq!(context.packages[0].tests_take, Vec::<String>::new());
     }
 
     /// `cargo metadata` that holds no member `xtask` is refused.

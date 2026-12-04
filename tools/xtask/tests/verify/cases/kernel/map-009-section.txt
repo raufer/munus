@@ -28,7 +28,7 @@ M crates/contexts/plane/domain/kernel/src/seats/read.rs 
 === $ git ls-files -z --others --exclude-standard
 exit 0
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule: { kind: string_literal, matches: included, pattern: $PATH }\n---\nid: reads-module\nlanguage: Rust\nrule: { kind: string_literal, matches: a-module-s-path, pattern: $PATH }\n---\nid: reads-folder\nlanguage: Rust\nrule: { kind: string_literal, matches: joined-to-the-crate, pattern: $PATH }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
 exit 0
 {"file":"crates/hosts/munus/tests/munus/main.rs","metaVariables":{"single":{"PATH":{"text":"\"tests/munus/snapshots\""}}},"range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
 {"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../../../../docs/spec/kernel.md\""}}},"range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
@@ -244,12 +244,12 @@ test result: ok. 9 passed; 0 failed;
 exit 0
 
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 1
 {"file":"crates/contexts/plane/domain/kernel/src/seats/read.rs","message":"A section's folder uses a decider's folder, and a decider stands on the sections, never the other way.","note":"Move what the section needs into its own folder or into `shape`, and let the decider call the section.","range":{"byteOffset":{"end":1554,"start":1542},"start":{"line":43}},"ruleId":"MAP-009-sections"}
 {"file":"crates/contexts/plane/domain/kernel/src/seats/read.rs","message":"A section's folder uses a decider's folder, and a decider stands on the sections, never the other way.","note":"Move what the section needs into its own folder or into `shape`, and let the decider call the section.","range":{"byteOffset":{"end":1576,"start":1564},"start":{"line":43}},"ruleId":"MAP-009-sections"}
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 0
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","note":null,"range":{"byteOffset":{"end":6715,"start":6628},"start":{"line":196}},"ruleId":"docstring-line","text":"/// The example reads the principal, then the entry alone, then the rest in one round.\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","note":null,"range":{"byteOffset":{"end":6719,"start":6715},"start":{"line":197}},"ruleId":"docstring-line","text":"///\n"}
@@ -521,7 +521,7 @@ exit 0
 === $ git ls-tree -z --name-only 248b19edd325 -- crates/contexts/plane/domain/kernel/src/seats/read.rs
 exit 0
 crates/contexts/plane/domain/kernel/src/seats/read.rs 
-=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel tools/replay
 exit 0
 
 === $ git show 248b19edd325:./crates/contexts/plane/domain/kernel/src/seats/read.rs
@@ -533,7 +533,7 @@ exit 0
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/head/crates/contexts/plane/domain/kernel/src/seats/read.rs","range":{"byteOffset":{"end":1585,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
 {"file":"/r/target/xtask/known/07d65407b49cb8e4/base/crates/contexts/plane/domain/kernel/src/seats/read.rs","range":{"byteOffset":{"end":1509,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
 
-=== $ cargo shear --offline --format json -p munus-kernel
+=== $ cargo shear --offline --format json -p munus-kernel -p replay
 exit 0
 {
   "summary": {
@@ -555,7 +555,7 @@ exit 0
 [32mJSON report saved to /r/target/xtask/jscpd/jscpd-report.json[39m
 [90mtime: 2.01s[39m
 
-=== $ cargo clippy -p munus-kernel --all-targets --message-format json -- -D warnings
+=== $ cargo clippy -p munus-kernel -p replay --all-targets --message-format json -- -D warnings
 exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
@@ -2052,6 +2052,37 @@ workspace = true
 
 === /r/crates/wire/src/lib.rs
 //! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/tools/replay/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay"
+version.workspace = true
+description = "Replays the conformance kit's vectors against a driver of three calls."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The kernel whose driver this tool holds (`crates/map.toml` lets `replay` import it).
+kernel.workspace = true
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+# `preserve_order` keeps an object's keys in the order the vector gives them, so
+# that the first difference inside an answer is the one the kit's own replayer
+# reports first.
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+
+# The tests hold the committed schemas to the vectors: each of the tool's own
+# vectors meets them, and the one written to break them does not. No program
+# ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
+# no feature: the schemas carry no reference to fetch.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
 
 === /r/tools/replay/src/lib.rs
 //! Replays the conformance kit's vectors against a driver of three calls.
