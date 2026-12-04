@@ -15,14 +15,14 @@ use munus_kernel::shape::envelope::{Label, Said};
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Capacity, Party};
-use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
+use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::saying::{Asked, ClosingRule, Counted, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
-use crate::talk::{kinds, made, name, principal, scope, seat};
+use crate::talk::{kinds, line, made, name, principal, scope, seat};
 
 /// An ask of `content` by its author to `to`, expecting `expected`, under `line`, with no
 /// escalation, deadline, turn or budget, its default `stop`.
@@ -344,11 +344,10 @@ fn an_ask_s_line_is_held_to_its_expected_set_alone() {
 /// An ask that a guard with a line, a gating rule or a capacity would decide stops as not built.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting
-/// `agent/cy` under `one`: with the guard on hops in force; with the rate in force; with a clause
+/// `agent/cy` under `one`: with the rate in force; with a clause
 /// of the charter that gates an ask on an approval; and in the capacity of a hold (§6.7; §5; §2).
 ///
 /// Expected behavior:
-/// - with the guard on hops, it stops on the guard on hops, with a line;
 /// - with the rate, it stops on the rate, with a line;
 /// - with the gating clause, it stops on an ask that a rule gates;
 /// - in a capacity, it stops on an act in a capacity it names.
@@ -363,7 +362,7 @@ fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
     };
     let with = |lines: &[&str], charter: Vec<Clause>| {
         let mut world = World::new(&AGENTS, &[]);
-        world.lines = lines.iter().map(|line| name(line)).collect();
+        world.lines = lines.iter().map(|named| line(named)).collect();
         world.charter = charter;
         by(&mut world, "ana", ask())
     };
@@ -373,18 +372,17 @@ fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
         layer: Layer::Charter,
         modal: Modal::Must,
         rollout: RolloutState::Enforce,
-        gate: Some(Gate::Approval(Vec::new())),
+        reads: Reads::Nothing,
+        effect: Effect::Gate(Gate::Approval(Vec::new())),
     };
     let mut held = World::new(&AGENTS, &[]);
     let mut capacity = made("ana", Some(seat("agent", "ana")), "act-9", ask());
     capacity.capacity = Some(Capacity::Hold(id("hold-1")));
 
-    let hops = with(&["hops"], Vec::new());
     let rate = with(&["rate"], Vec::new());
     let gated = with(&[], vec![gating]);
     let in_capacity = held.decided(&capacity);
 
-    assert_eq!(hops, Err(NotBuilt("the guard on hops, with a line")));
     assert_eq!(rate, Err(NotBuilt("the rate, with a line")));
     assert_eq!(
         gated,

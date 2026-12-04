@@ -89,7 +89,10 @@ pub fn checks(
     if selection::repeated(&members) {
         return Ok(fallen.carried(refused("selection_repeats", None)));
     }
-    guarded(round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?)?;
+    let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
+    if let Some(refusal) = guarded(rules, None)? {
+        return Ok(fallen.carried(refusal));
+    }
     let entry = stating(
         made,
         attending.author(&InCapacity::Alone),

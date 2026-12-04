@@ -29,8 +29,9 @@ use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Grouped, Id, Measure, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::rules::Scope;
+use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Holder, Seat};
+use crate::shape::task::Task;
 
 pub mod approval;
 pub mod ask;
@@ -252,13 +253,8 @@ fn decided(
         Err(refusal) => return Ok(refusal),
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
-    for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(why) = guards::not_built(guard) {
-            return Err(Stop::NotBuilt(why));
-        }
-        if guard == Guard::Repeats && repeated(seat, send, now, round)? {
-            return Ok(refused("repeat", Some(Guard::Repeats.name())));
-        }
+    if let Some(refusal) = guarded(seat, send, parent, rules, now, round)? {
+        return Ok(refusal);
     }
     let (given, drawn) = match under::drawn(send, parent, round)? {
         Ok(drawn) => drawn,
@@ -302,6 +298,38 @@ fn decided(
     let mut verdict = opens::opened(made, send, seat, author, (parent, given, drawn), now, round)?;
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)
+}
+
+/// Returns the refusal of a send under `parent` by the guards in force among `rules`, in
+/// admission's order (§6.7, §8.1): `hops` where the task it would open is past the line, then
+/// `repeat`; none where it meets neither.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a rule that may match it and for a guard with a line that is not built;
+/// as `guards::line` for the line on hops; [`Stop::Ask`] where a count it rests on is not known.
+fn guarded(
+    seat: &Seat,
+    send: &Send,
+    parent: Option<&Task>,
+    rules: &[Clause],
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
+    for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
+        if let Some(why) = guards::not_built(guard) {
+            return Err(Stop::NotBuilt(why));
+        }
+        if guard == Guard::Hops
+            && guards::hops(rules)?.is_some_and(|line| guards::past_hops(parent, line))
+        {
+            return Ok(Some(refused("hops", Some(Guard::Hops.name()))));
+        }
+        if guard == Guard::Repeats && repeated(seat, send, now, round)? {
+            return Ok(Some(refused("repeat", Some(Guard::Repeats.name()))));
+        }
+    }
+    Ok(None)
 }
 
 /// Returns the refusal of a send to an address whose role is not declared, with the nearest

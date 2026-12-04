@@ -198,7 +198,7 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 /// changed: her agent's role states a lease that presence breaks after a silence, which the
 /// model starts counting when its courier first looks; her registration has a turn open at her
 /// seat; the rules in force hold, beside
-/// repeats, a line of hops, of the rate, of the burst, of the limit for a pair, of the cap of
+/// repeats, a line of the rate, of the burst, of the limit for a pair, of the cap of
 /// unattended tasks, of the cap of gated tasks, or of a principal's share; the rules hold a
 /// clause that is none of the grammar's guards; bo's registration has a door; or an entry is
 /// already recorded under the id. What varies is that thing.
@@ -253,7 +253,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
             send(),
             "a lease broken by presence, with a silence",
         ),
-        (guard("hops"), send(), "the guard on hops, with a line"),
         (guard("rate"), send(), "the rate, with a line"),
         (guard("burst"), send(), "the burst, with a line"),
         (

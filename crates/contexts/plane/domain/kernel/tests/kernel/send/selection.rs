@@ -19,7 +19,7 @@ use munus_kernel::shape::envelope::{Label, Said};
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Capacity, Party, Selection};
-use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
+use munus_kernel::shape::rules::{self, Clause, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::saying::{ClosingRule, Rest, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
@@ -466,7 +466,8 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
         layer: Layer::Charter,
         modal: Modal::Must,
         rollout: RolloutState::Enforce,
-        gate: Some(Gate::Approval(Vec::new())),
+        reads: Reads::Nothing,
+        effect: rules::Effect::Gate(Gate::Approval(Vec::new())),
     }];
     let gated = by(&mut world, "ana", with(|_| {}));
     world.charter = Vec::new();

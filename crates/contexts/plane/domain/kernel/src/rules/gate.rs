@@ -4,18 +4,28 @@
 //! approval makes the act wait for one, by any one of the witnesses it names, in the order of their
 //! names, or by the scope's owner where it names none.
 //!
-//! A clause that gates is no guard of the grammar, and `rules::guards::met` passes over it.
+//! A clause that gates on an approval is no guard of the grammar, and `rules::guards::met` passes
+//! over it; a cap's line, which makes a task wait at its address, is a guard's, and not read here.
 
 use alloc::vec::Vec;
 
 use crate::shape::act::Waits;
 use crate::shape::ask::NotBuilt;
-use crate::shape::rules::{Clause, Gate, Layer, RolloutState};
+use crate::shape::parties::Principal;
+use crate::shape::rules::{Clause, Effect, Gate, Layer, RolloutState};
 
-/// Returns whether any clause among `clauses` gates the act it matches.
+/// Returns whether any clause among `clauses` gates the act it matches on an approval.
 #[must_use]
 pub fn gates(clauses: &[Clause]) -> bool {
-    clauses.iter().any(|clause| clause.gate.is_some())
+    clauses.iter().any(|clause| approval(clause).is_some())
+}
+
+/// Returns the witnesses a clause gates on, where it gates the act on an approval.
+fn approval(clause: &Clause) -> Option<&[Principal]> {
+    match &clause.effect {
+        Effect::Gate(Gate::Approval(witnesses)) => Some(witnesses.as_slice()),
+        Effect::Gate(Gate::Cap) | Effect::Refuse => None,
+    }
 }
 
 /// Returns what the clauses among `clauses` make the act they match wait for (§5): none where none
@@ -30,7 +40,7 @@ pub fn gates(clauses: &[Clause]) -> bool {
 pub fn waits(clauses: &[Clause]) -> Result<Option<Waits>, NotBuilt> {
     let mut gated = None;
     for clause in clauses {
-        let Some(Gate::Approval(witnesses)) = &clause.gate else {
+        let Some(witnesses) = approval(clause) else {
             continue;
         };
         match clause.rollout {
@@ -52,7 +62,7 @@ pub fn waits(clauses: &[Clause]) -> Result<Option<Waits>, NotBuilt> {
         if gated.is_some() {
             return Err(NotBuilt("a send that more than one rule gates"));
         }
-        let mut named: Vec<_> = witnesses.clone();
+        let mut named: Vec<_> = witnesses.to_vec();
         named.sort();
         gated = Some(Waits::Approval(named));
     }

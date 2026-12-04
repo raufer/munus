@@ -36,6 +36,7 @@ use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::Principal;
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::Seat;
+use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
 
 /// Names every read an ask needs once its id is looked up: the chain at the seat it is made as, its
@@ -124,11 +125,14 @@ pub fn checks(
         return Ok(fallen.carried(refused(code, None)));
     }
     let parent = match under::turned(ask.turn.as_ref(), None, &attending, now, round)? {
-        Ok(parent) => parent.map(|parent| task::id(parent).clone()),
+        Ok(parent) => parent,
         Err(refusal) => return Ok(fallen.carried(refusal)),
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
-    guarded(rules)?;
+    if let Some(refusal) = guarded(rules, parent)? {
+        return Ok(fallen.carried(refusal));
+    }
+    let parent = parent.map(|parent| task::id(parent).clone());
     if !ask.budget.is_empty() {
         return Ok(fallen.carried(refused("budget_without_task", None)));
     }
@@ -209,16 +213,22 @@ fn opened(
 /// The guards an ask meets (§6.7): the guard on hops, and the guards on messages but repeats.
 const MET: [Guard; 4] = [Guard::Hops, Guard::Rate, Guard::Burst, Guard::Pair];
 
-/// Holds an ask to the rules in force (§6.7, §8.1): it meets the guard on hops, the rate, the burst
-/// and the limit for a pair, none of them built with a line; neither repeats nor a cap, since it
-/// opens no task.
+/// Holds an ask under `parent` to the rules in force (§6.7, §8.1): it meets the guard on hops,
+/// refused `hops` where the task it would open under its parent is past the line, then the rate,
+/// the burst and the limit for a pair, none of them built with a line; neither repeats nor a cap,
+/// since it opens no task. Returns its refusal, or none.
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a guard it meets with a line, a rule that may match it, and a rule that
-/// gates it.
-pub fn guarded(rules: &[Clause]) -> Result<(), Stop> {
+/// [`Stop::NotBuilt`] for a guard on messages it meets with a line, a rule that may match it, and a
+/// rule that gates it; as `guards::line` for the line on hops.
+pub fn guarded(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, Stop> {
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
+        if guard == Guard::Hops
+            && guards::hops(rules)?.is_some_and(|line| guards::past_hops(parent, line))
+        {
+            return Ok(Some(refused("hops", Some(Guard::Hops.name()))));
+        }
         if let Some(why) = MET
             .contains(&guard)
             .then(|| guards::not_built(guard))
@@ -232,5 +242,5 @@ pub fn guarded(rules: &[Clause]) -> Result<(), Stop> {
             "an ask that a rule gates, which waits as a gated act",
         )));
     }
-    Ok(())
+    Ok(None)
 }
