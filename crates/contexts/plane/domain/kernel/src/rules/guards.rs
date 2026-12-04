@@ -210,7 +210,8 @@ const fn shape_of(bound: &Bound) -> Shape {
 }
 
 /// Returns the line of `guard` in force among `clauses`: none where no clause names it, and else
-/// the line of the one clause of the grammar that does.
+/// the line of the one clause of the grammar that does. A clause that gates the act on an
+/// approval is no line, whatever its name, as [`met`] leaves it out: `rules::gate` reads it (§5).
 ///
 /// # Errors
 ///
@@ -226,6 +227,7 @@ pub fn line(clauses: &[Clause], guard: Guard) -> Result<Option<&Line>, Stop> {
     for clause in clauses
         .iter()
         .filter(|clause| Guard::of(clause) == Some(guard))
+        .filter(|clause| !matches!(clause.effect, Effect::Gate(Gate::Approval(_))))
     {
         let Reads::Line(line) = &clause.reads else {
             return Err(Stop::Fault(Fault("a guard's clause that reads no line")));
