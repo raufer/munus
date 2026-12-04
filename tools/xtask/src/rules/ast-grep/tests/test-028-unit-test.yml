@@ -3,6 +3,17 @@
 id: TEST-028-unit
 valid:
   - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn none_is_no_turn() {
+            assert_eq!(super::parent(None, None, Time(0)), Err(Refused::NoSuchTurn));
+            assert!(saying::parent(None).is_err());
+            assert!(crate::under::parent(None).is_none());
+            assert!(nodes.iter().map(Node::parent).all(|parent| parent.is_none()));
+        }
+    }
+  - |
     #[cfg_attr(unix, path = "sys/unix.rs")]
     mod sys;
   - |
@@ -50,6 +61,18 @@ valid:
     #[path = "sys/unix.rs"]
     mod unix;
 invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn up() { assert!(Some(here()).and_then(Path::parent).is_some()); }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn up() { assert!(Some(here()).and_then(<std::path::Path as AsRef<Path>>::parent).is_some()); }
+    }
   - |
     #![cfg(test)]
 
