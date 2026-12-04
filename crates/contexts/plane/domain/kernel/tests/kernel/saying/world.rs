@@ -331,6 +331,7 @@ impl World {
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];
                 lines.extend(self.lines.iter().cloned());
+                lines.extend(munus_kernel::ledger::state::clauses(state, &key.0).cloned());
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }

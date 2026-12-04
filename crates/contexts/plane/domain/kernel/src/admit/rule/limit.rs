@@ -57,8 +57,10 @@ pub fn checks(
                 "a line of §6.7 that the edge read no value for",
             )));
         };
-        if lines[..k].iter().any(|before| before.name() == name) {
-            return Err(Stop::NotBuilt(NotBuilt("a limit that names one line twice")));
+        if lines.iter().take(k).any(|before| before.name() == name) {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "a limit that names one line twice",
+            )));
         }
         let guard = Guard::named(&name.0).ok_or(Stop::Fault(Fault("a name checked above")))?;
         let (Some(shape), Some(effect)) = (guards::shape(guard), guards::effect(guard)) else {
@@ -81,5 +83,10 @@ pub fn checks(
             effect,
         }));
     }
-    Ok(admitted(entry(made, author, at, now, &[]), facts, Vec::new(), None))
+    Ok(admitted(
+        entry(made, author, at, now, &[]),
+        facts,
+        Vec::new(),
+        None,
+    ))
 }

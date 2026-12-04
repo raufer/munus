@@ -26,8 +26,8 @@ use crate::talk::{
 mod ask;
 mod budget;
 mod copies;
-mod hops;
-mod selection;
+pub(crate) mod hops;
+pub(crate) mod selection;
 
 /// ana's send to bo, under the id `s1`.
 pub fn send() -> munus_kernel::acts::Made {

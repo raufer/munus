@@ -63,7 +63,9 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     }
     let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
-    opened(send, rules, opens, round);
+    if opens {
+        opened(send, rules, round);
+    }
     gated::reads(rules, round);
     for to in apart(&send.to, rules) {
         round.read::<kind::Measure>(repeats(seat, to, send, now));
@@ -135,11 +137,11 @@ fn roles(send: &Send, round: &mut Round<'_>) -> bool {
     opens
 }
 
-/// Names, where its roles let a send open its tasks and its shape names an address under `rules`,
-/// the id of each task past the first, the id of its set where it states a line, and a
+/// Names, for a send whose roles let it open its tasks, where its shape names an address under
+/// `rules`, the id of each task past the first, the id of its set where it states a line, and a
 /// selection's digest.
-fn opened(send: &Send, rules: Option<&Vec<Clause>>, opens: bool, round: &mut Round<'_>) {
-    if !opens || apart(&send.to, rules).is_empty() {
+fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
+    if apart(&send.to, rules).is_empty() {
         return;
     }
     for n in 2..=said::tasks(send) {

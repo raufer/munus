@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `rule` that declares a role, by the scope's owner (§3.2, §8.1): its rounds, the role it
-//! declares, its refusal, and each check it meets that is not built.
+//! declares, its refusal, and each check it meets that is not built; and, in `limit`, a `rule`
+//! that sets lines of §6.7.
+
+mod limit;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Made, Stated};

@@ -64,9 +64,14 @@ pub fn checks(
     }
     let owns = owner.as_ref() == Some(principal);
     match rule {
-        Rule::Role { name, declaration } => {
-            role(made, (name, declaration), (author, owns), principal, now, round)
-        }
+        Rule::Role { name, declaration } => role(
+            made,
+            (name, declaration),
+            (author, owns),
+            principal,
+            now,
+            round,
+        ),
         Rule::Limit { lines } => {
             let at = *round.need::<kind::Revision>(())?;
             Ok(limit::checks(made, lines, (author, owns), at, now)?)

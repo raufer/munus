@@ -14,20 +14,21 @@ fn layered(clause: Clause, layer: Layer) -> Clause {
     Clause { layer, ..clause }
 }
 
-/// The line on hops is the one clause of the grammar of its shape and effect; two such clauses,
-/// one of an owner's layer, one of another shape or one of another effect each fault or stop.
+/// The line on hops is the one clause of the grammar of its shape and effect, or the charter's
+/// beside it; two clauses of the grammar, one of another shape or one of another effect each fault
+/// or stop.
 ///
 /// Scenario: the line on hops read from: the default clause; that clause twice; a clause of
 /// `hops` that reads a length of a day; one that gates on a cap; one that reads nothing; the
-/// default clause beside a clause of the charter of the same name (§6.2, §6.7); and the rules with
-/// no clause of `hops`.
+/// default clause beside a clause of the charter of the same name at 1, in either order (§6.2,
+/// §6.7: the owner "sets another value"); and the rules with no clause of `hops`.
 ///
 /// Expected behavior:
 /// - the default clause gives a count of 4;
 /// - two clauses of the grammar stop as two lines of one layer;
 /// - the length and the cap each fault, as another shape and as an effect not the grammar's;
 /// - the clause that reads nothing faults;
-/// - the charter's clause stops as an owner's line;
+/// - beside the default clause, in either order, the charter's clause gives its count of 1;
 /// - with no clause, there is no line, and no count on hops.
 #[test]
 fn the_line_on_hops_is_one_clause_of_the_grammar_of_its_shape_and_effect() {
@@ -41,7 +42,7 @@ fn the_line_on_hops_is_one_clause_of_the_grammar_of_its_shape_and_effect() {
         reads: Reads::Nothing,
         ..line("hops")
     };
-    let charter = layered(line("hops"), Layer::Charter);
+    let charter = layered(lined("hops", Bound::Count(1)), Layer::Charter);
 
     assert_eq!(
         read(&[line("hops")]),
@@ -73,13 +74,93 @@ fn the_line_on_hops_is_one_clause_of_the_grammar_of_its_shape_and_effect() {
         Err(Stop::Fault(Fault("a guard's clause that reads no line")))
     );
     assert_eq!(
-        read(&[line("hops"), charter]),
-        Err(Stop::NotBuilt(NotBuilt(
-            "an owner's line for a guard of §6.7"
-        )))
+        (
+            read(&[line("hops"), charter.clone()]),
+            read(&[charter, line("hops")])
+        ),
+        (
+            Ok(Some(Line {
+                bound: Bound::Count(1)
+            })),
+            Ok(Some(Line {
+                bound: Bound::Count(1)
+            }))
+        )
     );
     assert_eq!(read(&[line("repeats")]), Ok(None));
     assert_eq!(guards::hops(&[line("repeats")]), Ok(None));
+}
+
+/// An owner's clause for hops is read by its layer before what it reads: a clause of the
+/// conventions or the commitments stops whatever it holds, an owner's clause that is no line at the
+/// grammar's effect stops as another kind of statement, and only a line of another shape faults.
+///
+/// Scenario: the line on hops read from: the charter's clause at 1 alone; that clause twice; a
+/// clause of the charter that reads nothing; one that reads a line of 1 and gates on a cap; one
+/// that reads a length of a day; the default clause in the conventions; and a clause of the
+/// commitments that reads nothing (§6.2: an owner's statements; §6.7).
+///
+/// Expected behavior:
+/// - the charter's clause alone gives its count of 1, and twice stops as two lines of one layer;
+/// - the charter's clause that reads nothing, and the one that gates on a cap, stop as an owner's
+///   clause that is no line at the grammar's effect, where the grammar's such clause faults;
+/// - the charter's length faults as a line of another shape;
+/// - the clause of the conventions, and the one of the commitments that reads nothing, stop as a
+///   clause in those layers, before what they read.
+#[test]
+fn an_owner_s_clause_for_hops_is_read_by_its_layer_before_what_it_reads() {
+    let read = |clauses: &[Clause]| guards::line(clauses, Guard::Hops).map(Option::<&Line>::cloned);
+    let charter = layered(lined("hops", Bound::Count(1)), Layer::Charter);
+    let owners = Err(Stop::NotBuilt(NotBuilt(
+        "an owner's clause for a guard of §6.7 that is no line at the grammar's effect",
+    )));
+    let layers = Err(Stop::NotBuilt(NotBuilt(
+        "a clause for a guard of §6.7 in the conventions or the commitments",
+    )));
+
+    assert_eq!(
+        read(core::slice::from_ref(&charter)),
+        Ok(Some(Line {
+            bound: Bound::Count(1)
+        }))
+    );
+    assert_eq!(
+        read(&[charter.clone(), charter.clone()]),
+        Err(Stop::NotBuilt(NotBuilt(
+            "two lines of one layer for one guard"
+        )))
+    );
+    assert_eq!(
+        read(&[Clause {
+            reads: Reads::Nothing,
+            ..charter.clone()
+        }]),
+        owners
+    );
+    assert_eq!(
+        read(&[Clause {
+            effect: Effect::Gate(Gate::Cap),
+            ..charter.clone()
+        }]),
+        owners
+    );
+    assert_eq!(
+        read(&[layered(
+            lined("hops", Bound::Length(Time(86_400))),
+            Layer::Charter
+        )]),
+        Err(Stop::Fault(Fault(
+            "a guard's line of another shape than its own"
+        )))
+    );
+    assert_eq!(read(&[layered(line("hops"), Layer::Conventions)]), layers);
+    assert_eq!(
+        read(&[Clause {
+            reads: Reads::Nothing,
+            ..layered(line("hops"), Layer::Commitments)
+        }]),
+        layers
+    );
 }
 
 /// A clause named for hops that gates the act on an approval is no line: the line read beside it
