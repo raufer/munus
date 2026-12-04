@@ -4,6 +4,9 @@
 //! whose head moved before its commit, decided again; and a hold whose role an amendment changed,
 //! due by the role as amended.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
 use kernel::shape::ledger::{Id, Outcome, Time};
@@ -230,6 +233,38 @@ fn a_pass_another_writer_s_pass_beat_decides_again_and_records_nothing_twice() {
     let came = world.react();
 
     assert_eq!(came, Ok(Pass::Quiet));
+    let ends = (world.ledger().iter())
+        .filter(|entry| entry.id.0.starts_with("end:task-1"))
+        .count();
+    assert_eq!(ends, 1);
+}
+
+/// A pass reads nothing between the reads its decision rests on and its commit, so its commit
+/// holds the head those reads were made at, and a writer that comes in after them moves it.
+///
+/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; the courier passes at 6, with another
+/// machine's pass on the same store armed to come in before the pass's fifth read; the pass makes
+/// four, for its decision and for its step's keys (§8.2; §9, clause 3).
+///
+/// Expected behavior:
+/// - the pass lands, and the other writer never comes in;
+/// - the ledger holds the `end` of `task-1` once.
+#[test]
+fn a_pass_reads_nothing_between_its_decision_and_its_commit() {
+    let world = sent("pass-read-once", declare());
+    let other = world.another();
+    let came_in = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&came_in);
+    world.machine.store().arm(Point::Read(4), move || {
+        flag.store(true, Ordering::SeqCst);
+        assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
+    });
+    world.at(6);
+
+    let came = world.react();
+
+    assert!(matches!(came, Ok(Pass::Landed { .. })), "{came:?}");
+    assert!(!came_in.load(Ordering::SeqCst));
     let ends = (world.ledger().iter())
         .filter(|entry| entry.id.0.starts_with("end:task-1"))
         .count();
