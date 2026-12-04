@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The measures (§1.4): the closed list as summaries that combine, which window holds an entry,
-//! and the read of one group of a measure over a window.
+//! The measures (§1.4): the closed list as summaries that combine, which window holds an entry or
+//! a fact, the read of one group of a measure over a window, and the count of one group of a
+//! measure over live facts.
 //!
 //! A summary is what a measure holds over a run of entries or facts. Two runs joined, the earlier
 //! first, have the summary of the two combined, and the empty summary changes nothing it is
 //! combined with: that is each measure's law. A measure over a window is appended to by verdicts,
 //! one amount for each group a step moves, and read as the sum of what the window holds. A
-//! measure over live facts is kept by an index, which counts the facts it selects; no verdict
-//! appends to it.
+//! measure over live facts is kept by an index, which counts the facts it selects by their keys
+//! (`ledger::keys`); no verdict appends to it. Its window is [`within`], which every store and
+//! the replayer read by, so that the rule is said once.
 
 use alloc::collections::BTreeSet;
 
-use crate::shape::ledger::{Time, Window};
+use crate::shape::ledger::{Grouped, Id, Keys, Measure, Time, Window};
 use crate::shape::parties::Principal;
 
 /// A kind of measure, one of §1.4's closed list.
@@ -238,11 +240,45 @@ pub fn folded<'a>(kind: Kind, parts: impl IntoIterator<Item = &'a Summary>) -> O
 /// counts what was recorded up to the time it is read at.
 #[must_use]
 pub const fn holds(window: Window, now: Time, at: Time) -> bool {
-    at.0 <= now.0
-        && match window {
-            Window::Rolling(length) => at.0.saturating_add(length.0) > now.0,
-            Window::Fixed { from, to } => at.0 >= from.0 && at.0 < to.0,
-        }
+    at.0 <= now.0 && within(window, now, at)
+}
+
+/// Returns whether a fact that began to count at `since` counts in `window`, read at `now`, as
+/// the reference model counts a measure over live facts: a rolling window holds what began less
+/// than its length before `now`, and a fixed one what began from its start and before its end.
+/// Neither is bounded at `now`: a fact that began after it counts, as the model counts it
+/// (`models/reference/kernel/tasks.py`, `_repeats`: `t["opened"] > w.now - window`). That is
+/// where it differs from [`holds`], which a measure over a window reads.
+#[must_use]
+pub const fn within(window: Window, now: Time, since: Time) -> bool {
+    match window {
+        Window::Rolling(length) => since.0.saturating_add(length.0) > now.0,
+        Window::Fixed { from, to } => since.0 >= from.0 && since.0 < to.0,
+    }
+}
+
+/// Returns the count of one group of a measure over live facts at `now` (§1.4): how many ids the
+/// facts of `keyed`, each by its id and its keys, count once in the group, each where `window`
+/// holds the time it began to count ([`within`]), and every one where no window is given. What
+/// the fact `without` counts is left out, and another fact that counts the same id still counts
+/// it.
+#[must_use]
+pub fn counted<'k>(
+    keyed: impl IntoIterator<Item = (&'k Id, &'k Keys)>,
+    (measure, group): (&Measure, &[Grouped]),
+    window: Option<Window>,
+    now: Time,
+    without: Option<&Id>,
+) -> usize {
+    keyed
+        .into_iter()
+        .filter(|(id, _)| Some(*id) != without)
+        .flat_map(|(_, keys)| keys.counts.iter())
+        .filter(|counts| counts.measure == *measure && counts.group == group)
+        .filter(|counts| window.is_none_or(|window| within(window, now, counts.since)))
+        .map(|counts| &counts.once)
+        .collect::<BTreeSet<&Id>>()
+        .len()
 }
 
 /// Returns the sum of the amounts appended to one group of a measure, each at the time of its

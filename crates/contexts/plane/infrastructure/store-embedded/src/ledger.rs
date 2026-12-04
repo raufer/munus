@@ -20,8 +20,8 @@
 //! index on the space and the region, so it costs the facts begun there and never every fact; and
 //! when the last work under a hold came. So is the read of one group of a measure over live facts,
 //! which reads what counts in the group and holds each to the window as the reference model holds
-//! it, by `kept::count`, the port's: a fact that began after the time read counts, as the model
-//! counts it, which the kernel's `ledger::measure::holds` for a measure over a window does not.
+//! it, by the kernel's `ledger::measure::within`: a fact that began after the time read counts, as
+//! the model counts it, which `ledger::measure::holds` for a measure over a window does not.
 
 use std::collections::BTreeSet;
 
@@ -30,7 +30,7 @@ use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Space, Time, Window}
 use kernel::shape::seats::{Region, Seat};
 use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
-use store::kept::{count, cover as kept_cover, form};
+use store::kept::{cover as kept_cover, form};
 use store::{
     Begun, By, Commit, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work,
 };
@@ -248,7 +248,7 @@ fn worked(connection: &mut Connection, space: &Space, hold: &Id) -> Result<Work,
 }
 
 /// Reads how many ids count in one group of a measure over live facts, those whose time the window
-/// holds at `now` as the reference model holds it (`kept::count`), what one fact counts left out.
+/// holds at `now` as the reference model holds it (`measure::within`), what one fact counts left out.
 fn counted(
     connection: &mut Connection,
     space: &Space,
@@ -277,7 +277,7 @@ fn counted(
     let mut ids = BTreeSet::new();
     for (once, since, fact) in stated {
         let since = Time(keys::natural(since)?);
-        let inside = window.is_none_or(|window| count::within(window, now, since));
+        let inside = window.is_none_or(|window| measure::within(window, now, since));
         if inside && without.is_none_or(|without| without.0 != fact) {
             ids.insert(once);
         }
