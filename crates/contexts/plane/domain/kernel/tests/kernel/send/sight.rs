@@ -339,7 +339,10 @@ fn recorded(world: &World, before: usize) -> Vec<(Said, Vec<Id>)> {
     world.state.entries[before..]
         .iter()
         .map(|entry| {
-            let named = entry.effects.iter().map(|effect: &Effect| effect.fact.clone());
+            let named = entry
+                .effects
+                .iter()
+                .map(|effect: &Effect| effect.fact.clone());
             (entry.declared.said[0].clone(), named.collect())
         })
         .collect()
@@ -448,7 +451,10 @@ fn every_hold_sight_rests_on_ends_in_the_order_of_the_takes() {
     let mut world = regions();
     let b = bound(&mut world, "b");
     let a = bound(&mut world, "a");
-    let set = selection(&mut world, vec![seat("review", "a/x"), seat("review", "b/x")]);
+    let set = selection(
+        &mut world,
+        vec![seat("review", "a/x"), seat("review", "b/x")],
+    );
     world.now = Time(150);
     let before = world.state.entries.len();
 
@@ -508,7 +514,10 @@ fn the_holds_sight_brings_due_end_in_the_order_of_the_takes_however_they_are_ans
     let mut world = regions();
     let b = bound(&mut world, "b");
     let a = bound(&mut world, "a");
-    let set = selection(&mut world, vec![seat("review", "a/x"), seat("review", "b/x")]);
+    let set = selection(
+        &mut world,
+        vec![seat("review", "a/x"), seat("review", "b/x")],
+    );
     world.now = Time(150);
     let act = made(
         "bo",
@@ -542,7 +551,13 @@ fn the_holds_sight_brings_due_end_in_the_order_of_the_takes_however_they_are_ans
     }
 
     let ends: Vec<Vec<Id>> = (verdict.expect("a verdict").due.iter())
-        .map(|entry| entry.effects.iter().map(|effect| effect.fact.clone()).collect())
+        .map(|entry| {
+            entry
+                .effects
+                .iter()
+                .map(|effect| effect.fact.clone())
+                .collect()
+        })
         .collect();
     assert_eq!(ends, vec![vec![b], vec![a]]);
 }

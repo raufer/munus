@@ -63,8 +63,17 @@ impl Seer<'_> {
     ///
     /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a hold of a role
     /// that is not declared.
-    fn bring(&self, seats: &[&Seat], fallen: &mut Fallen, round: &mut Round<'_>) -> Result<(), Stop> {
-        let others: Vec<&Seat> = seats.iter().copied().filter(|of| *of != self.seat).collect();
+    fn bring(
+        &self,
+        seats: &[&Seat],
+        fallen: &mut Fallen,
+        round: &mut Round<'_>,
+    ) -> Result<(), Stop> {
+        let others: Vec<&Seat> = seats
+            .iter()
+            .copied()
+            .filter(|of| *of != self.seat)
+            .collect();
         if others.is_empty() {
             return Ok(());
         }

@@ -30,7 +30,9 @@ pub fn covering<'r>(
         Hold::Live(live) => live.holder != holder,
         Hold::Ended(_) => false,
     }) {
-        return Err(Stop::Fault(Fault("a hold answered as a seat's that another holds")));
+        return Err(Stop::Fault(Fault(
+            "a hold answered as a seat's that another holds",
+        )));
     }
     let mut lives: Vec<&'r Live> = held
         .iter()

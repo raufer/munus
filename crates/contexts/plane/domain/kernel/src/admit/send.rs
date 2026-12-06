@@ -192,7 +192,7 @@ pub fn checks(
     let sight = match (&send.about, &send.to) {
         (Some(about), Addressed::Seat(to)) => {
             match joined::checks(made, send, to, about, principal, now, round)? {
-                joined::Decided::Verdict(decided) => return Ok(decided),
+                joined::Decided::Verdict(decided) => return Ok(*decided),
                 joined::Decided::Opens(fallen) => Some(fallen),
             }
         }
@@ -330,7 +330,7 @@ fn decided(
     let author = acting.author(&lent);
     let at = fallen.after(*round.need::<kind::Revision>(())?);
     let under = (parent, given, drawn);
-    let mut verdict = opens::opened(made, send, seat, author, under, at, now, round)?;
+    let mut verdict = opens::opened(made, send, seat, author, under, (at, now), round)?;
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

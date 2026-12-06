@@ -112,8 +112,7 @@ pub fn opened(
     seat: &Seat,
     author: Author,
     (parent, given, drawn): Under<'_>,
-    at: Bookmark,
-    now: Time,
+    (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
