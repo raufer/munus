@@ -33,7 +33,7 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
         if crate::saying::ask::asked(found).is_none() {
             round.read::<kind::Copies>(owing::root(found).clone());
         } else {
-            crate::admit::send::sight::reads(made, principal, &found.clone(), round);
+            crate::admit::send::sight::reads(made, &found.clone(), round);
         }
     }
 }

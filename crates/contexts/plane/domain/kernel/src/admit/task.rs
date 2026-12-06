@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What every act on a task shares (§4.4, §4.5, §8.1): the seat it is made as, attended; what
-//! falls due on its chain, on the binding of the task's seat it holds and on the task, recorded
+//! falls due on its chain, on every hold of the task's seat it holds and on the task, recorded
 //! first and in that order (step 4; §8.2); the hold of the task's seat its author holds, its
-//! registration at an agent's seat or the binding its seat holds of a seat that parties hold,
+//! registration at an agent's seat or a binding its seat holds of a seat that parties hold, one
+//! that survives what fell due,
 //! with the work an act under that hold keeps (§3.2); how it stands to the task; its
 //! author, in the capacity of the task's seat where that is another; and what an ending moves,
 //! with the plane's entries that follow it.
@@ -15,7 +16,6 @@ use crate::admit::due;
 use crate::admit::entry::{reaction, refused};
 use crate::ledger::order::next;
 use crate::parties::acting::{self, Attending};
-use crate::parties::capacity::{self, InCapacity};
 use crate::saying::ending;
 use crate::saying::on::{self, Stands};
 use crate::saying::task;
@@ -30,6 +30,7 @@ use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
 pub mod budgets;
+pub mod covered;
 pub mod fallen;
 pub mod holding;
 pub mod set;
@@ -67,7 +68,8 @@ pub struct On<'a> {
 /// it is made as, its role and what falls due on its registration, the task and the revision; and
 /// once the task is known, the copies its message opened where nobody holds it, for a take the act
 /// may land (§4.7), what a copy under a line needs of its set, and, where its seat is another, the
-/// chain in the capacity of that seat, its role, and what falls due on the binding found there.
+/// holds of the seat it is made as, the task seat's role, and what falls due on each hold among
+/// them that covers the task's seat.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -89,19 +91,23 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
     {
         let to = task::to(found).clone();
         let role = round.read::<kind::Role>(to.role.clone());
-        let chain =
-            round.read::<kind::Chain>((principal.clone(), seat.clone(), Some(Capacity::Seat(to))));
-        if let (Some(Some(role)), Some(Some(chain))) = (role, chain)
-            && let Some(binding) = &chain.binding
-        {
-            due::reads(role, &[Hold::Live(binding.clone())], round);
+        let held = round.read::<kind::Held>(seat.clone());
+        if let (Some(Some(role)), Some(held)) = (role, held) {
+            let covering: Vec<Hold> = (held.iter())
+                .filter(|hold| match hold {
+                    Hold::Live(live) => crate::seats::region::covers(&live.region, &to),
+                    Hold::Ended(_) => false,
+                })
+                .cloned()
+                .collect();
+            due::reads(role, &covering, round);
         }
     }
 }
 
 /// Makes the checks every act on the task `id` shares, in §8.1's order, and returns what it finds,
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
-/// due on the author's registration, on the binding of the task's seat among its chain and on the
+/// due on the author's registration, on every hold of the task's seat its seat holds and on the
 /// task, in that order (step 4; §8.2), an author whose registration ended on the way refused
 /// `not_holder` with those ends and the task's own; and the hold of the task's seat, its author's
 /// registration or a binding still live, with the work an act under it keeps.
@@ -139,16 +145,12 @@ pub fn on<'a, 'r: 'a>(
             Some(work::kept(role, registration, now)),
         )
     } else {
-        match bound(principal, seat, &to, round)? {
+        let lives = covered::covering(seat, &[&to], round)?;
+        fallen = covered::brought(&lives, fallen, at, now, round)?;
+        match covered::chosen(&lives, &to, &fallen) {
             Some(binding) => {
                 let role = declared(&to, round)?;
-                let bound = [Hold::Live(binding.clone())];
-                fallen = due::fallen(role, &bound, fallen, at, now, round)?;
-                if fallen.ended(&binding.id) {
-                    (None, None)
-                } else {
-                    (Some(binding), Some(work::kept(role, binding, now)))
-                }
+                (Some(binding), Some(work::kept(role, binding, now)))
             }
             None => (None, None),
         }
@@ -245,39 +247,6 @@ pub(crate) fn declared<'r>(
         .need::<kind::Role>(seat.role.clone())?
         .as_ref()
         .ok_or(Stop::Fault(Fault("a seat whose role is not declared")))
-}
-
-/// Returns the live binding that `seat`, attended by `principal`, holds and whose region covers
-/// `to`, where it holds one: how a holder of a seat that parties hold holds a task there, a hold
-/// of a seat being any that covers it (§3.1, §4.4). The chain is looked up in the capacity of `to`
-/// and its binding read as a capacity is, by `capacity::held`.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
-/// principal's, or a binding found that is not the seat's or does not cover `to`.
-pub(crate) fn bound<'r>(
-    principal: &Principal,
-    seat: &Seat,
-    to: &Seat,
-    round: &mut Round<'r>,
-) -> Result<Option<&'r Live>, Stop> {
-    let named = Capacity::Seat(to.clone());
-    let key = (principal.clone(), seat.clone(), Some(named.clone()));
-    let Some(chain) = round.need::<kind::Chain>(key)? else {
-        return Ok(None);
-    };
-    let Some(attending) = acting::attending(principal, seat, Some(chain))? else {
-        return Ok(None);
-    };
-    match capacity::held(&attending, Some(&named))? {
-        Some(InCapacity::Held {
-            named: _,
-            binding: _,
-            seat: _,
-        }) => Ok(chain.binding.as_ref()),
-        Some(InCapacity::Alone) | None => Ok(None),
-    }
 }
 
 /// The places in the order that one step's entries take, one after another from the revision its

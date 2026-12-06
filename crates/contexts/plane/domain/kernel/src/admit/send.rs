@@ -189,11 +189,15 @@ pub fn checks(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     unbuilt(made, send)?;
-    if let (Some(about), Addressed::Seat(to)) = (&send.about, &send.to)
-        && let Some(decided) = joined::checks(made, send, to, about, principal, now, round)?
-    {
-        return Ok(decided);
-    }
+    let sight = match (&send.about, &send.to) {
+        (Some(about), Addressed::Seat(to)) => {
+            match joined::checks(made, send, to, about, principal, now, round)? {
+                joined::Decided::Verdict(decided) => return Ok(decided),
+                joined::Decided::Opens(fallen) => Some(fallen),
+            }
+        }
+        (Some(_) | None, Addressed::Seat(_) | Addressed::Selection(_)) => None,
+    };
     let Some(seat) = made.seat.as_ref() else {
         return Ok(refused("not_holder", None));
     };
@@ -203,7 +207,10 @@ pub fn checks(
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
-    let fallen = lent::due(&acting, lent.as_ref(), now, round)?;
+    let fallen = match sight {
+        Some(fallen) => fallen,
+        None => lent::due(&acting, lent.as_ref(), now, round)?,
+    };
     if fallen.ended(&acting.registration().id) {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
@@ -240,8 +247,8 @@ fn unbuilt(made: &Made, send: &Send) -> Result<(), Stop> {
 
 /// Makes the send's checks after what fell due on its chain, and returns its verdict: the rest of
 /// [`checks`], a capacity whose binding ended on the way being no live hold (`capacity_ended`). Its
-/// entry takes the place after the revision read: any end on its chain refuses a send, so one that
-/// is admitted had nothing fall due on its way.
+/// entry takes the place after what fell due: any end on its chain refuses a send, so one that is
+/// admitted carries only what sight of the fact it is about brought up to date (`joined`).
 ///
 /// # Errors
 ///
@@ -321,7 +328,9 @@ fn decided(
         }
     }
     let author = acting.author(&lent);
-    let mut verdict = opens::opened(made, send, seat, author, (parent, given, drawn), now, round)?;
+    let at = fallen.after(*round.need::<kind::Revision>(())?);
+    let under = (parent, given, drawn);
+    let mut verdict = opens::opened(made, send, seat, author, under, at, now, round)?;
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

@@ -18,6 +18,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::custody::{self, Lands};
+use crate::admit::due::Fallen;
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
 use crate::admit::send::sight::{Seated, Seer};
@@ -60,9 +61,19 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
 }
 
+/// What the checks of a send about a fact decide before it is known whether it opens a task.
+#[derive(Debug)]
+pub enum Decided {
+    /// It is refused, or it joins a task: its verdict.
+    Verdict(Verdict),
+    /// It opens a task of its own, as any send to one seat does, and carries what fell due on its
+    /// way, its chain's and what sight of the fact rested on, before its own entries (§8.1, step 4).
+    Opens(Fallen),
+}
+
 /// Makes the checks of a send to the one seat `to` about the fact `about` that come before it is
 /// known whether it opens a task, and returns the verdict where it joins a task or is refused here;
-/// none where it opens a task of its own, as any send to one seat does (§4.3; §8.1): the seat it is
+/// what fell due on its way where it opens a task of its own (§4.3; §8.1): the seat it is
 /// made as, attended
 /// (`not_holder`); what falls due on its chain and on the task, recorded first (step 4); the
 /// address's role (`undeclared`); the fact, and a task its author does not see as that seat, as no
@@ -82,7 +93,7 @@ pub fn checks(
     principal: &Principal,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<Option<Verdict>, Stop> {
+) -> Result<Decided, Stop> {
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt(
             "a send about a fact, in a capacity it names",
@@ -93,10 +104,10 @@ pub fn checks(
     }
     let on = match task::on(made, principal, about, now, round)? {
         Ok(on) => on,
-        Err(refusal) => return Ok(Some(refusal)),
+        Err(refusal) => return Ok(Decided::Verdict(refusal)),
     };
     if let Some(refusal) = unseen(&on, to, now, round)? {
-        return Ok(Some(refusal));
+        return Ok(Decided::Verdict(refusal));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
         if on.fallen.task(about).is_some() {
@@ -104,7 +115,7 @@ pub fn checks(
                 "a send about a task whose end fell due on its way, which opens a task of its own",
             )));
         }
-        return Ok(None);
+        return Ok(Decided::Opens(on.fallen));
     };
     if send.copies != 1 {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -125,7 +136,7 @@ pub fn checks(
     };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if let Some(refusal) = super::on_messages(&counting, guard, rules, now, round)? {
-            return Ok(Some(on.fallen.carried(refusal)));
+            return Ok(Decided::Verdict(on.fallen.carried(refusal)));
         }
     }
     if gate::waits(rules).map_err(Stop::NotBuilt)?.is_some() {
@@ -134,7 +145,7 @@ pub fn checks(
         )));
     }
     if !send.budget.is_empty() {
-        return Ok(Some(
+        return Ok(Decided::Verdict(
             on.fallen.carried(refused("budget_without_task", None)),
         ));
     }
@@ -149,7 +160,7 @@ pub fn checks(
     if verdict.act.is_ok() {
         verdict.measures = counted;
     }
-    Ok(Some(fallen.carried(verdict)))
+    Ok(Decided::Verdict(fallen.carried(verdict)))
 }
 
 /// A send about a task that joins it: the act, what it states, and the task it is about.
@@ -197,8 +208,8 @@ fn unseen(
     Ok(Some(on.fallen.carried(refused("no_such_fact", None))))
 }
 
-/// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it
-/// opens a task of its own (§4.3): the seat it is made as, attended, and what falls due on its
+/// Returns the verdict of a send to `to` about `about` where no task has that id, or what fell due
+/// on its way where it opens a task of its own (§4.3): the seat it is made as, attended, and what falls due on its
 /// chain, recorded first, an author whose registration ended on the way refused `not_holder`; the
 /// address's role (`undeclared`); a message or a set it is about opens a task of its own where
 /// its author sees it as that seat, and is refused as no fact where it does not; a fact of another
@@ -215,20 +226,20 @@ fn other(
     principal: &Principal,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<Option<Verdict>, Stop> {
+) -> Result<Decided, Stop> {
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
-        Err(refusal) => return Ok(Some(refusal)),
+        Err(refusal) => return Ok(Decided::Verdict(refusal)),
     };
     let at = *round.need::<kind::Revision>(())?;
     let mut fallen = task::fallen::chained(&attending, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
-        return Ok(Some(fallen.carried(refused("not_holder", None))));
+        return Ok(Decided::Verdict(fallen.carried(refused("not_holder", None))));
     }
     if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
         let refusal = missed("undeclared", nearest(&to.role, roles));
-        return Ok(Some(fallen.carried(refusal)));
+        return Ok(Decided::Verdict(fallen.carried(refusal)));
     }
     let seer = Seer {
         principal,
@@ -238,15 +249,15 @@ fn other(
     };
     if let Some(message) = round.need::<kind::Message>(about.clone())?.clone() {
         if seer.message(&message, &mut fallen, round)? {
-            return Ok(None);
+            return Ok(Decided::Opens(fallen));
         }
-        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
+        return Ok(Decided::Verdict(fallen.carried(refused("no_such_fact", None))));
     }
     if let Some(found) = round.need::<kind::Set>(about.clone())?.clone() {
         if seer.set(&found, &mut fallen, round)? {
-            return Ok(None);
+            return Ok(Decided::Opens(fallen));
         }
-        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
+        return Ok(Decided::Verdict(fallen.carried(refused("no_such_fact", None))));
     }
     if round.need::<kind::Hold>(about.clone())?.is_some()
         || round.need::<kind::Gated>(about.clone())?.is_some()
@@ -255,7 +266,7 @@ fn other(
             "a message about a fact that is no task, set or message",
         )));
     }
-    Ok(Some(fallen.carried(refused("no_such_fact", None))))
+    Ok(Decided::Verdict(fallen.carried(refused("no_such_fact", None))))
 }
 
 /// Returns the verdict of a joined message by the task's sender, to its address (§4.3): its entry,

@@ -9,7 +9,9 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{refused, stating};
+use crate::admit::entry::{missed, refused, stating};
+use crate::admit::nearest::nearest;
+use crate::admit::send::sight::Seer;
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
 use crate::rules::guards;
@@ -402,7 +404,10 @@ pub fn assign(
 
 /// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s,
 /// once what fell due on its way is recorded: by the scope's owner, or by its address's role's
-/// declarer (`no_power`), of a task set aside (`not_set_aside`).
+/// declarer, of a task set aside (`not_set_aside`). Anyone else is refused `no_power` where it sees
+/// the task as the seat it is made as, and else as an `assign` naming a name that is no role
+/// (`undeclared`), as one naming nothing is: a stranger learns nothing of which ids name a task
+/// (§8.1, "Whose before what"; §8.3).
 ///
 /// # Errors
 ///
@@ -432,7 +437,23 @@ fn redrive(
         | Author::Plane(_) => declarer == Some(principal),
     };
     if !owns {
-        return Ok(refused("no_power", None));
+        let sees = match made.seat.as_ref() {
+            Some(seat) => {
+                let seer = Seer {
+                    principal,
+                    seat,
+                    at: order.0,
+                    now,
+                };
+                seer.task(found, &mut due::Fallen::default(), round)?
+            }
+            None => true,
+        };
+        if sees {
+            return Ok(refused("no_power", None));
+        }
+        let roles = round.need::<kind::Roles>(())?;
+        return Ok(missed("undeclared", nearest(&Name(id.0.clone()), roles)));
     }
     let Some(redriven) = custody::redriven(found.clone()) else {
         return Ok(refused("not_set_aside", None));

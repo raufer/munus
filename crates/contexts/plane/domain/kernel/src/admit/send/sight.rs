@@ -10,21 +10,24 @@
 //!
 //! A hold that sight rests on is brought up to date first (§8.1, step 4): one past its lease or
 //! term lets nothing be seen, and its end, its author's own fact, is what a refusal carries. Every
-//! hold that sight of a thread may rest on is brought up to date, whatever the others give, so
-//! that what is recorded does not depend on the order of the clauses.
+//! hold that sight of a thread may rest on, each live hold the seat holds that covers one of the
+//! thread's seats, is brought up to date before any is judged, in the order of the takes that
+//! began them (§8.2), whatever the others give: so what is recorded depends neither on the order
+//! of the clauses nor on the order of the seats, and a seat holds another while any of its holds
+//! of it survives.
 
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::due::{self, Fallen};
-use crate::admit::task;
+use crate::admit::due::Fallen;
+use crate::admit::task::covered;
 use crate::saying::{ask, on, set as owing, task as read};
 use crate::shape::ask::{Round, Stop, kind};
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Bookmark, Id, Name, Time};
-use crate::shape::parties::{Capacity, Party, Principal};
+use crate::shape::ledger::{Bookmark, Name, Time};
+use crate::shape::parties::{Party, Principal};
 use crate::shape::saying::{Message, Set};
-use crate::shape::seats::{Hold, Seat};
+use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
 /// The power whose holders may act on every task, and so see it (§6.3, §12).
@@ -53,35 +56,36 @@ pub struct Seer<'a> {
 }
 
 impl Seer<'_> {
-    /// Returns whether the seat is `of`, or holds a live hold that covers it once that hold is
-    /// brought up to date, adding what falls due on it to `fallen`.
+    /// Brings up to date every live hold the seat holds that covers one of `seats`, in the order of
+    /// the takes that began them, adding what falls due on them to `fallen`.
     ///
     /// # Errors
     ///
-    /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a seat whose
-    /// role is not declared.
+    /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a hold of a role
+    /// that is not declared.
+    fn bring(&self, seats: &[&Seat], fallen: &mut Fallen, round: &mut Round<'_>) -> Result<(), Stop> {
+        let others: Vec<&Seat> = seats.iter().copied().filter(|of| *of != self.seat).collect();
+        if others.is_empty() {
+            return Ok(());
+        }
+        let lives = covered::covering(self.seat, &others, round)?;
+        *fallen = covered::brought(&lives, core::mem::take(fallen), self.at, self.now, round)?;
+        Ok(())
+    }
+
+    /// Returns whether the seat is `of`, or holds a live hold that covers it once every such hold
+    /// is brought up to date, adding what falls due on them to `fallen`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Seer::bring`].
     fn at(&self, of: &Seat, fallen: &mut Fallen, round: &mut Round<'_>) -> Result<bool, Stop> {
         if self.seat == of {
             return Ok(true);
         }
-        let Some(binding) = task::bound(self.principal, self.seat, of, round)?.cloned() else {
-            return Ok(false);
-        };
-        if fallen.ended(&binding.id) {
-            return Ok(false);
-        }
-        if !fallen.holds.iter().any(|hold| held(hold) == &binding.id) {
-            let role = task::declared(of, round)?;
-            *fallen = due::fallen(
-                role,
-                &[Hold::Live(binding.clone())],
-                core::mem::take(fallen),
-                self.at,
-                self.now,
-                round,
-            )?;
-        }
-        Ok(!fallen.ended(&binding.id))
+        self.bring(&[of], fallen, round)?;
+        let lives = covered::covering(self.seat, &[of], round)?;
+        Ok(covered::chosen(&lives, of, fallen).is_some())
     }
 
     /// Returns whether the seat's role carries the power to witness.
@@ -146,14 +150,16 @@ impl Seer<'_> {
         self.task_by(found, seated, round)
     }
 
-    /// Returns whether the seat sees each of `found`, in order, every hold of their seats brought
-    /// up to date.
+    /// Returns whether the seat sees any of `found`, every hold of their seats brought up to date
+    /// first.
     fn tasks(
         &self,
         found: &[Task],
         fallen: &mut Fallen,
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
+        let seats: Vec<&Seat> = found.iter().map(read::to).collect();
+        self.bring(&seats, fallen, round)?;
         let mut sees = false;
         for each in found {
             sees |= self.task(each, fallen, round)?;
@@ -161,13 +167,14 @@ impl Seer<'_> {
         Ok(sees)
     }
 
-    /// Returns whether the seat is one of `seats` or holds one, every hold brought up to date.
+    /// Returns whether the seat is one of `seats` or holds one, every hold brought up to date first.
     fn among(
         &self,
         seats: &[Seat],
         fallen: &mut Fallen,
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
+        self.bring(&seats.iter().collect::<Vec<_>>(), fallen, round)?;
         let mut sees = false;
         for seat in seats {
             sees |= self.at(seat, fallen, round)?;
@@ -215,10 +222,17 @@ impl Seer<'_> {
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
         let named = said_or_read(&found.envelope, self.seat);
-        let to = self.among(&addressed(found), fallen, round)?;
+        let addresses = addressed(found);
         let copies = round.need::<kind::Copies>(found.id.clone())?.clone();
+        let joined = joined_to(found, round)?;
+        let seats: Vec<&Seat> = (addresses.iter())
+            .chain(copies.iter().map(read::to))
+            .chain(joined.iter().map(read::to))
+            .collect();
+        self.bring(&seats, fallen, round)?;
+        let to = self.among(&addresses, fallen, round)?;
         let opened = self.tasks(&copies, fallen, round)?;
-        let joined = match joined_to(found, round)? {
+        let joined = match joined {
             Some(task) => self.task(&task, fallen, round)?,
             None => false,
         };
@@ -227,8 +241,9 @@ impl Seer<'_> {
 }
 
 /// Names the reads that sight of the ask `found` needs, as the seat `made` is made as: its message,
-/// and the chain in the capacity of each of its seats, the seat asked once its message is known.
-pub fn reads(made: &Made, principal: &Principal, found: &Set, round: &mut Round<'_>) {
+/// the holds of that seat, and the role of each of the ask's seats, the seat asked once its message
+/// is known.
+pub fn reads(made: &Made, found: &Set, round: &mut Round<'_>) {
     let (Some(seat), Some(asked)) = (&made.seat, ask::asked(found)) else {
         return;
     };
@@ -236,17 +251,9 @@ pub fn reads(made: &Made, principal: &Principal, found: &Set, round: &mut Round<
     if let Some(Some(message)) = round.read::<kind::Message>(owing::root(found).clone()) {
         seats.extend(addressed(message));
     }
+    round.read::<kind::Held>(seat.clone());
     for of in seats.into_iter().filter(|of| of != seat) {
         round.read::<kind::Role>(of.role.clone());
-        round.read::<kind::Chain>((principal.clone(), seat.clone(), Some(Capacity::Seat(of))));
-    }
-}
-
-/// Returns the id of `hold`.
-const fn held(hold: &Hold) -> &Id {
-    match hold {
-        Hold::Live(live) => &live.id,
-        Hold::Ended(ended) => &ended.id,
     }
 }
 

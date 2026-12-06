@@ -387,9 +387,8 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_refused_not_holder()
 ///
 /// Expected behavior:
 /// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Set`, `Waiting` and
-///   `Revision`; then what its sight of the ask reads (§8.3): the ask's message and cy's chain in
-///   the capacity of each other member seat, then in that of the seat the ask is served at, once
-///   the message names it; and no `Copies` in any round.
+///   `Revision`; then what its sight of the ask reads (§8.3): the ask's message and the holds
+///   `agent/cy` holds, every seat of the ask read at once; and no `Copies` in any round.
 #[test]
 fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
     let mut world = asked(ClosingRule::One);
@@ -403,8 +402,7 @@ fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
             "Principal",
             "Entry",
             "Chain Role Set Waiting Revision",
-            "Message Chain Chain",
-            "Chain"
+            "Message Held"
         ]
     );
 }

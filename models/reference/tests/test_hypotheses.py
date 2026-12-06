@@ -388,7 +388,7 @@ def test_h3_an_ask_keeps_its_cheap_record():
     assert len(w.tasks) == 0 and len(w.entries) - e0 == 1 + 3 + 1 and check(w) == []      # the ask, three answers, the close
 
 
-def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_and_a_stranger():
+def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_and_the_holder_of_its_seat():
     w = team()
     w, s = T.ask(w, "asker", ASKER, SEAT, "first answer wins", MEMBERS, {"n": 1}, deadline=10)
     w = (lambda _w: S.answer(_w, "p2", s, as_seat=AS["p2"]))(w)

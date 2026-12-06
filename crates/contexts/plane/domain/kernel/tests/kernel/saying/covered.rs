@@ -151,16 +151,16 @@ fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
     );
 }
 
-/// A chain in the capacity of a task's seat whose binding is not its seat's, or covers another
-/// seat, is a fault of whoever answered, as for a send's capacity.
+/// The holds a seat holds, answered with one that another holds, are a fault of whoever answered;
+/// answered with one that covers another seat, they hold no hold of the task's seat.
 ///
 /// Scenario: bo, bound to the prefix `a` of `review`, takes the task sent to `review/a/x` as
-/// `agent/bo`; the chain asked in the capacity of `review/a/x` answers his binding held by
-/// `agent/ana` instead; and, apart, his binding of the seat `review/b` (§2; §3.1). What varies is
-/// the binding answered.
+/// `agent/bo`; the holds of `agent/bo` answer his binding held by `agent/ana` instead; and, apart,
+/// his binding of the seat `review/b` (§2; §3.1). What varies is the binding answered.
 ///
 /// Expected behavior:
-/// - each is the fault of a binding found that is not the capacity its seat names.
+/// - the first is the fault of a hold answered as a seat's that another holds;
+/// - the second is no fault: the take is decided.
 #[test]
 fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_is_a_fault() {
     let decided = |changed: &dyn Fn(Live) -> Live| {
@@ -178,12 +178,16 @@ fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_i
                 Ok(Asked::Questions(questions)) => {
                     for question in &questions {
                         world.answer(question, &mut handed, &mut known);
-                        if let Question::Chain(key) = question
-                            && key.2.is_some()
-                            && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
+                        if let Question::Held(key) = question
+                            && let Some(holds) = known.get::<kind::Held>(key).cloned()
                         {
-                            chain.binding = chain.binding.map(changed);
-                            known.put::<kind::Chain>(key.clone(), Some(chain));
+                            let holds = (holds.into_iter())
+                                .map(|hold| match hold {
+                                    Hold::Live(live) => Hold::Live(changed(live)),
+                                    Hold::Ended(ended) => Hold::Ended(ended),
+                                })
+                                .collect();
+                            known.put::<kind::Held>(key.clone(), holds);
                         }
                     }
                 }
@@ -203,9 +207,9 @@ fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_i
         ..live
     });
 
-    let fault = Some(Fault(
-        "a binding found that is not the capacity its seat names",
-    ));
-    assert_eq!(another_holder, fault);
-    assert_eq!(another_seat, fault);
+    assert_eq!(
+        another_holder,
+        Some(Fault("a hold answered as a seat's that another holds"))
+    );
+    assert_eq!(another_seat, None);
 }
