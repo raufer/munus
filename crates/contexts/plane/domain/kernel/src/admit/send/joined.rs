@@ -254,17 +254,13 @@ fn other(
         if seer.message(&message, &mut fallen, round)? {
             return Ok(Decided::Opens(fallen));
         }
-        return Ok(Decided::Verdict(Box::new(
-            fallen.carried(refused("no_such_fact", None)),
-        )));
+        return Ok(no_fact(&fallen));
     }
     if let Some(found) = round.need::<kind::Set>(about.clone())?.clone() {
         if seer.set(&found, &mut fallen, round)? {
             return Ok(Decided::Opens(fallen));
         }
-        return Ok(Decided::Verdict(Box::new(
-            fallen.carried(refused("no_such_fact", None)),
-        )));
+        return Ok(no_fact(&fallen));
     }
     if round.need::<kind::Hold>(about.clone())?.is_some()
         || round.need::<kind::Gated>(about.clone())?.is_some()
@@ -273,9 +269,13 @@ fn other(
             "a message about a fact that is no task, set or message",
         )));
     }
-    Ok(Decided::Verdict(Box::new(
-        fallen.carried(refused("no_such_fact", None)),
-    )))
+    Ok(no_fact(&fallen))
+}
+
+/// The refusal of a send about a fact its author does not see, or about no fact: `no_such_fact`,
+/// with what fell due on its author's own facts (§4.3; §8.1, "Whose before what").
+fn no_fact(fallen: &Fallen) -> Decided {
+    Decided::Verdict(Box::new(fallen.carried(refused("no_such_fact", None))))
 }
 
 /// Returns the verdict of a joined message by the task's sender, to its address (§4.3): its entry,
