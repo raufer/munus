@@ -259,6 +259,42 @@ fn the_line_on_a_selection_s_size_is_a_setting_the_driver_gives_as_a_clause() {
     );
 }
 
+/// The lines of showings and of releases are the kernel's own: the driver takes each only at its
+/// default, and a space under any other value is not built.
+///
+/// Scenario: spaces made with `releases` at 12 and at 1, and with `showings` at 3 and at 1 (§4.4,
+/// §6.7).
+///
+/// Expected behavior:
+/// - at its default, each space starts;
+/// - at 1, each is not built, naming its setting.
+#[test]
+fn the_lines_of_showings_and_of_releases_are_taken_only_at_their_defaults() {
+    let made = |name: &str, value: u64| {
+        let settings: Map<String, Value> = [(name.to_owned(), json!(value))].into_iter().collect();
+        match new(&settings) {
+            Ok(Built::Answered(_)) => Ok(()),
+            Ok(Built::NotBuilt(what)) => Err(what),
+            Err(fault) => panic!("{fault:?}"),
+        }
+    };
+
+    assert_eq!(
+        [
+            made("releases", 12),
+            made("releases", 1),
+            made("showings", 3),
+            made("showings", 1),
+        ],
+        [
+            Ok(()),
+            Err("new: the setting `releases`".to_owned()),
+            Ok(()),
+            Err("new: the setting `showings`".to_owned()),
+        ]
+    );
+}
+
 /// The settings under which no guard has a line but repeats.
 pub(super) fn unlined() -> Map<String, Value> {
     [

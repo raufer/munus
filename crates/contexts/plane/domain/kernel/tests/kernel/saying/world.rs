@@ -230,10 +230,11 @@ impl World {
             })
     }
 
-    /// `who`'s live registration of `at`.
+    /// `who`'s live registration of `at`: one whose region covers it, as the replayer reads one.
     fn registration(&self, who: &Principal, at: &Seat) -> Option<&Live> {
         self.live().find(|live| {
-            live.holder == Holder::Principal(who.clone()) && live.region == Region::Seat(at.clone())
+            live.holder == Holder::Principal(who.clone())
+                && munus_kernel::seats::region::covers(&live.region, at)
         })
     }
 
@@ -340,7 +341,14 @@ impl World {
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }
-            Question::Measure(key) => known.put::<kind::Measure>(key.clone(), self.counted(&key.1)),
+            Question::Measure(key) => {
+                let counted = self.counted(&key.0, &key.1, key.2, None);
+                known.put::<kind::Measure>(key.clone(), counted);
+            }
+            Question::Without(key) => {
+                let counted = self.counted(&key.0, &key.1, key.2, Some(&key.3));
+                known.put::<kind::Without>(key.clone(), counted);
+            }
             Question::Sum(key) => known.put::<kind::Sum>(key.clone(), summed(state, key)),
             Question::Budget(key) => {
                 known.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
@@ -434,7 +442,6 @@ impl World {
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
-            | Question::Without(_)
             | Question::Due(_)
             | Question::Hands(_)
             | Question::Live(_)

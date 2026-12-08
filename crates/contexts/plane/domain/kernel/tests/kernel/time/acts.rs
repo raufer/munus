@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act records first of what fell due on the facts it names (§8.1, step 4), in the order
-//! §8.2 gives, and what it, a signal and a read take as it stands.
+//! §8.2 gives, and what it, a signal and a read take as it stands; an attend's many tasks in
+//! `attend`.
+
+mod attend;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Assigned, Canceling, Stated, Taking, Witnessed};
@@ -515,6 +518,42 @@ fn a_cost_after_an_expiry_counts_against_the_budget_as_the_expiry_left_it() {
         kept.map(|carried| (carried.open, carried.used)),
         Some((false, Amount(3)))
     );
+}
+
+/// An attend names the tasks it completes, so what is due on them is recorded first: a task its
+/// turn showed that is past its deadline has ended `expired` before the attend, which does not
+/// complete it, as it would not had the courier passed first.
+///
+/// Scenario: ana sent bo `task-1` with a deadline of 5, which bo took, pulled in the turn `u` at 0
+/// and showed; at 6, with nothing brought up to date since, bo attends `u` as `agent/bo` (§7:
+/// `attend`; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the attend is admitted, and records first the plane's one `end`, of `task-1`, `expired`, due
+///   at 5 and recorded at 6, then its own entry;
+/// - `task-1` is closed `expired` at 5, and no `end` completes it.
+#[test]
+fn an_attend_records_first_the_end_of_a_task_its_turn_showed_past_its_deadline() {
+    let mut world = taken(due_at_five());
+    let bo = seat("agent", "bo");
+    world.pull("bo", &bo, "u", &[&one()]);
+    world.shown_through("bo", &bo);
+    world.now = Time(6);
+    let before = world.state.entries.len();
+
+    let came = world.act("bo", Some(bo), Stated::Attend(name("u")));
+
+    assert!(matches!(came, Ok(Ok(_))), "{came:?}");
+    assert_eq!(ends(&world), vec![expired_at_six()]);
+    assert_eq!(
+        world.state.entries[before..]
+            .iter()
+            .map(|entry| entry.act)
+            .collect::<Vec<_>>(),
+        vec![Act::Reaction(Reaction::End), Act::Attend]
+    );
+    assert!(matches!(world.task(&one()), Some(Task::Closed(closed))
+        if closed.ending == Ending::Expired && closed.ended == Time(5)));
 }
 
 /// A signal brings nothing up to date: a pull reads a task past its deadline as it stands.

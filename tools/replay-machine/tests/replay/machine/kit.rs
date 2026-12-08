@@ -45,7 +45,17 @@ const MUST_PASS: [&str; 1] = [
 /// two entries of one author under one id: the take an act lands on its way, and the act. The
 /// store refuses such a step (`id_recorded`, §9 clause 3); which of the two is mended is not the
 /// machine's to choose, and a vector that passes here leaves this list.
-const KNOWN: [(&str, usize, &str); 3] = [
+const KNOWN: [(&str, usize, &str); 7] = [
+    (
+        "test_surface__test_a_refusal_by_act_lands_the_take_and_a_doors_refusal_lands_none",
+        7,
+        "act refuse",
+    ),
+    (
+        "test_surface_agrees_with_the_text__test_an_answer_joins_its_task_and_is_served_to_the_sender_as_joined",
+        8,
+        "act answer",
+    ),
     (
         "test_what_the_text_says_plainly__test_a_completion_report_or_release_on_a_handed_task_lands_the_take.2",
         8,
@@ -60,6 +70,16 @@ const KNOWN: [(&str, usize, &str); 3] = [
         "test_what_the_text_says_plainly__test_a_refusal_by_act_at_a_pool_lands_the_take_and_bars_a_second_copy",
         7,
         "act refuse",
+    ),
+    (
+        "test_what_the_text_states__test_an_amend_of_a_closed_task_and_an_addition_to_a_closed_ask_are_refused_closed",
+        8,
+        "act answer",
+    ),
+    (
+        "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.32",
+        11,
+        "act report",
     ),
 ];
 

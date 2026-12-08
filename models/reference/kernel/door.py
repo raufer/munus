@@ -103,15 +103,32 @@ def turn_ended(w, principal, seat, turn):
         w.refuse("turn_ended", turn=turn)               # §4.6: past its hour it has ended unfinished
     e = w.entry(seat, ("attend", turn))
     turns[key] = dict(turns[key], open=False, end=e["revision"])   # what it fetched stays its own (§4.6)
+    for tid in completes(w, principal, seat, turn):
+        t = w.tasks[tid]
+        c = _custodian(t)
+        if c is None:
+            continue                                   # an earlier completion's close of its set ended it (§4.7)
+        c["outcome"] = "attended"
+        t["attended"] = True
+        _end(w, t, "completed", "attention", PLANE)
+    return w
+
+
+def completes(w, principal, seat, turn):
+    """The tasks an attend of `turn` completes, as they stand: each open, in its principal's custody at the seat, that
+    the turn fetched, that the cursor shows was shown, and that the seat has not taken on (§4.6, §7). An attend names
+    them, so what is due on them is recorded before it is judged (§8.1, step 4)."""
+    from .tasks import _registration
+    reg = _registration(w, principal, seat)
+    key = ((reg["id"], reg["gen"]), turn) if reg else None
+    out = []
     for tid in sorted(w.tasks):
         t = w.tasks[tid]
         c = _custodian(t)
         if (t["open"] and c and c["principal"] == principal and not c["taken_on"] and c["shown"]
                 and any((r.get("reg"), r.get("turn")) == key for r in t.get("shown_turns", []))):
-            c["outcome"] = "attended"
-            t["attended"] = True
-            _end(w, t, "completed", "attention", PLANE)
-    return w
+            out.append(tid)
+    return out
 
 
 def attempts(w, bid):

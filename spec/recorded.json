@@ -2582,6 +2582,104 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a cost on a task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_cost_on_a_task_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a record in a capacity]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_record_in_a_capacity_": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a redrive of a task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_redrive_of_a_task_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a release of a hold]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_release_of_a_hold_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a revoke of a hold by its declarer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_revoke_of_a_hold_by_its_declarer_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a revoke of a hold by the owner]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_revoke_of_a_hold_by_the_owner_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks": 20
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed_False_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed_True_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_names_no_task_its_seat_took_on",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_names_no_task_its_seat_took_on": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_False_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_True_": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_interval_of_seats_is_over_numbers_up_to_its_last",
   "status": "recorded",
   "vectors": {
@@ -2649,6 +2747,13 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_grant_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[post]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_post_": 13
   }
  },
  {

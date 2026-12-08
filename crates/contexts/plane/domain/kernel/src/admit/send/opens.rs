@@ -2,27 +2,31 @@
 //! What a send opens (§4.1, §4.2, §4.7): its shape checked against whom it is to, a selection's
 //! repeated seats and then its size, copies against the seat's places, and then its line; and,
 //! with nothing left to wait for, its entry, its message, a task for each copy at its seat or for
-//! each address of its selection, and, under a line, the set its copies close as.
+//! each address of its selection, each that a cap gates waiting there with the plane's `gate`
+//! after the entry, and, under a line, the set its copies close as.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, refused, stating};
+use crate::admit::entry::{admitted, reaction, refused, stating};
+use crate::admit::task::Order;
 use crate::ledger::budget;
 use crate::ledger::order::next;
+use crate::rules::caps::Past;
 use crate::rules::guards::{self, Guard};
-use crate::saying::send::{self, Addressed, Send, Sent};
+use crate::saying::send::{self, Addressed, Send, Sent, gated};
 use crate::saying::set::{self, Opening};
 use crate::saying::{copies, selection, stamp, task};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Bookmark, Budget, Carried, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::{Receipt, Referred};
+use crate::shape::ledger::{Bookmark, Budget, Carried, Entry, Fact, Id, Name, Outcome, Time};
+use crate::shape::machine::{Reaction, Receipt, Referred};
 use crate::shape::parties::{Author, Selection};
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
+use crate::shape::turn::Served;
 
 /// The words of the kinds of fact whose ids the plane makes for a send: its message, each task it
 /// opens, and the set its copies close as under a line.
@@ -99,7 +103,9 @@ pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 /// its selection; a task waiting at each address for each copy, all under one parent and one stamp,
 /// each carrying the budget the send gives, the draw above being their sum; each served to its
 /// address's head as a `task`; under a line, the set, open, with every copy's deadline; and its
-/// receipt.
+/// receipt. Each task `capped` past a cap, in the order of [`seats`], waits at it instead, served
+/// to nobody, and the plane's `gate` of it, stating the line, follows the send's entry, one for each
+/// such task in order (§6.7, §8.2).
 ///
 /// # Errors
 ///
@@ -109,9 +115,9 @@ pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 pub fn opened(
     made: &Made,
     send: &Send,
-    seat: &Seat,
-    author: Author,
+    (seat, author): (&Seat, Author),
     (parent, given, drawn): Under<'_>,
+    capped: &[Option<Past>],
     (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
@@ -169,12 +175,9 @@ pub fn opened(
         }
         (Some(_) | None, _) => None,
     };
-    let mut facts = vec![Fact::Message(opened.message), Fact::Task(opened.task)];
-    let mut heads = vec![opened.served];
-    for (copy, served) in copied {
-        facts.push(Fact::Task(copy));
-        heads.push(served);
-    }
+    let tasks = core::iter::once((opened.task, opened.served)).chain(copied);
+    let (mut facts, heads, follows) = gating(tasks, capped, Order(next(at)), now)?;
+    facts.insert(0, Fact::Message(opened.message));
     facts.extend(lined.map(Fact::Set));
     let declared = declared(made, frozen.as_ref());
     let mut verdict = admitted(
@@ -183,8 +186,64 @@ pub fn opened(
         heads,
         Some(receipt(&ids, set_id.as_ref(), &send.to)),
     );
+    verdict.follows = follows;
     verdict.budgets = carried;
     Ok(verdict)
+}
+
+/// The tasks a send opens, each as it opens; what they serve to their addresses' heads; and the
+/// plane's entries that follow the send's.
+type Gating = (Vec<Fact>, Vec<Served>, Vec<Entry>);
+
+/// Returns each of `tasks` as a send opens it, in order, with what each serves and the plane's
+/// entries that follow the send's: a task `capped` past a cap waits at it, served to nobody, and
+/// the plane's `gate` of it, stating the line, takes the next place after `order`'s; every other is
+/// served to its address's head (§6.7, §8.2).
+///
+/// # Errors
+///
+/// [`Stop::Fault`] for a task past a cap that does not wait.
+fn gating(
+    tasks: impl Iterator<Item = (Task, Served)>,
+    capped: &[Option<Past>],
+    mut order: Order,
+    now: Time,
+) -> Result<Gating, Stop> {
+    let mut facts = Vec::new();
+    let mut heads = Vec::new();
+    let mut follows = Vec::new();
+    for ((task, served), past) in tasks.zip(capped.iter().chain(core::iter::repeat(&None))) {
+        let Some(past) = past else {
+            facts.push(Fact::Task(task));
+            heads.push(served);
+            continue;
+        };
+        let declared = Declared {
+            said: vec![Said::Name(Name(past.code().into()))],
+            ..Declared::default()
+        };
+        let id = task::id(&task).clone();
+        follows.push(reaction(
+            Reaction::Gate,
+            declared,
+            order.next(),
+            now,
+            &[&id],
+        ));
+        facts.push(Fact::Task(gated(task).map_err(Stop::Fault)?));
+    }
+    Ok((facts, heads, follows))
+}
+
+/// Returns the address of each task a send opens, in order: each copy at its one seat, or each
+/// seat of its selection once (§4.7).
+#[must_use]
+pub fn seats(send: &Send) -> Vec<&Seat> {
+    let each = usize::try_from(send.copies).unwrap_or(usize::MAX);
+    send::addresses(&send.to)
+        .iter()
+        .flat_map(|seat| core::iter::repeat_n(seat, each))
+        .collect()
 }
 
 /// Returns the selection a send is to, frozen by the digest its entry records, where it is to one;
@@ -206,11 +265,10 @@ fn frozen(to: &Addressed, round: &mut Round<'_>) -> Result<Option<Selection>, St
 /// Returns each of a send's tasks, under its id of `ids`, with its address: each copy at its one
 /// seat, or each seat of its selection once, in order (§4.7).
 fn placed(send: &Send, ids: &[Id]) -> Vec<(Id, Seat)> {
-    let each = usize::try_from(send.copies).unwrap_or(usize::MAX);
-    let seats = send::addresses(&send.to)
-        .iter()
-        .flat_map(|seat| core::iter::repeat_n(seat, each));
-    ids.iter().cloned().zip(seats.cloned()).collect()
+    ids.iter()
+        .cloned()
+        .zip(seats(send).into_iter().cloned())
+        .collect()
 }
 
 /// Returns what a send's entry states (§1.1): what it stated, and for a selection the pair of

@@ -31,13 +31,18 @@ use crate::shape::task::{Canceled, Ending, Task};
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
 
+mod owner;
 pub mod root;
 pub mod set;
 
-/// Names every read an act of a task's sender needs once its id is looked up: the chain at the
-/// seat it is made as, its role and what falls due on its registration, the task and the revision;
-/// and once the task is known, what a copy under a line needs of its set.
+/// Names every read an act of a task's sender needs once its id is looked up: the scope's owner,
+/// where it is made as no seat; the chain at the seat it is made as, its role and what falls due on
+/// its registration, the task and the revision; and once the task is known, what a copy under a
+/// line needs of its set.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
     due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
@@ -127,7 +132,8 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act.
+/// finds has had nothing fall due on the way: an end there refuses the act. An act made as no seat
+/// is decided by `owner::unowed`: only the scope's owner acts so (§1.1).
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -136,6 +142,9 @@ fn owed<'a, 'r: 'a>(
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
+    if made.seat.is_none() {
+        return owner::unowed(made, principal, id, round).map(Err);
+    }
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(Err(refusal)),
@@ -199,20 +208,12 @@ fn checked(
 ///
 /// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
 fn sent(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
-    let envelope = read::envelope(found);
-    let sent_by = match &envelope.source.author {
-        Author::Principal {
-            principal: sender,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(sender),
-        Author::Owner(_) | Author::Plane(_) => None,
-    };
-    if sent_by != Some(principal) {
+    if crate::parties::principal(&read::envelope(found).source.author) != Some(principal) {
         return Ok(Some(refused("not_owed", None)));
     }
-    if read::sender(envelope) != Some(&crate::shape::parties::Party::Seat(seat.clone())) {
+    if read::sender(read::envelope(found))
+        != Some(&crate::shape::parties::Party::Seat(seat.clone()))
+    {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as",
         )));
@@ -363,8 +364,7 @@ pub fn assign(
 ) -> Result<Verdict, Stop> {
     let attending = match &made.seat {
         None => {
-            let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-            if owner.as_ref() != Some(principal) {
+            if !owner::owns(made, principal, round)? {
                 return Ok(refused("not_holder", None));
             }
             None
