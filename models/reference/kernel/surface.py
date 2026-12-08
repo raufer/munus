@@ -222,7 +222,8 @@ def report(w, principal, tid, completion=False, as_seat=None):
 @_with_id
 def attend(w, principal, seat, turn):
     """`attend`, naming the turn (§4.6, §7), and so the tasks it would complete: what is due on them is recorded first
-    (§8.1, step 4), so that one past its deadline has ended `expired`, courier or none."""
+    (§8.1, step 4), so that one whose deadline has passed has ended before the attend, courier or none: a task
+    `expired`, and a copy under a line as its set's close at the set's deadline ends it (§8.2)."""
     _attends(w, principal, seat)
     named = D.completes(w, principal, seat, turn)
     return D.turn_ended(_due(_as(w, principal, seat), principal, seat, *named), principal, seat, turn)

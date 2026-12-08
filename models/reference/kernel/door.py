@@ -106,6 +106,8 @@ def turn_ended(w, principal, seat, turn):
     for tid in completes(w, principal, seat, turn):
         t = w.tasks[tid]
         c = _custodian(t)
+        if c is None:
+            continue                                   # an earlier completion's close of its set ended it (§4.7)
         c["outcome"] = "attended"
         t["attended"] = True
         _end(w, t, "completed", "attention", PLANE)

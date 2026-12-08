@@ -997,6 +997,124 @@ def test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_o
     assert not [e for e in after.entries if brief(e)[:3] == ("end", task, "completed")]
 
 
+def test_an_attend_names_no_task_its_seat_took_on():
+    """An attend names only the tasks it completes: a task its turn showed that its seat took on is no task it completes,
+    so nothing due on it is recorded, and the attend reads it as it stands.
+
+    Scenario: as `a_task_due_at_120`: p2 takes the task as `agent/k2`, pulls it in turn `u` and shows it, and at 10
+    seconds sends p1 a message about it, which takes it on. At 150 seconds, with no courier since, p2 attends `u`
+    (§4.4; §7: `attend`; §8.1, step 4: "What falls due elsewhere is the courier's").
+
+    Expected behavior:
+    - the attend is admitted, and records its own entry alone;
+    - the task is still open, its end at its deadline left to the courier.
+    """
+    w, task = a_turn_that_showed_a_task_due_at_120()
+    w, _ = S.send(S.tick(w, 10), "p2", K2, K1, "on it", about=task)
+    w = S.tick(w, 150 - w.now)
+    after = S.attend(w, "p2", K2, "u")
+    assert [brief(e)[:3] for e in after.entries[len(w.entries):]] == [("attend", "u")]
+    assert after.tasks[task]["open"]
+
+
+@pytest.mark.parametrize("copy_first", [True, False])
+def test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order(copy_first):
+    """An attend records what is due on the tasks it names in §8.2's order, whatever their ids: the deadline of a task,
+    then the deadline of a set, whose close ends its copies.
+
+    Scenario: under the settings of `NO_LINES`, p1, p2 and p3 attend `agent/k1`, `agent/k2` and `agent/k3`; p1 sends,
+    as `agent/k1`, a selection of `agent/k2` and `agent/k3` under the line `all`, due at 120 seconds, and a task to
+    `agent/k2` due at 120, the selection first or the task first. p2 takes the task and the copy at `agent/k2`, pulls both in turn `u` and shows both. At 150
+    seconds, with no courier since, p2 attends `u` (§4.7; §8.1, step 4; §8.2, items 4 and 5).
+
+    Expected behavior:
+    - the attend is admitted, and first records the task's end, `expired` due at 120, then the set's close, `expired`
+      due at 120, then each copy's end, `canceled` by the close, then its own entry.
+    """
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    sends = [lambda w: S.send(w, "p1", K1, [K2, K3], "both", line={"n": "all"}, deadline=120),
+             lambda w: S.send(w, "p1", K1, K2, "do this", deadline=120)]
+    w, first = sends[0 if copy_first else 1](w)
+    w, second = sends[1 if copy_first else 0](w)
+    made, task = (first, second) if copy_first else (second, first)
+    copies = w.sets[made]["copies"]
+    copy = next(c for c in copies if w.tasks[c]["to"] == K2)
+    for t in (task, copy):
+        w, _ = S.take(w, "p2", t, as_seat=K2)
+    w = S.pull(w, "p2", K2, "u", fetch=[task, copy], as_seat=K2)
+    w = S.cursor(S.cursor(w, "p2", tid=task), "p2", tid=copy)
+    w = S.tick(w, 150)
+    after = S.attend(w, "p2", K2, "u")
+    assert [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]] == [
+        (("end", task, "expired"), 120), (("close", made, "expired"), 120),
+        *[(("end", c, "canceled"), 150) for c in copies], (("attend", "u"), None)]
+
+
+def test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends():
+    """An attend records what is due on the copies it names in §8.2's order: every set whose deadline has come closes
+    first, and then each copy its close detached ends at the set's deadline.
+
+    Scenario: under the settings of `NO_LINES`, p1, p2 and p3 attend `agent/k1`, `agent/k2` and `agent/k3`; p1 sends,
+    as `agent/k1`, two selections of `agent/k2` and `agent/k3`, each under a line of 1 with the rest `detach`, due at
+    120 seconds. p2 takes each selection's copy at `agent/k2`, pulls both in turn `u` and shows both. At 150 seconds,
+    with no courier since, p2 attends `u` (§4.7; §8.1, step 4; §8.2, items 5 and 6).
+
+    Expected behavior:
+    - the attend is admitted, and first records each set's close, `expired` due at 120, in the order they were sent,
+      then each copy's end, `expired` due at 120, then its own entry.
+    """
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    made = []
+    for content in ("first", "second"):
+        w, sent = S.send(w, "p1", K1, [K2, K3], content, line={"n": 1}, rest="detach", deadline=120)
+        made.append(sent)
+    mine = [next(c for c in w.sets[s]["copies"] if w.tasks[c]["to"] == K2) for s in made]
+    for copy in mine:
+        w, _ = S.take(w, "p2", copy, as_seat=K2)
+    w = S.pull(w, "p2", K2, "u", fetch=mine, as_seat=K2)
+    for copy in mine:
+        w = S.cursor(w, "p2", tid=copy)
+    w = S.tick(w, 150)
+    after = S.attend(w, "p2", K2, "u")
+    assert [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]] == [
+        *[(("close", s, "expired"), 120) for s in made],
+        *[(("end", c, "expired"), 120) for s in made for c in w.sets[s]["copies"]], (("attend", "u"), None)]
+
+
+def test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more():
+    """An attend completes the tasks its turn showed one by one, and one that an earlier completion's close of its set
+    ended is ended already: under a line of 1, the first copy completed closes the set, whose close cancels the other.
+
+    Scenario: under the settings of `NO_LINES`, `agent` matched by prefix; the asker attends `agent/asker`, and the
+    engine registers `agent/job`, which covers `agent/job/1` and `agent/job/2`. The asker sends the selection of both
+    under a line of 1, with no deadline, and the engine takes each copy as that copy's seat, pulls each in turn `u` and
+    shows each. At 150 seconds it attends `u` as `agent/job` (§4.6: a turn is open at every seat its registration
+    covers; §4.7; §7: `attend`).
+
+    Expected behavior:
+    - the attend is admitted, then the first copy ends `completed` by attention, the set closes `completed`, and the
+      second copy ends `canceled`.
+    """
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any", match="prefix")
+    w, _ = S.take(w, "asker", "agent", "asker")
+    w, _ = S.take(w, "engine", "agent", "job")
+    seats = [("agent", "job/1"), ("agent", "job/2")]
+    w, made = S.send(w, "asker", ("agent", "asker"), seats, "either", line={"n": 1})
+    one, two = w.sets[made]["copies"]
+    for copy, seat in ((one, seats[0]), (two, seats[1])):
+        w, _ = S.take(w, "engine", copy, as_seat=seat)
+        w = S.pull(w, "engine", seat, "u", fetch=[copy], as_seat=seat)
+    w = S.cursor(S.cursor(w, "engine", tid=one), "engine", tid=two)
+    w = S.tick(w, 150)
+    after = S.attend(w, "engine", ("agent", "job"), "u")
+    assert [brief(e)[:3] for e in after.entries[len(w.entries):]] == [
+        ("attend", "u"), ("end", one, "completed"), ("close", made, "completed"), ("end", two, "canceled")]
+
+
 def past_their_deadlines(copies=False):
     """Under the settings of `NO_LINES`, `agent` declared with the power to witness; p1, p2 and p3 attend `agent/k1`,
     `agent/k2` and `agent/k3`. As `agent/k1`, p1 sends a task to `agent/k2` and asks it, and, where `copies`, with

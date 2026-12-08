@@ -4,22 +4,25 @@
 //! has ended unfinished (`turn_ended`). It completes, with the detail `attention`, each task the
 //! turn fetched that the cursor shows was shown and that the seat has not taken on, and the plane's
 //! `end` follows for each. It names those tasks, so what is due on them is recorded first (§8.1,
-//! step 4): one past its deadline has ended `expired`, whether or not the courier passed, and the
-//! attend does not complete it.
+//! step 4), in §8.2's order, whether or not the courier passed: a task past its deadline has ended
+//! `expired`, and a copy under a line whose set's deadline has passed as the set's close ends it;
+//! the attend completes neither.
 
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::admit::due::Fallen;
 use crate::admit::entry::{admitted, refused, stating};
 use crate::admit::task::{self, Order};
 use crate::saying::on;
+use crate::saying::set;
 use crate::saying::task as read;
 use crate::saying::turn;
-use crate::shape::ask::{Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Id, Name, Time};
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ledger::{Bookmark, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::seats::Seat;
-use crate::shape::task::{By, Ending, Task};
+use crate::shape::task::{By, Custodian, Ending, Task};
 use crate::shape::turn::{Item, Served, Turn};
 
 /// Names every read an `attend` needs once its id is looked up: the chain at the seat it is made
@@ -62,7 +65,7 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
 /// ended on the way refused `not_holder` with that end (§8.1, step 4); a turn its
 /// registration did not pull at this incarnation, or one already attended (`no_such_turn`); one
 /// past its hour (`turn_ended`); then what is due on each task it would complete, which it names,
-/// recorded first, one past its deadline ending `expired` (step 4). Its entry ends the turn at its
+/// recorded first in §8.2's order (step 4; [`due_on_named`]). Its entry ends the turn at its
 /// revision, and each task it completes by attention follows, in the order of the tasks' ids.
 ///
 /// # Errors
@@ -107,19 +110,8 @@ pub fn checks(
     tasks.sort();
     tasks.dedup();
     let shown = shown_through(registration, seat, round)?;
-    let mut fallen = lapsed;
-    let mut completing = Vec::new();
-    for id in tasks {
-        let Some(stored) = round.need::<kind::Task>(id.clone())? else {
-            continue;
-        };
-        if !completes(stored, principal, seat, shown, round)? {
-            continue;
-        }
-        let (standing, after) = task::fallen::expire(stored.clone(), fallen, at, now, round)?;
-        fallen = after;
-        completing.push((id, standing));
-    }
+    let (completing, fallen) =
+        due_on_named(tasks, (principal, seat, shown), lapsed, (at, now), round)?;
     let mut order = Order(fallen.after(at));
     let entry = stating(
         made,
@@ -148,6 +140,82 @@ pub fn checks(
         verdict.budgets.extend(ends.budgets);
     }
     Ok(fallen.carried(verdict))
+}
+
+/// Returns the tasks an attend completes, in the order of their ids, each as what fell due leaves
+/// it, and what fell due: the attend names them, so what is due on each is recorded first (§8.1,
+/// step 4), in §8.2's order, through the step every act on a task takes (`task::fallen::expire`):
+/// the deadline of each task under no line first, then the deadline of each copy's set, whose close
+/// ends its copies (items 4 and 5).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a task the turn
+/// showed held as another seat its registration covers, which the model completes and this does
+/// not yet, and for copies of more than one set whose deadline has come, whose closes and detached
+/// copies §8.2 orders apart (items 5 and 6).
+fn due_on_named(
+    tasks: Vec<Id>,
+    (principal, seat, shown): (&Principal, &Seat, Option<u64>),
+    mut fallen: Fallen,
+    (at, now): (Bookmark, Time),
+    round: &mut Round<'_>,
+) -> Result<(Vec<(Id, Task)>, Fallen), Stop> {
+    let mut plain = Vec::new();
+    let mut lined = Vec::new();
+    let mut sets: Vec<Id> = Vec::new();
+    for id in tasks {
+        let Some(stored) = round.need::<kind::Task>(id.clone())? else {
+            continue;
+        };
+        if elsewhere(stored, principal, seat) {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "an attend of a turn that showed a task held as another seat its registration \
+                 covers (§4.6)",
+            )));
+        }
+        if !completes(stored, principal, seat, shown, round)? {
+            continue;
+        }
+        let Some(of) = read::history(stored).set.clone() else {
+            plain.push((id, stored.clone()));
+            continue;
+        };
+        if set::due(&task::set::kept(&of, round)?, now).is_some() && !sets.contains(&of) {
+            sets.push(of);
+        }
+        lined.push((id, stored.clone()));
+    }
+    if sets.len() > 1 {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an attend naming copies of more than one set whose deadline has come (§8.2)",
+        )));
+    }
+    let mut completing = Vec::new();
+    for (id, stored) in plain.into_iter().chain(lined) {
+        let (standing, after) = task::fallen::expire(stored, fallen, at, now, round)?;
+        fallen = after;
+        completing.push((id, standing));
+    }
+    completing.sort_by(|one, other| one.0.cmp(&other.0));
+    Ok((completing, fallen))
+}
+
+/// Returns whether `principal` holds `found` as a seat other than `seat`, open and not taken on:
+/// one its registration covers, at which its turn is open too (§4.6).
+fn elsewhere(found: &Task, principal: &Principal, seat: &Seat) -> bool {
+    let untaken = match found {
+        Task::Taken(taken) => taken.taken_on.is_none(),
+        Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_) => false,
+    };
+    untaken
+        && read::custody(found).is_some_and(|custody| match &custody.custodian {
+            Custodian::Runtime(runtime) => runtime.principal == *principal && runtime.seat != *seat,
+            Custodian::Seat {
+                seat: holder,
+                principal: taker,
+            } => taker == principal && holder != seat,
+        })
 }
 
 /// Returns how far the seat was shown through, by the registration's cursor at it: a position on

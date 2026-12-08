@@ -2624,6 +2624,20 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more": 12
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed[False]",
   "status": "recorded",
   "vectors": {
@@ -2635,6 +2649,27 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed_True_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_names_no_task_its_seat_took_on",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_names_no_task_its_seat_took_on": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_False_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_True_": 13
   }
  },
  {
