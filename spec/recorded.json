@@ -1983,7 +1983,7 @@
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.1": 18,
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.2": 10,
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.3": 9,
-   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.4": 10,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.4": 14,
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.5": 10
   }
  },
@@ -2049,10 +2049,24 @@
   }
  },
  {
+  "test": "tests/test_grants.py::test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.1": 11,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.2": 8,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.3": 9,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.4": 9,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.5": 8,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.6": 9
+  }
+ },
+ {
   "test": "tests/test_grants.py::test_an_act_made_for_its_grantor_counts_against_the_grantors_rate",
   "status": "recorded",
   "vectors": {
-   "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate": 10
+   "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate.1": 10,
+   "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate.2": 8,
+   "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate.3": 9
   }
  },
  {
@@ -2096,6 +2110,11 @@
   "left_out": [
    "path 1 of 2: an input names `g1`, which no observation showed before"
   ]
+ },
+ {
+  "test": "tests/test_grants.py::test_the_acts_a_grant_may_carry_and_never_carries_are_the_texts",
+  "status": "unrecordable",
+  "reason": "calls no input of the model"
  },
  {
   "test": "tests/test_grants.py::test_under_a_gate_that_asks_a_distinct_witness_the_grantor_is_no_witness_of_her_delegate",
