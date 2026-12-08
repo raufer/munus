@@ -1115,6 +1115,34 @@ def test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more()
         ("attend", "u"), ("end", one, "completed"), ("close", made, "completed"), ("end", two, "canceled")]
 
 
+def test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks():
+    """An attend completes the tasks its turn showed in the order of their ids, read as text, whatever the order they
+    were made in: past nine tasks, the tenth comes before the second.
+
+    Scenario: under the settings of `NO_LINES`, p1, p2 and p3 attend `agent/k1`, `agent/k2` and `agent/k3`; p1 sends
+    `agent/k2` ten tasks, with no deadline. p2 takes the second and the tenth at `agent/k2`, pulls both in turn `u`
+    and shows both, and attends `u` (§4.6; §7: `attend`).
+
+    Expected behavior:
+    - the attend is admitted, then the tenth task ends `completed` by attention, then the second.
+    """
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    made = []
+    for n in range(10):
+        w, task = S.send(w, "p1", K1, K2, "task %d" % (n + 1))
+        made.append(task)
+    second, tenth = made[1], made[9]
+    for task in (second, tenth):
+        w, _ = S.take(w, "p2", task, as_seat=K2)
+    w = S.pull(w, "p2", K2, "u", fetch=[second, tenth], as_seat=K2)
+    w = S.cursor(S.cursor(w, "p2", tid=second), "p2", tid=tenth)
+    after = S.attend(w, "p2", K2, "u")
+    assert [brief(e)[:3] for e in after.entries[len(w.entries):]] == [
+        ("attend", "u"), ("end", tenth, "completed"), ("end", second, "completed")]
+
+
 def past_their_deadlines(copies=False):
     """Under the settings of `NO_LINES`, `agent` declared with the power to witness; p1, p2 and p3 attend `agent/k1`,
     `agent/k2` and `agent/k3`. As `agent/k1`, p1 sends a task to `agent/k2` and asks it, and, where `copies`, with

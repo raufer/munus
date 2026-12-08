@@ -2631,6 +2631,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks": 20
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more",
   "status": "recorded",
   "vectors": {
