@@ -58,7 +58,7 @@ A vector is a file of JSON lines. The first line is its head; each next line is 
 - **A principal** is its name, as the identity seam returns it.
 - **A name** is a string that starts with `@`, such as `"@task3"`: an id that the implementation makes. See "Names".
 - **A digest of an act** is `{"digest_of": {...}}`: the digest that the plane computes of what an act said (§6.4), taken over a send's `to`, `content`, `copies` and `about`, and a selection's `to` and `content`, and no other part. The implementation computes its own digest.
-- **A gate** (§5), in a send, is `"approval"`, by the scope's owner; `{"approval": [<principals>]}`, by a witness among those it names who is distinct from the act's author and from its grantor; `{"approval": [<principals>], "mode": "named"}`, by any one of those it names, the grantor among them; or `{"after": <set>}`. An entry's `waits` writes the marked form `["approval", [<principals>], "named"]`.
+- **A gate** (§5), in a send, is `"approval"`, by the scope's owner; `{"approval": [<principals>]}`, by a witness among those it names who is distinct from the act's author and from its grantor; `{"approval": [<principals>], "mode": "named"}`, by any one of those it names, the grantor among them; or `{"after": <set>}`. Another word may appear as the `mode`, and the send is refused `undeclared`. An entry's `waits` writes the marked form `["approval", [<principals>], "named"]`.
 - **A line** (§4.7), in an input, is `"all"`, `"majority"`, `"none"` or `{"k_of_n": k}`; a set's read gives it as §13's table states it.
 
 ### Steps

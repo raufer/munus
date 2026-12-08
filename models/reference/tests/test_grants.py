@@ -372,7 +372,9 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
     Scenario: `agent` carries nothing, and `review`, a role of two places, carries `witness`; ana holds a place of
     `review/space` as `agent/ana`, and bo another as `agent/bo`. Ana, as `agent/ana`, grants eli `witness`; the owner,
     as no seat, grants eli `witness`; ana grants it in her review hold's capacity, and in bo's; ana grants eli
-    `assign`, `grant`, `revoke`, and `grant` with `send`; and ana grants `ask`. Apart, with a lease of 100, ana grants
+    `assign`, `grant`, `revoke`, and `grant` with `send`; ana grants `ask`; ana grants eli `send`, and eli, in that
+    grant's capacity, grants bo `send`; ana grants eli `sned`, `redrive` (no act a grant may name) and nothing. Apart,
+    with a lease of 100, ana grants
     eli `send`, and at 500, her registration lapsed unrecorded and eli's renewed, she grants eli `send` again and
     revokes the first (§6.1, law 2: what is passed on can only be narrower; §8.1, steps 3 and 4; §10: no grant chains
     for now).
@@ -384,6 +386,9 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
     - `assign`, `grant` and `revoke` are each refused `no_power`, naming the act, and `grant` with `send` names
       `grant`;
     - `ask` is admitted;
+    - eli's grant in the capacity of a grant is refused `no_power`, naming `grant`: no grant carries it;
+    - `sned` is refused `undeclared` with the nearest act a grant may name, `send`; `redrive` `undeclared`; and a
+      grant of nothing `no_change`;
     - the lapsed grantor's grant and revoke are each refused `not_holder`, recording her lapse and the end of the grant
       made in that hold, her own facts.
     """
@@ -407,6 +412,15 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
         refused.append((r.value.code, r.value.details["power"]))
     assert refused == [("no_power", "assign"), ("no_power", "grant"), ("no_power", "revoke"), ("no_power", "grant")]
     S.grant(w, "ana", "eli", {"ask"}, as_seat=ANA)
+    w4, granted = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    with pytest.raises(Refused) as r:
+        S.grant(w4, "eli", "bo", {"send"}, as_seat=ELI, capacity=granted)
+    assert (r.value.code, r.value.details) == ("no_power", {"power": "grant"})
+    with pytest.raises(Refused) as r:
+        S.grant(w, "ana", "eli", {"sned"}, as_seat=ANA)
+    assert (r.value.code, r.value.details) == ("undeclared", {"name": "sned", "candidates": ["send"]})
+    assert [code(S.grant, w, "ana", "eli", {"redrive"}, as_seat=ANA), code(S.grant, w, "ana", "eli", set(), as_seat=ANA)] \
+        == ["undeclared", "no_change"]
     w = lands(lease=100)
     w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
     hold = next(b for b, x in w.bindings.items() if x["holder"] == "ana")
@@ -474,6 +488,32 @@ def test_an_act_made_for_its_grantor_counts_against_the_grantors_rate():
     assert [code(S.send, w, "ana", ANA, BO, "two"), code(S.send, w, "eli", ELI, BO, "two", grant=g)] == ["rate"] * 2
     w, t = S.send(w, "eli", ELI, BO, "two")
     assert t in w.tasks
+
+
+def test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute():
+    """Where the charter names an attribute of identity, an act a delegate makes for its grantor counts against the
+    grantor as herself, the principal with no value: nothing is asserted for her on another's act.
+
+    Scenario: a rate of one send an hour, the charter counting by `run`; ana granted eli `send`. Ana sends `agent/run`
+    once, asserting no value, and eli then sends under the grant, asserting nothing or the run `r1`; apart, ana sends
+    once asserting `r1`, and eli then sends under the grant, asserting nothing or `r1` (§6.7: a principal for which no
+    value is asserted counts as itself; §10).
+
+    Expected behavior:
+    - after ana's send with no value, eli's for her is refused `rate`, whatever eli asserts;
+    - after ana's send for `r1`, eli's for her is admitted, whatever eli asserts: ana for `r1` and ana herself are
+      counted apart, and what eli asserts is never counted as ana's.
+    """
+    w = lands(rate=(1, 3600), burst=None)
+    w = S.rule(w, "owner", "count_by", "run")
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    bare, _ = S.send(w, "ana", ANA, RUN, "one")
+    run, _ = S.send(w, "ana", ANA, RUN, "one", asserted={"run": "r1"})
+    assert [code(S.send, bare, "eli", ELI, BO, "two", grant=g),
+            code(S.send, bare, "eli", ELI, BO, "two", grant=g, asserted={"run": "r1"})] == ["rate"] * 2
+    for asserted in (None, {"run": "r1"}):
+        after, t = S.send(run, "eli", ELI, BO, "two", grant=g, asserted=asserted)
+        assert t in after.tasks
 
 
 def test_no_witness_lets_a_plan_or_a_condition_pass_and_a_lapsed_witness_is_no_holder():

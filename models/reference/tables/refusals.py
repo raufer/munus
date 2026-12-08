@@ -30,7 +30,7 @@ SECTION = {
     "reason_class": "§4.5", "reason_needed": "§6.4", "repeat": "§6.7", "revoked": "§10", "selection_cap": "§6.7",
     "selection_repeats": "§4.7", "superseded": "§3.3", "synopsis_malformed": "§1.2", "synopsis_required": "§1.2",
     "synopsis_unread": "§6.6", "taken": "§3.3", "turn_ended": "§4.6, §10", "turn_unnamed": "§10",
-    "undeclared": "§6.6, §8.1", "undeclared_meter": "§1.5", "unknown_effect": "§6.5",
+    "undeclared": "§5, §6.6, §8.1, §10", "undeclared_meter": "§1.5", "unknown_effect": "§6.5",
     "rate": "§6.7", "burst": "§6.7", "cap": "§6.7", "share": "§6.7",
 }
 DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.place", "share": "guards.place"}

@@ -18,6 +18,8 @@ def _g(w):
 
 
 NEVER = {"grant", "revoke", "assign", "rule", "amend"}   # §10: no grant made under a grant; §12's declarer's and owner's powers
+GRANTABLE = ("answer", "apply", "ask", "attend", "cancel", "post", "refuse", "release", "report", "send", "take",
+             "transfer", "witness")                   # §10: every act a grant may name, and no other
 
 
 def source_of(w, grantor, as_seat):
@@ -71,8 +73,16 @@ def grant(w, grantor, grantee, acts, as_seat=None, capacity=None):
     from .tasks import _in_capacity, _made_as_attended
     if as_seat is not None:                           # §8.1 steps 3, 4, 3 again: a lapse unrecorded is recorded first,
         _made_as_attended(w, grantor, as_seat, *([capacity] if capacity else []))   # the capacity named among them
+    if capacity is not None and capacity in _g(w):
+        w.refuse("no_power", power="grant")          # §10: a grant in a grant's capacity; no grant carries `grant`
     if capacity is not None:
         _in_capacity(w, capacity, as_seat)            # §2: a live hold of the seat it is made as, or refused
+    if not acts:
+        w.refuse("no_change")                         # §8.1: a grant of no act would change nothing
+    from .names import nearest
+    for act in sorted(acts):
+        if act not in GRANTABLE and act not in NEVER:
+            w.refuse("undeclared", name=act, candidates=nearest(act, GRANTABLE))   # §10: no act a grant may name
     src = capacity if capacity is not None else source_of(w, grantor, as_seat)   # §10: the capacity it names; else the default
     for act in sorted(acts):
         if not empowers(w, src, act):

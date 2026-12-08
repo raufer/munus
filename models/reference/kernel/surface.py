@@ -137,7 +137,7 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
     if capacity is not None:
         kw["capacity"] = capacity
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
-    w._for = [g["grantor"]] if g is not None else []   # §10: for whom counts in the guards
+    w._for = [T.counted_as(w, g["grantor"], None)] if g is not None else []   # §10: the grantor, as herself
     if plan:                                           # §5: a plan to one seat is a plan of a selection of that seat
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
         own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made

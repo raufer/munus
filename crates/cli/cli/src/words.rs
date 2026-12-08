@@ -29,7 +29,7 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("judge", "a witness whose record states a belief (§6.4). The plane is never a judge: what admission does is to decide (§8.1, step 5)"),
     ("objective", "a rule about an outcome over a window, with a measure and a consequence declared in advance"),
     ("power", "a norm whose modal is `can`: what makes an act that needs authority count. A party has one by holding a seat whose role carries it, or by a grant. In this version the power to revoke a hold, to redrive, to amend a role and to assign a seat is held by the role's declarer and by the scope's owner, and the power to witness by a seat whose role `carries` it"),
-    ("grant", "a power or a read grade that one party passes on to a named party. It only narrows, and it ends with its source, the hold it was made in (§2, §10)"),
+    ("grant", "a power or a read grade that one party passes on to a named party. It only narrows, and it ends with its source (§2, §10)"),
     ("subscription", "a standing request to be told of facts that match a filter, within the subscriber's own projection"),
     ("budget", "an amount on one meter, carried by a task (§1.5), and nothing else. The guards of §6.7 are lines: the guard on exchanges between two parties is the **limit for a pair**"),
     ("hand", "the plane's call at a door that offers a task (§8.4); a holder's offer to a successor is a `transfer`"),

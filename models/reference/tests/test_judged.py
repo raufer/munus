@@ -6,7 +6,7 @@ import pytest
 
 from kernel import surface as S
 from seats import attended, seat_of
-from kernel import holds as H, judged as J, rules as R, tasks as T
+from kernel import holds as H, judged as J, names as N, rules as R, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
 from kernel.entry import brief, stated
@@ -438,16 +438,19 @@ def test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form(form):
 
 def test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass():
     """A send of a declared kind that waits on an approval keeps its kind and fields, and its pass opens a task of that
-    kind, stamped then.
+    kind, stamped with the epoch in force at the send's admission, under which it is decided.
 
     Scenario: a space with no judged clause; pq, pr and pc attend their agents' seats, and `quote` is declared as a kind
-    with the field `amount`. pq sends `agent/kc` a `quote` with `amount` 4,000, gated on pr's approval; pr approves it
-    (§5; §6.6: a task of a declared kind is stamped when it opens).
+    with the field `amount`. pq sends `agent/kc` a `quote` with `amount` 4,000, gated on pr's approval; the owner then
+    requires the field `currency` of `quote` from a new epoch; pr approves the send (§5; §6.6: acts made earlier are
+    decided under their own epoch; §9 clause 5: the one in force at its admission).
 
     Expected behavior:
     - the send waits, opening nothing;
     - pr's approval passes it, and it opens one task of the kind `quote`, with `amount` 4,000, and its message reads
-      the kind's name.
+      the kind's name;
+    - the task carries the epoch of the send's admission, and is valid under it, though it was never asked for
+      `currency`.
     """
     w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("pq", "kq"), ("pr", "kr"), ("pc", "kc")):
@@ -455,6 +458,10 @@ def test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its
     w = S.rule(w, "owner", "kind", name="quote", fields=("amount",))
     w, gid = S.send(w, "pq", KQ, KC, "our price", kind="quote", fields={"amount": 4000}, gate=("approval", {"pr"}))
     assert state(w, gid) == "waiting" and not w.tasks
+    admitted = N._n(w)["epoch"]
+    w = S.rule(w, "owner", "required", name="quote", field="currency")
+    assert N._n(w)["epoch"] != admitted
     w = S.witness(w, "pr", KR, gid)
     (t,) = w.tasks.values()
     assert (t["kind"], t["fields"], w.messages[t["message"]]["kind"]) == ("quote", {"amount": 4000}, "quote")
+    assert t["epoch"] == admitted and N.valid(w, t["id"])

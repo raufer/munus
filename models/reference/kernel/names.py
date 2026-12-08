@@ -104,8 +104,8 @@ def _check_synopsis(w, form, synopsis):
 
 def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, clause=None, **kw):
     """A send of a declared kind (§6.6): its fields as its epoch requires, then the send, which a judged clause covers
-    as it covers any send (§6.4, whatever its form). Stamped when it opens: at once, or, where it waits at a gate, at
-    its pass (§5)."""
+    as it covers any send (§6.4, whatever its form). Its task is stamped when it opens, at once or, where it waits at a
+    gate, at its pass (§5), and always with the epoch of its admission (§9, clause 5)."""
     w = w.clone()
     n = _n(w)
     if kind not in n["kinds"]:
@@ -119,7 +119,7 @@ def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, c
         w, ref = judged_send(w, principal, as_seat, to, content, clause, **kw)
     else:
         w, ref = _send(w, principal, as_seat, to, content, **kw)
-    declared = dict(kind=kind, fields=dict(fields), synopsis=synopsis)
+    declared = dict(kind=kind, fields=dict(fields), synopsis=synopsis, epoch=n["epoch"])   # §9 clause 5: at admission
     if ref in w.gated:
         w.gated[ref]["declared_kind"] = declared      # §5: it waits; what it opens takes the kind at its pass
     else:
@@ -128,9 +128,10 @@ def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, c
 
 
 def stamp(w, tid, declared):
-    """A task of a declared kind, stamped when it opens with the epoch in force then (§6.6); its message reads the
-    kind's name, and keeps the synopsis with its content (§13)."""
-    w.tasks[tid].update(kind=declared["kind"], fields=dict(declared["fields"]), epoch=_n(w)["epoch"])
+    """A task of a declared kind, stamped when it opens with the epoch in force at its send's admission, the epoch it
+    is decided under (§6.6: acts made earlier are decided under their own epoch; §9 clause 5), though a send that
+    waited opens it at its pass; its message reads the kind's name, and keeps the synopsis with its content (§13)."""
+    w.tasks[tid].update(kind=declared["kind"], fields=dict(declared["fields"]), epoch=declared["epoch"])
     if w.tasks[tid].get("message") in w.messages:
         w.messages[w.tasks[tid]["message"]]["kind"] = declared["kind"]
         if declared["synopsis"] is not None:
