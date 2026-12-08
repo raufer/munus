@@ -1980,10 +1980,11 @@
   "test": "tests/test_grants.py::test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke",
   "status": "recorded",
   "vectors": {
-   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.1": 15,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.1": 18,
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.2": 10,
    "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.3": 9,
-   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.4": 10
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.4": 10,
+   "test_grants__test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_revoke.5": 10
   }
  },
  {
@@ -2040,10 +2041,27 @@
   }
  },
  {
+  "test": "tests/test_grants.py::test_a_revoke_of_its_grantors_or_its_grantees_principal_ends_a_grant_revoked_in_its_step",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_revoke_of_its_grantors_or_its_grantees_principal_ends_a_grant_revoked_in_its_step.1": 7,
+   "test_grants__test_a_revoke_of_its_grantors_or_its_grantees_principal_ends_a_grant_revoked_in_its_step.2": 7
+  }
+ },
+ {
   "test": "tests/test_grants.py::test_an_act_made_for_its_grantor_counts_against_the_grantors_rate",
   "status": "recorded",
   "vectors": {
    "test_grants__test_an_act_made_for_its_grantor_counts_against_the_grantors_rate": 10
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute.1": 10,
+   "test_grants__test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute.2": 9,
+   "test_grants__test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute.3": 9
   }
  },
  {
@@ -3883,7 +3901,7 @@
   "test": "tests/test_judged.py::test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass",
   "status": "recorded",
   "vectors": {
-   "test_judged__test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass": 7
+   "test_judged__test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass": 8
   }
  },
  {
@@ -6565,6 +6583,11 @@
   "vectors": {
    "test_surface_agrees_with_the_text__test_undeclared_names_are_refused_with_the_nearest_and_never_crash": 13
   }
+ },
+ {
+  "test": "tests/test_surface_reaches_every_code.py::test_every_code_listed_unreached_is_a_code_of_the_table_that_no_scenario_produces",
+  "status": "unrecordable",
+  "reason": "calls no input of the model"
  },
  {
   "test": "tests/test_surface_reaches_every_code.py::test_every_code_of_the_table_is_produced_through_the_surface_or_listed_with_why",
