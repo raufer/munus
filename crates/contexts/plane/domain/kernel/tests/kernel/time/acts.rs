@@ -545,7 +545,7 @@ fn an_attend_records_first_the_end_of_a_task_its_turn_showed_past_its_deadline()
     assert_eq!(
         world.state.entries[before..]
             .iter()
-            .map(|entry| entry.act.clone())
+            .map(|entry| entry.act)
             .collect::<Vec<_>>(),
         vec![Act::Reaction(Reaction::End), Act::Attend]
     );
