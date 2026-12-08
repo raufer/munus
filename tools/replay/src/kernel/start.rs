@@ -50,9 +50,10 @@ const DEFAULTS: [(&str, &str); 19] = [
 ];
 
 /// The settings the driver takes only at their defaults, and gives the kernel as no clause: the
-/// deadline a task has where nothing states one, which the kernel holds as its own (§4.2); and the
-/// attribute the guards count by (§6.7).
-const HELD: [&str; 2] = ["task deadline", "attribute"];
+/// deadline a task has where nothing states one, the line of showings and the line of releases,
+/// which the kernel holds as its own (§4.2, §4.4, §6.7); and the attribute the guards count by
+/// (§6.7).
+const HELD: [&str; 4] = ["task deadline", "showings", "releases", "attribute"];
 
 /// Where a space starts: its owner and the lines in force, each by its name and value.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,8 +73,9 @@ impl Start {
     /// Returns where a space starts under `settings`: the defaults overlaid by them.
     ///
     /// A setting that the kit does not name, a deadline a task has where nothing states one
-    /// other than fourteen days, an attribute the guards count by, and a line admission reads
-    /// whose value has another shape than its guard's are not built.
+    /// other than fourteen days, a line of showings or of releases other than its default, an
+    /// attribute the guards count by, and a line admission reads whose value has another shape
+    /// than its guard's are not built.
     #[must_use]
     pub fn new(settings: &Map<String, Value>) -> Built<Self> {
         let mut lines = Vec::new();

@@ -13,7 +13,7 @@ use munus_kernel::saying::ask::{Ask, Member};
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
-use munus_kernel::shape::ask::{NotBuilt, Question};
+use munus_kernel::shape::ask::Question;
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter};
 use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::rules::{Bound, Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
@@ -51,7 +51,11 @@ pub(crate) fn chain(depth: usize, lines: Vec<Clause>) -> World {
 }
 
 /// The chain of [`chain`], whose first send, and so `task-1`, carries `budget`.
-fn budgeted_chain(depth: usize, lines: Vec<Clause>, budget: Vec<(Meter, Amount)>) -> World {
+pub(crate) fn budgeted_chain(
+    depth: usize,
+    lines: Vec<Clause>,
+    budget: Vec<(Meter, Amount)>,
+) -> World {
     let mut world = World::new(&AGENTS, &[]);
     world.lines = lines;
     let first = Send {
@@ -114,14 +118,12 @@ fn every_default_line() -> Vec<Clause> {
 /// Scenario: a chain of four tasks whose first was sent under no turn, each opened under the turn
 /// that fetched the one before (§6.7, §10). With every default line of a send in force, the
 /// unattended cap set to 3 and before the line on hops, ana sends under `u4`, which fetched
-/// `task-4`, and di under `u3`, which fetched `task-3`. Then, with the line on hops alone, di sends
-/// under `u3` again.
+/// `task-4`, and di under `u3`, which fetched `task-3`.
 ///
 /// Expected behavior:
 /// - ana's send under the fourth is refused `hops`, rule `hops`, with no values;
-/// - di's under the third passes the line and the guards on messages, and stops at the caps,
-///   which are not built;
-/// - with the line on hops alone, di's is admitted, and `task-5` is stamped depth 4.
+/// - di's under the third passes the line, the guards on messages and the caps, and is admitted,
+///   `task-5` waiting and stamped depth 4.
 #[test]
 fn a_send_under_the_fourth_task_is_refused_hops_and_one_under_the_third_is_not() {
     let mut world = chain(4, vec![line("hops")]);
@@ -129,12 +131,13 @@ fn a_send_under_the_fourth_task_is_refused_hops_and_one_under_the_third_is_not()
 
     let past = by(&mut world, "ana", Stated::Send(under(4, "bo", "past")));
     let at = by(&mut world, "di", Stated::Send(under(3, "bo", "at")));
-    world.lines = vec![line("hops")];
-    let admitted = by(&mut world, "di", Stated::Send(under(3, "bo", "at")));
 
     assert_eq!(past, Ok(Err(hops())));
-    assert_eq!(at, Err(NotBuilt("the caps on open tasks, with a line")));
-    assert!(matches!(admitted, Ok(Ok(_))), "{admitted:?}");
+    assert!(matches!(at, Ok(Ok(_))), "{at:?}");
+    assert_eq!(
+        world.task(&task(5)).map(task::position),
+        Some(task::Position::Waiting)
+    );
     assert_eq!(depth(&world, &task(5)), Some(4));
 }
 
