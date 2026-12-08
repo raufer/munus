@@ -65,9 +65,9 @@ pub enum Sight {
 
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
 /// is made as, attended (step 3, `not_holder`, whatever the set); what falls due on its
-/// registration, and the set's close at its deadline where that has come (step 4), an author whose
-/// registration ended on the way refused `not_holder`, with what fell due: where the act asks
-/// sight of the set, on the holds that sight rests on too (§8.3).
+/// registration and, where the act asks sight of the set, on the holds that sight rests on, in the
+/// order of their takes (§8.3), then the set's close at its deadline where that has come (step 4;
+/// §8.2), an author whose registration ended on the way refused `not_holder`, with what fell due.
 ///
 /// # Errors
 ///
@@ -89,15 +89,13 @@ pub fn named<'a, 'r: 'a>(
         Ok(rooting) => rooting,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    if round.need::<kind::Set>(id.clone())?.is_none() {
+    let Some(stored) = round.need::<kind::Set>(id.clone())?.clone() else {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a set that does not exist",
         )));
-    }
-    let returned = fallen.returned.clone();
-    let (found, mut fallen) = set::expired(id, &returned, fallen, at, now, round)?;
-    if fallen.ended(&attending.registration().id) {
-        if sight == Sight::Asked {
+    };
+    let fallen = match sight {
+        Sight::Asked => {
             let seer = Seer {
                 principal,
                 space: &made.space,
@@ -105,8 +103,13 @@ pub fn named<'a, 'r: 'a>(
                 at,
                 now,
             };
-            seer.rests(Thread::Set(&found), &mut fallen, round)?;
+            seer.rests(attending.registration(), Thread::Set(&stored), round)?
         }
+        Sight::Unasked => fallen,
+    };
+    let returned = fallen.returned.clone();
+    let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
+    if fallen.ended(&attending.registration().id) {
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(Named {

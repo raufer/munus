@@ -14,9 +14,10 @@
 //! A hold that sight rests on is brought up to date first (§8.1, step 4): one past its lease or
 //! term lets nothing be seen, and its end, its author's own fact, is what a refusal carries. Every
 //! hold that sight of a thread may rest on, each live hold the seat holds that covers one of the
-//! thread's seats, is brought up to date before any is judged, in the order of the takes that
-//! began them (§8.2), whatever the others give: so what is recorded depends neither on the order
-//! of the clauses nor on the order of the seats, and a seat holds another while any of its holds
+//! thread's seats, is brought up to date with its author's registration before any is judged or
+//! anything looked up, all in the order of the takes that began them (§8.2), whatever the others
+//! give: so what is recorded depends neither on the order of the clauses, nor on the order of the
+//! seats, nor on which hold is the registration, and a seat holds another while any of its holds
 //! of it survives.
 
 use alloc::vec::Vec;
@@ -31,7 +32,7 @@ use crate::shape::ledger::{Bookmark, Name, Space, Time};
 use crate::shape::parties::{Party, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::saying::{Message, Set};
-use crate::shape::seats::Seat;
+use crate::shape::seats::{Live, Seat};
 use crate::shape::task::Task;
 
 /// The power whose holders may act on every task, and so see it (§6.3, §12).
@@ -73,6 +74,24 @@ pub struct Seer<'a> {
 }
 
 impl Seer<'_> {
+    /// Returns every live hold the seat holds that covers one of `seats` other than itself, in the
+    /// order of the takes that began them.
+    ///
+    /// # Errors
+    ///
+    /// As [`covered::covering`].
+    fn covering<'r>(&self, seats: &[&Seat], round: &mut Round<'r>) -> Result<Vec<&'r Live>, Stop> {
+        let others: Vec<&Seat> = seats
+            .iter()
+            .copied()
+            .filter(|of| *of != self.seat)
+            .collect();
+        if others.is_empty() {
+            return Ok(Vec::new());
+        }
+        covered::covering(self.seat, &others, round)
+    }
+
     /// Brings up to date every live hold the seat holds that covers one of `seats`, in the order of
     /// the takes that began them, adding what falls due on them to `fallen`.
     ///
@@ -86,36 +105,34 @@ impl Seer<'_> {
         fallen: &mut Fallen,
         round: &mut Round<'_>,
     ) -> Result<(), Stop> {
-        let others: Vec<&Seat> = seats
-            .iter()
-            .copied()
-            .filter(|of| *of != self.seat)
-            .collect();
-        if others.is_empty() {
-            return Ok(());
-        }
-        let lives = covered::covering(self.seat, &others, round)?;
+        let lives = self.covering(seats, round)?;
         *fallen = covered::brought(&lives, core::mem::take(fallen), self.at, self.now, round)?;
         Ok(())
     }
 
-    /// Brings up to date every live hold the seat holds that covers a seat that sight of `thread`
-    /// rests on, in the order of the takes that began them, adding what falls due on them to
-    /// `fallen`: step 4's holds of an act that asks sight, recorded before the seat it is made as is
-    /// judged again, so that an author whose registration ended on its way is refused with their
-    /// ends too, its own facts (§8.1, step 4; §8.3).
+    /// Returns what falls due by the act's time on `chain`, the registration by which its author
+    /// attends the seat, and on every live hold the seat holds that covers a seat that sight of
+    /// `thread` rests on: step 4's holds of an act that asks sight, all brought up to date together
+    /// in the order of the takes that began them, the registration among them by its own (§8.1,
+    /// step 4; §8.2; §8.3). They are recorded before the seat it is made as is judged again and
+    /// before anything it names is looked up or judged, so that an author whose registration ended
+    /// on its way is refused with their ends too, its own facts, and a lookup that misses keeps
+    /// them as well.
     ///
     /// # Errors
     ///
     /// As [`Seer::bring`], and [`Stop::Ask`] where the seats of `thread` are not known.
     pub fn rests(
         &self,
+        chain: &Live,
         thread: Thread<'_>,
-        fallen: &mut Fallen,
         round: &mut Round<'_>,
-    ) -> Result<(), Stop> {
+    ) -> Result<Fallen, Stop> {
         let seats = rested_on(thread, round)?;
-        self.bring(&seats.iter().collect::<Vec<_>>(), fallen, round)
+        let mut lives: Vec<&Live> = self.covering(&seats.iter().collect::<Vec<_>>(), round)?;
+        lives.push(chain);
+        lives.sort_by_key(|live| live.taken);
+        covered::brought(&lives, Fallen::default(), self.at, self.now, round)
     }
 
     /// Returns whether the seat is `of`, or holds a live hold that covers it once every such hold
@@ -274,7 +291,8 @@ impl Seer<'_> {
         Ok(sender || sees)
     }
 
-    /// Returns whether the seat sees the message `found`.
+    /// Returns whether the seat sees the message `found`, `fallen` holding what [`Seer::rests`]
+    /// brought for it, every hold its sight rests on.
     ///
     /// # Errors
     ///
@@ -287,7 +305,6 @@ impl Seer<'_> {
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
         let named = said_or_read(&found.envelope, self.seat);
-        self.rests(Thread::Message(found), fallen, round)?;
         let addresses = addressed(found);
         let copies = round.need::<kind::Copies>(found.id.clone())?.clone();
         let joined = joined_to(found, round)?;

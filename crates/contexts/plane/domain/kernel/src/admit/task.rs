@@ -108,10 +108,10 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 
 /// Makes the checks every act on the task `id` shares, in §8.1's order, and returns what it finds,
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
-/// due on the author's registration, on every hold of the task's seat its seat holds and on the
-/// task, in that order (step 4; §8.2), an author whose registration ended on the way refused
-/// `not_holder` with those ends and the task's own; and the hold of the task's seat, its author's
-/// registration or a binding still live, with the work an act under it keeps.
+/// due on the author's registration and on every hold of the task's seat its seat holds, in the
+/// order of their takes, then on the task (step 4; §8.2), an author whose registration ended on the
+/// way refused `not_holder` with those ends and the task's own; and the hold of the task's seat,
+/// its author's registration or a binding still live, with the work an act under it keeps.
 ///
 /// # Errors
 ///
@@ -141,7 +141,7 @@ pub fn on<'a, 'r: 'a>(
             at,
             now,
         };
-        seer.rests(Thread::Task(&found), &mut fallen, round)?;
+        let fallen = seer.rests(attending.registration(), Thread::Task(&found), round)?;
         let found = named(id, &fallen, round)?;
         let (_, fallen) = expire(found, fallen, at, now, round)?;
         return Ok(Err(fallen.carried(refused("not_holder", None))));

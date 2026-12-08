@@ -9768,6 +9768,27 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on[a cancel of the ask]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on_a_cancel_of_the_ask_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on[a cancel of the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on_a_cancel_of_the_selection_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on[an addition to the ask]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on_an_addition_to_the_ask_": 16
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_a_capacity_that_carries_the_power_to_witness_gives_sight_on_a_send_as_on_a_record",
   "status": "recorded",
   "vectors": {
@@ -9816,6 +9837,13 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_a_late_answer_records_the_end_of_a_hold_its_sight_rests_on_before_the_sets_close",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_late_answer_records_the_end_of_a_hold_its_sight_rests_on_before_the_sets_close": 12
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_a_message_about_a_thread_that_opens_a_task_records_first_what_its_sight_brought_due[selection]",
   "status": "recorded",
   "vectors": {
@@ -9827,6 +9855,27 @@
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_a_message_about_a_thread_that_opens_a_task_records_first_what_its_sight_brought_due_task_": 13
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on[message]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on_message_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on[selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on_selection_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on[task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on_task_": 16
   }
  },
  {
@@ -9952,6 +10001,69 @@
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_role": 14
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_sight_of_a_message_that_joined_a_task_rests_on_the_holds_of_the_tasks_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_sight_of_a_message_that_joined_a_task_rests_on_the_holds_of_the_tasks_seat": 17
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[a completion report of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_a_completion_report_of_the_task_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[a message about the message]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_a_message_about_the_message_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[a message about the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_a_message_about_the_selection_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[a message about the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_a_message_about_the_task_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[a take of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_a_take_of_the_task_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[an answer of the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_an_answer_of_the_selection_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[an answer of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_an_answer_of_the_task_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration[an assign of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_an_assign_of_the_task_": 18
   }
  },
  {

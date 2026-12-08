@@ -212,12 +212,12 @@ fn unseen(
 }
 
 /// Returns the verdict of a send to `to` about `about` where no task has that id, or what fell due
-/// on its way where it opens a task of its own (§4.3): the seat it is made as, attended, and what
-/// falls due on its chain, recorded first, an author whose registration ended on the way refused
-/// `not_holder` once what falls due on the holds that sight of the message or set rests on is
-/// recorded too (§8.1, step 4; §8.3); the address's role (`undeclared`); a message or a set it is
-/// about opens a task of its own where its author sees it as that seat, and is refused as no fact
-/// where it does not; a fact of another kind stops as not built; and no fact at all is
+/// on its way where it opens a task of its own (§4.3): the seat it is made as, attended; what falls
+/// due on its chain and on the holds that sight of the message or set it is about rests on,
+/// recorded first, in the order of their takes, an author whose registration ended on the way
+/// refused `not_holder` (§8.1, step 4; §8.3); the address's role (`undeclared`); a message or a set
+/// it is about opens a task of its own where its author sees it as that seat, and is refused as no
+/// fact where it does not; a fact of another kind stops as not built; and no fact at all is
 /// `no_such_fact`.
 ///
 /// # Errors
@@ -237,7 +237,6 @@ fn other(
         Err(refusal) => return Ok(Decided::Verdict(Box::new(refusal))),
     };
     let at = *round.need::<kind::Revision>(())?;
-    let mut fallen = task::fallen::chained(&attending, at, now, round)?;
     let seer = Seer {
         principal,
         space: &made.space,
@@ -245,12 +244,21 @@ fn other(
         at,
         now,
     };
+    let message = round.need::<kind::Message>(about.clone())?.clone();
+    let set = match message {
+        Some(_) => None,
+        None => round.need::<kind::Set>(about.clone())?.clone(),
+    };
+    let thread = match (&message, &set) {
+        (Some(message), _) => Some(Thread::Message(message)),
+        (None, Some(found)) => Some(Thread::Set(found)),
+        (None, None) => None,
+    };
+    let mut fallen = match thread {
+        Some(thread) => seer.rests(attending.registration(), thread, round)?,
+        None => task::fallen::chained(&attending, at, now, round)?,
+    };
     if fallen.ended(&attending.registration().id) {
-        if let Some(message) = round.need::<kind::Message>(about.clone())?.clone() {
-            seer.rests(Thread::Message(&message), &mut fallen, round)?;
-        } else if let Some(found) = round.need::<kind::Set>(about.clone())?.clone() {
-            seer.rests(Thread::Set(&found), &mut fallen, round)?;
-        }
         return Ok(Decided::Verdict(Box::new(
             fallen.carried(refused("not_holder", None)),
         )));
@@ -260,24 +268,22 @@ fn other(
         let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Decided::Verdict(Box::new(fallen.carried(refusal))));
     }
-    if let Some(message) = round.need::<kind::Message>(about.clone())?.clone() {
-        if seer.message(&message, &mut fallen, round)? {
-            return Ok(Decided::Opens(fallen));
+    let opens = match (&message, &set) {
+        (Some(message), _) => seer.message(message, &mut fallen, round)?,
+        (None, Some(found)) => seer.set(found, &mut fallen, round)?,
+        (None, None) => {
+            if round.need::<kind::Hold>(about.clone())?.is_some()
+                || round.need::<kind::Gated>(about.clone())?.is_some()
+            {
+                return Err(Stop::NotBuilt(NotBuilt(
+                    "a message about a fact that is no task, set or message",
+                )));
+            }
+            false
         }
-        return Ok(no_fact(&fallen));
-    }
-    if let Some(found) = round.need::<kind::Set>(about.clone())?.clone() {
-        if seer.set(&found, &mut fallen, round)? {
-            return Ok(Decided::Opens(fallen));
-        }
-        return Ok(no_fact(&fallen));
-    }
-    if round.need::<kind::Hold>(about.clone())?.is_some()
-        || round.need::<kind::Gated>(about.clone())?.is_some()
-    {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a message about a fact that is no task, set or message",
-        )));
+    };
+    if opens {
+        return Ok(Decided::Opens(fallen));
     }
     Ok(no_fact(&fallen))
 }

@@ -31,15 +31,16 @@ pub fn reads(made: &Made, answer: &Answer, principal: &Principal, round: &mut Ro
 }
 
 /// Makes an answer of an ask and returns its verdict (§4.7, §8.1): the seat it is made as, attended
-/// (step 3, `not_holder`); what falls due on its registration, and the set's close at its deadline
-/// where that has come (step 4), an author whose registration ended on the way refused `not_holder`
-/// once what falls due on the holds that sight of the set rests on is recorded too (§8.3); a set
-/// its author does not see as that seat, refused as an answer of a task it may not read
-/// (`not_custodian`; §8.1, "Whose before what"), so that the set's kind is told only to one who
-/// sees it; a set of copies, answered on a copy (`answer_a_copy`); a seat that is no member of the
-/// expected set (`not_asked`); after the close, its entry stating `late`, its principal kept in the
-/// set's tally as late; and else its entry stating its kind, by the member seat, naming the set,
-/// its principal's latest answer, and the set's close where it meets the line.
+/// (step 3, `not_holder`); what falls due on its registration and on the holds that sight of the
+/// set rests on, in the order of their takes (§8.3), then the set's close at its deadline where
+/// that has come (step 4; §8.2), an author whose registration ended on the way refused `not_holder`
+/// with what fell due on its own holds; a set its author does not see as that seat, refused as an
+/// answer of a task it may not read (`not_custodian`; §8.1, "Whose before what"), so that the set's
+/// kind is told only to one who sees it; a set of copies, answered on a copy (`answer_a_copy`); a
+/// seat that is no member of the expected set (`not_asked`); after the close, its entry stating
+/// `late`, its principal kept in the set's tally as late; and else its entry stating its kind, by
+/// the member seat, naming the set, its principal's latest answer, and the set's close where it
+/// meets the line.
 ///
 /// # Errors
 ///

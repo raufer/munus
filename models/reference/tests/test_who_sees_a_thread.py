@@ -570,13 +570,13 @@ def test_the_owner_and_the_declarer_bring_up_to_date_the_holds_sight_rests_on_as
 BOT = ("bot", "q")
 
 
-def a_registration_and_a_hold_ending_together():
-    """`desk` holds for a term of 50, with two places, and `bot`, a role whose seats are its keys, for a term of 50,
-    with two places. quin takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a task, and a selection of
-    `desk/front` and `agent/rae` under the line `one`; at 40 uma takes `desk/front` as `agent/uma`, and rae takes
-    `bot/q`, so that both seats stay held. Returns the space at 60, when quin's registration and its hold have both run
-    out, with them and the facts by name."""
-    w = S.rule(space(term=50, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+def a_registration_and_a_hold_ending_together(bot_term=50):
+    """`desk` holds for a term of 50, with two places, and `bot`, a role whose seats are its keys, for a term of
+    `bot_term`, 50 unless given, with two places. quin takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a
+    task, and a selection of `desk/front` and `agent/rae` under the line `one`; at 40 uma takes `desk/front` as
+    `agent/uma`, and rae takes `bot/q`, so that both seats stay held. Returns the space at 60, when quin's hold has run
+    out, and its registration too unless `bot_term` is longer, with them and the facts by name."""
+    w = S.rule(space(term=50, places=2), "owner", "role", "bot", scope="key", eligible="any", term=bot_term, places=2)
     w, registration = S.take(w, "quin", "bot", "q")
     w, hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
     w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
@@ -613,3 +613,163 @@ def test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_hold
     w, registration, hold, made = a_registration_and_a_hold_ending_together()
     assert told(ENDED_ACTS[act], w, made) == ("not_holder", [("end", registration, "expired"),
                                                              ("end", hold, "expired")])
+
+
+def a_registration_taken_again_after_its_seats_hold():
+    """`desk` holds for a term of 100, with two places, and `bot`, a role whose seats are its keys, for a term of 50,
+    with two places. quin takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a task, and a selection of
+    `desk/front` and `agent/rae` under the line `one`. At 60, its first registration run out, quin takes `bot/q`
+    again, until 110, and uma takes `desk/front` as `agent/uma`; at 100 rae takes `bot/q`, so that both seats stay
+    held. Returns the space at 115, when the hold of `desk/front`, taken first, and the second registration, taken
+    after it, have both run out, with them and the facts by name."""
+    w = S.rule(space(term=100, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, s = S.send(w, "pia", PIA, [FRONT, RAE], "either of you", line={"n": 1})
+    later, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    later, _ = S.take(later, "uma", "desk", "front", as_seat=UMA)
+    later, _ = S.take(S.tick(later, 40), "rae", "bot", "q")
+    return S.tick(later, 15), registration, hold, dict(task=t, selection=s, message=w.tasks[t]["message"])
+
+
+TAKEN_AGAIN_ACTS = dict(ENDED_ACTS, **{
+    "a take of the task": lambda w, x: S.take(w, "quin", x["task"], as_seat=BOT, task=True),
+    "an answer of the task": lambda w, x: S.answer(w, "quin", x["task"], as_seat=BOT),
+    "a completion report of the task": lambda w, x: S.report(w, "quin", x["task"], completion=True, as_seat=BOT),
+})
+
+
+@pytest.mark.parametrize("act", list(TAKEN_AGAIN_ACTS))
+def test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration(act):
+    """Step 4 records the ends of every hold an act names in the order of the takes that began them, its author's
+    registration among them by its own take: a registration taken again after the hold that sight rests on ends after
+    that hold, though the registration is what the seat is judged by.
+
+    Scenario: as `a_registration_taken_again_after_its_seats_hold`. At 115, as `bot/q`, quin makes one act (§8.1, step
+    4; §8.2: within one kind, the order of the revisions that made the facts; §8.3). What varies is the act: an
+    `assign` of the task, a message to rae about the task, the selection or the message that opened the task, an answer
+    of the selection, a take of the task, an answer of it or a completion report on it.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's hold of `desk/front`, `expired`, then of its second registration, `expired`, and
+      nothing else.
+    """
+    w, registration, hold, made = a_registration_taken_again_after_its_seats_hold()
+    assert told(TAKEN_AGAIN_ACTS[act], w, made) == ("not_holder", [("end", hold, "expired"),
+                                                                   ("end", registration, "expired")])
+
+
+@pytest.mark.parametrize("about", ["task", "selection", "message"])
+def test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on(about):
+    """The holds that sight of a thread rests on are step 4's, and step 4 comes before the lookups: a message about a
+    thread to a role that is not declared records the end of such a hold, then is refused for the lookup that missed.
+
+    Scenario: as `a_registration_and_a_hold_ending_together`, with `bot` held for a term of 100, so that at 60 quin's
+    registration stands and only its hold of `desk/front` has run out. As `bot/q`, quin sends `nobody/x`, of a role
+    no one declared, a message about the task, the selection or the message that opened the task (§8.1, "Which
+    refusal": the seat, then step 4, then the lookups; §8.3). What varies is the thread.
+
+    Expected behavior:
+    - each is refused `undeclared`;
+    - each records the end of quin's hold of `desk/front`, `expired`, and nothing else.
+    """
+    w, _, hold, made = a_registration_and_a_hold_ending_together(bot_term=100)
+    assert told(S.send, w, "quin", BOT, ("nobody", "x"), "re", about=made[about]) == ("undeclared",
+                                                                                      [("end", hold, "expired")])
+
+
+def test_a_late_answer_records_the_end_of_a_hold_its_sight_rests_on_before_the_sets_close():
+    """The ends of holds come before the deadlines of sets (§8.2): an answer of an ask whose deadline has come, by a
+    seat whose hold that sight of the ask rests on ran out on its way, records that hold's end, then the ask's close,
+    then its own entry.
+
+    Scenario: `desk` holds for a term of 50, with two places. quin holds `desk/front` as `agent/quin`; pia asks
+    `desk/front`, expecting `agent/quin` and `agent/rae`, under the line `all`, with a deadline of 55; at 40 uma takes
+    `desk/front` as `agent/uma`. At 60, as `agent/quin`, quin answers the ask (§8.1, step 4; §8.2; §8.3).
+
+    Expected behavior:
+    - the answer is admitted, late;
+    - it records the end of quin's hold of `desk/front`, `expired`, then the ask's close, `expired`, then its own
+      entry, stating `late`.
+    """
+    w = space(term=50, places=2)
+    w, hold = S.take(w, "quin", "desk", "front", as_seat=QUIN)
+    w, ask = S.ask(w, "pia", PIA, FRONT, "agree?", expected=[QUIN, RAE], line={"n": "all"}, deadline=55)
+    w, _ = S.take(S.tick(w, 40), "uma", "desk", "front", as_seat=UMA)
+    w = S.tick(w, 20)
+    after = S.answer(w, "quin", ask, as_seat=QUIN)
+    assert [brief(e)[:3] for e in after.entries[len(w.entries):]] == [("end", hold, "expired"),
+                                                                     ("close", ask, "expired"), ("answer", ask, "late")]
+
+
+def a_sender_whose_registration_and_hold_end_together():
+    """As `a_registration_and_a_hold_ending_together`'s terms: quin takes `bot/q`, and as it `desk/front`; as `bot/q`,
+    quin sends a selection of `desk/front` and `agent/rae` under the line `one`, and asks `agent/pia`, expecting
+    `desk/front` and `agent/rae`, under the line `all`, with a deadline of 1000; at 40 uma takes `desk/front` as
+    `agent/uma`, and rae takes `bot/q`. Returns the space at 60, when quin's registration and its hold have both run
+    out, with them and the sets by name."""
+    w = S.rule(space(term=50, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, registration = S.take(w, "quin", "bot", "q")
+    w, hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, s = S.send(w, "quin", BOT, [FRONT, RAE], "either of you", line={"n": 1})
+    w, ask = S.ask(w, "quin", BOT, PIA, "agree?", expected=[FRONT, RAE], line={"n": "all"}, deadline=1000)
+    later, _ = S.take(S.tick(w, 40), "uma", "desk", "front", as_seat=UMA)
+    later, _ = S.take(later, "rae", "bot", "q")
+    return S.tick(later, 20), registration, hold, dict(selection=s, ask=ask)
+
+
+UNSEEN_ACTS = {
+    "a cancel of the selection": lambda w, x: S.cancel(w, "quin", x["selection"], as_seat=BOT),
+    "a cancel of the ask": lambda w, x: S.cancel(w, "quin", x["ask"], as_seat=BOT),
+    "an addition to the ask": lambda w, x: S.ask(w, "quin", BOT, add_to=x["ask"], members=[UMA]),
+}
+
+
+@pytest.mark.parametrize("act", list(UNSEEN_ACTS))
+def test_a_cancel_or_an_addition_by_the_sender_asks_no_sight_and_records_no_end_of_a_hold_sight_would_rest_on(act):
+    """A set's cancel and an ask's addition judge whose the set is by its sender, and ask no sight of it (§4.7; §8.3):
+    by an author whose registration ends on its way, each records that end alone, and not the end of a hold that sight
+    of the set would rest on.
+
+    Scenario: as `a_sender_whose_registration_and_hold_end_together`. At 60, as `bot/q`, quin makes one act: it
+    cancels the selection, cancels the ask, or adds `agent/uma` to the ask (§8.1, step 4: what the act names). What
+    varies is the act.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, and nothing else, though its hold of `desk/front` ran out
+      too.
+    """
+    w, registration, _, made = a_sender_whose_registration_and_hold_end_together()
+    assert told(UNSEEN_ACTS[act], w, made) == ("not_holder", [("end", registration, "expired")])
+
+
+def test_sight_of_a_message_that_joined_a_task_rests_on_the_holds_of_the_tasks_seat():
+    """A message that joined a task is seen by any seat that sees the task (§4.3, §8.3), so the holds of the task's seat
+    are among those its sight rests on: an act asking sight of the message, by an author whose registration ends on its
+    way, records their ends with the registration's.
+
+    Scenario: as `a_registration_and_a_hold_ending_together`'s terms: quin takes `bot/q`, and as it `desk/front`; pia
+    sends `desk/front` a task. At 40 uma takes `desk/front` as `agent/uma`, takes the task, and sends pia a message
+    about it, which joins it; rae takes `bot/q`. At 60, as `bot/q`, quin, whose registration and hold of `desk/front`
+    have both run out, sends rae a message about uma's message (§8.1, step 4; §8.3).
+
+    Expected behavior:
+    - it is refused `not_holder`;
+    - it records the end of quin's registration, `expired`, then of its hold of `desk/front`, `expired`, in the order
+      of their takes, and nothing else.
+    """
+    w = S.rule(space(term=50, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, registration = S.take(w, "quin", "bot", "q")
+    w, hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, _ = S.take(S.tick(w, 40), "uma", "desk", "front", as_seat=UMA)
+    w, _ = S.take(w, "uma", t, as_seat=UMA, task=True)
+    w, joined = S.send(w, "uma", UMA, PIA, "a question", about=t)
+    w, _ = S.take(w, "rae", "bot", "q")
+    w = S.tick(w, 20)
+    assert joined in w.tasks[t]["joined"]
+    assert told(S.send, w, "quin", BOT, RAE, "re", about=joined) == ("not_holder", [("end", registration, "expired"),
+                                                                                  ("end", hold, "expired")])
