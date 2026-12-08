@@ -230,10 +230,11 @@ impl World {
             })
     }
 
-    /// `who`'s live registration of `at`.
+    /// `who`'s live registration of `at`: one whose region covers it, as the replayer reads one.
     fn registration(&self, who: &Principal, at: &Seat) -> Option<&Live> {
         self.live().find(|live| {
-            live.holder == Holder::Principal(who.clone()) && live.region == Region::Seat(at.clone())
+            live.holder == Holder::Principal(who.clone())
+                && munus_kernel::seats::region::covers(&live.region, at)
         })
     }
 

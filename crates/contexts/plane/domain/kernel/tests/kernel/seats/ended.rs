@@ -255,7 +255,7 @@ fn a_release_by_no_holder_and_a_revoke_without_the_power_or_of_an_ended_hold_are
 ///
 /// Scenario: ana releases `hold-7` where no such hold exists; and where `team`'s lease, broken by
 /// work, has a silence of nought, so that the hold has run out by the release: §8.1's step 4
-/// would end it first, where the model ends it by the release (§8.1).
+/// ends it first, and the model then refuses the release `not_holder` (§8.1).
 ///
 /// Expected behavior:
 /// - the first stops as an end by an act of a hold that does not exist;
@@ -282,8 +282,8 @@ fn an_end_by_an_act_of_no_hold_or_of_one_past_its_due_time_stops_as_not_built() 
     assert_eq!(
         lapsed.map(|_| ()),
         Err(NotBuilt(
-            "an end by an act of a hold past its due time, which §8.1, step 4 ends first and the \
-             model ends by the act"
+            "an end by an act of a hold past its due time, which §8.1, step 4 ends first, the act \
+             then refused"
         ))
     );
 }
