@@ -574,8 +574,8 @@ def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
     principal's sends count an act made for its grantor for both).
 
     Expected behavior:
-    - eli's task for her, after hers, is held at the share; a courier leaves it held while hers is open, and starts it
-      once she has cancelled hers;
+    - eli's task for her, after hers, is held at the share, and his `send`, not the plane's entry that holds it,
+      declares for whom; a courier leaves it held while hers is open, and starts it once she has cancelled hers;
     - ana's, after eli's for her, is held at the share;
     - the approval's pass opens eli's task for her held at the share;
     - eli's selection for her opens its task at `agent/bo` held at the share, and its other not; his plan's apply opens
@@ -586,7 +586,7 @@ def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
     w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
     hers, mine = S.send(w, "ana", ANA, BO, "hers")
     both, his = S.send(hers, "eli", ELI, BO, "for Ana", grant=g)
-    assert (both.tasks[mine]["gated"], both.tasks[his]["gated"]) == (None, "share")
+    assert (both.tasks[mine]["gated"], both.tasks[his]["gated"]) == (None, "share") and check(both) == []
     passed = H.courier(both)
     assert passed.tasks[his]["gated"] == "share"
     started = H.courier(S.cancel(passed, "ana", mine, as_seat=ANA))

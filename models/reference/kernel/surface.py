@@ -177,8 +177,8 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
         w, ref = J.send(w, principal, as_seat, to, content, _judged_clause(w), **kw)
     else:
         w, ref = T.send(w, principal, as_seat, to, content, **kw)
-    if g is not None:                                  # §10: the entry records for whom it was made
-        GR.made_for(w, g, grant, w.entries[-1], ref)
+    if g is not None:                                  # §10: the entry records for whom it was made: its own, not the
+        GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"), ref)   # plane's after it
     return W.decide_after(w, principal, to, ref, wake, kw.get("asserted"))
 
 
