@@ -73,10 +73,10 @@ def grant(w, grantor, grantee, acts, as_seat=None, capacity=None):
     from .tasks import _in_capacity, _made_as_attended
     if as_seat is not None:                           # §8.1 steps 3, 4, 3 again: a lapse unrecorded is recorded first,
         _made_as_attended(w, grantor, as_seat, *([capacity] if capacity else []))   # the capacity named among them
-    if capacity is not None and capacity in _g(w):
-        w.refuse("no_power", power="grant")          # §10: a grant in a grant's capacity; no grant carries `grant`
-    if capacity is not None:
-        _in_capacity(w, capacity, as_seat)            # §2: a live hold of the seat it is made as, or refused
+    if capacity is not None and _g(w).get(capacity, {}).get("grantee") == grantor:
+        w.refuse("no_power", power="grant")          # §10: in a grant made to its author; no grant carries `grant`
+    if capacity is not None:                          # §2: a live hold of the seat it is made as, or refused; another's
+        _in_capacity(w, capacity, as_seat)            # grant, as an id that names nothing (§8.1, "Whose before what")
     if not acts:
         w.refuse("no_change")                         # §8.1: a grant of no act would change nothing
     from .names import nearest

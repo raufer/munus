@@ -5,8 +5,9 @@ The rate and the burst count each message once, against the unit its act was cou
 limit for a pair counts each address the message is to, under one of two units (the setting `pair_unit`): `seats`,
 the seat an act is made as and the seat it is sent to, which is the text's; or `principals`, version 4's rule. The
 cap on open tasks has two halves: past the cap of unattended tasks at an address a new task is gated, and past the cap
-of gated ones the send is refused; each principal (as counted) has a share of each half. A gated task starts in the
-order of its opening when its address and its share have room. An answer counts against nothing.
+of gated ones the send is refused; each principal (as counted) has a share of each half. A task opened under a grant
+counts against its grantor's share too, as its act counted against her rate (§10). A gated task starts in the order
+of its opening when its address and each share it counts against have room. An answer counts against nothing.
 
 None of these lines holds until it is set: `default_guards` sets the grammar's defaults. A model test sets what it
 needs, so that the rest of the suite keeps the behaviour it was written for.
@@ -77,44 +78,52 @@ def count(w, record):
 
 
 # ---- the cap on open tasks, and each principal's share of it ----
+def units_of(t):
+    """The units a task counts against until it ends: the one its opening act was counted as, and, under a grant, its
+    grantor as herself (§6.7, §10)."""
+    return t.get("units") or [t.get("sender_key")]
+
+
 def unattended(w, to, unit=None):
     """Open, not gated, no turn has shown it and run to its end, and the seat has not taken it on."""
     return sum(1 for t in w.tasks.values() if t["open"] and t["to"] == to and not t.get("gated") and not t["attended"]
-               and (unit is None or t.get("sender_key") == unit))
+               and (unit is None or unit in units_of(t)))
 
 
 def gated(w, to, unit=None):
     return sum(1 for t in w.tasks.values() if t["open"] and t["to"] == to and t.get("gated")
-               and (unit is None or t.get("sender_key") == unit))
+               and (unit is None or unit in units_of(t)))
 
 
-def place(w, unit, addresses):
+def place(w, unit, addresses, for_=()):
     """For each task a send would open, at each address in turn: None (it starts) or the line that gates it. Or a
-    refusal: (None, code) past the cap of gated tasks, or the share of it. k copies at one address are k tasks."""
+    refusal: (None, code) past the cap of gated tasks, or a share of it. k copies at one address are k tasks. Each
+    share is the act's unit's and, under a grant, its grantor's (`for_`, §10)."""
     ucap, gcap, share = w.counts.get("unattended_cap"), w.counts.get("gated_cap"), w.counts.get("share")
+    units = [unit] + [f for f in for_ if f != unit]
     added = {}
     out = []
     for to in addresses:
         u = unattended(w, to) + added.get(("u", to), 0)
-        mine = unattended(w, to, unit) + added.get(("u", to, unit), 0)
+        mine = max(unattended(w, to, x) + added.get(("u", to, x), 0) for x in units)
         why = None
         if ucap is not None and u + 1 > ucap:
             why = "cap"
         elif ucap is not None and share and mine + 1 > ucap * share:
             why = "share"
         if why is None:
-            added[("u", to)] = added.get(("u", to), 0) + 1
-            added[("u", to, unit)] = added.get(("u", to, unit), 0) + 1
+            for k in [("u", to)] + [("u", to, x) for x in units]:
+                added[k] = added.get(k, 0) + 1
             out.append(None)
             continue
         g = gated(w, to) + added.get(("g", to), 0)
-        gmine = gated(w, to, unit) + added.get(("g", to, unit), 0)
+        gmine = max(gated(w, to, x) + added.get(("g", to, x), 0) for x in units)
         if gcap is not None and g + 1 > gcap:
             return None, "cap"
         if gcap is not None and share and gmine + 1 > gcap * share:
             return None, "share"
-        added[("g", to)] = added.get(("g", to), 0) + 1
-        added[("g", to, unit)] = added.get(("g", to, unit), 0) + 1
+        for k in [("g", to)] + [("g", to, x) for x in units]:
+            added[k] = added.get(k, 0) + 1
         out.append(why)
     return out, None
 
@@ -128,7 +137,7 @@ def start_gated(w):
         t = w.tasks[tid]
         if ucap is not None and unattended(w, t["to"]) + 1 > ucap:
             continue
-        if ucap is not None and share and unattended(w, t["to"], t["sender_key"]) + 1 > ucap * share:
+        if ucap is not None and share and any(unattended(w, t["to"], x) + 1 > ucap * share for x in units_of(t)):
             continue
         t["gated"] = None
         w.entry(PLANE, ("pass", tid))

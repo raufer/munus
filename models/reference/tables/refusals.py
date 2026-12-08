@@ -19,7 +19,7 @@ SECTION = {
     "floor_needed": "§6.4", "full": "§3.3", "gated": "§4.5", "grant_ended": "§10", "hops": "§6.7",
     "id_conflict": "§8.1, §9", "joined_takes_no_copies": "§4.7", "judged_confers": "§6.4", "line_below_one": "§4.7",
     "line_over_one_copy": "§4.7", "line_past_copies": "§4.7", "more_copies_than_places": "§4.7", "negative_cost": "§1.5",
-    "no_change": "§8.1", "no_copies": "§4.7",
+    "no_change": "§8.1, §10", "no_copies": "§4.7",
     "no_offer": "§7", "no_power": "§8.1, §10, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
     "not_a_registration": "§3.4", "not_a_thread": "§4.3", "not_an_ask": "§4.7",
     "not_asked": "§4.7, §8.1", "not_custodian": "§1.5, §8.1, §10", "not_distinct": "§6.3", "not_eligible": "§3.1, §3.2",
@@ -37,7 +37,7 @@ DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.p
 ORDERED = {"a take of a seat": ("holds.attends", "holds.judge_take"), "a pull": "door.pull",
            "a cost": "meters.record_cost", "an approval": "rules.approve", "a record": "rules.witness",
            "an assign of a seat": ("holds.attends", "surface.assign", "holds.assign"),
-           "an addition to an ask": ("holds.attends", "tasks.add_to_ask")}
+           "an addition to an ask": ("holds.attends", "tasks.add_to_ask"), "a grant": ("holds.attends", "grants.grant")}
 # each act that opens no task, and the functions whose checks it makes, in turn: §8.1's order
 
 

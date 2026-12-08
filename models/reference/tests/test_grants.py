@@ -373,8 +373,9 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
     `review/space` as `agent/ana`, and bo another as `agent/bo`. Ana, as `agent/ana`, grants eli `witness`; the owner,
     as no seat, grants eli `witness`; ana grants it in her review hold's capacity, and in bo's; ana grants eli
     `assign`, `grant`, `revoke`, and `grant` with `send`; ana grants `ask`; ana grants eli `send`, and eli, in that
-    grant's capacity, grants bo `send`; ana grants eli `sned`, `redrive` (no act a grant may name) and nothing. Apart,
-    with a lease of 100, ana grants
+    grant's capacity, grants bo `send`; bo, a stranger to it, as `agent/bo`, grants eli `send` in that grant's capacity,
+    and in that of `gr99`, an id that names nothing; ana grants eli `sned`, `redrive` (no act a grant may name) and
+    nothing. Apart, with a lease of 100, ana grants
     eli `send`, and at 500, her registration lapsed unrecorded and eli's renewed, she grants eli `send` again and
     revokes the first (§6.1, law 2: what is passed on can only be narrower; §8.1, steps 3 and 4; §10: no grant chains
     for now).
@@ -386,7 +387,9 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
     - `assign`, `grant` and `revoke` are each refused `no_power`, naming the act, and `grant` with `send` names
       `grant`;
     - `ask` is admitted;
-    - eli's grant in the capacity of a grant is refused `no_power`, naming `grant`: no grant carries it;
+    - eli's grant in the capacity of a grant made to him is refused `no_power`, naming `grant`: no grant carries it;
+    - bo's, in the capacity of a grant made to another, is refused `capacity_ended`, with what bo's in the capacity of
+      `gr99` gets and records: he learns nothing of another's grant (§8.1, "Whose before what");
     - `sned` is refused `undeclared` with the nearest act a grant may name, `send`; `redrive` `undeclared`; and a
       grant of nothing `no_change`;
     - the lapsed grantor's grant and revoke are each refused `not_holder`, recording her lapse and the end of the grant
@@ -416,6 +419,13 @@ def test_a_grant_never_carries_an_act_its_source_does_not_empower_nor_grant_nor_
     with pytest.raises(Refused) as r:
         S.grant(w4, "eli", "bo", {"send"}, as_seat=ELI, capacity=granted)
     assert (r.value.code, r.value.details) == ("no_power", {"power": "grant"})
+    strangers = []
+    for named in (granted, "gr99"):
+        with pytest.raises(Refused) as r:
+            S.grant(w4, "bo", "eli", {"send"}, as_seat=BO, capacity=named)
+        strangers.append((r.value.code, r.value.details, told(S.grant, w4, "bo", "eli", {"send"}, as_seat=BO,
+                                                               capacity=named)))
+    assert strangers == [("capacity_ended", {}, ("capacity_ended", ()))] * 2
     with pytest.raises(Refused) as r:
         S.grant(w, "ana", "eli", {"sned"}, as_seat=ANA)
     assert (r.value.code, r.value.details) == ("undeclared", {"name": "sned", "candidates": ["send"]})
@@ -496,17 +506,29 @@ def test_an_act_made_for_its_grantor_counts_against_the_grantors_rate():
     """A guard that counts a principal's sends counts a send made for it under a grant too, as well as its author's.
 
     Scenario: a rate of one send an hour; ana granted eli `send`. Ana sends `agent/run` once; then she sends again;
-    eli, under the grant, sends; and eli, in his own name, sends (§6.7: the rate; §10: an act under a grant is made for
-    its grantor).
+    eli, under the grant, sends; and eli, in his own name, sends. Apart, eli sends for her first, and ana then sends.
+    Apart, with a rate of two, eli sends for her, then posts to `agent/run` in his own name, and ana then sends (§6.7:
+    the rate; §10: an act under a grant is made for its grantor).
 
     Expected behavior:
-    - ana's second send and eli's for her are refused `rate`; eli's own is admitted.
+    - ana's second send and eli's for her are refused `rate`; eli's own is admitted;
+    - after eli's send for her, ana's own is refused `rate`: his act was counted against her when it was admitted;
+    - under a rate of two, ana's send after eli's for her and his own post is admitted: his own act counts against him
+      alone.
     """
     w = lands(rate=(1, 3600), burst=None)
     w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
-    w, _ = S.send(w, "ana", ANA, RUN, "one")
-    assert [code(S.send, w, "ana", ANA, BO, "two"), code(S.send, w, "eli", ELI, BO, "two", grant=g)] == ["rate"] * 2
-    w, t = S.send(w, "eli", ELI, BO, "two")
+    one, _ = S.send(w, "ana", ANA, RUN, "one")
+    assert [code(S.send, one, "ana", ANA, BO, "two"), code(S.send, one, "eli", ELI, BO, "two", grant=g)] == ["rate"] * 2
+    own, t = S.send(one, "eli", ELI, BO, "two")
+    assert t in own.tasks
+    first, _ = S.send(w, "eli", ELI, BO, "for Ana", grant=g)
+    assert code(S.send, first, "ana", ANA, RUN, "one") == "rate"
+    w = lands(rate=(2, 3600), burst=None)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    w, _ = S.send(w, "eli", ELI, BO, "for Ana", grant=g)
+    w, _ = S.post(w, "eli", ELI, [RUN], "his own")
+    w, t = S.send(w, "ana", ANA, RUN, "hers")
     assert t in w.tasks
 
 
@@ -534,6 +556,72 @@ def test_an_act_made_for_its_grantor_counts_her_as_herself_under_an_attribute():
     for asserted in (None, {"run": "r1"}):
         after, t = S.send(run, "eli", ELI, BO, "two", grant=g, asserted=asserted)
         assert t in after.tasks
+
+
+def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
+    """A task that an act under a grant opens counts against its grantor's share of the caps, as herself, as well as
+    against its author's, until it ends: whichever comes first, her own task or her delegate's for her, the other is
+    held at her full share; one held starts only once her share has room; a send for her that waits on an approval is
+    counted at its pass; and where the charter names an attribute, her own task for a value is counted apart.
+
+    Scenario: a seat may have two tasks unattended and two gated, with a share of one half; ana granted eli `send`.
+    Ana sends `agent/bo` a task, and eli then sends him one for her; a courier passes; ana cancels her task, and a
+    courier passes again. Apart, eli sends `agent/bo` one for her first, and ana then sends him one. Apart, eli sends
+    `agent/bo` one for her gated on the runtime's approval, ana sends him one, and the runtime approves. Apart, the
+    charter counting by `run`, ana sends `agent/bo` a task asserting `r1`, and eli then one for her (§6.7: a task counts,
+    until it ends, as the act that opened it was counted, and each principal has a share; §10: the guards that count a
+    principal's sends count an act made for its grantor for both).
+
+    Expected behavior:
+    - eli's task for her, after hers, is held at the share; a courier leaves it held while hers is open, and starts it
+      once she has cancelled hers;
+    - ana's, after eli's for her, is held at the share;
+    - the approval's pass opens eli's task for her held at the share;
+    - ana's task for `r1` and eli's for her are both unattended: ana for `r1` and ana herself have shares apart.
+    """
+    w = lands(rate=None, burst=None, pair=None, unattended_cap=2, gated_cap=2, share=0.5)
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    hers, mine = S.send(w, "ana", ANA, BO, "hers")
+    both, his = S.send(hers, "eli", ELI, BO, "for Ana", grant=g)
+    assert (both.tasks[mine]["gated"], both.tasks[his]["gated"]) == (None, "share")
+    passed = H.courier(both)
+    assert passed.tasks[his]["gated"] == "share"
+    started = H.courier(S.cancel(passed, "ana", mine, as_seat=ANA))
+    assert started.tasks[his]["gated"] is None
+    first, his = S.send(w, "eli", ELI, BO, "for Ana", grant=g)
+    first, mine = S.send(first, "ana", ANA, BO, "hers")
+    assert (first.tasks[his]["gated"], first.tasks[mine]["gated"]) == (None, "share")
+    waiting, gid = S.send(w, "eli", ELI, BO, "for Ana", grant=g, gate=("approval", {"runtime"}))
+    waiting, mine = S.send(waiting, "ana", ANA, BO, "hers")
+    approved = S.witness(waiting, "runtime", RUN, gid)
+    (his,) = set(approved.tasks) - {mine}
+    assert (approved.tasks[mine]["gated"], approved.tasks[his]["gated"]) == (None, "share")
+    w = S.rule(w, "owner", "count_by", "run")
+    run, mine = S.send(w, "ana", ANA, BO, "for r1", asserted={"run": "r1"})
+    run, his = S.send(run, "eli", ELI, BO, "for Ana", grant=g)
+    assert (run.tasks[mine]["gated"], run.tasks[his]["gated"]) == (None, None)
+
+
+def test_the_acts_a_grant_may_carry_and_never_carries_are_the_texts():
+    """The model's acts that a grant may carry, and those it never carries, are the ones §10 lists, so that the text
+    and the model cannot drift apart.
+
+    Scenario: the sentence of §10 that lists the acts a grant may carry, and the one that lists those it never carries;
+    the model's two lists (§10).
+
+    Expected behavior:
+    - the acts the text lists as those a grant may carry are the model's, each once;
+    - the acts the text lists as those a grant never carries are the model's.
+    """
+    import re
+    import spec
+    from kernel import grants as GR
+    text = spec.text()
+    carry = re.search(r"The acts a grant may carry are (.+?)\. ", text).group(1)
+    never = re.search(r"A grant never carries (.+?), which are", text).group(1)
+    listed = re.findall(r"`([a-z_]+)`", carry)
+    assert (sorted(listed), len(listed)) == (sorted(GR.GRANTABLE), len(set(listed)))
+    assert set(re.findall(r"`([a-z_]+)`", never)) == GR.NEVER
 
 
 def test_no_witness_lets_a_plan_or_a_condition_pass_and_a_lapsed_witness_is_no_holder():

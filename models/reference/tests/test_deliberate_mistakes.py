@@ -83,7 +83,7 @@ def p1_one_copy_at_a_seat(mp):
 
 
 def p1_the_cap_of_unattended_tasks(mp):
-    mp.setattr(G, "place", lambda w, unit, addresses: ([None] * len(addresses), None))
+    mp.setattr(G, "place", lambda w, unit, addresses, *more: ([None] * len(addresses), None))
     w = fleet()
     w = S.rule(w, "owner", "limit", **{'unattended': 1})
     w, _ = T.send(w, "p1", K1, K2, "one")
@@ -565,8 +565,8 @@ def a_pair_counted_one_way(mp):
 def a_cap_that_refuses_instead_of_gating(mp):
     real = G.place
 
-    def refusing(w, unit, addresses):
-        out, why = real(w, unit, addresses)
+    def refusing(w, unit, addresses, *more):
+        out, why = real(w, unit, addresses, *more)
         return (None, "cap") if out and any(out) else (out, why)
     mp.setattr(G, "place", refusing)
     w = fleet()

@@ -245,10 +245,11 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         # the rate, the burst and the pair count a joined message as any message (§4.3); an answer counts against nothing
         decided["sent"] = G.message(w, sender_key, principal, as_seat, [to], reach=copies)
         if not joins:                                 # what is open: only a send that opens a task is counted or gated
-            positions, why = G.place(w, sender_key, [to] * copies)
+            for_ = [f for f in w.__dict__.get("_for", []) if f != sender_key]   # §10: and each it is made for
+            positions, why = G.place(w, sender_key, [to] * copies, for_)
             if why:
                 w.refuse(why, sender=sender_key, to=to)
-            decided["positions"] = positions
+            decided.update(positions=positions, units=[sender_key] + for_)
 
     if not w.sw["id_first"]:
         guards()
@@ -476,7 +477,8 @@ def _new_task(w, v, to, message, parent=None, gated=None):
                 paused=None, joined=[], answers={}, counted_at_close=None,
                 opened=w.now, first_deadline=v.get("task_deadline") or _deadline(w, v["deadline"]), paused_total=0, ended_at=None,
                 repeat_key=(v["content"], v["about"]),
-                sender_key=v.get("sender_key", v["principal"]), gated=gated, cause=v.get("cause"),
+                sender_key=v.get("sender_key", v["principal"]), units=list(v.get("units") or [v.get("sender_key", v["principal"])]),
+                gated=gated, cause=v.get("cause"),
                 turn_claim=v.get("turn"))                 # §10: what the act said of its turn, a field an owner's rule may read
     if message is not None:
         task["message"] = message
@@ -514,8 +516,8 @@ def _open_now(w, v, seats=None, for_=None):
     positions = v.get("positions")
     if v.get("id_"):
         w.outside.setdefault("passes", []).append((w.G, v["id_"]))   # P5 holds within one generation of the space
-    if v.get("id_") or positions is None:             # at a gated act's pass, every measure is read again (§5)
-        positions, why = G.place(w, v["sender_key"], seats)
+    if v.get("id_") or positions is None:             # at a gated act's pass, every measure is read again (§5), each
+        positions, why = G.place(w, v["sender_key"], seats, v.get("units", [])[1:])   # share it counted against too
         if why:
             v["state"] = "ended"                      # a line that refuses fails at the pass: the act ends, and its
             w.entry(PLANE, ("end", v["id_"], why))    # author is told
@@ -667,12 +669,14 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     unit = counted_as(w, principal, asserted)
     _repeats(w, as_seat, list(seats), (content, None))
     sent = G.message(w, unit, principal, as_seat, list(seats), again=counted)   # each address; a plan's apply reads again
-    positions, why = G.place(w, unit, list(seats))           # each address's cap and share; refused whole past one
+    for_ = [f for f in w.__dict__.get("_for", []) if f != unit]   # §10: and each it is made for
+    positions, why = G.place(w, unit, list(seats), for_)     # each address's cap and share; refused whole past one
     if why:
         w.refuse(why, sender=unit)
     v = dict(selection=selection_digest(seats), principal=principal, as_seat=as_seat, to=tuple(seats), content=content, id=None, digest=_digest(seats, content),
              copies=len(seats), line=line, deadline=deadline, about=None, gate=None, capacity=capacity, default=default,
-             rest=rest, reply_by=None, joins=False, sender_key=unit, positions=positions, cause=cause, turn=said,
+             rest=rest, reply_by=None, joins=False, sender_key=unit, units=[unit] + for_, positions=positions, cause=cause,
+             turn=said,
              **({"plan": plan} if plan else {}))
     G.count(w, sent)
     after = None
@@ -1340,6 +1344,8 @@ def apply_plan(w, principal, as_seat, digest):
         return admitted(w), None
     if g is not None:
         g["state"] = "passing"                        # its own pass is no repeat of it
+        if g.get("for_") is not None:                 # §10: made in a grant, for its grantor: her share too, as herself
+            w._for = [counted_as(w, g["for_"], None)]
     try:
         # §4.2: its tasks' deadlines count from the plan's admission; §8.1: its shape is checked at its pass, the whole
         # of what it states by the selection's own checks
