@@ -25,10 +25,11 @@
   "pnpm": {
     "ignoredBuiltDependencies": ["@swc/core", "core-js"],
     "overrides": {
+      "cross-spawn": "7.1.1",
       "tinypool": "2.1.2",
       "serialize-javascript": "7.1.4",
       "uuid": "11.1.1",
-      "websocket-driver": "0.8.2"
+      "websocket-driver": "0.8.3"
     }
   },
   "//": [

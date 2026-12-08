@@ -818,8 +818,10 @@ class Recording:
         node["authors"] = [copy.deepcopy(e.get("author")) for e in w.entries]
 
     def add_edge(self, src, w_out, step, result, refused, test_result=None, fn=None):
+        """A step from `src`. A refused step leaves a state only where it recorded what fell due on its way (§1.1):
+        the refusal's world, from which a test may go on."""
         dst = None
-        if not refused:
+        if w_out is not None:
             dst = len(self.nodes)
             self.nodes.append(dict(fp=None))
             self.keep.append(w_out)
@@ -875,7 +877,8 @@ def _wrap(mod, name):
         except Refused as r:
             rec.depth -= 1
             if step is not None and rec.problem is None:
-                rec.add_edge(src, None, step, None, True, test_result=("refused", r.code), fn="%s.%s" % (MODNAME[mod], name))
+                kept = r.world if isinstance(r.world, World) else None   # what the refusal recorded, which stays
+                rec.add_edge(src, kept, step, None, True, test_result=("refused", r.code), fn="%s.%s" % (MODNAME[mod], name))
             raise
         except BaseException:
             rec.depth -= 1
@@ -962,6 +965,12 @@ def paths(rec):
     out_edges = {}
     for e in rec.edges:
         out_edges.setdefault(e["src"], []).append(e)
+
+    def onward(e):                                      # a refused step whose kept state a test went on from
+        return e["refused"] and e["dst"] is not None and e["dst"] in out_edges
+
+    for e in rec.edges:
+        e["onward"] = onward(e)
     roots = [i for i, n in enumerate(rec.nodes) if n.get("root")]
     result = []
     placed = set()
@@ -970,8 +979,8 @@ def paths(rec):
     while stack:                                        # depth first, without recursion: a walk may be long
         rootn, n, prefix = stack.pop()
         es = sorted(out_edges.get(n, []), key=lambda e: e["seq"])
-        refused = [e for e in es if e["refused"] and e["seq"] not in placed]
-        moves = [e for e in es if not e["refused"]]
+        refused = [e for e in es if e["refused"] and not onward(e) and e["seq"] not in placed]
+        moves = [e for e in es if not e["refused"] or onward(e)]
         here = list(prefix)
         for e in refused:
             placed.add(e["seq"])
@@ -1097,7 +1106,7 @@ def replay_path(rec, rootn, edges):
         if not _result_matches(e["result"], obs, w2):
             raise Cut(lines, "step %d (%s) answers otherwise through the surface (%s against %s)"
                       % (i, via, obs.get("refusal", {}).get("code", obs["outcome"]), e["result"]), via)
-        if not e["refused"]:
+        if not e["refused"] or e.get("onward"):
             want = rec.nodes[e["dst"]]
             got = DM.fingerprint(w2, parts=True)
             bad = sorted(k for k in set(want["parts"]) | set(got) if want["parts"].get(k) != got.get(k))

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A hold's end by an act (§3.3, rule 4; §8.1): its holder's `release`, and a `revoke` by the
 //! role's declarer or the scope's owner, which takes effect at its entry and returns each task
-//! held under the hold to its seat (§3.3, rule 5). Each would first record
-//! what fell due on the hold it names and on its author's chain (step 4), where the model records
-//! nothing; so each stops as not built where anything there has fallen due, and no vector is
-//! decided against the text.
+//! held under the hold to its seat (§3.3, rule 5). Each first records what fell due on the hold it
+//! names and on its author's chain (step 4), as the model does: a hold past its due time has ended
+//! before the act is judged, so a release is refused `not_holder` and a revoke `closed`, each
+//! keeping the end where it is its author's own fact. That step is not built here: each stops as
+//! not built where anything there has fallen due, and no vector is decided against the text.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -25,7 +26,7 @@ use crate::shape::seats::{Ending, Hold, Holder, Lapse, Live, Seat};
 
 /// The words of an end by an act of a hold on which something has fallen due.
 const PAST: &str = "an end by an act of a hold past its due time, which §8.1, step 4 ends \
-                    first and the model ends by the act";
+                    first, the act then refused";
 
 /// The words of an act on a hold that does not exist, for which §8.1's table names no code.
 const NONE: &str = "an end by an act of a hold that does not exist";
