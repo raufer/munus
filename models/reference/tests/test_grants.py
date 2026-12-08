@@ -567,8 +567,9 @@ def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
     Scenario: a seat may have two tasks unattended and two gated, with a share of one half; ana granted eli `send`.
     Ana sends `agent/bo` a task, and eli then sends him one for her; a courier passes; ana cancels her task, and a
     courier passes again. Apart, eli sends `agent/bo` one for her first, and ana then sends him one. Apart, eli sends
-    `agent/bo` one for her gated on the runtime's approval, ana sends him one, and the runtime approves. Apart, the
-    charter counting by `run`, ana sends `agent/bo` a task asserting `r1`, and eli then one for her (§6.7: a task counts,
+    `agent/bo` one for her gated on the runtime's approval, ana sends him one, and the runtime approves. Apart, ana sends
+    `agent/bo` a task, and eli then sends `agent/bo` and `agent/run` one each for her, as a selection, and, as a plan of
+    one to `agent/bo` made before ana's, applies it after. Apart, the charter counting by `run`, ana sends `agent/bo` a task asserting `r1`, and eli then one for her (§6.7: a task counts,
     until it ends, as the act that opened it was counted, and each principal has a share; §10: the guards that count a
     principal's sends count an act made for its grantor for both).
 
@@ -577,6 +578,8 @@ def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
       once she has cancelled hers;
     - ana's, after eli's for her, is held at the share;
     - the approval's pass opens eli's task for her held at the share;
+    - eli's selection for her opens its task at `agent/bo` held at the share, and its other not; his plan's apply opens
+      its task held at the share;
     - ana's task for `r1` and eli's for her are both unattended: ana for `r1` and ana herself have shares apart.
     """
     w = lands(rate=None, burst=None, pair=None, unattended_cap=2, gated_cap=2, share=0.5)
@@ -596,6 +599,15 @@ def test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends():
     approved = S.witness(waiting, "runtime", RUN, gid)
     (his,) = set(approved.tasks) - {mine}
     assert (approved.tasks[mine]["gated"], approved.tasks[his]["gated"]) == (None, "share")
+    planned, plan = S.send(w, "eli", ELI, [BO], "planned for Ana", plan=True, grant=g)
+    for before in (w, planned):
+        hers, mine = S.send(before, "ana", ANA, BO, "hers")
+        if before is w:
+            sent, _ = S.send(hers, "eli", ELI, [BO, RUN], "to two, for Ana", grant=g)
+        else:
+            sent, _ = S.apply(hers, "eli", ELI, plan["plan"])
+        assert sorted((t["to"], t["gated"]) for k, t in sent.tasks.items() if k != mine) == \
+            sorted([(BO, "share")] + ([(RUN, None)] if before is w else []))
     w = S.rule(w, "owner", "count_by", "run")
     run, mine = S.send(w, "ana", ANA, BO, "for r1", asserted={"run": "r1"})
     run, his = S.send(run, "eli", ELI, BO, "for Ana", grant=g)
