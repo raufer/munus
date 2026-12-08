@@ -823,6 +823,7 @@ LATE_ACTS = {
     "grant": lambda w, x: S.grant(w, "p1", "p3", {"send"}, as_seat=K1),
     "assign": lambda w, x: S.assign(w, "p1", "lock", "y", "p3", as_seat=K1),
     "rule": lambda w, x: S.rule(w, "p1", "role", "lock", as_seat=K1, places=2),
+    "post": lambda w, x: S.post(w, "p1", K1, [K2], "late"),
 }
 
 
@@ -836,7 +837,7 @@ def test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_w
     it is, in this one step). What varies is the act: an amend of its task, a cancel of it, an add to its ask, a record
     over the task, a cost on it on a meter `minutes` the owner then declares with p1 its recorder, the attend of turn
     `u`, a release of `lock/x`, a revoke of a grant p1 made p2 of `send` before, a grant to p3, an assign of `lock/y`,
-    or a `rule` that declares `lock` again.
+    a `rule` that declares `lock` again, or a post to `agent/k2`.
 
     Expected behavior:
     - the act is refused `not_holder`;
@@ -844,6 +845,156 @@ def test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_w
     """
     late, registration, made = acts_late(grant=act == "revoke of a grant")
     assert refused_late(lambda: LATE_ACTS[act](late, made), registration) == ("not_holder", "lapsed", 30)
+
+
+def agents_and_a_lock():
+    """Under the settings of `NO_LINES`, p1, p2 and p3 attend `agent/k1`, `agent/k2` and `agent/k3`, with no lease; as
+    `agent/k1`, p1 declares `lock` with a lease of 30 and binds `lock/x`. Returns the space 100 seconds later, with no
+    heartbeat, and the binding."""
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    w = S.rule(w, "p1", "role", "lock", as_seat=K1, eligible="any", lease=30)
+    w, lock = S.take(w, "p1", "lock", "x", as_seat=K1)
+    return S.tick(w, 100), lock
+
+
+def a_task_due_at_120(**lines):
+    """Under the settings of `NO_LINES` and any `lines`, p1, p2 and p3 attend `agent/k1`, `agent/k2` and `agent/k3`,
+    with no lease, and p1 sends `agent/k2` a task with a deadline at 120 seconds. Returns the space and the task."""
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    for line, value in lines.items():
+        w = S.rule(w, "owner", "limit", **{line: value})
+    return S.send(w, "p1", K1, K2, "do this", deadline=120)
+
+
+def a_lock_released():
+    w, lock = agents_and_a_lock()
+    return w, lambda: S.release(w, "p1", lock, as_seat=K1)
+
+
+def a_lock_revoked_by_its_declarer():
+    w, lock = agents_and_a_lock()
+    return w, lambda: S.revoke(w, "p1", lock, ground="misuse", as_seat=K1)
+
+
+def a_lock_revoked_by_the_owner():
+    w, lock = agents_and_a_lock()
+    return w, lambda: S.revoke(w, "owner", lock, ground="misuse")
+
+
+def a_cost_past_the_deadline():
+    w, task = a_task_due_at_120()
+    w = S.tick(S.rule(w, "owner", "meter", "minutes", recorders=("p3",)), 150)
+    return w, lambda: S.witness(w, "p3", K3, task, meter="minutes", amount=3)
+
+
+def a_redrive_past_the_deadline():
+    w, task = a_task_due_at_120(releases=1)
+    w, _ = S.take(w, "p2", task, as_seat=K2)
+    w = S.tick(S.release(w, "p2", task, as_seat=K2), 130)
+    return w, lambda: S.assign(w, "owner", task)
+
+
+def a_record_in_a_capacity_past_its_lease():
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    w = S.rule(w, "owner", "role", "auditor", carries=("witness",), lease=30)
+    w, audit = S.take(w, "p3", "auditor", "a", as_seat=K3)
+    w, task = S.send(w, "p1", K1, K2, "do this")
+    w = S.tick(w, 100)
+    return w, lambda: S.witness(w, "p3", K3, task, capacity=audit)
+
+
+NAMED = {
+    "a release of a hold": (a_lock_released, ("not_holder", [(("end", "b4", "lapsed"), 30)])),
+    "a revoke of a hold by its declarer": (a_lock_revoked_by_its_declarer, ("closed", [(("end", "b4", "lapsed"), 30)])),
+    "a revoke of a hold by the owner": (a_lock_revoked_by_the_owner, ("closed", [])),
+    "a cost on a task": (a_cost_past_the_deadline,
+                         ("admitted", [(("end", "t1", "expired"), 120), (("witness", "t1", "cost"), None)])),
+    "a redrive of a task": (a_redrive_past_the_deadline, ("not_set_aside", [])),
+    "a record in a capacity": (a_record_in_a_capacity_past_its_lease, ("no_power", [(("end", "b4", "lapsed"), 30)])),
+}
+
+
+def judged(w, act):
+    """How `act` is judged on `w`: `admitted` with the entries it adds, or its code with the entries its refusal
+    keeps."""
+    try:
+        out = act()
+    except Refused as r:
+        kept = r.world.entries[len(w.entries):] if r.world is not None else []
+        return r.code, [(brief(e)[:3], e.get("due")) for e in kept]
+    after = out[0] if isinstance(out, tuple) else out
+    return "admitted", [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]]
+
+
+@pytest.mark.parametrize("act", list(NAMED))
+def test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged(act):
+    """An act records what is due on the fact it names, beside its author's chain, before it is judged: a hold past its
+    lease has ended, and a task past its deadline has ended `expired`, so the act is judged on what is, whoever passes
+    first (§8.1, step 4: "for every fact the act names"; "What a refused act commits").
+
+    Scenario: no author's chain has run out. What varies is the act and its fact:
+    - a release of `lock/x` by p1 as `agent/k1`, which holds it, at 100 seconds, past the lease of 30 of `lock`, which
+      p1 declared as `agent/k1` (`agents_and_a_lock`);
+    - a revoke of that hold by its declarer, p1 as `agent/k1`, or by the owner, with the ground `misuse`;
+    - a cost of 3 on a meter `minutes` whose recorder is p3, by p3 as `agent/k3`, at 150 seconds on a task due at 120
+      (`a_task_due_at_120`);
+    - a redrive by the owner, at 130 seconds, of a task due at 120 that p2 took and released under a line of releases
+      of 1, which set it aside;
+    - a record by p3 as `agent/k3`, whose role carries no power to witness, over a task with no deadline, in the
+      capacity of p3's seat's binding of `auditor/a`, whose role carries it with a lease of 30, at 100 seconds.
+
+    Expected behavior:
+    - the release is refused `not_holder` and keeps the hold's end, `lapsed` due at 30, its author's own fact;
+    - the revoke is refused `closed`: by its declarer, whose seat holds the hold, keeping the hold's end; by the owner,
+      whose fact it is not, keeping nothing;
+    - the cost is admitted after the task's end, `expired` due at 120;
+    - the redrive is refused `not_set_aside`, the task's end no fact of its author's own, and keeps nothing;
+    - the record is refused `no_power`, its capacity gone, and keeps the binding's end, `lapsed` due at 30.
+    """
+    made, expected = NAMED[act]
+    w, act_on = made()
+    assert judged(w, act_on) == expected
+
+
+def a_turn_that_showed_a_task_due_at_120():
+    """As `a_task_due_at_120`: p2 takes the task as `agent/k2`, pulls it in turn `u` and shows it. Returns the space and
+    the task."""
+    w, task = a_task_due_at_120()
+    w, _ = S.take(w, "p2", task, as_seat=K2)
+    w = S.pull(w, "p2", K2, "u", fetch=[task], as_seat=K2)
+    return S.cursor(w, "p2", tid=task), task
+
+
+@pytest.mark.parametrize("courier", [False, True])
+def test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed(courier):
+    """An attend names the tasks it completes, so what is due on them is recorded first: a task past its deadline has
+    ended `expired` before the attend, which does not complete it, and the answer does not depend on whether the
+    courier passed first (§7: `attend`; §8.1, step 4; §8.2).
+
+    Scenario: as `a_turn_that_showed_a_task_due_at_120`. Where `courier`, the courier passes at 130 seconds. At 150
+    seconds, p2 attends turn `u` as `agent/k2`.
+
+    Expected behavior:
+    - the attend is admitted, and its step records the task's end, `expired` due at 120, before the attend's entry,
+      where the courier did not record it first;
+    - either way the task has ended `expired`, and no `end` completes it.
+    """
+    w, task = a_turn_that_showed_a_task_due_at_120()
+    if courier:
+        w = S.courier(S.tick(w, 130 - w.now))
+    w = S.tick(w, 150 - w.now)
+    after = S.attend(w, "p2", K2, "u")
+    added = [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]]
+    assert added == ([] if courier else [(("end", task, "expired"), 120)]) + [(("attend", "u"), None)]
+    read = S.read(after, {"task": task})
+    assert (read["position"], read["ending"]) == ("closed", "expired")
+    assert not [e for e in after.entries if brief(e)[:3] == ("end", task, "completed")]
 
 
 def past_their_deadlines(copies=False):

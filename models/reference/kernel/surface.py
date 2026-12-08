@@ -198,7 +198,10 @@ def ask(w, principal, as_seat, to=None, content=None, add_to=None, members=None,
 
 @_with_id
 def post(w, principal, as_seat, audience, content, **kw):
-    return T.post(_as(w, principal, as_seat), principal, as_seat, audience, content, **kw)
+    """`post` (§7): a message to an audience, as a seat its author attends; as every act, what is due on its author's
+    chain is recorded first (§8.1, step 4), and the seat is checked again."""
+    _attends(w, principal, as_seat)
+    return T.post(_due(_as(w, principal, as_seat), principal, as_seat), principal, as_seat, audience, content, **kw)
 
 
 @_with_id
@@ -218,9 +221,11 @@ def report(w, principal, tid, completion=False, as_seat=None):
 
 @_with_id
 def attend(w, principal, seat, turn):
-    """`attend`, naming the turn (§4.6, §7)."""
+    """`attend`, naming the turn (§4.6, §7), and so the tasks it would complete: what is due on them is recorded first
+    (§8.1, step 4), so that one past its deadline has ended `expired`, courier or none."""
     _attends(w, principal, seat)
-    return D.turn_ended(_due(_as(w, principal, seat), principal, seat), principal, seat, turn)
+    named = D.completes(w, principal, seat, turn)
+    return D.turn_ended(_due(_as(w, principal, seat), principal, seat, *named), principal, seat, turn)
 
 
 @_with_id

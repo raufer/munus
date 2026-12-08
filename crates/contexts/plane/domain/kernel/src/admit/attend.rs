@@ -3,7 +3,9 @@
 //! pulled the turn, at its incarnation, attends it, and once (`no_such_turn`); past its hour it
 //! has ended unfinished (`turn_ended`). It completes, with the detail `attention`, each task the
 //! turn fetched that the cursor shows was shown and that the seat has not taken on, and the plane's
-//! `end` follows for each.
+//! `end` follows for each. It names those tasks, so what is due on them is recorded first (§8.1,
+//! step 4): one past its deadline has ended `expired`, whether or not the courier passed, and the
+//! attend does not complete it.
 
 use alloc::vec::Vec;
 
@@ -21,9 +23,10 @@ use crate::shape::task::{By, Ending, Task};
 use crate::shape::turn::{Item, Served, Turn};
 
 /// Names every read an `attend` needs once its id is looked up: the chain at the seat it is made
-/// as and its role, with what falls due on its registration, and the revision; then the turn its registration pulled under the name, at its
-/// incarnation; then each task the turn fetched, the registration's cursors at the seat, and what
-/// the seat's head was served.
+/// as and its role, with what falls due on its registration, and the revision; then the turn its
+/// registration pulled under the name, at its incarnation; then each task the turn fetched, with
+/// what a copy under a line needs of its set, the registration's cursors at the seat, and what the
+/// seat's head was served.
 pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -45,7 +48,9 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
         return;
     };
     for fetched in turn::fetched(found) {
-        round.read::<kind::Task>(fetched.task.clone());
+        if let Some(Some(task)) = round.read::<kind::Task>(fetched.task.clone()) {
+            task::set::reads(task, round);
+        }
     }
     round.read::<kind::Cursor>((registration.id.clone(), seat.clone()));
     round.read::<kind::Head>(seat.clone());
@@ -56,8 +61,9 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
 /// the registration by which its author attends it, recorded first, an author whose registration
 /// ended on the way refused `not_holder` with that end (§8.1, step 4); a turn its
 /// registration did not pull at this incarnation, or one already attended (`no_such_turn`); one
-/// past its hour (`turn_ended`). Its entry ends the turn at its revision, and each task it
-/// completes by attention follows, in the order of the tasks' ids.
+/// past its hour (`turn_ended`); then what is due on each task it would complete, which it names,
+/// recorded first, one past its deadline ending `expired` (step 4). Its entry ends the turn at its
+/// revision, and each task it completes by attention follows, in the order of the tasks' ids.
 ///
 /// # Errors
 ///
@@ -94,7 +100,27 @@ pub fn checks(
         Turn::Open(_) if !turn::open(found, now) => return Ok(refused("turn_ended", None)),
         Turn::Open(_) => {}
     }
-    let mut order = Order(at);
+    let mut tasks: Vec<Id> = turn::fetched(found)
+        .iter()
+        .map(|fetched| fetched.task.clone())
+        .collect();
+    tasks.sort();
+    tasks.dedup();
+    let shown = shown_through(registration, seat, round)?;
+    let mut fallen = lapsed;
+    let mut completing = Vec::new();
+    for id in tasks {
+        let Some(stored) = round.need::<kind::Task>(id.clone())? else {
+            continue;
+        };
+        if !completes(stored, principal, seat, shown, round)? {
+            continue;
+        }
+        let (standing, after) = task::fallen::expire(stored.clone(), fallen, at, now, round)?;
+        fallen = after;
+        completing.push((id, standing));
+    }
+    let mut order = Order(fallen.after(at));
     let entry = stating(
         made,
         attending.author(&crate::parties::capacity::InCapacity::Alone),
@@ -104,34 +130,24 @@ pub fn checks(
         &[],
     );
     let ended = turn::attended(found.clone(), entry.revision, now).map_err(Stop::Fault)?;
-    let mut tasks: Vec<Id> = turn::fetched(found)
-        .iter()
-        .map(|fetched| fetched.task.clone())
-        .collect();
-    tasks.sort();
-    tasks.dedup();
-    let shown = shown_through(registration, seat, round)?;
     let mut verdict = admitted(entry, Vec::new(), Vec::new(), None);
     verdict.turns.push(ended);
-    for id in tasks {
-        let Some(found) = round.need::<kind::Task>(id.clone())? else {
-            continue;
-        };
-        if !completes(found, principal, seat, shown, round)? {
+    for (id, standing) in completing {
+        if !completes(&standing, principal, seat, shown, round)? {
             continue;
         }
         let ending = Ending::Completed(By::Attention);
         verdict
             .follows
             .push(task::ended(&id, ending, now, &mut order));
-        let ends = task::ends(found, ending, now, &mut order, round)?;
+        let ends = task::ends(&standing, ending, now, &mut order, round)?;
         verdict.follows.extend(ends.follows);
         verdict.facts.extend(ends.facts);
         verdict.facts.push(Fact::Task(ends.task));
         verdict.heads.extend(ends.served);
         verdict.budgets.extend(ends.budgets);
     }
-    Ok(verdict)
+    Ok(fallen.carried(verdict))
 }
 
 /// Returns how far the seat was shown through, by the registration's cursor at it: a position on
