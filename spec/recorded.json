@@ -2274,6 +2274,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_record_over_a_task_past_its_deadline_records_the_tasks_end_first",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_record_over_a_task_past_its_deadline_records_the_tasks_end_first": 8
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_refused_act_on_a_task_renews_nothing",
   "status": "recorded",
   "vectors": {
@@ -2358,88 +2365,6 @@
   }
  },
  {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[answer]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_answer_": 11
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
-  ]
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[completion report]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_completion_report_": 11
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
-  ]
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[refuse]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_refuse_": 13
-  }
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[release]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_release_": 13
-  }
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[take of the amendment]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_take_of_the_amendment_": 13
-  }
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[answer]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_answer_": 11
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
-  ]
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[completion report]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_completion_report_": 11
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
-  ]
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[refuse]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_refuse_": 13
-  }
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[release]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_release_": 13
-  }
- },
- {
-  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[take of the amendment]",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_take_of_the_amendment_": 13
-  }
- },
- {
   "test": "tests/test_holds.py::test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under",
   "status": "recorded",
   "vectors": {
@@ -2482,6 +2407,279 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing_refuse_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing_release_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing_report_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing_take_of_the_amendment_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing[transfer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing_transfer_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[answer-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_answer-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[answer-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_answer-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[completion report-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_completion_report-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[completion report-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_completion_report-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[refuse-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_refuse-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[refuse-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_refuse-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[release-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_release-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[release-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_release-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[report-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_report-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[report-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_report-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[take of the amendment-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_take_of_the_amendment-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[take of the amendment-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_take_of_the_amendment-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[transfer-100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_transfer-100_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first[transfer-150]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first_transfer-150_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[a cancel of the ask]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_a_cancel_of_the_ask_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[a cancel of the message of the copies]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_a_cancel_of_the_message_of_the_copies_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[a cancel of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_a_cancel_of_the_task_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[a later deadline]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_a_later_deadline_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[an add to the ask]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_an_add_to_the_ask_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it[an earlier deadline]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it_an_earlier_deadline_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a cost on a task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_cost_on_a_task_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a record in a capacity]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_record_in_a_capacity_": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a redrive of a task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_redrive_of_a_task_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a release of a hold]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_release_of_a_hold_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a revoke of a hold by its declarer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_revoke_of_a_hold_by_its_declarer_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged[a revoke of a hold by the owner]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged_a_revoke_of_a_hold_by_the_owner_": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_closes_every_set_it_names_before_any_detached_copy_ends": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_completes_the_tasks_it_names_in_the_order_of_their_ids_past_nine_tasks": 20
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_copy_that_an_earlier_completions_close_ended_no_more": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed_False_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_ends_a_task_its_turn_showed_past_its_deadline_first_whether_or_not_the_courier_passed_True_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_names_no_task_its_seat_took_on",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_names_no_task_its_seat_took_on": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_False_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_attend_records_what_is_due_on_its_tasks_in_the_couriers_order_True_": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_interval_of_seats_is_over_numbers_up_to_its_last",
   "status": "recorded",
   "vectors": {
@@ -2503,6 +2701,90 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[add to an ask]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_add_to_an_ask_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[amend]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_amend_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[assign]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_assign_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[attend]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_attend_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[cancel]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_cancel_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[cost]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_cost_": 14
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_grant_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[post]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_post_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[release of a hold]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_release_of_a_hold_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[revoke of a grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_revoke_of_a_grant_": 14
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[rule]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_rule_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first[witness over a task]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first_witness_over_a_task_": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_the_checker_catches_a_take_past_the_places_in_force",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
@@ -2518,6 +2800,11 @@
   "vectors": {
    "test_holds__test_the_mark_is_accepted_by_default_and_a_resource_never_refuses_a_live_holder_for_good": 10
   }
+ },
+ {
+  "test": "tests/test_holds.py::test_what_an_acts_step_kept_for_a_refusal_is_gone_once_the_act_is_returned",
+  "status": "unrecordable",
+  "reason": "changes the model's state directly (bindings, entries, outside, rev)"
  },
  {
   "test": "tests/test_hypotheses.py::test_an_agent_declared_with_no_eligible_admits_its_declarer_and_an_offered_principal_and_no_other",
