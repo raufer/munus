@@ -95,13 +95,14 @@ def witness(w, principal, as_seat, tid, capacity=None):
     """A record over a task (§6.3), made as a seat its author attends. The power to witness lets a seat act on every
     task, so it sees them (§8.3); a task its author may not see as that seat, nor in the capacity it names, is refused
     as an id that names no task, and records nothing of it, only what fell due on its author's own facts (§8.1, "Whose
-    before what")."""
+    before what"). Sight is judged once the holds it rests on are brought up to date (§8.3)."""
     w = w.clone()
     from .holds import acts_as
-    from .tasks import sees_task
+    from .tasks import sees_task, sight_holds
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
-    apply_due(w, {("principal", principal), tid} | ({capacity} if capacity else set()))   # §8.1 step 4, as any act
+    sight = sight_holds(w, as_seat, tid) if tid in w.tasks else set()   # and the holds its sight of the task rests on
+    apply_due(w, {("principal", principal), tid} | ({capacity} if capacity else set()) | sight)   # §8.1 step 4
     if not acts_as(w, principal, as_seat):             # and the seat again, once what fell due is recorded
         w.refuse("not_holder", seat=as_seat)
     if tid not in w.tasks or not sees_task(w, principal, as_seat, w.tasks[tid], capacity):

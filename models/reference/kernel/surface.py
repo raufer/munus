@@ -268,10 +268,15 @@ def amend(w, principal, tid, deadline, as_seat=None):
 def assign(w, by, what, region=None, principal=None, as_seat=None):
     """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2). A task its author
     may not see as the seat it is made as is answered as a name that is no role, as an id that names nothing is: a
-    stranger learns nothing of which ids name a task (§8.1, "Whose before what")."""
+    stranger learns nothing of which ids name a task (§8.1, "Whose before what"). Sight is judged once what is due on
+    its author's chain and on the holds sight rests on is recorded, as a message's is (§8.1, step 4; §8.3): a hold
+    past its term or lease lets nothing be seen, and its end is the author's own fact."""
     _attends(w, by, as_seat)
-    seen = what in w.tasks and T.sees_task(w, by, as_seat, w.tasks[what])
-    w = _due(_as(w, by, as_seat), by, as_seat, what if seen else None)
+    w = _as(w, by, as_seat)
+    sight = T.sight_holds(w, as_seat, what) if what in w.tasks else set()
+    looked = _due(w.clone(), by, as_seat, *sight)
+    seen = what in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[what])
+    w = _due(w, by, as_seat, *sight, what if seen else None)
     if seen:
         return D.redrive(w, by, what)
     if what not in w.roles:

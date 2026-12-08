@@ -11,6 +11,7 @@ from kernel.world import Refused, World
 
 PIA, QUIN, RAE, UMA = ("agent", "pia"), ("agent", "quin"), ("agent", "rae"), ("agent", "uma")
 FRONT = ("desk", "front")
+OWN = ("agent", "own")
 
 
 def space(**desk):
@@ -438,3 +439,80 @@ def test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_namin
     task = told(S.assign, w, "rae", t, as_seat=RAE)
     assert [code(S.assign, w, "owner", t), code(S.assign, w, "uma", bench, as_seat=UMA)] == ["not_set_aside"] * 2
     assert task == told(S.assign, w, "rae", "t99", as_seat=RAE) == ("undeclared", [])
+
+
+def test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as():
+    """The scope's owner, and the principal that declared the role of a task's seat, may assign the task again once it
+    is set aside, and so see it as any seat they act as: they may cite it, and answer a set of its copies as one that
+    sees it.
+
+    Scenario: uma declares `bench` as `agent/uma`, and quin binds `bench/one` as `agent/quin`; the owner takes
+    `agent/own`. pia sends `bench/one` a task, a selection of `bench/one` and `agent/rae` under the line `one`, and
+    `agent/quin` a task. As `agent/uma`, uma sends rae a message about the first task, answers the selection's set and
+    sends rae a message about the set; as `agent/own`, the owner sends rae a message about quin's task, and one about
+    the first task, at a seat of a role uma declared; as `agent/rae`, rae sends uma a message about the first task
+    (§4.5, §12; §8.3).
+
+    Expected behavior:
+    - uma's messages are admitted, and her answer is refused `answer_a_copy`, as one that sees the set: it is no ask;
+    - the owner's messages are admitted, each opening a task of its own;
+    - rae's is refused `no_such_fact`.
+    """
+    w = S.rule(space(), "uma", "role", "bench", as_seat=UMA, eligible="any")
+    w, _ = S.take(w, "quin", "bench", "one", as_seat=QUIN)
+    w, _ = S.take(w, "owner", "agent", "own")
+    w, bench = S.send(w, "pia", PIA, ("bench", "one"), "y")
+    w, s = S.send(w, "pia", PIA, [("bench", "one"), RAE], "either of you", line={"n": 1})
+    w, t = S.send(w, "pia", PIA, QUIN, "x")
+    assert [code(S.send, w, "uma", UMA, RAE, "re", about=bench), code(S.answer, w, "uma", s, as_seat=UMA),
+            code(S.send, w, "uma", UMA, RAE, "re", about=s), code(S.send, w, "owner", OWN, RAE, "re", about=t),
+            code(S.send, w, "owner", OWN, RAE, "re", about=bench), code(S.send, w, "rae", RAE, UMA, "re", about=bench)] == [
+        "admitted", "answer_a_copy", "admitted", "admitted", "admitted", "no_such_fact"]
+
+
+def a_hold_of_the_desk_past_its_term():
+    """`desk` holds for a term of 50, with two places; quin holds `desk/front` as `agent/quin`, and pia sends `desk/front`
+    a task; at 40 uma takes `desk/front` as `agent/uma`, so that the seat stays held, and the space's time moves to
+    60. Returns the space before 40, the space at 60, quin's hold and the task."""
+    w = space(term=50, places=2)
+    w, _ = S.take(w, "quin", "desk", "front", as_seat=QUIN)
+    hold = next(b for b, x in w.bindings.items() if x["holder"] == QUIN)
+    w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
+    later, _ = S.take(S.tick(w, 40), "uma", "desk", "front", as_seat=UMA)
+    return w, S.tick(later, 20), hold, t
+
+
+def test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_role():
+    """An `assign` takes §8.1's step before it judges sight, as a message does: what is due on the holds sight of the
+    task rests on is recorded first, and a hold past its term lets nothing be seen, so the `assign` is answered as one
+    naming a name that is no role, keeping that end, its author's own fact.
+
+    Scenario: as `a_hold_of_the_desk_past_its_term`. quin, as `agent/quin`, assigns the task while its hold is live; at
+    60, it assigns the task again, and sends rae a message about it (§8.1, step 4; §8.3).
+
+    Expected behavior:
+    - while the hold is live, the `assign` is refused `no_power`, recording nothing: quin sees the task;
+    - at 60, the `assign` is refused `undeclared`, recording the hold's end, `expired`, alone;
+    - the message at 60 is refused `no_such_fact`, recording the same end: one answer for sight.
+    """
+    w, later, hold, t = a_hold_of_the_desk_past_its_term()
+    assert told(S.assign, w, "quin", t, as_seat=QUIN) == ("no_power", [])
+    assert told(S.assign, later, "quin", t, as_seat=QUIN) == ("undeclared", [("end", hold, "expired")])
+    assert told(S.send, later, "quin", QUIN, RAE, "re", about=t) == ("no_such_fact", [("end", hold, "expired")])
+
+
+def test_a_record_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_refused_as_of_no_task():
+    """A record over a task takes §8.1's step on the holds its sight of the task rests on before it judges sight: a hold
+    past its term lets nothing be seen, so a record by a seat with no power to witness is refused as of no task, keeping
+    that end, its author's own fact; while the hold is live, it is refused for the power it lacks.
+
+    Scenario: as `a_hold_of_the_desk_past_its_term`; `agent` carries no power to witness. quin, as `agent/quin`, records
+    over the task while its hold is live, and at 60 (§6.3; §8.1, step 4; §8.3).
+
+    Expected behavior:
+    - while the hold is live, the record is refused `no_power`, recording nothing;
+    - at 60, it is refused `no_such_fact`, recording the hold's end, `expired`, alone.
+    """
+    w, later, hold, t = a_hold_of_the_desk_past_its_term()
+    assert told(S.witness, w, "quin", QUIN, t) == ("no_power", [])
+    assert told(S.witness, later, "quin", QUIN, t) == ("no_such_fact", [("end", hold, "expired")])

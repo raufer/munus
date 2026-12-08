@@ -2,11 +2,14 @@
 //! Who sees a thread (§4.3, §4.7, §8.3), one rule derived from what the plane already lets a seat
 //! do: as the seat an act is made as, a party sees a thread exactly when the plane would let it, as
 //! that seat, act on the thread or read it. A task, as its sender's seat; as a seat that may take
-//! it, its own or one that holds a hold that covers it; as the seat a custody of it was held as;
-//! and as a seat whose role carries the power to witness. A set, as the seat it was sent as; for
-//! an ask, as the seat it is served at or a member seat, or one that holds either; for copies, as
-//! any seat that sees one of them. A message, as the seat it was said as, a seat it is to or one
-//! that holds it, a seat of its audience, and any seat that sees a task it opened or joined.
+//! it, its own or one that holds a hold that covers it; as the seat a custody of it was held as; as
+//! a seat whose role carries the power to witness; and as any seat of the scope's owner or of the
+//! principal that declared the role of its seat, which may assign it again once it is set aside
+//! (§4.5, §12). A meter's recorder, which may record a cost on every task, is not built here, as
+//! meters are not. A set, as the seat it was sent as; for an ask, as the seat it is served at or a
+//! member seat, or one that holds either; for copies, as any seat that sees one of them. A message,
+//! as the seat it was said as, a seat it is to or one that holds it, a seat of its audience, and
+//! any seat that sees a task it opened or joined.
 //!
 //! A hold that sight rests on is brought up to date first (§8.1, step 4): one past its lease or
 //! term lets nothing be seen, and its end, its author's own fact, is what a refusal carries. Every
@@ -24,8 +27,9 @@ use crate::admit::task::covered;
 use crate::saying::{ask, on, set as owing, task as read};
 use crate::shape::ask::{Round, Stop, kind};
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Bookmark, Name, Time};
+use crate::shape::ledger::{Bookmark, Name, Space, Time};
 use crate::shape::parties::{Party, Principal};
+use crate::shape::rules::Scope;
 use crate::shape::saying::{Message, Set};
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
@@ -42,11 +46,13 @@ pub enum Seated {
     Away,
 }
 
-/// Who looks, and when: the principal, the seat it acts as, the revision its answers are read at
-/// and the time of the act.
+/// Who looks, and when: the principal, the seat it acts as, the space it acts in, the revision its
+/// answers are read at and the time of the act.
 pub struct Seer<'a> {
     /// The principal.
     pub principal: &'a Principal,
+    /// The space it acts in, whose owner sees every task.
+    pub space: &'a Space,
     /// The seat it acts as.
     pub seat: &'a Seat,
     /// The revision its answers are read at.
@@ -122,9 +128,28 @@ impl Seer<'_> {
             .any(|custody| on::is(&custody.custodian, self.principal, self.seat))
     }
 
+    /// Returns whether the principal may assign `found` again once it is set aside, and so sees it
+    /// as any seat it acts as: the scope's owner, or the principal that declared the role of the
+    /// task's seat (§4.5, §12).
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Ask`] where the owner or the role is not known.
+    fn assigns(&self, found: &Task, round: &mut Round<'_>) -> Result<bool, Stop> {
+        let owner = round.need::<kind::Owner>(Scope::Space(self.space.clone()))?;
+        if owner.as_ref() == Some(self.principal) {
+            return Ok(true);
+        }
+        Ok(round
+            .need::<kind::Role>(read::to(found).role.clone())?
+            .as_ref()
+            .is_some_and(|role| &role.declarer == self.principal))
+    }
+
     /// Returns whether the seat sees the task `found`, where `seated` says whether it is the task's
     /// seat or holds it, brought up to date: as its sender's seat, its own seat or a holder of it, a
-    /// former or present custodian, or a witness.
+    /// former or present custodian, or a witness; or as a seat of the scope's owner or of the
+    /// declarer of its seat's role.
     ///
     /// # Errors
     ///
@@ -136,7 +161,10 @@ impl Seer<'_> {
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
         let sender = matches!(read::sender(read::envelope(found)), Some(Party::Seat(seat)) if seat == self.seat);
-        Ok(sender || seated == Seated::At || self.held(found) || self.witnesses(round)?)
+        if sender || seated == Seated::At || self.held(found) || self.witnesses(round)? {
+            return Ok(true);
+        }
+        self.assigns(found, round)
     }
 
     /// Returns whether the seat sees the task `found`, the hold of its seat brought up to date.

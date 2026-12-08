@@ -35,7 +35,7 @@ use crate::saying::{
 };
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Entry, Fact, Id, Name, Time};
+use crate::shape::ledger::{Entry, Fact, Id, Name, Space, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::rules::Scope;
@@ -107,7 +107,7 @@ pub fn checks(
         Ok(on) => on,
         Err(refusal) => return Ok(Decided::Verdict(Box::new(refusal))),
     };
-    if let Some(refusal) = unseen(&on, to, now, round)? {
+    if let Some(refusal) = unseen(&on, to, &made.space, now, round)? {
         return Ok(Decided::Verdict(Box::new(refusal)));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
@@ -184,6 +184,7 @@ struct Joining<'a> {
 fn unseen(
     on: &On<'_>,
     to: &Seat,
+    space: &Space,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Option<Verdict>, Stop> {
@@ -194,6 +195,7 @@ fn unseen(
     }
     let seer = Seer {
         principal: on.principal,
+        space,
         seat: on.seat,
         at: *round.need::<kind::Revision>(())?,
         now,
@@ -246,6 +248,7 @@ fn other(
     }
     let seer = Seer {
         principal,
+        space: &made.space,
         seat: attending.seat(),
         at,
         now,

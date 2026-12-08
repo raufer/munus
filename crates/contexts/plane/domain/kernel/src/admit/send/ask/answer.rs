@@ -63,6 +63,7 @@ pub fn checks(
     };
     let seer = Seer {
         principal,
+        space: &made.space,
         seat: attending.seat(),
         at,
         now,

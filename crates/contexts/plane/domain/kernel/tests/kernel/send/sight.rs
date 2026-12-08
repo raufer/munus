@@ -6,6 +6,9 @@
 //! such hold brought up to date first, in the order of their takes, and recorded whatever the act's
 //! outcome.
 
+mod gated;
+mod owners;
+
 use std::collections::BTreeMap;
 
 use munus_kernel::acts::rule::Rule;
