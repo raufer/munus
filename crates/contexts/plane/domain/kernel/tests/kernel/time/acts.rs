@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act records first of what fell due on the facts it names (§8.1, step 4), in the order
-//! §8.2 gives, and what it, a signal and a read take as it stands.
+//! §8.2 gives, and what it, a signal and a read take as it stands; an attend's many tasks in
+//! `attend`.
+
+mod attend;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Assigned, Canceling, Stated, Taking, Witnessed};
