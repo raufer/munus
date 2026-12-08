@@ -10,6 +10,7 @@ use crate::admit::custody;
 use crate::admit::due;
 use crate::admit::entry::{refused, stating};
 use crate::admit::owed::{Rooting, rooting};
+use crate::admit::send::sight::{Seer, Thread};
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::acting::Attending;
@@ -52,10 +53,21 @@ pub struct Named<'a> {
     pub found: Set,
 }
 
+/// Whether an act that names a set asks sight of it (§8.3): an answer does, as one that sees the set
+/// answers it; a cancel and an addition judge whose it is by its sender, and ask none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sight {
+    /// It asks sight of the set.
+    Asked,
+    /// It asks none.
+    Unasked,
+}
+
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
 /// is made as, attended (step 3, `not_holder`, whatever the set); what falls due on its
 /// registration, and the set's close at its deadline where that has come (step 4), an author whose
-/// registration ended on the way refused `not_holder`, with what fell due.
+/// registration ended on the way refused `not_holder`, with what fell due: where the act asks
+/// sight of the set, on the holds that sight rests on too (§8.3).
 ///
 /// # Errors
 ///
@@ -65,7 +77,7 @@ pub struct Named<'a> {
 pub fn named<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
-    id: &Id,
+    (id, sight): (&Id, Sight),
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Named<'a>, Verdict>, Stop> {
@@ -83,8 +95,18 @@ pub fn named<'a, 'r: 'a>(
         )));
     }
     let returned = fallen.returned.clone();
-    let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
+    let (found, mut fallen) = set::expired(id, &returned, fallen, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
+        if sight == Sight::Asked {
+            let seer = Seer {
+                principal,
+                space: &made.space,
+                seat: attending.seat(),
+                at,
+                now,
+            };
+            seer.rests(Thread::Set(&found), &mut fallen, round)?;
+        }
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(Named {
@@ -121,7 +143,7 @@ pub fn cancel(
         at,
         fallen,
         found,
-    } = match named(made, principal, id, now, round)? {
+    } = match named(made, principal, (id, Sight::Unasked), now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };

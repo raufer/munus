@@ -516,3 +516,100 @@ def test_a_record_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_en
     w, later, hold, t = a_hold_of_the_desk_past_its_term()
     assert told(S.witness, w, "quin", QUIN, t) == ("no_power", [])
     assert told(S.witness, later, "quin", QUIN, t) == ("no_such_fact", [("end", hold, "expired")])
+
+
+def test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any():
+    """The scope's owner may assign every task again once it is set aside, as no seat or as any seat it acts as, though
+    another principal declared the role of the task's seat; a stranger's `assign` is answered as one naming no role.
+
+    Scenario: uma declares `bench` as `agent/uma`, and quin binds `bench/one` as `agent/quin`; the owner takes
+    `agent/own`, and pia sends `bench/one` a task. The owner assigns it as no seat, then as `agent/own`; rae assigns it
+    as `agent/rae` (§4.5, §12: the owner may assign every task again; §8.3).
+
+    Expected behavior:
+    - the owner's two are refused `not_set_aside`, as the task is open and not set aside, recording nothing;
+    - rae's is refused `undeclared`, recording nothing.
+    """
+    w = S.rule(space(), "uma", "role", "bench", as_seat=UMA, eligible="any")
+    w, _ = S.take(w, "quin", "bench", "one", as_seat=QUIN)
+    w, _ = S.take(w, "owner", "agent", "own")
+    w, t = S.send(w, "pia", PIA, ("bench", "one"), "y")
+    assert [told(S.assign, w, "owner", t), told(S.assign, w, "owner", t, as_seat=OWN),
+            told(S.assign, w, "rae", t, as_seat=RAE)] == [("not_set_aside", []), ("not_set_aside", []),
+                                                          ("undeclared", [])]
+
+
+def test_the_owner_and_the_declarer_bring_up_to_date_the_holds_sight_rests_on_as_anyone_does():
+    """The owner and the declarer of a task's seat's role see every task they may assign, and an `assign` by either
+    still takes §8.1's step on the holds its sight of the task rests on: made as a seat whose hold of the task's seat
+    ran out, it records that end, its author's own fact, before it is judged.
+
+    Scenario: `desk` holds for a term of 50, with two places; uma declares `bench` as `agent/uma`, with the same term and
+    places. The owner takes `agent/own` and, as it, `desk/front`; uma binds `bench/one` as `agent/uma`; pia sends a task
+    to each. At 40 quin takes both seats as `agent/quin`, so that they stay held; at 60 the owner, as `agent/own`,
+    assigns the desk's task, and uma, as `agent/uma`, the bench's (§4.5, §12; §8.1, step 4: every act made as a seat;
+    §8.3).
+
+    Expected behavior:
+    - each is refused `not_set_aside`, as its task is not set aside;
+    - each records the end of its author's hold, `expired`, alone.
+    """
+    w = S.rule(space(term=50, places=2), "uma", "role", "bench", as_seat=UMA, eligible="any", term=50, places=2)
+    w, _ = S.take(w, "owner", "agent", "own")
+    w, owners = S.take(w, "owner", "desk", "front", as_seat=OWN)
+    w, umas = S.take(w, "uma", "bench", "one", as_seat=UMA)
+    w, desk = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, bench = S.send(w, "pia", PIA, ("bench", "one"), "for the bench")
+    w, _ = S.take(S.tick(w, 40), "quin", "desk", "front", as_seat=QUIN)
+    w, _ = S.take(w, "quin", "bench", "one", as_seat=QUIN)
+    w = S.tick(w, 20)
+    assert told(S.assign, w, "owner", desk, as_seat=OWN) == ("not_set_aside", [("end", owners, "expired")])
+    assert told(S.assign, w, "uma", bench, as_seat=UMA) == ("not_set_aside", [("end", umas, "expired")])
+
+
+BOT = ("bot", "q")
+
+
+def a_registration_and_a_hold_ending_together():
+    """`desk` holds for a term of 50, with two places, and `bot`, a role whose seats are its keys, for a term of 50,
+    with two places. quin takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a task, and a selection of
+    `desk/front` and `agent/rae` under the line `one`; at 40 uma takes `desk/front` as `agent/uma`, and rae takes
+    `bot/q`, so that both seats stay held. Returns the space at 60, when quin's registration and its hold have both run
+    out, with them and the facts by name."""
+    w = S.rule(space(term=50, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, registration = S.take(w, "quin", "bot", "q")
+    w, hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, s = S.send(w, "pia", PIA, [FRONT, RAE], "either of you", line={"n": 1})
+    later, _ = S.take(S.tick(w, 40), "uma", "desk", "front", as_seat=UMA)
+    later, _ = S.take(later, "rae", "bot", "q")
+    return S.tick(later, 20), registration, hold, dict(task=t, selection=s, message=w.tasks[t]["message"])
+
+
+ENDED_ACTS = {
+    "an assign of the task": lambda w, x: S.assign(w, "quin", x["task"], as_seat=BOT),
+    "a message about the task": lambda w, x: S.send(w, "quin", BOT, RAE, "re", about=x["task"]),
+    "a message about the selection": lambda w, x: S.send(w, "quin", BOT, RAE, "re", about=x["selection"]),
+    "an answer of the selection": lambda w, x: S.answer(w, "quin", x["selection"], as_seat=BOT),
+    "a message about the message": lambda w, x: S.send(w, "quin", BOT, RAE, "re", about=x["message"]),
+}
+
+
+@pytest.mark.parametrize("act", list(ENDED_ACTS))
+def test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first(act):
+    """The holds that sight of a thread rests on are step 4's, as its author's chain is: an act that asks sight, whose
+    author's registration ends on its way, records their ends with the registration's before the seat is judged again,
+    and is refused keeping them all, its author's own facts.
+
+    Scenario: as `a_registration_and_a_hold_ending_together`. At 60, as `bot/q`, quin makes one act (§8.1, step 4: the
+    seat again once what fell due on its way is recorded; §8.3). What varies is the act: an `assign` of the task, a
+    message to rae about the task, the selection or the message that opened the task, or an answer of the selection.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, then of its hold of `desk/front`, `expired`, in the order
+      of their takes, and nothing else.
+    """
+    w, registration, hold, made = a_registration_and_a_hold_ending_together()
+    assert told(ENDED_ACTS[act], w, made) == ("not_holder", [("end", registration, "expired"),
+                                                             ("end", hold, "expired")])

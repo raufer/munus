@@ -46,6 +46,17 @@ pub enum Seated {
     Away,
 }
 
+/// A thread whose sight a seat may be asked: a task, a set or a message (§8.3).
+#[derive(Clone, Copy, Debug)]
+pub enum Thread<'t> {
+    /// A task.
+    Task(&'t Task),
+    /// A set.
+    Set(&'t Set),
+    /// A message.
+    Message(&'t Message),
+}
+
 /// Who looks, and when: the principal, the seat it acts as, the space it acts in, the revision its
 /// answers are read at and the time of the act.
 pub struct Seer<'a> {
@@ -86,6 +97,25 @@ impl Seer<'_> {
         let lives = covered::covering(self.seat, &others, round)?;
         *fallen = covered::brought(&lives, core::mem::take(fallen), self.at, self.now, round)?;
         Ok(())
+    }
+
+    /// Brings up to date every live hold the seat holds that covers a seat that sight of `thread`
+    /// rests on, in the order of the takes that began them, adding what falls due on them to
+    /// `fallen`: step 4's holds of an act that asks sight, recorded before the seat it is made as is
+    /// judged again, so that an author whose registration ended on its way is refused with their
+    /// ends too, its own facts (§8.1, step 4; §8.3).
+    ///
+    /// # Errors
+    ///
+    /// As [`Seer::bring`], and [`Stop::Ask`] where the seats of `thread` are not known.
+    pub fn rests(
+        &self,
+        thread: Thread<'_>,
+        fallen: &mut Fallen,
+        round: &mut Round<'_>,
+    ) -> Result<(), Stop> {
+        let seats = rested_on(thread, round)?;
+        self.bring(&seats.iter().collect::<Vec<_>>(), fallen, round)
     }
 
     /// Returns whether the seat is `of`, or holds a live hold that covers it once every such hold
@@ -232,15 +262,13 @@ impl Seer<'_> {
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
         let sender = owing::sender(found).0 == self.seat;
-        let root = owing::root(found).clone();
-        let sees = if let Some(asked) = ask::asked(found) {
-            let mut seats = asked.expected.clone();
-            if let Some(message) = round.need::<kind::Message>(root)? {
-                seats.extend(addressed(message));
-            }
+        let sees = if ask::asked(found).is_some() {
+            let seats = rested_on(Thread::Set(found), round)?;
             self.among(&seats, fallen, round)?
         } else {
-            let copies = round.need::<kind::Copies>(root)?.clone();
+            let copies = round
+                .need::<kind::Copies>(owing::root(found).clone())?
+                .clone();
             self.tasks(&copies, fallen, round)?
         };
         Ok(sender || sees)
@@ -259,14 +287,10 @@ impl Seer<'_> {
         round: &mut Round<'_>,
     ) -> Result<bool, Stop> {
         let named = said_or_read(&found.envelope, self.seat);
+        self.rests(Thread::Message(found), fallen, round)?;
         let addresses = addressed(found);
         let copies = round.need::<kind::Copies>(found.id.clone())?.clone();
         let joined = joined_to(found, round)?;
-        let seats: Vec<&Seat> = (addresses.iter())
-            .chain(copies.iter().map(read::to))
-            .chain(joined.iter().map(read::to))
-            .collect();
-        self.bring(&seats, fallen, round)?;
         let to = self.among(&addresses, fallen, round)?;
         let opened = self.tasks(&copies, fallen, round)?;
         let joined = match joined {
@@ -292,6 +316,40 @@ pub fn reads(made: &Made, found: &Set, round: &mut Round<'_>) {
     for of in seats.into_iter().filter(|of| of != seat) {
         round.read::<kind::Role>(of.role.clone());
     }
+}
+
+/// Returns the seats whose holds sight of `thread` may rest on: a task's seat; an ask's seats and
+/// those its message is to; the seats of a set of copies; and the seats a message is to, and those
+/// of the tasks it opened or joined.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where a message, copies or a task it rests on is not known.
+fn rested_on(thread: Thread<'_>, round: &mut Round<'_>) -> Result<Vec<Seat>, Stop> {
+    Ok(match thread {
+        Thread::Task(found) => alloc::vec![read::to(found).clone()],
+        Thread::Set(found) => {
+            let root = owing::root(found).clone();
+            if let Some(asked) = ask::asked(found) {
+                let mut seats = asked.expected.clone();
+                if let Some(message) = round.need::<kind::Message>(root)? {
+                    seats.extend(addressed(message));
+                }
+                seats
+            } else {
+                let copies = round.need::<kind::Copies>(root)?;
+                copies.iter().map(read::to).cloned().collect()
+            }
+        }
+        Thread::Message(found) => {
+            let copies = round.need::<kind::Copies>(found.id.clone())?.clone();
+            let joined = joined_to(found, round)?;
+            (addressed(found).into_iter())
+                .chain(copies.iter().map(read::to).cloned())
+                .chain(joined.iter().map(read::to).cloned())
+                .collect()
+        }
+    })
 }
 
 /// Returns the seats `message` is to: one seat, or each seat of a selection.

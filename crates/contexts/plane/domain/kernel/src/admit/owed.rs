@@ -11,7 +11,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
-use crate::admit::send::sight::Seer;
+use crate::admit::send::sight::{Seer, Thread};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
 use crate::rules::guards;
@@ -346,10 +346,11 @@ pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
     round.read::<kind::Revision>(());
 }
 
-/// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): by the
-/// scope's owner, acting with no seat, or by its address's role's declarer as a seat it attends;
-/// anyone else is refused `no_power`, and a task that is open and not set aside `not_set_aside`.
-/// A redrive offers the task again, and starts both of its counts again.
+/// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): the seat
+/// it is made as, attended (`not_holder`; the owner may make it as no seat); what falls due on its
+/// author's chain, on the holds that sight of the task rests on and on the task, an author whose
+/// registration ended on the way refused `not_holder` (§8.1, step 4; §8.3); and then as `redrive`
+/// judges it. A redrive offers the task again, and starts both of its counts again.
 ///
 /// # Errors
 ///
@@ -393,12 +394,23 @@ pub fn assign(
             (author, fallen, lapsed)
         }
     };
-    let found = fallen::named(id, &fallen, round)?;
-    let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
+    let mut fallen = fallen;
+    let mut found = fallen::named(id, &fallen, round)?;
+    if lapsed && let Some(attending) = &attending {
+        let seer = Seer {
+            principal,
+            space: &made.space,
+            seat: attending.seat(),
+            at,
+            now,
+        };
+        seer.rests(Thread::Task(&found), &mut fallen, round)?;
+        found = fallen::named(id, &fallen, round)?;
+    }
+    let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;
     if lapsed {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
-    let mut fallen = fallen;
     let order = Order(at);
     let verdict = redrive(
         made,

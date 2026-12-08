@@ -9906,6 +9906,41 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first[a message about the message]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_a_message_about_the_message_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first[a message about the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_a_message_about_the_selection_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first[a message about the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_a_message_about_the_task_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first[an answer of the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_an_answer_of_the_selection_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first[an assign of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_an_assign_of_the_task_": 16
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_role",
   "status": "recorded",
   "vectors": {
@@ -9927,6 +9962,13 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_the_owner_and_the_declarer_bring_up_to_date_the_holds_sight_rests_on_as_anyone_does",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_owner_and_the_declarer_bring_up_to_date_the_holds_sight_rests_on_as_anyone_does": 18
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as",
   "status": "recorded",
   "vectors": {
@@ -9934,6 +9976,13 @@
    "test_who_sees_a_thread__test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as.2": 13,
    "test_who_sees_a_thread__test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as.3": 13,
    "test_who_sees_a_thread__test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as.4": 13
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any": 13
   }
  },
  {

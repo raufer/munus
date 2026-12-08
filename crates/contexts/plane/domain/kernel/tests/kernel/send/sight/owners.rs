@@ -3,7 +3,8 @@
 //! scope's owner, and the declarer of the role of the task's seat, see it as any seat they act as.
 //! This holds on every path that asks sight: an answer of a set of its copies, a message about the
 //! task or the set, and an `assign`. An `assign` also brings the holds its sight rests on up to
-//! date first, so a hold past its lease lets nothing be seen, and the refusal carries its end.
+//! date first, whoever makes it, so a hold past its lease lets nothing be seen, and its end is
+//! recorded.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Assigned, Stated, Taking};
@@ -226,5 +227,66 @@ fn an_assign_by_a_seat_whose_hold_of_the_task_s_seat_lapsed_records_that_end_and
             Some("undeclared".to_owned()),
             vec![bare("lapsed")]
         )
+    );
+}
+
+/// The owner and the declarer bring up to date the holds that sight rests on as anyone does,
+/// though they see every task they may assign: an `assign` by either, made as a seat whose hold of
+/// the task's seat lapsed, records that end, its author's own fact, before it is judged.
+///
+/// Scenario: di, as `agent/di`, declared `bench`. The owner binds `review/space` as
+/// `agent/owner`, and di binds `bench/one` as `agent/di`; ana sends `x` to `review/space`,
+/// opening `task-1`, and `y` to `bench/one`, opening `task-2`. Then `review` and `bench` take a
+/// lease of 100 seconds of silence that work breaks. At 150, the owner, as `agent/owner`, assigns
+/// `task-1`, and di, as `agent/di`, assigns `task-2` (§4.5, §12; §8.1, step 4: every act made as a
+/// seat; §8.3).
+///
+/// Expected behavior:
+/// - each is refused `not_set_aside`, as its task is not set aside;
+/// - each records the end of its author's binding, `lapsed`, alone.
+#[test]
+fn an_assign_by_the_owner_or_the_declarer_whose_hold_of_the_task_s_seat_lapsed_records_that_end() {
+    let mut world = World::new(&["ana", "di", "owner"], &["owner"]);
+    let bench = Rule::Role {
+        name: name("bench"),
+        declaration: munus_kernel::seats::declare::Declaration {
+            keys: Some(false),
+            eligible: Some(Eligible::Any),
+            ..declaration()
+        },
+    };
+    world.must("di", Some(seat("agent", "di")), Stated::Rule(bench));
+    world.must("di", Some(seat("agent", "di")), taking("bench", "one"));
+    let ana = Some(seat("agent", "ana"));
+    world.must(
+        "ana",
+        ana.clone(),
+        Stated::Send(send(&seat("review", "space"), Vec::new())),
+    );
+    let to_bench = Send {
+        content: Digest("y".to_owned()),
+        ..send(&seat("bench", "one"), Vec::new())
+    };
+    world.must("ana", ana, Stated::Send(to_bench));
+    for role in ["review", "bench"] {
+        if let Some(role) = world.state.roles.get_mut(&name(role)) {
+            role.lease = Some(Lease {
+                silence: Time(100),
+                breaks: Breaks::Work,
+            });
+        }
+    }
+    world.now = Time(150);
+
+    let redrives = [("owner", one()), ("di", Id("task-2".to_owned()))].map(|(who, task)| {
+        let mut world = world.clone();
+        let before = world.state.entries.len();
+        let came = as_agent(&mut world, who, Stated::Assign(Assigned::Task(task)));
+        (code(&came), said_since(&world, before))
+    });
+
+    assert_eq!(
+        redrives,
+        ["not_set_aside"; 2].map(|code| (Some(code.to_owned()), vec![bare("lapsed")]))
     );
 }

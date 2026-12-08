@@ -7,6 +7,7 @@
 //! outcome.
 
 mod gated;
+mod lapsed;
 mod owners;
 
 use std::collections::BTreeMap;

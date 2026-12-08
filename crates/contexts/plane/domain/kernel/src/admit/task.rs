@@ -14,6 +14,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{reaction, refused};
+use crate::admit::send::sight::{Seer, Thread};
 use crate::ledger::order::next;
 use crate::parties::acting::{self, Attending};
 use crate::saying::ending;
@@ -133,6 +134,15 @@ pub fn on<'a, 'r: 'a>(
     let mut fallen = chained(&attending, at, now, round)?;
     let found = named(id, &fallen, round)?;
     if fallen.ended(&attending.registration().id) {
+        let seer = Seer {
+            principal,
+            space: &made.space,
+            seat,
+            at,
+            now,
+        };
+        seer.rests(Thread::Task(&found), &mut fallen, round)?;
+        let found = named(id, &fallen, round)?;
         let (_, fallen) = expire(found, fallen, at, now, round)?;
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
