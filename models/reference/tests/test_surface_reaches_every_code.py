@@ -273,3 +273,19 @@ def test_every_code_of_the_table_is_produced_through_the_surface_or_listed_with_
     import spec
     made, _ = spec.generator("refusals")["scan"]()
     assert sorted(set(made) - set(scenarios()) - set(UNREACHED)) == []
+
+
+def test_every_code_listed_unreached_is_a_code_of_the_table_that_no_scenario_produces():
+    """An entry of UNREACHED names a code of §8.1's generated table that no scenario here produces, so that no entry
+    outlives its code or its reason.
+
+    Scenario: the codes of the generated table that the unmarked text states, the scenarios of this file, and
+    UNREACHED.
+
+    Expected behavior:
+    - every code UNREACHED lists is a code of the table;
+    - no code UNREACHED lists has a scenario.
+    """
+    import spec
+    made, _ = spec.generator("refusals")["scan"]()
+    assert sorted(set(UNREACHED) - set(made)) == [] and sorted(set(UNREACHED) & set(scenarios())) == []

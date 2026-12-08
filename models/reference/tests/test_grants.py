@@ -454,6 +454,26 @@ def test_a_restore_ends_every_grant_made_in_a_hold_and_keeps_the_owners():
     assert code(S.send, restored, "eli", ELI, RUN, "for Ana", grant=anas) == "grant_ended"
 
 
+def test_a_revoke_of_its_grantors_or_its_grantees_principal_ends_a_grant_revoked_in_its_step():
+    """A revoke of a principal ends every grant it gave or was given, each by the plane's `end <grant> revoked`, in
+    the revoke's own step.
+
+    Scenario: ana granted eli `send` as `agent/ana`. From that state, the owner revokes ana's principal; and, apart,
+    the owner revokes eli's (§10: the plane records a grant's end, stating `revoked`, in the step of a revoke of its
+    grantor's or its grantee's principal).
+
+    Expected behavior:
+    - each revoke records the plane's `end` of the grant, stating `revoked`, among its own entries;
+    - after each, the grant reads not live.
+    """
+    w = lands()
+    w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
+    for principal in ("ana", "eli"):
+        revoked = S.revoke(w, "owner", principal)
+        assert ("end", g, "revoked") in [brief(e) for e in revoked.entries[len(w.entries):]]
+        assert S.read(revoked, {"grant": g}) == {"live": False}
+
+
 def test_a_grant_named_by_one_it_was_not_given_to_tells_nothing_of_its_state():
     """An act under a grant that was not given to its author, or under an id that names no grant, is refused
     `not_granted`, whatever the grant's state, and brings nothing of it up to date: whose before what.
