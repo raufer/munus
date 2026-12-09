@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The due list's statements held to their plans on a real Postgres: what is due in every space,
 //! the read by due time, and a keep's move of a due time, each planned by the server over a
-//! store of 100,000 facts and entries in 100 spaces, its statistics taken; and what is due in
-//! every space again, run, over 20,000 facts due at one time, where a read must cost its limit
-//! and not the facts that share its time.
+//! store of 100,000 facts and entries in 100 spaces, vacuumed and its statistics taken; and what
+//! is due in every space again, run, over 20,000 facts due at one time and never vacuumed, where a
+//! read must cost its limit and not the facts that share its time.
 //!
 //! A statement that stops using its index is seen by no test of behaviour, so its plan is held:
 //! the relation and the index each step reads, and that none reads a large table whole. A plan is
@@ -124,7 +124,9 @@ pub(crate) fn read(kind: &str, relation: &str, index: &str) -> (String, String, 
 }
 
 /// Loads a store's schema with 100,000 entries and as many facts in 100 spaces, every tenth fact
-/// due at its revision, and takes the statistics of each table the plans read.
+/// due at its revision, and vacuums each table the plans read and takes its statistics. A scan of
+/// an index alone is cheaper once a vacuum has marked the table's pages, so a plan read before the
+/// server's own vacuum comes would turn on whether it has come yet.
 pub(crate) async fn loaded(client: &Client, schema: &str) {
     for statement in [
         "INSERT INTO {s}.entry (space, revision, generation, time, author, id, written)
@@ -137,7 +139,7 @@ pub(crate) async fn loaded(client: &Client, schema: &str) {
          SELECT convert_to('s' || (n % 100), 'UTF8'), convert_to('f' || n, 'UTF8'),
              '\\x00'::bytea, n, CASE WHEN n % 10 = 0 THEN n END
          FROM generate_series(1, 100000) AS n",
-        "ANALYZE {s}.entry, {s}.content, {s}.fact",
+        "VACUUM (ANALYZE) {s}.entry, {s}.content, {s}.fact",
     ] {
         client
             .query_typed(&written(statement, schema), &[])
@@ -200,31 +202,30 @@ pub(crate) async fn dropped(client: &Client, schema: &str) {
 }
 
 /// Holds the plans of what is due in every space, from the start and after an item: each a scan
-/// of `fact` by `fact_due` under its limit, sorted only among the facts due at one time, its
-/// condition on the due time, from the item's where it reads on, and there the item's row value
-/// alone its filter.
+/// of `fact` by `fact_due_list` alone under its limit, which sorts nothing, its condition on the
+/// due time, and where it reads on on the item's row value too, with no filter.
 fn listed(due_list: &[Node], due_after: &[Node]) {
     let kinds =
         |plan: &[Node]| -> Vec<String> { plan.iter().map(|node| node.kind.clone()).collect() };
     let condition = |plan: &[Node]| -> (String, String) {
-        (plan.iter().find(|node| node.index == "fact_due")).map_or_else(
+        (plan.iter().find(|node| node.index == "fact_due_list")).map_or_else(
             || (String::new(), String::new()),
             |node| (node.condition.clone(), node.filter.clone()),
         )
     };
-    let sorted = ["Limit", "Incremental Sort", "Index Scan"];
+    let searched = ["Limit", "Index Only Scan"];
     assert_eq!(
         (kinds(due_list), kinds(due_after)),
         (
-            sorted.map(String::from).to_vec(),
-            sorted.map(String::from).to_vec()
+            searched.map(String::from).to_vec(),
+            searched.map(String::from).to_vec()
         )
     );
     assert_eq!(
         (reads(due_list), reads(due_after)),
         (
-            vec![read("Index Scan", "fact", "fact_due")],
-            vec![read("Index Scan", "fact", "fact_due")]
+            vec![read("Index Only Scan", "fact", "fact_due_list")],
+            vec![read("Index Only Scan", "fact", "fact_due_list")]
         )
     );
     assert_eq!(
@@ -234,9 +235,10 @@ fn listed(due_list: &[Node], due_after: &[Node]) {
     assert_eq!(
         condition(due_after),
         (
-            "((due <= '50000'::bigint) AND (due >= '110'::bigint))".to_owned(),
-            "(ROW(due, space, id) > ROW('110'::bigint, '\\x733130'::bytea, '\\x66313130'::bytea))"
-                .to_owned()
+            "((due <= '50000'::bigint) AND (ROW(due, space, id) > ROW('110'::bigint, \
+             '\\x733130'::bytea, '\\x66313130'::bytea)))"
+                .to_owned(),
+            String::new()
         )
     );
 }
@@ -245,17 +247,17 @@ fn listed(due_list: &[Node], due_after: &[Node]) {
 /// table of the ledger whole.
 ///
 /// Scenario: a store on a real Postgres holding 100,000 facts and entries in 100 spaces, every
-/// tenth fact due, its statistics taken; the server's plan of what is due in every space by the
+/// tenth fact due, vacuumed and its statistics taken; the server's plan of what is due in every space by the
 /// time 50,000, at most 100, from the start and after the item `f110` of `s10` at 110; of the read
 /// by due time of the space `s10`; and of a keep of a signal about the fact `f110` that moves its
 /// due time, decided at generation 1 and revision 900.
 ///
 /// Expected behavior:
 /// - no node of any plan is a scan of a whole table of the ledger;
-/// - what is due in every space is one scan of `fact` by `fact_due`, under its limit, its
-///   condition on the due time and no filter, sorted only among the facts due at one time; after
-///   an item, the same, its condition on the due time from the item's to the time asked, once
-///   each, and its filter the item's row value of due time, space and id;
+/// - what is due in every space is one scan of `fact` by `fact_due_list` alone, under its limit,
+///   which sorts nothing, its condition on the due time and no filter; after an item, the same,
+///   its condition on the due time and on the item's row value of due time, space and id, and no
+///   filter;
 /// - the read by due time reads `fact` by `fact_space_due` alone, its condition on the space and
 ///   the due time;
 /// - the keep's move updates `fact` once the entry it was decided at is found, by `entry`'s
@@ -350,7 +352,7 @@ async fn tied(client: &Client, schema: &str) {
 /// the list's whole order, which reads the index alone and sorts nothing.
 ///
 /// Scenario: a store on a real Postgres holding 20,000 facts due at 500 in 100 spaces and 1,000
-/// due after them, its statistics taken; what is due in every space by the time 30,000, at most
+/// due after them, its statistics taken and never vacuumed; what is due in every space by the time 30,000, at most
 /// 100, from the start and after the item `t1` of `s1` at 500, each run by the server and its plan
 /// read. A plan by `fact_due`, the index on the due time alone, reads every fact due at 500 to
 /// give the first 100 in the list's order.
