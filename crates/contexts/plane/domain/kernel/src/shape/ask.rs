@@ -146,8 +146,9 @@ questions! {
     /// delay in force at the take (`seats::take::occupying`; §3.3, rule 2; §8.1, step 4).
     Overlapping, overlapping: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// Every live hold that a seat holds, its bindings, where the holders of a seat are those
-    /// that cover it: what the capacity an act names could have been, asked only where a
-    /// refusal needs them (§2, §8.1).
+    /// that cover it: what the capacity an act names could have been, where a refusal needs
+    /// them (§2, §8.1); and the holds by which the seat an act is made as holds another, each
+    /// brought up to date before what rests on it (§3.1, §8.1 step 4, §8.3).
     Held, held: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// The members of a scope, whose role in it carries membership (§2; §4.7).
     Members, members: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::seats::Seat>;

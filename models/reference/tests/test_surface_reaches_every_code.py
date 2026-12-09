@@ -164,7 +164,7 @@ def scenarios():
     def not_asked():
         w = space()
         w, s_ = S.ask(w, "ana", ANA, BO, "q", expected=[BO], line={"n": 1})
-        S.answer(w, "di", s_, as_seat=DI)
+        S.answer(w, "ana", s_, as_seat=ANA)              # its sender sees it, and is no member
     s["not_asked"] = not_asked
     s["plan_digest"] = lambda: S.apply(space(), "ana", ANA, "sha:none")
 

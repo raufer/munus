@@ -916,7 +916,8 @@ NAMED = {
     "a cost on a task": (a_cost_past_the_deadline,
                          ("admitted", [(("end", "t1", "expired"), 120), (("witness", "t1", "cost"), None)])),
     "a redrive of a task": (a_redrive_past_the_deadline, ("not_set_aside", [])),
-    "a record in a capacity": (a_record_in_a_capacity_past_its_lease, ("no_power", [(("end", "b4", "lapsed"), 30)])),
+    "a record in a capacity": (a_record_in_a_capacity_past_its_lease,
+                               ("no_such_fact", [(("end", "b4", "lapsed"), 30)])),
 }
 
 
@@ -955,7 +956,8 @@ def test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged(act
       whose fact it is not, keeping nothing;
     - the cost is admitted after the task's end, `expired` due at 120;
     - the redrive is refused `not_set_aside`, the task's end no fact of its author's own, and keeps nothing;
-    - the record is refused `no_power`, its capacity gone, and keeps the binding's end, `lapsed` due at 30.
+    - the record is refused as one naming no task (`no_such_fact`): its capacity gone, p3 as `agent/k3` may not act on
+      the task, so it does not see it (§8.3); it keeps the binding's end, `lapsed` due at 30, its author's own fact.
     """
     made, expected = NAMED[act]
     w, act_on = made()
