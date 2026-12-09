@@ -78,6 +78,150 @@ def test_a_questions_time_to_reply_running_out_tells_the_custodian():
     assert ("unanswered", t) in w.heads[BO] and brief(w.entries[-1]) == ("unanswered", t, "unanswered")
 
 
+def test_a_courier_records_every_question_whose_time_ran_out_before_any_task_s_deadline():
+    """One pass of the courier records the clock of every question whose time to reply ran out before the deadline of
+    any task, whichever task was opened first.
+
+    Scenario: ana sends bo a first task with a deadline at 100, and a second with a deadline at 1,000, which bo takes
+    and asks about with a time to reply by of 100. The courier passes at 100 (§8.2: the clock of a question, step 3,
+    before the deadlines of tasks, step 4).
+
+    Expected behavior:
+    - the pass records the second task's question as unanswered, then the first task's end, `expired`.
+    """
+    w = space()
+    w, first = T.send(w, "ana", ANA, BO, "first", deadline=100)
+    w, second = T.send(w, "ana", ANA, BO, "second", deadline=1000)
+    w = T.take_task(w, "bo", second, via="agent")
+    w, _ = T.send(w, "bo", BO, ANA, "which one?", about=second, reply_by=100)
+    before = len(w.entries)
+    w = H.courier(H.tick(w, 100))
+    assert [brief(e) for e in w.entries[before:]] == [("unanswered", second, "unanswered"), ("end", first, "expired")]
+
+
+# ---- §8.2: within one step, reactions follow the order of the revisions that made their facts ----
+@pytest.mark.parametrize("due", [(100, 100), (60, 40)])
+def test_a_courier_records_the_questions_whose_time_ran_out_in_the_order_they_were_asked(due):
+    """The clocks of questions that ran out are recorded in the order the questions were asked, not the order their
+    tasks were opened, nor the order their times ran out.
+
+    Scenario: ana sends bo a task A, then a task B, and bo takes both. bo asks ana about B first, then about A, each
+    with its time to reply by: both at 100, or B's at 60 and A's at 40. The courier passes at 100 (§8.2, step 3:
+    within one kind, reactions follow the order of the revisions that made the facts; here, the questions).
+
+    Expected behavior:
+    - the pass records B's question as unanswered, then A's.
+    """
+    w = space()
+    w, a = T.send(w, "ana", ANA, BO, "A, opened first", deadline=1000)
+    w, b = T.send(w, "ana", ANA, BO, "B, opened second", deadline=1000)
+    w = T.take_task(T.take_task(w, "bo", a, via="agent"), "bo", b, via="agent")
+    w, _ = T.send(w, "bo", BO, ANA, "asked first, about B", about=b, reply_by=due[0])
+    w, _ = T.send(w, "bo", BO, ANA, "asked second, about A", about=a, reply_by=due[1])
+    before = len(w.entries)
+    w = H.courier(H.tick(w, 100))
+    assert [brief(e) for e in w.entries[before:]] == [("unanswered", b, "unanswered"), ("unanswered", a, "unanswered")]
+
+
+def test_a_courier_ends_a_task_at_its_deadline_before_a_set_whose_deadline_is_the_same_instant():
+    """At one instant the deadlines of tasks come before the deadlines of sets, whichever was opened first.
+
+    Scenario: ana sends bo and cy a set with a line of all and a deadline at 100, then sends bo a task with a deadline
+    at 100. The courier passes at 100 (§8.2: the deadlines of tasks, step 4, before the deadlines of sets, step 5).
+
+    Expected behavior:
+    - the pass ends the task `expired`, then closes the set `expired`, and its close cancels its two copies.
+    """
+    w = space()
+    w, s = T.send_each(w, "ana", ANA, [BO, CY], "a set, by 100", line={"n": "all"}, deadline=100)
+    w, t = T.send(w, "ana", ANA, BO, "a task, by 100, opened after the set", deadline=100)
+    copies = w.sets[s]["copies"]
+    before = len(w.entries)
+    w = H.courier(H.tick(w, 100))
+    assert [brief(e) for e in w.entries[before:]] == [("end", t, "expired"), ("close", s, "expired")] + [
+        ("end", c, "canceled") for c in copies]
+
+
+R1, R2 = ("agent", "run1"), ("agent", "run2")
+
+
+def two_doors():
+    """ana attends her agent's seat; the runtimes r1 and r2 each register at their own seat, with a door."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    bids = []
+    for p, seat in (("r1", R1), ("r2", R2)):
+        w, b = H.take(w, p, *seat)
+        w = D.open_door(W.card(w, p, b), p, b)
+        bids.append(b)
+    return w, bids
+
+
+def test_a_courier_takes_back_the_tasks_not_fetched_in_the_order_they_were_taken():
+    """Tasks taken at a door and not fetched in time are taken back in the order they were taken, not the order they
+    were opened.
+
+    Scenario: ana sends a task A to r1's seat, then a task B to r2's seat. Each door is handed its task, and at one
+    instant r2's door takes B, then r1's door takes A. Neither is fetched. The courier passes a day later (§8.2,
+    step 9; within one kind, the order of the revisions that made the facts: here, the takes).
+
+    Expected behavior:
+    - the pass takes B back, then A.
+    """
+    w, (b1, b2) = two_doors()
+    w, a = T.send(w, "ana", ANA, R1, "A, opened first", deadline=10 * 86400)
+    w, b = T.send(w, "ana", ANA, R2, "B, opened second", deadline=10 * 86400)
+    w = D.reply(D.reply(D.react(w), b2, b, "taken"), b1, a, "taken")
+    before = len(w.entries)
+    w = D.react(H.tick(w, 86400))
+    assert [brief(e)[:2] for e in w.entries[before:] if brief(e)[0] == "take back"] == [("take back", b),
+                                                                                          ("take back", a)]
+
+
+def test_a_courier_lapses_the_hands_whose_wait_ran_out_in_the_order_they_were_handed():
+    """Hands at different doors whose wait ran out lapse in the order they were handed, not the order of the doors.
+
+    Scenario: ana sends a task B to r2's seat, then a task A to r1's seat, whose door was opened first. One pass of
+    the courier hands B at r2's door, then A at r1's, and neither door replies within its wait of 30 seconds. The
+    courier passes at 30 (§8.2, step 8; within one kind, the order of the revisions that made the facts: here, the
+    hands).
+
+    Expected behavior:
+    - the pass records B's hand as `unknown`, and r2's door as `unreached`, then A's hand, and r1's door.
+    """
+    w, (b1, b2) = two_doors()
+    w, b = T.send(w, "ana", ANA, R2, "B, opened first", deadline=10 * 86400)
+    w, a = T.send(w, "ana", ANA, R1, "A, opened second", deadline=10 * 86400)
+    w = D.react(w)
+    before = len(w.entries)
+    w = D.react(H.tick(w, 30))
+    assert [brief(e)[:3] for e in w.entries[before:]][:4] == [("hand", b, "unknown"), ("change status", b2, "unreached"),
+                                                              ("hand", a, "unknown"), ("change status", b1, "unreached")]
+
+
+def test_a_courier_lapses_a_hand_at_a_door_before_it_takes_back_a_task_not_fetched():
+    """At one instant the hands whose wait ran out lapse before the tasks not fetched in time are taken back.
+
+    Scenario: ana sends a task A to r1's seat, and r1's door takes it and never fetches it. A day less 30 seconds
+    later ana sends a task B to r2's seat, and r2's door is handed it and does not reply within its wait of 30
+    seconds. The courier passes when both have run out (§8.2: the hands whose wait ran out, step 8, before the tasks
+    taken and not fetched, step 9).
+
+    Expected behavior:
+    - the pass records B's hand as `unknown`, and r2's door as `unreached`, then takes A back.
+    """
+    w, (b1, b2) = two_doors()
+    w, a = T.send(w, "ana", ANA, R1, "A, taken and never fetched", deadline=10 * 86400)
+    w = D.reply(D.react(w), b1, a, "taken")
+    w, b = T.send(H.tick(w, 86400 - 30), "ana", ANA, R2, "B, handed and not answered", deadline=10 * 86400)
+    w = D.react(w)
+    before = len(w.entries)
+    w = D.react(H.tick(w, 30))
+    assert [brief(e)[:3] for e in w.entries[before:]][:3] == [("hand", b, "unknown"), ("change status", b2, "unreached"),
+                                                              ("take back", a)]
+
+
 # ---- §4.7: an escalated ask is put to its new party ----
 def test_an_escalated_ask_is_served_to_its_next_party():
     w = space()
