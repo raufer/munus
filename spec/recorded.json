@@ -2788,6 +2788,34 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes[a lease presence breaks-quin's]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes_a_lease_presence_breaks-quin_s_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes[a lease presence breaks-rae's]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes_a_lease_presence_breaks-rae_s_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes[a term of 100-quin's]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes_a_term_of_100-quin_s_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes[a term of 100-rae's]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes_a_term_of_100-rae_s_": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_term_added_by_an_amendment_ends_a_live_hold_at_the_courier",
   "status": "recorded",
   "vectors": {
@@ -2813,6 +2841,69 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_it_acts_as": 5
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a message to pia-amended to held and back]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_message_to_pia-amended_to_held_and_back_": 11
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a message to pia-amended to held]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_message_to_pia-amended_to_held_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a message to pia-never amended]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_message_to_pia-never_amended_": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a release of her registration-amended to held and back]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_release_of_her_registration-amended_to_held_and_back_": 11
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a release of her registration-amended to held]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_release_of_her_registration-amended_to_held_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a release of her registration-never amended]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_release_of_her_registration-never_amended_": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a take of bench/one-amended to held and back]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_take_of_bench_one-amended_to_held_and_back_": 11
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a take of bench/one-amended to held]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_take_of_bench_one-amended_to_held_": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a take of bench/one-never amended]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat_a_take_of_bench_one-never_amended_": 9
   }
  },
  {
@@ -3250,6 +3341,20 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_the_courier_records_in_one_pass_the_lapse_that_a_registrations_end_makes_due": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_the_courier_records_the_ends_that_one_registrations_end_makes_due_in_the_order_of_their_takes[a lease presence breaks]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_the_courier_records_the_ends_that_one_registrations_end_makes_due_in_the_order_of_their_takes_a_lease_presence_breaks_": 16
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_the_courier_records_the_ends_that_one_registrations_end_makes_due_in_the_order_of_their_takes[a term of 100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_the_courier_records_the_ends_that_one_registrations_end_makes_due_in_the_order_of_their_takes_a_term_of_100_": 16
   }
  },
  {
