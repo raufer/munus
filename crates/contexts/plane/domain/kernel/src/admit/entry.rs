@@ -32,7 +32,8 @@ pub type Authored<'m> = Result<(Author, Option<(&'m Seat, Live)>), Verdict>;
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain that is
-/// another principal's.
+/// another principal's; [`Stop::NotBuilt`] for an act made as a seat whose role's seats are no
+/// longer its keys (`acting::made_as`).
 pub fn by_owner_or_seat<'m>(
     made: &'m Made,
     principal: &Principal,
@@ -42,7 +43,9 @@ pub fn by_owner_or_seat<'m>(
     match &made.seat {
         Some(seat) => {
             let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-            let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
+            let role = round.need::<kind::Role>(seat.role.clone())?;
+            let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())?
+            else {
                 return Ok(Err(refused("not_holder", None)));
             };
             let author = attending.author(&InCapacity::Alone);

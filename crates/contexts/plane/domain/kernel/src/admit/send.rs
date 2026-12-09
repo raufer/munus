@@ -183,8 +183,8 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] at each check of
-/// §8.1 that a send meets and that is not built here, and for a send to a selection in a capacity
-/// it names or about a fact.
+/// §8.1 that a send meets and that is not built here, for a send made as a seat whose role's seats
+/// are no longer its keys, and for a send to a selection in a capacity it names or about a fact.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -207,7 +207,8 @@ pub fn checks(
     };
     let found =
         round.need::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()))?;
-    let Some(acting) = acting::attending(principal, seat, found.as_ref())? else {
+    let role = round.need::<kind::Role>(seat.role.clone())?;
+    let Some(acting) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;

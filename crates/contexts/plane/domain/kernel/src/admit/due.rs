@@ -234,8 +234,8 @@ pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
 }
 
 /// Returns what fell due by `now` on the registration by which an act's author attends the seat it
-/// is made as, where `attends` names one, as `entry::by_owner_or_seat` finds it; nothing for the
-/// scope's owner acting in no seat (§8.1, step 4).
+/// is made as, where `attends` names one, as `entry::by_owner_or_seat` finds it, by
+/// `covered::brought`; nothing for the scope's owner acting in no seat (§8.1, step 4).
 ///
 /// # Errors
 ///
@@ -250,18 +250,18 @@ pub fn registered(
     let Some((seat, registration)) = attends else {
         return Ok(Fallen::default());
     };
-    let Some(role) = round.need::<kind::Role>(seat.role.clone())? else {
+    if round.need::<kind::Role>(seat.role.clone())?.is_none() {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));
-    };
-    let held = [Hold::Live(registration.clone())];
-    fallen(role, &held, Fallen::default(), at, now, round)
+    }
+    crate::admit::task::covered::brought(&[registration], Fallen::default(), at, now, round)
 }
 
 /// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live
 /// hold whose lease or term has run out, ordered by the takes that began them, and each task held
-/// under it returned to its seat at that end (§8.1, step 4; §8.2; §3.3, rule 5).
+/// under it returned to its seat at that end (§8.1, step 4; §8.2; §3.3, rule 5). One pass over
+/// them: `covered::brought`, its one caller, repeats it until none is left.
 ///
 /// # Errors
 ///

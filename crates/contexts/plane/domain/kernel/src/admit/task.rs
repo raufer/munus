@@ -226,17 +226,19 @@ pub fn acting<'a, 'r: 'a>(
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain at a seat
-/// whose role is not declared.
+/// whose role is not declared; [`Stop::NotBuilt`] for a seat whose role's seats are no longer its
+/// keys (`acting::made_as`).
 pub fn attends<'a, 'r: 'a>(
     principal: &'a Principal,
     seat: &'a Seat,
     round: &mut Round<'r>,
 ) -> Result<Option<Attending<'a>>, Stop> {
     let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-    let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
+    let role = round.need::<kind::Role>(seat.role.clone())?;
+    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
         return Ok(None);
     };
-    if round.need::<kind::Role>(seat.role.clone())?.is_none() {
+    if role.is_none() {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));

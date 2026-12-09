@@ -316,6 +316,47 @@ def test_a_binding_that_a_registrations_end_lapses_at_the_courier_returns_its_ta
     assert [(c["binding"], c["outcome"]) for c in w.tasks[task]["custody"]] == [(binding, "returned")]
 
 
+@pytest.mark.parametrize("bench", ["a lease presence breaks", "a term of 100"])
+def test_the_courier_records_the_ends_that_one_registrations_end_makes_due_in_the_order_of_their_takes(bench):
+    """The courier brings every hold in the order of the takes that began them, on each pass of its step 1: one
+    registration's end lapses each binding its seat holds whose lease presence breaks, the one taken first first, and
+    a binding whose term ran out before that end is recorded before it.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat. `desk`'s lease is broken by presence, with no
+    silence, with two places; `bench`, with two places, has a lease broken by presence, with no silence, or a term of
+    100; `bot`, a role whose seats are its keys, holds for a term of 50, with two places. quin takes `bot/q`, and as it
+    `desk/front`, then `bench/one`. At 60, his registration run out, quin takes `bot/q` again, until 110, after both
+    bindings; nobody else attends `bot/q`. At 115 the courier passes, and again at once (§3.2: for a binding, presence
+    is that some principal attends the seat that holds it; §8.2, step 1: in the order of the takes, until none is
+    left; level-triggered). What varies is `bench`.
+
+    Expected behavior:
+    - under a lease presence breaks, the first pass records the end of quin's registration, `expired` due at 110, then
+      of the binding of `desk/front`, `lapsed` due at 115, then of the binding of `bench/one`, `lapsed` due at 115;
+    - under a term, it records the end of the binding of `bench/one`, `expired` due at 100, then of the registration,
+      then of the binding of `desk/front`, `lapsed` due at 115;
+    - the second pass records nothing.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "desk", eligible="any", by_presence=True, places=2)
+    lease = dict(by_presence=True) if bench == "a lease presence breaks" else dict(term=100)
+    w = S.rule(w, "owner", "role", "bench", eligible="any", places=2, **lease)
+    w = S.rule(w, "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, desk = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, bench_one = S.take(w, "quin", "bench", "one", as_seat=BOT)
+    w, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    w, first = passed(S.tick(w, 55))
+    _, second = passed(w)
+    if bench == "a lease presence breaks":
+        assert first == [(("end", registration, "expired"), 110), (("end", desk, "lapsed"), 115),
+                         (("end", bench_one, "lapsed"), 115)]
+    else:
+        assert first == [(("end", bench_one, "expired"), 100), (("end", registration, "expired"), 110),
+                         (("end", desk, "lapsed"), 115)]
+    assert second == []
+
+
 # ---- a change to a role revokes nobody; where `places` shrinks, takes are refused until the count is within it (§3.3) ----
 def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_the_count_is_within_it():
     w = fleet()
@@ -331,6 +372,47 @@ def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_th
     w = (lambda _w: S.release(_w, "p2", c2, as_seat=hold_seat(_w, c2)))(w)
     w, c3 = H.take(w, "p3", "edit", "/a", as_seat=K3)
     assert check(w) == []
+
+
+AMENDED = {"never amended": (), "amended to held": (None,), "amended to held and back": (None, "key")}
+AS_FRONT = {   # each act uma makes as `desk/front`, by its word and how she makes it
+    "a release of her registration": ("release", lambda w, held: S.release(w, "uma", held, as_seat=FRONT)),
+    "a message to pia": ("send", lambda w, held: S.send(w, "uma", FRONT, PIA, "hello")),
+    "a take of bench/one": ("take", lambda w, held: S.take(w, "uma", "bench", "one", as_seat=FRONT)),
+}
+
+
+@pytest.mark.parametrize("amended", list(AMENDED))
+@pytest.mark.parametrize("act", list(AS_FRONT))
+def test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat(act, amended):
+    """A change to a role revokes nobody, so a principal still attends a seat by its registration once the seat's role
+    is amended to one whose seats parties hold; an act it makes as that seat is written in that seat's capacity, with
+    no seat, since the seat acted as is an agent's and that seat no longer is.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat; `desk`, a role whose seats are its keys, and
+    `bench`, a role whose seats parties hold, each with two places. uma takes `desk/front`; the owner amends `desk` to
+    a role whose seats parties hold, or amends it so and back, or leaves it. Then uma, as `desk/front`, releases her
+    registration of it, sends pia a message, or takes `bench/one` (§1.1: an entry's author, the seat acted as and the
+    capacity named; §2: the seat acted as is an agent's; §3.3: a change to a role revokes nobody). What vary are the
+    act and the amendment.
+
+    Expected behavior:
+    - each is admitted, its entry the one it adds;
+    - amended to held, the entry's author is uma with no seat, in the capacity of `desk/front`;
+    - never amended, or amended back, the entry's author is uma as `desk/front`, in no capacity.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "bench", eligible="any", places=2)
+    w, registration = S.take(w, "uma", "desk", "front")
+    for scope in AMENDED[amended]:
+        w = S.rule(w, "owner", "role", "desk", scope=scope)
+    word, made = AS_FRONT[act]
+    out = made(w, registration)
+    after = out[0] if isinstance(out, tuple) else out
+    held = amended == "amended to held"
+    author = dict(principal="uma", seat=None if held else FRONT, capacity=FRONT if held else None)
+    assert [(brief(e)[0], e["author"]) for e in after.entries[len(w.entries):]] == [(word, author)]
 
 
 def test_the_checker_catches_a_take_past_the_places_in_force(monkeypatch):
@@ -1220,6 +1302,47 @@ def test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_orde
             else [(("end", registration, "expired"), 110), (("end", binding, "lapsed"), 115)])
     assert judged(w, lambda: S.send(w, "quin", BOT, RAE, "in the desk's name", capacity=binding)) == ("not_holder",
                                                                                                       ends)
+
+
+@pytest.mark.parametrize("whose", ["quin's", "rae's"])
+@pytest.mark.parametrize("desk", ["a term of 100", "a lease presence breaks"])
+def test_a_take_records_its_chains_ends_and_its_places_together_in_the_order_of_their_takes(desk, whose):
+    """A take records the ends of its chain and of the holds of the place it would take in one step, in the order of
+    the takes that began them, and until none is left: a binding of the place taken before the taker's registration
+    ends first where it ran out first, and after it where the registration's end lapses it; refused, the take keeps the
+    ends of its own holds alone.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat; `bot`, a role whose seats are its keys, holds
+    for a term of 50, with two places, and `desk`, with two places, for a term of 100, or with a lease presence breaks,
+    with no silence. quin takes `bot/q`; the first hold of `desk/front` is taken then, quin's as `bot/q` or rae's as
+    `agent/rae`. At 60, his registration run out, quin takes `bot/q` again, until 110. At 115, as `bot/q`, quin takes
+    `desk/front` (§3.2; §8.1, step 4: the author's own chain and every hold that covers a place the act would take, the
+    ends in the order of the takes that began them, until none is left; "Whose before what": a refused take keeps the
+    holds of the place held as exactly what it is made as). What vary are `desk` and whose the first hold is.
+
+    Expected behavior:
+    - each is refused `not_holder`, his registration ended on the way;
+    - where quin's binding holds the place, under a term the take records the binding's end, `expired` due at 100,
+      then the registration's, `expired` due at 110; under a lease presence breaks, the registration's end, then the
+      binding's, `lapsed` due at 115;
+    - where rae's binding holds it, the take records the registration's end alone: rae's binding is what it acts on.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    lease = dict(term=100) if desk == "a term of 100" else dict(by_presence=True)
+    w = S.rule(w, "owner", "role", "desk", eligible="any", places=2, **lease)
+    w = S.rule(w, "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, binding = (S.take(w, "quin", "desk", "front", as_seat=BOT) if whose == "quin's"
+                  else S.take(w, "rae", "desk", "front", as_seat=RAE))
+    w, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    w = S.tick(w, 55)
+    if whose == "rae's":
+        ends = [(("end", registration, "expired"), 110)]
+    elif desk == "a term of 100":
+        ends = [(("end", binding, "expired"), 100), (("end", registration, "expired"), 110)]
+    else:
+        ends = [(("end", registration, "expired"), 110), (("end", binding, "lapsed"), 115)]
+    assert judged(w, lambda: S.take(w, "quin", "desk", "front", as_seat=BOT)) == ("not_holder", ends)
 
 
 def a_turn_that_showed_a_task_due_at_120():
