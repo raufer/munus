@@ -273,6 +273,24 @@ def test_a_share_of_a_cap_is_compared_exactly_with_no_rounding():
     assert [w.tasks[t]["gated"] for t in sent[29:31]] == [None, "share"]
 
 
+def test_a_share_of_0_fills_none_of_the_cap():
+    """A share of 0 is a share: a principal's sends fill none of the cap, so its first task is gated.
+
+    Scenario: the cap of unattended tasks at an address is 10 and a principal's share of it is 0 (§6.7: a principal's
+    share of a cap is the part of it that its sends may fill). ana sends bo a task; then, with a cap of gated tasks of
+    10 as well, she sends him another.
+
+    Expected behavior:
+    - her first task is gated `share`, as a wake is deferred `share` under a wake share of 0;
+    - her second is refused `share`: past her share of the gated cap too.
+    """
+    w = space(unattended_cap=10, share=0)
+    w, t = T.send(w, "ana", ANA, BO, "one, under a share of none")
+    assert w.tasks[t]["gated"] == "share"
+    w = set_lines(w, {"gated_cap": 10})
+    assert code(T.send, w, "ana", ANA, BO, "two, under a share of none of each cap") == "share"
+
+
 def test_a_send_about_a_closed_task_opens_a_task_and_is_counted():
     w = space(unattended_cap=1)
     w, t = T.send(w, "ana", ANA, BO, "one")

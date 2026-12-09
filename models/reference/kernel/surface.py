@@ -538,8 +538,9 @@ def read(w, query, reader=None):
         b = M._m(w)["budgets"].get(k)
         if b is None:
             return None
-        return dict(amount=b["amounts"].get(m), drawn_on=b.get("source", {}).get(m), allotted=M.allotted(w, k, m),
-                    used=M.used(w, k, m), left=M.left(w, k, m), overrun=(k, m) in M._m(w)["overruns"])
+        return dict(amount=b["amounts"].get(m), drawn_on=b.get("source", {}).get(m),   # exact, shown as numbers
+                    allotted=G.shown(M.allotted(w, k, m)), used=G.shown(M.used(w, k, m)),
+                    left=G.shown(M.left(w, k, m)), overrun=(k, m) in M._m(w)["overruns"])
     if "turn" in query:
         reg, inc = query["registration"], query["incarnation"]
         tu = w.__dict__.get("turns", {}).get(((reg, inc), query["turn"]))

@@ -45,13 +45,13 @@ def gated_child(**kw):
     return w, t, g
 
 
-def copies_under(gate=None, copies=3, amount=3):
+def copies_under(gate=None, copies=3, amount=3, root=10):
     w = World()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w = S.rule(w, "owner", "role", "review", eligible="any", places=3)
     for p in ("ana", "bo"):
         w, _ = H.take(w, p, "agent", p)
-    w, t = M.send_under(w, "ana", ANA, BO, "a task with 10", {"money": 10})
+    w, t = M.send_under(w, "ana", ANA, BO, "a task with %s" % root, {"money": root})
     w = D.pull(T.take_task(w, "bo", t, via="agent"), "bo", BO, "work", fetch=[t])
     kw = dict(copies=copies, line={"n": 1}, turn="work")
     if gate:
@@ -215,6 +215,82 @@ def test_each_copy_carries_the_budget_and_the_send_draws_their_sum():
     assert s not in M._m(w)["budgets"]                                 # a set carries no budget
     assert all(M._m(w)["budgets"][c]["amounts"] == {"money": 3} for c in w.sets[s]["copies"])
     assert M.left(w, t, "money") == 1 and M.check(w) == []
+
+
+def test_a_send_whose_sum_is_exactly_what_is_left_is_admitted_whole():
+    """Money is compared as it is written: a send of three copies of 0.1 under a budget of 0.3 draws exactly what is
+    left, and is admitted.
+
+    Scenario: ana gives bo a task carrying 0.3 of money, which bo takes and works; bo sends three copies to the review
+    seat, each carrying 0.1 (§1.5: the sum for every task it opens, or nothing; §6.2: with no rounding).
+
+    Expected behavior:
+    - the send is admitted, each copy carries 0.1, and the task has 0 left.
+    """
+    w, t, kw, a = copies_under(amount=0.1, root=0.3)
+    w, s = M.send_under(w, "bo", BO, ("review", "space"), "three of 0.1", {"money": a}, **kw)
+    assert all(M._m(w)["budgets"][c]["amounts"] == {"money": 0.1} for c in w.sets[s]["copies"])
+    assert M.left(w, t, "money") == 0 and M.check(w) == [] and check(w) == []
+
+
+def test_a_gated_send_holds_its_sum_exactly_and_its_copies_carry_it_at_the_pass():
+    """A gated send holds the exact sum of its copies' budgets while it waits, and what its copies carry at its pass
+    is what it held.
+
+    Scenario: as above, under a budget of 0.3, bo sends three copies of 0.1 behind an approval, and the owner approves
+    (§1.5: a gated send holds its draw while it waits; P20: what was drawn equals what is held, given or given back).
+
+    Expected behavior:
+    - while it waits it holds 0.3, and the task has 0 left;
+    - at its pass each copy carries 0.1, and every property holds.
+    """
+    w, t, kw, a = copies_under(gate="approval", amount=0.1, root=0.3)
+    w, g = M.send_under(w, "bo", BO, ("review", "space"), "three of 0.1", {"money": a}, **kw)
+    assert M._m(w)["budgets"][g]["amounts"] == {"money": 0.3} and M.left(w, t, "money") == 0
+    w = S.witness(w, "owner", None, g)
+    s = max(w.sets, key=lambda x: int(x[1:]))
+    assert all(M._m(w)["budgets"][c]["amounts"] == {"money": 0.1} for c in w.sets[s]["copies"])
+    assert M.check(w) == [] and check(w) == []
+
+
+def test_a_draw_of_exactly_what_a_budget_has_left_is_admitted():
+    """Money is compared as it is written: a part drawing exactly what its parent has left is admitted.
+
+    Scenario: ana gives bo a task carrying 0.3 of money, which bo takes and works; bo sends cy a part carrying 0.1,
+    then another carrying 0.2, then a third carrying 0.1 (§1.5: a send is refused past what is left; §6.2: with no
+    rounding).
+
+    Expected behavior:
+    - the first two parts are admitted, and the task has 0 left;
+    - the third is refused `over_budget`, with 0 left.
+    """
+    w = space()
+    w, t = M.send_under(w, "ana", ANA, BO, "a task with 0.3", {"money": 0.3})
+    w = D.pull(T.take_task(w, "bo", t, via="agent"), "bo", BO, "work", fetch=[t])
+    w, _ = M.send_under(w, "bo", BO, CY, "a part with 0.1", {"money": 0.1}, turn="work")
+    w, _ = M.send_under(w, "bo", BO, CY, "a part with 0.2", {"money": 0.2}, turn="work")
+    assert M.left(w, t, "money") == 0 and M.check(w) == [] and check(w) == []
+    with pytest.raises(Refused) as r:
+        M.send_under(w, "bo", BO, CY, "one more with 0.1", {"money": 0.1}, turn="work")
+    assert r.value.code == "over_budget" and r.value.details["left"] == 0
+
+
+def test_costs_that_reach_a_budget_exactly_record_no_overrun():
+    """Money is compared as it is written: costs that sum to a budget reach it, and do not pass it.
+
+    Scenario: ana gives bo a task carrying 0.3 of money, which bo takes and works; bo records costs of 0.1, then 0.2,
+    on it (§1.5: reaching the budget is not passing it; §6.2: with no rounding).
+
+    Expected behavior:
+    - no overrun is recorded, and the task has 0 left.
+    """
+    w = space()
+    w, t = M.send_under(w, "ana", ANA, BO, "a task with 0.3", {"money": 0.3})
+    w = D.pull(T.take_task(w, "bo", t, via="agent"), "bo", BO, "work", fetch=[t])
+    for amount in (0.1, 0.2):
+        w = S.witness(w, "bo", seat_of(w, "bo", t), t, meter="money", amount=amount)
+    assert (t, "money") not in M._m(w)["overruns"] and "overrun" not in [e["act"] for e in w.entries]
+    assert M.left(w, t, "money") == 0 and M.check(w) == [] and check(w) == []
 
 
 def test_a_send_whose_sum_is_more_than_is_left_is_refused_whole():

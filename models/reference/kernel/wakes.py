@@ -5,7 +5,7 @@ A wake is the door's own call: it starts whatever attends an address, so that it
 default. A wake is owed only when a send asks for one, or the receiver's card declares that arrivals wake it,
 and only if the card says that it may be woken. The plane owns the budget and the fold; the card prices.
 """
-from .guards import portion
+from .guards import exact, portion
 from .tasks import counted_as, send as _send
 from .world import OWNER
 
@@ -30,13 +30,16 @@ def _over_spend(w, estimate):
     line = _wk(w).get("spend")
     if not line or not estimate:
         return False
-    spent = {}
+    spent = {}                                        # money is exact: summed and compared as written (§6.2)
     for e, t in _wk(w)["estimates"]:
         if w.now - t < DAY:
             for m, a in e.items():
-                spent[m] = spent.get(m, 0) + a
-    return any(a > line["per_send"].get(m, a) or spent.get(m, 0) + a > line["per_day"].get(m, spent.get(m, 0) + a)
-               for m, a in estimate.items())
+                spent[m] = spent.get(m, 0) + exact(a)
+
+    def past(m, a):                                   # reaching a line is not passing it
+        return ((m in line["per_send"] and exact(a) > exact(line["per_send"][m]))
+                or (m in line["per_day"] and spent.get(m, 0) + exact(a) > exact(line["per_day"][m])))
+    return any(past(m, a) for m, a in estimate.items())
 
 
 def decide(w, seat, sender, estimate=None):
@@ -48,9 +51,9 @@ def decide(w, seat, sender, estimate=None):
         return dict(decision="folded", why="fold")
     if _over_spend(w, estimate):                       # the estimate is the card's own word, and is shown as such
         return dict(decision="deferred", why="spend", estimate=dict(estimate), source="card")
-    if len(today) >= per_day:
+    if len(today) + 1 > exact(per_day):                # §6.2: the wake counted with itself
         return dict(decision="deferred", why="guard")
-    if sum(1 for _, s in today if s == sender) >= portion(per_day, share):   # §6.2: exactly, with no rounding
+    if sum(1 for _, s in today if s == sender) + 1 > portion(per_day, share):   # §6.2: with itself, exactly
         return dict(decision="deferred", why="share")
     return dict(decision="granted", why=None)
 

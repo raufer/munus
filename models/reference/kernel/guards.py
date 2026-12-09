@@ -75,11 +75,25 @@ def count(w, record):
         w.__dict__.setdefault("sent", []).append(record)
 
 
+# ---- a number compared exactly ----
+def exact(x):
+    """A share or an amount, read as the decimal it is written as, so that it is compared as it is, with no rounding
+    (§6.2, "Which side of a line"; §1.5, money "in a currency"): 0.1 is a tenth, where a float is just above it. The
+    one reader of a share and of an amount."""
+    return Fraction(str(x))
+
+
+def shown(q):
+    """An exact number as it is shown: whole, or else the decimal nearest it, which `exact` reads back."""
+    return int(q) if q.denominator == 1 else float(q)
+
+
 # ---- the cap on open tasks, and each principal's share of it ----
 def portion(cap, share):
     """A principal's part of a cap: the cap times its share, exactly (§6.2, "Which side of a line": with no rounding).
-    A share is read as the decimal it is written as, so 0.29 of 100 is 29, where a float's product is just below it."""
-    return cap * Fraction(str(share))
+    A share is read as the decimal it is written as, so 0.29 of 100 is 29, where a float's product is just below it.
+    A share of 0 is a share: its sends fill none of the cap (§6.7)."""
+    return exact(cap) * exact(share)
 
 
 
@@ -106,7 +120,7 @@ def place(w, unit, addresses):
         why = None
         if ucap is not None and u + 1 > ucap:
             why = "cap"
-        elif ucap is not None and share and mine + 1 > portion(ucap, share):
+        elif ucap is not None and share is not None and mine + 1 > portion(ucap, share):
             why = "share"
         if why is None:
             added[("u", to)] = added.get(("u", to), 0) + 1
@@ -117,7 +131,7 @@ def place(w, unit, addresses):
         gmine = gated(w, to, unit) + added.get(("g", to, unit), 0)
         if gcap is not None and g + 1 > gcap:
             return None, "cap"
-        if gcap is not None and share and gmine + 1 > portion(gcap, share):
+        if gcap is not None and share is not None and gmine + 1 > portion(gcap, share):
             return None, "share"
         added[("g", to)] = added.get(("g", to), 0) + 1
         added[("g", to, unit)] = added.get(("g", to, unit), 0) + 1
@@ -134,7 +148,8 @@ def start_gated(w):
         t = w.tasks[tid]
         if ucap is not None and unattended(w, t["to"]) + 1 > ucap:
             continue
-        if ucap is not None and share and unattended(w, t["to"], t["sender_key"]) + 1 > portion(ucap, share):
+        mine = unattended(w, t["to"], t["sender_key"])
+        if ucap is not None and share is not None and mine + 1 > portion(ucap, share):
             continue
         t["gated"] = None
         w.entry(PLANE, ("pass", tid))
