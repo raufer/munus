@@ -259,6 +259,42 @@ fn the_line_on_a_selection_s_size_is_a_setting_the_driver_gives_as_a_clause() {
     );
 }
 
+/// The lines of showings and of releases are the kernel's own: the driver takes each only at its
+/// default, and a space under any other value is not built.
+///
+/// Scenario: spaces made with `releases` at 12 and at 1, and with `showings` at 3 and at 1 (§4.4,
+/// §6.7).
+///
+/// Expected behavior:
+/// - at its default, each space starts;
+/// - at 1, each is not built, naming its setting.
+#[test]
+fn the_lines_of_showings_and_of_releases_are_taken_only_at_their_defaults() {
+    let made = |name: &str, value: u64| {
+        let settings: Map<String, Value> = [(name.to_owned(), json!(value))].into_iter().collect();
+        match new(&settings) {
+            Ok(Built::Answered(_)) => Ok(()),
+            Ok(Built::NotBuilt(what)) => Err(what),
+            Err(fault) => panic!("{fault:?}"),
+        }
+    };
+
+    assert_eq!(
+        [
+            made("releases", 12),
+            made("releases", 1),
+            made("showings", 3),
+            made("showings", 1),
+        ],
+        [
+            Ok(()),
+            Err("new: the setting `releases`".to_owned()),
+            Ok(()),
+            Err("new: the setting `showings`".to_owned()),
+        ]
+    );
+}
+
 /// The settings under which no guard has a line but repeats.
 pub(super) fn unlined() -> Map<String, Value> {
     [
@@ -368,25 +404,25 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_not_custo
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
 
-/// An answer of a set made as a seat its author does not attend is decided, and refused for what
-/// the set is: the kernel checks it before the seat, as the text and the model do.
+/// An answer of a set made as a seat its author does not attend is decided, and refused
+/// `not_holder`, whatever the set: the kernel checks the seat first, as the text and the model do.
 ///
 /// Scenario: ana attends `agent/ana`, bo `agent/bo` and cy `agent/cy`; bo asks `agent/cy`,
 /// expecting `agent/cy`, under `one`, its deadline at 100; cy answers the ask's set as
 /// `agent/ana`, which it does not attend; cy answers it as `agent/cy`; bo answers it as
 /// `agent/cy`, a member it does not attend; and, with the space's time at 100, bo answers it as
-/// `agent/cy` again (§4.7; §8.1, "Which refusal": what the set is is checked before step 3; §13,
-/// where a sentence reads two ways: "an answer to an ask made as a member seat its author does
-/// not attend", refused `not_asked`).
+/// `agent/cy` again (§4.7; §8.1, step 3, before anything is brought up to date; §13, where a
+/// sentence reads two ways: "an answer to an ask made as a member seat its author does not
+/// attend", refused `not_holder`).
 ///
 /// Expected behavior:
-/// - the answer as `agent/ana` is decided, and refused `not_asked`, not stopped;
+/// - the answer as `agent/ana` is decided, and refused `not_holder`, not stopped;
 /// - cy's answer as `agent/cy` is decided, and not stopped;
-/// - bo's answer as `agent/cy` is decided, and refused `not_asked`;
-/// - bo's answer at the deadline is decided, and refused `not_asked` with nothing recorded: the
+/// - bo's answer as `agent/cy` is decided, and refused `not_holder`;
+/// - bo's answer at the deadline is decided, and refused `not_holder` with nothing recorded: the
 ///   ask's close is not brought up to date for it.
 #[test]
-fn an_answer_of_a_set_as_a_seat_not_attended_is_decided_for_the_set() {
+fn an_answer_of_a_set_as_a_seat_not_attended_is_decided_not_holder() {
     let space = after(
         &unlined(),
         &[
@@ -414,9 +450,9 @@ fn an_answer_of_a_set_as_a_seat_not_attended_is_decided_for_the_set() {
         Ok(Built::Answered((decided, _))) => decided.act.err().map(|refusal| refusal.code.0),
         Ok(Built::NotBuilt(_)) | Err(_) => None,
     };
-    assert_eq!(refused(elsewhere), Some("not_asked".to_owned()));
+    assert_eq!(refused(elsewhere), Some("not_holder".to_owned()));
     assert!(matches!(member, Ok(Built::Answered(_))), "{member:?}");
-    assert_eq!(refused(unattended), Some("not_asked".to_owned()));
+    assert_eq!(refused(unattended), Some("not_holder".to_owned()));
     let late_refused = match at_deadline {
         Ok(Built::Answered((decided, _))) => decided
             .act
@@ -424,5 +460,5 @@ fn an_answer_of_a_set_as_a_seat_not_attended_is_decided_for_the_set() {
             .map(|refusal| (refusal.code.0, decided.due.len())),
         Ok(Built::NotBuilt(_)) | Err(_) => None,
     };
-    assert_eq!(late_refused, Some(("not_asked".to_owned(), 0)));
+    assert_eq!(late_refused, Some(("not_holder".to_owned(), 0)));
 }

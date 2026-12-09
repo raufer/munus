@@ -18,17 +18,16 @@ use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
 use crate::talk::{name, seat};
 
-/// An ask, an addition and an answer made after their author's registration lapsed are refused,
-/// after the lapse is recorded: the answer, made as a member seat its author no longer attends,
-/// `not_asked`, and the others `not_holder`.
+/// An ask, an addition and an answer made after their author's registration lapsed are each
+/// refused `not_holder`, after the lapse is recorded.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; ana asks `agent/bo`, expecting `agent/cy`;
 /// at 6, a table of cases, each in a space of its own: ana asks again; ana adds `agent/di`; cy
 /// answers the ask (§8.1, steps 3 and 4; §13, where a sentence reads two ways: "an answer to an ask
-/// made as a member seat its author does not attend", refused `not_asked`).
+/// made as a member seat its author does not attend", refused `not_holder`).
 ///
 /// Expected behavior:
-/// - the ask and the addition are each refused `not_holder`, and the answer `not_asked`;
+/// - the ask, the addition and the answer are each refused `not_holder`;
 /// - the plane's `end`, `lapsed`, is the last entry recorded, and the ask's set stays open.
 #[test]
 fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are_refused() {
@@ -48,7 +47,7 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
     for (who, act, code) in [
         ("ana", again, "not_holder"),
         ("ana", added, "not_holder"),
-        ("cy", answer, "not_asked"),
+        ("cy", answer, "not_holder"),
     ] {
         let mut world = World::new(&AGENTS, &[]);
         by(
@@ -145,21 +144,20 @@ fn a_cancel_of_an_ask_after_its_author_s_registration_lapsed_is_refused_not_hold
     assert!(matches!(set(&world), Set::Open(_)));
 }
 
-/// An answer naming a set, made as a seat whose registration ends on its way, is refused for what
-/// the set is, after the end is recorded: `answer_a_copy` for a set of copies, and `not_asked` for
-/// an ask, made as no member of its expected set.
+/// An answer naming a set, made as a seat whose registration ends on its way, is refused
+/// `not_holder`, whatever the set, after the end is recorded.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; a table of cases, each in a space of its
 /// own: ana sends to the selection of `agent/bo` and `agent/di` under `all`, which opens the set of
 /// copies `set-1`; and ana asks `agent/bo`, expecting `agent/di`. At 6 cy answers `set-1` as
-/// `agent/cy`, whose registration lapsed at 3 (§8.1, "Which refusal": one whose author's
-/// registration ends on its way "is refused the same way, with what fell due recorded").
+/// `agent/cy`, whose registration lapsed at 3 (§8.1, steps 3 and 4: a registration that ended on
+/// the way leaves its author attending no seat, whatever the set).
 ///
 /// Expected behavior:
-/// - the answer of the set of copies is refused `answer_a_copy`, and that of the ask `not_asked`;
+/// - each answer is refused `not_holder`;
 /// - in each, the plane's `end`, `lapsed`, is the last entry recorded, and the set stays open.
 #[test]
-fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set() {
+fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_not_holder() {
     let copies = Stated::Send(Send {
         to: Addressed::Selection(vec![seat("agent", "bo"), seat("agent", "di")]),
         content: Digest("x".to_owned()),
@@ -182,7 +180,7 @@ fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refuse
         &members(&["di"]),
         ClosingRule::One,
     ));
-    for (opens, code) in [(copies, "answer_a_copy"), (ask, "not_asked")] {
+    for (opens, code) in [(copies, "not_holder"), (ask, "not_holder")] {
         let mut world = World::new(&AGENTS, &[]);
         let said = format!("{opens:?}");
         by(&mut world, "ana", opens).unwrap().unwrap();

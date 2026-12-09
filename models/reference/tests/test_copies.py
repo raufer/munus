@@ -173,7 +173,7 @@ def test_one_principal_at_two_members_of_an_ask_answers_once_and_its_latest_coun
     w = (lambda _w: S.answer(_w, "eng", s, as_seat=("agent", "team/a"), kind="no"))(w)
     w = (lambda _w: S.answer(_w, "eng", s, as_seat=("agent", "team/b"), kind="yes"))(w)
     assert w.sets[s]["answers"] == {"eng": "yes"} and w.sets[s]["open"]
-    assert code(lambda _w: S.answer(_w, "p9", s, as_seat=("agent", "team/a"), kind="yes"), w) == "not_asked"
+    assert code(lambda _w: S.answer(_w, "p9", s, as_seat=("agent", "team/a"), kind="yes"), w) == "not_holder"
     w = (lambda _w: S.answer(_w, "p9", s, as_seat=("agent", "p9"), kind="yes"))(w)
     assert not w.sets[s]["open"]
 
