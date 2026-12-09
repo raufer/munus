@@ -7,6 +7,7 @@
 
 mod amended;
 mod author;
+mod covering;
 mod reader;
 
 use munus_kernel::admit::Admit;
@@ -143,7 +144,7 @@ pub fn lending() -> Answers {
 /// binding of `team/x` that `agent/ana` holds, whose role states no lease (§2; §8.1, step 5).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
 ///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn`, `Role` and `Door`;
 /// - its entry is admitted, by ana as `agent/ana` in the capacity of `hold-7`, with no chain of
 ///   generations, which awaits the model.
@@ -159,7 +160,7 @@ fn a_send_in_the_capacity_of_a_hold_its_seat_holds_is_admitted_naming_it() {
         [
             "Principal",
             "Entry",
-            "Chain Role Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Measure Holders Revision Made Made",
             "OpenTurn Role Door"
         ]
     );

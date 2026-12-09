@@ -79,7 +79,7 @@ pub fn cancel(
         fallen = after;
         copies.push(copy);
     }
-    if fallen.ended(&attending.registration().id) {
+    if task::standing(&attending, &fallen)?.is_none() {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let Some(first) = copies.first() else {

@@ -55,6 +55,7 @@ fn attended(mut world: Answers) -> Answers {
             binding: None,
         }),
     );
+    world.put::<kind::Holders>(ana.clone(), vec![Hold::Live(registration("ana", &ana, 1))]);
     world
 }
 
@@ -142,8 +143,8 @@ fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {
 ///
 /// Expected behavior:
 /// - it is refused `not_holder`, with no rule;
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Owner` and
-///   `Revision`: the role of the seat it is made as, which what falls due on a registration
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Owner`
+///   and `Revision`: the role of the seat it is made as, which what falls due on a registration
 ///   reads, is the role it declares.
 #[test]
 fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
@@ -153,7 +154,7 @@ fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
     assert_eq!(refusal(&verdict.unwrap()), Some(("not_holder", None)));
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Role Owner Revision"]
+        ["Principal", "Entry", "Chain Role Holders Owner Revision"]
     );
 }
 

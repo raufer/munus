@@ -62,10 +62,7 @@ pub fn checks(
     };
     let at = *round.need::<kind::Revision>(())?;
     let fallen = due::registered(attends.as_ref(), at, now, round)?;
-    if attends
-        .as_ref()
-        .is_some_and(|(_, registration)| fallen.ended(&registration.id))
-    {
+    if due::unattended(attends.as_ref(), &fallen) {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
@@ -85,9 +82,9 @@ pub fn checks(
         Gated::Waiting(waiting) => waiting,
         Gated::Passed(_) | Gated::Ended(_) => return Ok(fallen.carried(refused("closed", None))),
     };
-    // From here nothing has fallen due on the approval's way: an end of its chain refused it
-    // `not_holder`, and the act's expiry `closed`.
-    let mut order = Order(at);
+    // From here nothing but the ends of its author's other registrations has fallen due on the
+    // approval's way: the end of the last refused it `not_holder`, and the act's expiry `closed`.
+    let mut order = Order(fallen.after(at));
     let approved = Declared {
         said: vec![Said::Name(Name("approved".into()))],
         ..Declared::default()
@@ -98,7 +95,7 @@ pub fn checks(
     verdict.follows = passing.entries;
     verdict.budgets = passing.budgets;
     verdict.worked = passing.worked;
-    Ok(verdict)
+    Ok(fallen.carried(verdict))
 }
 
 /// Returns `found` and what fell due, with its end at its expiry recorded where that has come by

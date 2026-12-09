@@ -93,7 +93,7 @@ pub fn checks(
     let registration = attending.registration();
     let at = *round.need::<kind::Revision>(())?;
     let lapsed = task::fallen::chained(&attending, at, now, round)?;
-    if !lapsed.due.is_empty() {
+    if task::standing(&attending, &lapsed)?.is_none() {
         return Ok(lapsed.carried(refused("not_holder", None)));
     }
     let key = (

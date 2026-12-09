@@ -11,6 +11,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::parties::acting;
 use crate::saying::custody::returned;
 use crate::saying::task;
 use crate::seats::end;
@@ -23,7 +24,7 @@ use crate::shape::ledger::{
     Bookmark, Carried, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
 };
 use crate::shape::machine::Reaction;
-use crate::shape::parties::{Author, Plane, Principal};
+use crate::shape::parties::{Author, Chain, Plane, Principal};
 use crate::shape::saying::Set;
 use crate::shape::seats::{Breaks, Ending, Hold, Holder, Lapse, Live, Role, Seat};
 use crate::shape::task::Task;
@@ -221,20 +222,41 @@ pub fn reads(role: &Role, holds: &[Hold], round: &mut Round<'_>) {
 }
 
 /// Names the reads that what falls due on the chain at the seat an act is made as needs, where it
-/// is made as one: the chain, the seat's role, and what the registration's end rests on.
+/// is made as one: the chain, the seat's role and its holders, and what the end of each
+/// registration of the act's principal that covers it rests on.
 pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
     };
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
     let acting = round.read::<kind::Role>(seat.role.clone());
-    if let (Some(Some(chain)), Some(Some(acting))) = (chain, acting) {
-        reads(acting, &[Hold::Live(chain.registration.clone())], round);
+    let holders = round.read::<kind::Holders>(seat.clone());
+    if let (Some(chain), Some(Some(acting)), Some(holders)) = (chain, acting, holders) {
+        registrations(principal, seat, chain.as_ref(), holders, acting, round);
     }
 }
 
-/// Returns what fell due by `now` on the registration by which an act's author attends the seat it
-/// is made as, where `attends` names one, as `entry::by_owner_or_seat` finds it, by
+/// Names the reads that the ends of the registrations of `principal` that cover `seat` rest on,
+/// each of the role `role`, as `acting::made_as` finds them among the seat's `holders` beside the
+/// chain `found`.
+pub fn registrations(
+    principal: &Principal,
+    seat: &Seat,
+    found: Option<&Chain>,
+    holders: &[Hold],
+    role: &Role,
+    round: &mut Round<'_>,
+) {
+    if let Ok(Some(attending)) = acting::made_as(principal, seat, found, holders) {
+        let lives: Vec<Hold> = (attending.registrations().into_iter())
+            .map(|live| Hold::Live(live.clone()))
+            .collect();
+        reads(role, &lives, round);
+    }
+}
+
+/// Returns what fell due by `now` on every registration by which an act's author attends the
+/// seat it is made as, where `attends` names them, as `entry::by_owner_or_seat` finds them, by
 /// `covered::brought`; nothing for the scope's owner acting in no seat (§8.1, step 4).
 ///
 /// # Errors
@@ -242,12 +264,12 @@ pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a lease broken
 /// by presence with a silence; [`Stop::Fault`] for a seat whose role is not declared.
 pub fn registered(
-    attends: Option<&(&Seat, Live)>,
+    attends: Option<&(&Seat, Vec<Live>)>,
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    let Some((seat, registration)) = attends else {
+    let Some((seat, registrations)) = attends else {
         return Ok(Fallen::default());
     };
     if round.need::<kind::Role>(seat.role.clone())?.is_none() {
@@ -255,7 +277,20 @@ pub fn registered(
             "a chain at a seat whose role is not declared",
         )));
     }
-    crate::admit::task::covered::brought(&[registration], Fallen::default(), at, now, round)
+    let lives: Vec<&Live> = registrations.iter().collect();
+    crate::admit::task::covered::brought(&lives, Fallen::default(), at, now, round)
+}
+
+/// Returns whether what fell due ended every registration by which an act's author attended the
+/// seat it is made as, where `attends` names them: it attends the seat no longer, and the act is
+/// refused `not_holder` with those ends (§2; §8.1, step 4).
+#[must_use]
+pub fn unattended(attends: Option<&(&Seat, Vec<Live>)>, fallen: &Fallen) -> bool {
+    attends.is_some_and(|(_, registrations)| {
+        registrations
+            .iter()
+            .all(|registration| fallen.ended(&registration.id))
+    })
 }
 
 /// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live

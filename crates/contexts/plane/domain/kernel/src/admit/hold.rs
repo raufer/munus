@@ -55,8 +55,7 @@ pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a release in a
-/// capacity, made as a seat whose role's seats are no longer its keys, of a hold that does not
-/// exist, and of a hold or by a chain past its due time.
+/// capacity, of a hold that does not exist, and of a hold or by a chain past its due time.
 pub fn release(
     made: &Made,
     release: &Release,
@@ -68,11 +67,11 @@ pub fn release(
         return Ok(refused("not_holder", None));
     };
     let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-    let role = round.need::<kind::Role>(seat.role.clone())?;
-    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
+    let holders = round.need::<kind::Holders>(seat.clone())?;
+    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(refused("not_holder", None));
     };
-    let chain = Some((seat, attending.registration()));
+    let chain = Some((seat, attending.registrations()));
     let (at, hold) = named(made, chain, &release.hold, now, round)?;
     let live = match hold {
         Hold::Live(live) => live,
@@ -111,7 +110,7 @@ pub fn revoke(
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
     let chain = chain
         .as_ref()
-        .map(|(seat, registration)| (*seat, registration));
+        .map(|(seat, registrations)| (*seat, registrations.iter().collect()));
     let (at, hold) = named(made, chain, &revoke.hold, now, round)?;
     let (_, covered) = read::held(hold);
     let Some(role) = round.need::<kind::Role>(region::of(covered).1.clone())? else {
@@ -136,7 +135,7 @@ pub fn revoke(
 
 /// Returns what an end by an act stands on once its author is known: the revision its answers
 /// are read at, and the hold `id` it names; made in no capacity, and with nothing fallen due on
-/// the hold or on `chain`, the seat its author acts as and the registration by which it attends
+/// the hold or on `chain`, the seat its author acts as and every registration by which it attends
 /// it (§8.1, step 4).
 ///
 /// # Errors
@@ -145,7 +144,7 @@ pub fn revoke(
 /// capacity, of a hold that does not exist, and of a hold or by a chain past its due time.
 fn named<'r>(
     made: &Made,
-    chain: Option<(&Seat, &Live)>,
+    chain: Option<(&Seat, Vec<&Live>)>,
     id: &Id,
     now: Time,
     round: &mut Round<'r>,
@@ -161,26 +160,26 @@ fn named<'r>(
     }
 }
 
-/// Holds that nothing has fallen due on the hold `id` an act would end, nor on the registration
+/// Holds that nothing has fallen due on the hold `id` an act would end, nor on any registration
 /// by which its author attends the seat it acts as, each whose role is declared, brought up to
-/// date by `covered::brought` (§8.1, step 4).
+/// date together by `covered::brought` (§8.1, step 4).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something
 /// has, and for a lease broken by presence with a silence.
 fn current(
-    chain: Option<(&Seat, &Live)>,
+    chain: Option<(&Seat, Vec<&Live>)>,
     id: &Id,
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(), Stop> {
     let mut lives: Vec<&Live> = Vec::new();
-    if let Some((seat, registration)) = chain
+    if let Some((seat, registrations)) = chain
         && round.need::<kind::Role>(seat.role.clone())?.is_some()
     {
-        lives.push(registration);
+        lives.extend(registrations);
     }
     if let Some(Hold::Live(found)) = round.need::<kind::Hold>(id.clone())?
         && round

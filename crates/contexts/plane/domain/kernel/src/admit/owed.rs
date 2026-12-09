@@ -114,7 +114,7 @@ pub fn attended<'a, 'r: 'a>(
         Ok(rooted) => rooted,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    if rooted.fallen.ended(&rooted.attending.registration().id) {
+    if task::standing(&rooted.attending, &rooted.fallen)?.is_none() {
         return Ok(Err(rooted.fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(rooted))
@@ -152,7 +152,7 @@ fn owed<'a, 'r: 'a>(
     let at = *round.need::<kind::Revision>(())?;
     let fallen = fallen::chained(&attending, at, now, round)?;
     let seat = attending.seat();
-    let lapsed = fallen.ended(&attending.registration().id);
+    let lapsed = task::standing(&attending, &fallen)?.is_none();
     let found = fallen::named(id, &fallen, round)?;
     let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
     if lapsed {
@@ -389,7 +389,7 @@ pub fn assign(
         ),
         Some(attending) => {
             let fallen = fallen::chained(attending, at, now, round)?;
-            let lapsed = fallen.ended(&attending.registration().id);
+            let lapsed = task::standing(attending, &fallen)?.is_none();
             let author = attending.author(&crate::parties::capacity::InCapacity::Alone);
             (author, fallen, lapsed)
         }
@@ -404,7 +404,7 @@ pub fn assign(
             at,
             now,
         };
-        fallen = seer.rests(attending.registration(), Thread::Task(&found), round)?;
+        fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
         found = fallen::named(id, &fallen, round)?;
     }
     let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;

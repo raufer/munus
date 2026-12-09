@@ -14,7 +14,7 @@ use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::seats::declare::{self, Declaration};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
-use crate::shape::ledger::{Fact, Name, Time};
+use crate::shape::ledger::{Bookmark, Fact, Name, Time};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Hold, Region};
@@ -43,11 +43,11 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
 
 /// Makes the rule's checks in §8.1's order and returns its verdict: a rule made as a seat that
 /// its author does not attend is refused `not_holder` (§2); the scope's owner acts with no seat
-/// (§1.1), and else an act that names no seat is refused `not_holder` (§2); what falls due on the
-/// registration by which its author attends its seat is recorded first, and an author whose
-/// registration ended on the way is refused `not_holder` with that end (step 4); then a role is
-/// declared once (§3.2), and a limit is the owner's (`limit::checks`). One admitted had nothing
-/// fall due on its way.
+/// (§1.1), and else an act that names no seat is refused `not_holder` (§2); what falls due on
+/// every registration by which its author attends its seat is recorded first, and an author none
+/// of whose registrations survives is refused `not_holder` with those ends (step 4); then a role
+/// is declared once (§3.2), and a limit is the owner's (`limit::checks`), its verdict carrying
+/// what fell due.
 ///
 /// # Errors
 ///
@@ -70,24 +70,23 @@ pub fn checks(
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
     let at = *round.need::<kind::Revision>(())?;
     let fallen = due::registered(attends.as_ref(), at, now, round)?;
-    if !fallen.due.is_empty() {
+    if due::unattended(attends.as_ref(), &fallen) {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let owns = owner.as_ref() == Some(principal);
-    match rule {
+    let stepped = fallen.after(at);
+    let verdict = match rule {
         Rule::Role { name, declaration } => role(
             made,
             (name, declaration),
             (author, owns),
-            principal,
+            (principal, stepped),
             now,
             round,
-        ),
-        Rule::Limit { lines } => {
-            let at = *round.need::<kind::Revision>(())?;
-            Ok(limit::checks(made, lines, (author, owns), at, now)?)
-        }
-    }
+        )?,
+        Rule::Limit { lines } => limit::checks(made, lines, (author, owns), stepped, now)?,
+    };
+    Ok(fallen.carried(verdict))
 }
 
 /// Returns the region of every seat of the role `name` in the space `made` is in, whose holds an
@@ -102,7 +101,8 @@ fn every(made: &Made, name: &Name) -> Region {
 /// The verdict of a rule that declares the role `name`: amended where it stands, by its declarer
 /// or the owner, else refused `no_power`; declared where it does not. An amendment states each
 /// live hold of the role again beside it, unchanged, so that the step keys each by the role as
-/// amended: a lease or a term it changes moves when the hold next falls due (§3.3; §8.2).
+/// amended: a lease or a term it changes moves when the hold next falls due (§3.3; §8.2). Its
+/// entry takes the place after `at`, after what fell due on its way.
 ///
 /// # Errors
 ///
@@ -111,11 +111,10 @@ fn role(
     made: &Made,
     (name, declaration): (&Name, &Declaration),
     (author, owns): (Author, bool),
-    principal: &Principal,
+    (principal, at): (&Principal, Bookmark),
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let at = *round.need::<kind::Revision>(())?;
     if let Some(standing) = round.need::<kind::Role>(name.clone())? {
         if !owns && standing.declarer != *principal {
             return Ok(refused("no_power", None));

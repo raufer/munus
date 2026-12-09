@@ -60,8 +60,9 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     }
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
     let held = round.read::<kind::Role>(seat.role.clone());
-    if let (Some(Some(chain)), Some(Some(held))) = (chain, held) {
-        due::reads(held, &[Hold::Live(chain.registration.clone())], round);
+    let attended = round.read::<kind::Holders>(seat.clone());
+    if let (Some(chain), Some(Some(held)), Some(attended)) = (chain, held, attended) {
+        due::registrations(principal, seat, chain.as_ref(), attended, held, round);
     }
     let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
@@ -90,7 +91,11 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
     if let Some(Some(chain)) = chain {
-        round.read::<kind::OpenTurn>((chain.registration.id.clone(), seat.clone()));
+        let made_under = attended
+            .and_then(|attended| acting::made_as(principal, seat, Some(chain), attended).ok())
+            .flatten()
+            .map_or(&chain.registration, |acting| acting.registration());
+        round.read::<kind::OpenTurn>((made_under.id.clone(), seat.clone()));
         lent::lent(made, seat, chain, round);
     }
     for registration in holders
@@ -183,8 +188,8 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] at each check of
-/// §8.1 that a send meets and that is not built here, for a send made as a seat whose role's seats
-/// are no longer its keys, and for a send to a selection in a capacity it names or about a fact.
+/// §8.1 that a send meets and that is not built here, and for a send to a selection in a capacity
+/// it names or about a fact.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -207,8 +212,8 @@ pub fn checks(
     };
     let found =
         round.need::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()))?;
-    let role = round.need::<kind::Role>(seat.role.clone())?;
-    let Some(acting) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
+    let holders = round.need::<kind::Holders>(seat.clone())?;
+    let Some(acting) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
@@ -216,9 +221,9 @@ pub fn checks(
         Some(fallen) => fallen,
         None => lent::due(&acting, lent.as_ref(), now, round)?,
     };
-    if fallen.ended(&acting.registration().id) {
+    let Some(acting) = acting.standing(|id| fallen.ended(id)) else {
         return Ok(fallen.carried(refused("not_holder", None)));
-    }
+    };
     let lent = lent.filter(|lent| match lent {
         InCapacity::Held {
             named: _,
@@ -252,8 +257,8 @@ fn unbuilt(made: &Made, send: &Send) -> Result<(), Stop> {
 
 /// Makes the send's checks after what fell due on its chain, and returns its verdict: the rest of
 /// [`checks`], a capacity whose binding ended on the way being no live hold (`capacity_ended`). Its
-/// entry takes the place after what fell due: any end on its chain refuses a send, so one that is
-/// admitted carries only what sight of the fact it is about brought up to date (`joined`).
+/// entry takes the place after what fell due: the ends of its author's other registrations, where
+/// one survives, and what sight of the fact it is about brought up to date (`joined`).
 ///
 /// # Errors
 ///
@@ -325,7 +330,8 @@ fn decided(
             given,
             drawn,
         };
-        let mut verdict = gated::admitted_gated(made, send, gating, now, round)?;
+        let at = fallen.after(*round.need::<kind::Revision>(())?);
+        let mut verdict = gated::admitted_gated(made, send, gating, (at, now), round)?;
         verdict.measures = messages::counted(&counting);
         return Ok(verdict);
     }

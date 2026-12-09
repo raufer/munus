@@ -2,8 +2,9 @@
 //! An act made as a seat whose role was amended, since its principal registered the seat, to one
 //! whose seats parties hold: a change to a role revokes nobody (§3.3), so its principal still
 //! attends the seat, and the model writes the act in that seat's capacity with no seat (§1.1, §2),
-//! which no author here can say, so each such act stops as not built; at a role never amended, or
-//! amended back, each is decided as before.
+//! which no author here can say, so each such act stops as not built where it is admitted; a
+//! refused one is answered as before, and at a role never amended, or amended back, each is
+//! decided as before.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Releasing, Stated, Taking};
@@ -11,7 +12,7 @@ use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::end::Release;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::NotBuilt;
-use munus_kernel::shape::ledger::Id;
+use munus_kernel::shape::ledger::{Id, Time};
 use munus_kernel::shape::parties::Author;
 use munus_kernel::shape::seats::{Eligible, Places};
 
@@ -155,5 +156,81 @@ fn an_act_made_as_a_seat_whose_role_has_keys_is_decided_as_before() {
             };
             assert_eq!(written, Some(author.clone()), "{named}, {amended:?}");
         }
+    }
+}
+
+/// Returns a space as `registered` makes it, `desk` amended once to a role whose seats parties
+/// hold, where `desk` holds for a term of 50 and `bench` has one place, which pi takes as
+/// `agent/pi` before um registers `desk/front`. With the id of um's registration.
+fn refusing() -> (World, Id) {
+    let mut world = World::new(&["pi", "um"], &[]);
+    let desk = Declaration {
+        places: Some(Places {
+            lower: 1,
+            upper: Some(2),
+        }),
+        term: Some(Time(50)),
+        ..declaration()
+    };
+    let bench = Declaration {
+        keys: Some(false),
+        eligible: Some(Eligible::Any),
+        places: Some(Places {
+            lower: 1,
+            upper: Some(1),
+        }),
+        ..Declaration::default()
+    };
+    world.must("owner", None, rule("desk", desk));
+    world.must("owner", None, rule("bench", bench));
+    world.must("pi", Some(seat("agent", "pi")), seat_take("bench", "one"));
+    let taken = world.must("um", None, seat_take("desk", "front"));
+    let registration = taken.facts.iter().find_map(live_hold).unwrap();
+    let amendment = Declaration {
+        keys: Some(false),
+        ..Declaration::default()
+    };
+    world.must("owner", None, rule("desk", amendment));
+    (world, registration)
+}
+
+/// A refused act made as such a seat is answered as any refusal is, in §8.1's order, and does not
+/// stop: an act stops only where it would be admitted, its entry written as that seat.
+///
+/// Scenario: as `refusing`. um, as `desk/front`, takes `bench/one` at 0, whose one place pi holds;
+/// or at 60, her registration run out at 50, she sends `x` to `agent/pi` or takes `bench/one`,
+/// each on its own copy of the space (§3.3: a change to a role revokes nobody; §8.1: step 4, then
+/// the seat again, then a take's `full`; §1.1: a refused act makes no entry, and the ends of its
+/// author's own facts stay).
+///
+/// Expected behavior:
+/// - at 0 the take is refused `full`, and um's registration stands;
+/// - at 60 each is refused `not_holder`, and um's registration has ended.
+#[test]
+fn a_refused_act_made_as_a_seat_whose_role_no_longer_has_keys_is_answered_as_before() {
+    let (world, registration) = refusing();
+    let send_x = Stated::Send(send(&seat("agent", "pi"), Vec::new()));
+    let cases = [
+        (0, seat_take("bench", "one"), "full", true),
+        (60, send_x, "not_holder", false),
+        (60, seat_take("bench", "one"), "not_holder", false),
+    ];
+
+    for (now, stated, code, stands) in cases {
+        let mut apart = world.clone();
+        apart.now = Time(now);
+        let came = apart.act("um", Some(seat("desk", "front")), stated);
+
+        let refused = match came {
+            Ok(Err(refusal)) => Some(refusal.code.0),
+            Ok(Ok(_)) | Err(_) => None,
+        };
+        assert_eq!(refused.as_deref(), Some(code), "{code} at {now}");
+        let live = apart
+            .state
+            .facts
+            .get(&registration)
+            .is_some_and(|fact| live_hold(fact).is_some());
+        assert_eq!(live, stands, "{code} at {now}");
     }
 }

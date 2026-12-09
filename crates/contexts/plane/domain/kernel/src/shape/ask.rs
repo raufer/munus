@@ -121,8 +121,9 @@ questions! {
     Authorization, authorization: (crate::shape::parties::Principal, crate::shape::ledger::Space)
         => (Option<crate::shape::machine::Grade>, crate::shape::ledger::Time);
     /// The chain of holds at the seat a principal acts as, in the capacity it names (§2): none
-    /// where it holds no live registration of the seat; else that registration, and the live
-    /// binding of the seat that is the hold named, or covers the seat named, where there is one.
+    /// where it holds no live registration of the seat; else one such registration, an act
+    /// learning every other from the seat's holders, and the live binding of the seat that is the
+    /// hold named, or covers the seat named, where there is one.
     /// Where several cover the seat named, it is the one of exactly that seat, else the one taken
     /// first.
     Chain, chain: (crate::shape::parties::Principal, crate::shape::seats::Seat, Option<crate::shape::parties::Capacity>)
@@ -137,8 +138,9 @@ questions! {
     Revoked, revoked: (crate::shape::parties::Principal, crate::shape::rules::Scope) => bool;
     /// Whether a seat is offered to a principal by `assign` (§3.2, §3.3, rule 1).
     Offered, offered: (crate::shape::seats::Seat, crate::shape::parties::Principal) => bool;
-    /// Every live hold that covers a seat: its holders, and what a take there meets (§8.1,
-    /// step 4; §4.7).
+    /// Every live hold that covers a seat: its holders, what a take there meets, and every
+    /// registration by which a principal attends the seat an act is made as (§2; §8.1, step 4;
+    /// §4.7).
     Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// Every hold of a role whose region overlaps a region, as the store's read by overlap of
     /// regions answers it: each live one, and each that lapsed, whatever its role's `delay`; one

@@ -110,10 +110,10 @@ impl Seer<'_> {
         Ok(())
     }
 
-    /// Returns what falls due by the act's time on `chain`, the registration by which its author
-    /// attends the seat, and on every live hold the seat holds that covers a seat that sight of
-    /// `thread` rests on: step 4's holds of an act that asks sight, all brought up to date together
-    /// in the order of the takes that began them, the registration among them by its own, until
+    /// Returns what falls due by the act's time on `chains`, every registration by which its
+    /// author attends the seat, and on every live hold the seat holds that covers a seat that sight
+    /// of `thread` rests on: step 4's holds of an act that asks sight, all brought up to date
+    /// together in the order of the takes that began them, each registration by its own, until
     /// none is left to end (`covered::brought`; §8.1, step 4; §8.2; §8.3): a hold taken before
     /// the registration, and brought while it stood, lapses once it ends, where presence breaks
     /// its lease (§3.2). They are recorded before the seat it is made as is judged again and
@@ -126,13 +126,13 @@ impl Seer<'_> {
     /// As [`Seer::bring`], and [`Stop::Ask`] where the seats of `thread` are not known.
     pub fn rests(
         &self,
-        chain: &Live,
+        chains: &[&Live],
         thread: Thread<'_>,
         round: &mut Round<'_>,
     ) -> Result<Fallen, Stop> {
         let seats = rested_on(thread, round)?;
         let mut lives: Vec<&Live> = self.covering(&seats.iter().collect::<Vec<_>>(), round)?;
-        lives.push(chain);
+        lives.extend(chains);
         lives.sort_by_key(|live| due::taken(live));
         covered::brought(&lives, Fallen::default(), self.at, self.now, round)
     }
