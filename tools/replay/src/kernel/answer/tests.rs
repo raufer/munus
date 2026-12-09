@@ -472,12 +472,15 @@ fn the_last_work_under_a_hold_is_answered_as_the_fold_keeps_it() {
 /// Scenario: ana registers `agent/ana` by `hold-0`, and `agent/ana` binds, of `team`, the seat
 /// `a/x` by `hold-5`, taken at revision 5, and the prefix `a` by `hold-1`, taken at revision 1; in
 /// a second space alike, `agent/ana` binds the prefix `a` by `hold-1`, taken at revision 3, and by
-/// `hold-9`, taken at revision 2 (§2; §3.1). The driver answers ana's chain at `agent/ana` in the
+/// `hold-9`, taken at revision 2; in a third, the prefix `a` by `hold-1`, taken at revision 1, and
+/// the prefix `a/x`, the region a take of `team/a/x` covers where `team` matches by prefix, by
+/// `hold-7`, taken at revision 7 (§2; §3.1). The driver answers ana's chain at `agent/ana` in the
 /// capacity of the seat `team/a/x` in each.
 ///
 /// Expected behavior:
 /// - with a binding of exactly `team/a/x`, the chain names `hold-5`;
-/// - with two that only cover it, the chain names `hold-9`, taken first.
+/// - with two that only cover it, the chain names `hold-9`, taken first;
+/// - with one taken of exactly `team/a/x` by prefix, the chain names `hold-7`.
 #[test]
 fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first_taken() {
     let ana = seat("agent", "ana");
@@ -525,8 +528,19 @@ fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first
         bound("hold-9", &prefix, 2),
     ]);
 
+    let under = Region::Prefix {
+        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
+        role: Name("team".to_owned()),
+        prefix: Name("a/x".to_owned()),
+    };
+    let exact_by_prefix = named(vec![
+        bound("hold-1", &prefix, 1),
+        bound("hold-7", &under, 7),
+    ]);
+
     assert_eq!(exact, Some("hold-5".to_owned()));
     assert_eq!(covering, Some("hold-9".to_owned()));
+    assert_eq!(exact_by_prefix, Some("hold-7".to_owned()));
 }
 
 /// The driver answers that a seat is offered to a principal only for the seat and the principal
