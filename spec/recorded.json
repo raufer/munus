@@ -8280,11 +8280,8 @@
   "test": "tests/test_wakes.py::test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted": 5
-  },
-  "left_out": [
-   "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
-  ]
+   "test_wakes__test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted": 14
+  }
  },
  {
   "test": "tests/test_wakes.py::test_with_nothing_set_a_notice_wakes_its_subscriber",

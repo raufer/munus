@@ -210,7 +210,7 @@ def test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted():
     - the first three are granted, the third reaching the line, and the fourth is deferred by the spend.
     """
     w, _ = space(wakeable=True, wake_cost={"money": 0.1})
-    W.spend_line(w, per_day={"money": 0.3})
+    w = set_lines(w, {"spend": {"per_day": {"money": 0.3}}})       # the owner's limit, so that the vector holds it
     out = []
     for i in range(4):
         w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
