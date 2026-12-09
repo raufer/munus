@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The scope's owner acting as no seat on a task, a message's copies or a set (§1.1, §4.5, §4.7):
 //! only the owner acts so, and the act of a sender made as no seat is decided here, as the text's
-//! table of the places that read two ways states and the reference model decides it.
+//! table of the places that read two ways states and the reference model decides it. A cancel made
+//! as no seat comes here from `Admit` whatever it names ([`cancel`]); an amend, from `owed`.
 
-use crate::acts::Made;
+use crate::acts::{Canceling, Made};
 use crate::admit::due;
 use crate::admit::entry::refused;
 use crate::admit::task::fallen;
@@ -28,16 +29,53 @@ pub(super) fn owns(
     Ok(owner.as_ref() == Some(principal))
 }
 
-/// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
-/// any but the scope's owner; by the owner, on a task another principal sent, `not_owed`, as the
-/// text's table of the places that read two ways states, which no chain of its own brings anything
-/// due to and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
+/// Returns the refusal of a cancel made as no seat, of a task, of a message, the root of its
+/// copies, or of a set (§1.1, §4.5, §4.7): `not_holder` by any but the scope's owner; by the owner,
+/// `not_owed` on what another principal sent, and on a message that opened no task, an ask's or
+/// one about a task (§4.3), as the text's table of the places that read two ways states and the
+/// reference model decides it. Whose it is decides before what it names is read, so a party that
+/// is not the owner learns nothing of which ids exist (§8.1, "Whose before what"). It records
+/// nothing: no chain of the owner's acting as no seat brings anything due (§8.1, step 4).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
-/// capacity it names, on a task that does not exist, and by the owner on a task it sent itself, as
-/// one of its seats, which the reference model decides as that sender's act.
+/// capacity it names; by the owner, for a task, a message or a set that does not exist, and for
+/// the message of copies under a line, whose root is their set (§4.7), as the cancel made as a
+/// seat stops on them (`root::sender`, `set::sender`), where the reference model admits the
+/// owner's own and refuses another's `not_owed`; and by the owner, on what it sent itself as one of
+/// its seats, which the reference model decides as that sender's act.
+pub fn cancel(
+    made: &Made,
+    canceling: &Canceling,
+    principal: &Principal,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    if let Some(refusal) = seatless(made, principal, round)? {
+        return Ok(refusal);
+    }
+    match canceling {
+        Canceling::Task(id) => tasked(principal, id, round),
+        Canceling::Message(id) => against(
+            principal,
+            super::root::sender(id, round)?,
+            "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
+        ),
+        Canceling::Set(id) => against(
+            principal,
+            super::set::sender(id, round)?,
+            "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
+        ),
+    }
+}
+
+/// Returns the refusal of an act of the party a task is owed to made as no seat, an amend: as
+/// [`cancel`] decides one on a task, which no chain of its own brings anything due to and which
+/// commits nothing of the task (§1.1, §4.5; §8.1, step 4).
+///
+/// # Errors
+///
+/// As [`cancel`], on a task.
 pub(super) fn unowed(
     made: &Made,
     principal: &Principal,
@@ -47,6 +85,17 @@ pub(super) fn unowed(
     if let Some(refusal) = seatless(made, principal, round)? {
         return Ok(refusal);
     }
+    tasked(principal, id, round)
+}
+
+/// Returns the refusal of the scope's owner's act made as no seat on the task `id`, as [`against`]
+/// decides it by the task's sender.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the task is not known; [`Stop::NotBuilt`] for a task that does not exist,
+/// and as [`against`].
+fn tasked(principal: &Principal, id: &Id, round: &mut Round<'_>) -> Result<Verdict, Stop> {
     let found = fallen::named(id, &due::Fallen::default(), round)?;
     let sender = crate::parties::principal(&read::envelope(&found).source.author);
     against(
@@ -63,7 +112,7 @@ pub(super) fn unowed(
 ///
 /// [`Stop::Ask`] where the owner is not known; [`Stop::NotBuilt`] for an act in a capacity it
 /// names.
-pub(super) fn seatless(
+fn seatless(
     made: &Made,
     principal: &Principal,
     round: &mut Round<'_>,
@@ -87,7 +136,7 @@ pub(super) fn seatless(
 ///
 /// [`Stop::NotBuilt`] in `own` where the owner sent it itself, as one of its seats, which the
 /// reference model decides as that sender's act.
-pub(super) fn against(
+fn against(
     principal: &Principal,
     sender: Option<&Principal>,
     own: &'static str,
@@ -96,24 +145,4 @@ pub(super) fn against(
         return Err(Stop::NotBuilt(NotBuilt(own)));
     }
     Ok(refused("not_owed", None))
-}
-
-/// Returns the refusal of a cancel made as no seat of the root `id` of copies, a message or a set,
-/// whose sender `sender` reads: as [`seatless`], then as [`against`] in `own`.
-///
-/// # Errors
-///
-/// As [`seatless`], `sender` and [`against`].
-pub(super) fn unrooted<'r>(
-    made: &Made,
-    principal: &Principal,
-    id: &Id,
-    sender: fn(&Id, &mut Round<'r>) -> Result<Option<&'r Principal>, Stop>,
-    own: &'static str,
-    round: &mut Round<'r>,
-) -> Result<Verdict, Stop> {
-    if let Some(refusal) = seatless(made, principal, round)? {
-        return Ok(refusal);
-    }
-    against(principal, sender(id, round)?, own)
 }

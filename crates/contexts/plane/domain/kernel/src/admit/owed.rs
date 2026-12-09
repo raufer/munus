@@ -31,12 +31,15 @@ use crate::shape::task::{Canceled, Ending, Task};
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
 
-mod owner;
+pub mod owner;
 pub mod root;
 pub mod set;
 
 /// Names the reads of the author of an act of a sender: the scope's owner, where it is made as no
 /// seat; else the chain at the seat it is made as, its role and what falls due on its registration.
+/// The owner is named first, in the round that names what the act names: left out, the check that
+/// needs it would ask it after them in that same round, so it costs no round, and each act's test
+/// of its rounds holds where it is named.
 pub fn sender_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
     if made.seat.is_none() {
         round.read::<kind::Owner>(Scope::Space(made.space.clone()));
@@ -138,8 +141,9 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act. An act made as no seat
-/// is decided by `owner::unowed`: only the scope's owner acts so (§1.1).
+/// finds has had nothing fall due on the way: an end there refuses the act. An amend made as no
+/// seat is decided by `owner::unowed`: only the scope's owner acts so (§1.1); a cancel made as no
+/// seat never comes here, since `Admit` sends it to `owner::cancel`.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,

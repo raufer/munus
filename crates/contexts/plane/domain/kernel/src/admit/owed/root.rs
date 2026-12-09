@@ -6,13 +6,14 @@
 //! and each ending is served to the sender. Copies under a line are a set's, and a cancel of their
 //! root names the set (`owed::set`): one that names their message stops as not built.
 
-// jscpd:ignore-start: a module's imports, which sort as another's that names the same acts
+// jscpd:ignore-start: imports alone, sorted as the first of `send::ask::answer`'s, which decides an ask's answer, not a cancel
 use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
 use crate::admit::owed::{Rooting, rooting, sender_reads, sent};
+// jscpd:ignore-end
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -21,7 +22,6 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Canceled, Ending, Task};
-// jscpd:ignore-end
 
 /// Names every read a cancel of the root needs once its id is looked up: its author's, as
 /// `sender_reads` names them; the message, the copies it opened and the revision.
@@ -41,9 +41,8 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// ends `canceled`, served to the sender as an `ending`, with what each ending moves of each
 /// budget and the overruns that follow.
 ///
-/// Made as no seat, it is decided by the scope's owner's rule (`owner`): `not_holder` by any but
-/// the owner; by the owner, `not_owed` for a message another principal sent, or one that opened
-/// no task, and not built for one it sent itself, as one of its seats.
+/// One made as no seat never comes here: `Admit` sends it to `owner::cancel`, the scope's owner's
+/// rule.
 ///
 /// # Errors
 ///
@@ -58,9 +57,6 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    if made.seat.is_none() {
-        return by_the_owner_of_the_message(made, principal, id, round);
-    }
     let Rooting {
         attending,
         at,
@@ -136,36 +132,17 @@ fn copies<'r>(id: &Id, round: &mut Round<'r>) -> Result<&'r [Task], Stop> {
     Ok(opened)
 }
 
-/// Returns the principal that sent the copies the message `id` opened, where it opened any.
+/// Returns the principal that sent the copies the message `id` opened, where it opened any: none
+/// for a message that opened no task, an ask's or one about a task (§4.3). It reads the copies as
+/// a cancel made as a seat does, so the message of copies under a line stops as not built here
+/// too, where the reference model decides it by their sender (§4.7).
 ///
 /// # Errors
 ///
 /// As [`copies`].
-fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
+pub(super) fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
     let opened = copies(id, round)?;
     Ok(opened
         .first()
         .and_then(|copy| crate::parties::principal(&read::envelope(copy).source.author)))
-}
-
-/// Returns the refusal of a cancel of the message `id` made as no seat, as the scope's owner's acts
-/// as no seat are decided (`owner::unrooted`).
-///
-/// # Errors
-///
-/// As `owner::unrooted`.
-fn by_the_owner_of_the_message(
-    made: &Made,
-    principal: &Principal,
-    id: &Id,
-    round: &mut Round<'_>,
-) -> Result<Verdict, Stop> {
-    super::owner::unrooted(
-        made,
-        principal,
-        id,
-        sender,
-        "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
-        round,
-    )
 }

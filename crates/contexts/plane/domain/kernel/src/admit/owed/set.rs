@@ -128,9 +128,8 @@ pub fn named<'a, 'r: 'a>(
 /// open ended `canceled` at the close by the plane after it, its ending served to the set's tally,
 /// and the set's `ending` served to its sender.
 ///
-/// Made as no seat, it is decided by the scope's owner's rule (`owner`): `not_holder` by any but
-/// the owner; by the owner, `not_owed` for a set another principal sent, and not built for one it
-/// sent itself, as one of its seats.
+/// One made as no seat never comes here: `Admit` sends it to `owner::cancel`, the scope's owner's
+/// rule.
 ///
 /// # Errors
 ///
@@ -145,9 +144,6 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let Some(_) = made.seat else {
-        return by_the_owner_of_the_set(made, principal, id, round);
-    };
     let Named {
         attending,
         at,
@@ -192,38 +188,16 @@ pub fn cancel(
     Ok(fallen.carried(closes.after(entry)))
 }
 
-/// Returns the principal that sent the set `id`.
+/// Returns the principal that sent the set `id`, open or closed, of copies or an ask's.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the set is not known; [`Stop::NotBuilt`] for a set that does not exist.
-fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
+pub(super) fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
     let Some(found) = round.need::<kind::Set>(id.clone())? else {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a set that does not exist",
         )));
     };
     Ok(Some(owing::sender(found).1))
-}
-
-/// Returns the refusal of a cancel of the set `id` made as no seat, as the scope's owner's acts
-/// as no seat are decided (`owner::unrooted`).
-///
-/// # Errors
-///
-/// As `owner::unrooted`.
-fn by_the_owner_of_the_set(
-    made: &Made,
-    principal: &Principal,
-    id: &Id,
-    round: &mut Round<'_>,
-) -> Result<Verdict, Stop> {
-    super::owner::unrooted(
-        made,
-        principal,
-        id,
-        sender,
-        "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
-        round,
-    )
 }
