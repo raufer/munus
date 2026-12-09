@@ -43,16 +43,16 @@ pub const PATIENCE: u64 = 1_000_000;
 /// A factory of places in memory, each named by the factory's word and a count.
 pub struct Places {
     /// The word that opens each place's name, one for each test.
-    word: &'static str,
+    word: String,
     /// How many places it made.
     made: AtomicU64,
 }
 
 impl Places {
     /// Returns a factory whose places' names open with `word`.
-    pub const fn named(word: &'static str) -> Self {
+    pub fn named(word: impl Into<String>) -> Self {
         Self {
-            word,
+            word: word.into(),
             made: AtomicU64::new(0),
         }
     }
