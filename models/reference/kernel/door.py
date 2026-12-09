@@ -244,16 +244,18 @@ UNFETCHED = 86400                                      # the line on the time a 
 def _take_back_unfetched(w):
     """A task taken at a door and never fetched returns to the plane. No content left with a bell: the door's."""
     line = w.counts.get("unfetched_line", UNFETCHED)
-    for tid in sorted(w.tasks):
-        t = w.tasks[tid]
+    unfetched = []
+    for t in w.tasks.values():
         c = _custodian(t)
         if t["open"] and c and "taken_at" in c and not c.get("fetched") and w.now >= c["taken_at"] + line:
-            c["outcome"] = "returned"
-            w.entry(PLANE, ("taken back", tid), due=c["taken_at"] + line)
-            if c.get("push"):                         # its content left with the push: a showing with no finished turn
-                _charge(w, t, c["round"])
-            elif c["door"] in _doors(w):
-                w.doors[c["door"]]["unanswered"] += 1
+            unfetched.append((t, c))
+    for t, c in sorted(unfetched, key=lambda tc: tc[1]["taken_rev"]):   # §8.2: in the order of the takes, not of
+        c["outcome"] = "returned"                                       # the tasks
+        w.entry(PLANE, ("taken back", t["id"]), due=c["taken_at"] + line)
+        if c.get("push"):                             # its content left with the push: a showing with no finished turn
+            _charge(w, t, c["round"])
+        elif c["door"] in _doors(w):
+            w.doors[c["door"]]["unanswered"] += 1
 
 
 def react(w):
@@ -360,6 +362,7 @@ def reply(w, bid, tid, answer):
         w = T.take_task(w, d["principal"], tid, via="door", as_seat=seat)
         c = _custodian(w.tasks[tid])
         c.setdefault("taken_at", w.now)
+        c.setdefault("taken_rev", w.rev)              # the revision of the take, which orders its line (§8.2 step 9)
         c.setdefault("door", bid)
         c.setdefault("push", d["push"])
         c.setdefault("round", w.now)
