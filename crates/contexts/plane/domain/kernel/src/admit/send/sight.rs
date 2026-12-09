@@ -15,10 +15,10 @@
 //! term lets nothing be seen, and its end, its author's own fact, is what a refusal carries. Every
 //! hold that sight of a thread may rest on, each live hold the seat holds that covers one of the
 //! thread's seats, is brought up to date with its author's registration before any is judged or
-//! anything looked up, all in the order of the takes that began them (§8.2), whatever the others
-//! give: so what is recorded depends neither on the order of the clauses, nor on the order of the
-//! seats, nor on which hold is the registration, and a seat holds another while any of its holds
-//! of it survives.
+//! anything looked up, all in the order of the takes that began them (§8.2), and again while a
+//! pass records an end, until none is left to end, whatever the others give: so what is recorded
+//! depends neither on the order of the clauses, nor on the order of the seats, nor on which hold
+//! is the registration, and a seat holds another while any of its holds of it survives.
 
 use alloc::vec::Vec;
 
@@ -113,8 +113,10 @@ impl Seer<'_> {
     /// Returns what falls due by the act's time on `chain`, the registration by which its author
     /// attends the seat, and on every live hold the seat holds that covers a seat that sight of
     /// `thread` rests on: step 4's holds of an act that asks sight, all brought up to date together
-    /// in the order of the takes that began them, the registration among them by its own (§8.1,
-    /// step 4; §8.2; §8.3). They are recorded before the seat it is made as is judged again and
+    /// in the order of the takes that began them, the registration among them by its own, until
+    /// none is left to end (`covered::brought`; §8.1, step 4; §8.2; §8.3): a hold taken before
+    /// the registration, and brought while it stood, lapses once it ends, where presence breaks
+    /// its lease (§3.2). They are recorded before the seat it is made as is judged again and
     /// before anything it names is looked up or judged, so that an author whose registration ended
     /// on its way is refused with their ends too, its own facts, and a lookup that misses keeps
     /// them as well.

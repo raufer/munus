@@ -10234,6 +10234,118 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[a completion report of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_a_completion_report_of_the_task_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[a message about the message]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_a_message_about_the_message_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[a message about the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_a_message_about_the_selection_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[a message about the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_a_message_about_the_task_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[a take of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_a_take_of_the_task_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[an answer of the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_an_answer_of_the_selection_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[an answer of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_an_answer_of_the_task_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends[an assign of the task]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends_an_assign_of_the_task_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a completion report of the task-a hold another principal took]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_completion_report_of_the_task-a_hold_another_principal_took_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a completion report of the task-a standby role]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_completion_report_of_the_task-a_standby_role_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a message about the task-a hold another principal took]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_message_about_the_task-a_hold_another_principal_took_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a message about the task-a standby role]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_message_about_the_task-a_standby_role_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a take of the task-a hold another principal took]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_take_of_the_task-a_hold_another_principal_took_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[a take of the task-a standby role]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_a_take_of_the_task-a_standby_role_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[an answer of the task-a hold another principal took]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_an_answer_of_the_task-a_hold_another_principal_took_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it[an answer of the task-a standby role]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it_an_answer_of_the_task-a_standby_role_": 15
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_a_late_answer_records_the_end_of_a_hold_its_sight_rests_on_before_the_sets_close",
   "status": "recorded",
   "vectors": {
@@ -10461,6 +10573,20 @@
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration_an_assign_of_the_task_": 18
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_holds_a_registrations_end_lapses_on_an_acts_way_end_in_the_order_of_their_takes[a message about the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_holds_a_registrations_end_lapses_on_an_acts_way_end_in_the_order_of_their_takes_a_message_about_the_selection_": 15
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_holds_a_registrations_end_lapses_on_an_acts_way_end_in_the_order_of_their_takes[an answer of the selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_holds_a_registrations_end_lapses_on_an_acts_way_end_in_the_order_of_their_takes_an_answer_of_the_selection_": 15
   }
  },
  {
