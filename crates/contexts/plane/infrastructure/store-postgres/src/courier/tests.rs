@@ -16,8 +16,8 @@ use crate::ledger::{BY_DUE, reading};
 use crate::migration::written;
 use crate::scratch::{connected, made, named, quoted, runtime};
 
-/// Holds one node of a plan: its type, the relation and the index it reads, and its index's
-/// condition, each as the server writes it.
+/// Holds one node of a plan: its type, the relation and the index it reads, its index's condition
+/// and its filter, each as the server writes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Node {
     /// Its type, such as `Index Scan`.
@@ -28,6 +28,8 @@ pub(crate) struct Node {
     pub(crate) index: String,
     /// Its index's condition, where it has one.
     pub(crate) condition: String,
+    /// What it holds each row it reads to besides its index's condition, where it holds any.
+    pub(crate) filter: String,
 }
 
 /// Returns a field's value in a line of a plan in YAML, its quotes taken off and its escaped
@@ -61,6 +63,9 @@ pub(crate) fn nodes(plan: &str) -> Vec<Node> {
         }
         if let Some(condition) = valued(line, "Index Cond:") {
             node.condition = condition;
+        }
+        if let Some(filter) = valued(line, "Filter:") {
+            node.filter = filter;
         }
     }
     nodes
@@ -117,9 +122,9 @@ pub(crate) async fn loaded(client: &Client, schema: &str) {
 }
 
 /// Returns the server's plans, each as its nodes, of what is due in every space by the time 50,000,
-/// at most 100, from the start and after the item `f110` of `s10` at 110; of the read by due time of the space `s10` by that time; and of a keep of a
-/// heartbeat about the fact `f110` that moves its due time to 7, decided at generation 1 and
-/// revision 900.
+/// at most 100, from the start and after the item `f110` of `s10` at 110; of the read by due time
+/// of the space `s10` by that time; and of a keep of a heartbeat about the fact `f110` that moves
+/// its due time to 7, decided at generation 1 and revision 900.
 async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 4] {
     let (by, limit, space, about) = (50_000_i64, 100_i64, b"s10".to_vec(), b"f110".to_vec());
     let (signal, value, at, due) = (b"beat".to_vec(), b"v".to_vec(), 1_i64, Some(7_i64));
@@ -171,13 +176,16 @@ pub(crate) async fn dropped(client: &Client, schema: &str) {
 
 /// Holds the plans of what is due in every space, from the start and after an item: each a scan
 /// of `fact` by `fact_due` under its limit, sorted only among the facts due at one time, its
-/// condition on the due time, from the item's where it reads on.
+/// condition on the due time, from the item's where it reads on, and there the item's row value
+/// alone its filter.
 fn listed(due_list: &[Node], due_after: &[Node]) {
     let kinds =
         |plan: &[Node]| -> Vec<String> { plan.iter().map(|node| node.kind.clone()).collect() };
-    let condition = |plan: &[Node]| -> String {
-        (plan.iter().find(|node| node.index == "fact_due"))
-            .map_or_else(String::new, |node| node.condition.clone())
+    let condition = |plan: &[Node]| -> (String, String) {
+        (plan.iter().find(|node| node.index == "fact_due")).map_or_else(
+            || (String::new(), String::new()),
+            |node| (node.condition.clone(), node.filter.clone()),
+        )
     };
     let sorted = ["Limit", "Incremental Sort", "Index Scan"];
     assert_eq!(
@@ -194,10 +202,17 @@ fn listed(due_list: &[Node], due_after: &[Node]) {
             vec![read("Index Scan", "fact", "fact_due")]
         )
     );
-    assert_eq!(condition(due_list), "(due <= '50000'::bigint)");
+    assert_eq!(
+        condition(due_list),
+        ("(due <= '50000'::bigint)".to_owned(), String::new())
+    );
     assert_eq!(
         condition(due_after),
-        "((due <= '50000'::bigint) AND (due >= '110'::bigint))"
+        (
+            "((due <= '50000'::bigint) AND (due >= '110'::bigint))".to_owned(),
+            "(ROW(due, space, id) > ROW('110'::bigint, '\\x733130'::bytea, '\\x66313130'::bytea))"
+                .to_owned()
+        )
     );
 }
 
@@ -206,15 +221,16 @@ fn listed(due_list: &[Node], due_after: &[Node]) {
 ///
 /// Scenario: a store on a real Postgres holding 100,000 facts and entries in 100 spaces, every
 /// tenth fact due, its statistics taken; the server's plan of what is due in every space by the
-/// time 50,000, at most 100, from the start and after an item; of the read by due time of the
-/// space `s10`; and of a keep of a signal
-/// about the fact `f110` that moves its due time, decided at generation 1 and revision 900.
+/// time 50,000, at most 100, from the start and after the item `f110` of `s10` at 110; of the read
+/// by due time of the space `s10`; and of a keep of a signal about the fact `f110` that moves its
+/// due time, decided at generation 1 and revision 900.
 ///
 /// Expected behavior:
 /// - no node of any plan is a scan of a whole table of the ledger;
 /// - what is due in every space is one scan of `fact` by `fact_due`, under its limit, its
-///   condition on the due time, sorted only among the facts due at one time; after an item, the
-///   same, its condition on the due time from the item's to the time asked;
+///   condition on the due time and no filter, sorted only among the facts due at one time; after
+///   an item, the same, its condition on the due time from the item's to the time asked, once
+///   each, and its filter the item's row value of due time, space and id;
 /// - the read by due time reads `fact` by `fact_space_due` alone, its condition on the space and
 ///   the due time;
 /// - the keep's move updates `fact` once the entry it was decided at is found, by `entry`'s

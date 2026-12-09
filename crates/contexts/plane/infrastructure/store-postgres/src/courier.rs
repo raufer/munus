@@ -27,10 +27,11 @@ pub(crate) const DUE: &str =
     "SELECT space, id, due FROM {s}.fact WHERE due <= $1 ORDER BY due, space, id LIMIT $2";
 
 /// What falls due by a time in every space after an item, its due time, space and id, in that
-/// order, at most a limit: the bound on the due time alone is the index's, and the row's the
-/// order's.
+/// order, at most a limit: the server takes the row value's first column as the index's bound
+/// from the item's due time and keeps the whole row value as a filter, which orders the facts due
+/// at that time; so the bound is written once, in the row value.
 pub(crate) const DUE_AFTER: &str = "SELECT space, id, due FROM {s}.fact
-    WHERE due <= $1 AND due >= $3 AND (due, space, id) > ($3, $4, $5)
+    WHERE due <= $1 AND (due, space, id) > ($3, $4, $5)
     ORDER BY due, space, id LIMIT $2";
 
 impl Courier for Postgres {
