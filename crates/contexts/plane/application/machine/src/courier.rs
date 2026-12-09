@@ -7,6 +7,8 @@
 //! The loop reads the list on, page by page, from where its caller says, past each space it has
 //! passed: a space whose pass stops at what is not built keeps its items on the list, the earliest
 //! perhaps, and is passed once and read past, so that it never holds back the spaces after it.
+//! Each item read is after the one before it, or the call ends as a fault, so that a store that
+//! does not read on never holds the loop.
 //!
 //! The text's properties of the courier hold by construction, each where it is kept:
 //! - **no reaction is lost:** what is due stays on the list until a step moves its fact, so a pass
@@ -54,10 +56,12 @@ pub struct Passes {
 ///
 /// # Errors
 ///
-/// The store's error where its time or a page of its due list cannot be read: then the call ends
-/// there, and the spaces it passed keep what their passes did, each safe to pass again. A space's
-/// own pass that stops or fails is told in its [`Passed`], and the others go on; so is a space the
-/// list names that no machine among `machines` serves, as a fault.
+/// The store's error where its time or a page of its due list cannot be read, and a fault where a
+/// page gives an item that is not after the one read before it, in the list's order, which would
+/// read the list again without end: then the call ends there, and the spaces it passed keep what
+/// their passes did, each safe to pass again. A space's own pass that stops or fails is told in
+/// its [`Passed`], and the others go on; so is a space the list names that no machine among
+/// `machines` serves, as a fault.
 pub async fn pass<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
     store: &C,
     machines: &[&Machine<S, A>],
@@ -74,6 +78,18 @@ pub async fn pass<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
         let ended = page.len() < limit;
         let mut items = page.into_iter().peekable();
         while let Some(item) = items.next() {
+            if let Some(last) = after.as_ref().filter(|last| !onward(last, &item)) {
+                return Err(Failed::Fault(format!(
+                    "the store's due list gave `{}` of `{}` at {} after `{}` of `{}` at {}, \
+                     which is not after it in the list's order",
+                    item.about.0,
+                    item.space.0.0,
+                    item.at.0,
+                    last.about.0,
+                    last.space.0.0,
+                    last.at.0
+                )));
+            }
             if began == Some(&item.space) || passed.iter().any(|one| one.space == item.space) {
                 after = Some(item);
                 continue;
@@ -104,3 +120,13 @@ pub async fn pass<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
         }
     }
 }
+
+/// Returns whether `item` comes after `last` in the due list's order, as the store's port gives
+/// it: of due time, then space, then the fact's id, each by its bytes, as a `str` orders.
+fn onward(last: &Due, item: &Due) -> bool {
+    (item.at.0, item.space.0.0.as_str(), item.about.0.as_str())
+        > (last.at.0, last.space.0.0.as_str(), last.about.0.as_str())
+}
+
+#[cfg(test)]
+mod tests;
