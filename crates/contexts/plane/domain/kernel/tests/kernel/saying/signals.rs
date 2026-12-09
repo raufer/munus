@@ -216,6 +216,50 @@ fn the_bindings_at_a_seat_that_parties_hold_are_tried_exact_first_then_by_when_e
     assert_eq!(tried, ["exact", "later", "prefix"]);
 }
 
+/// Under a role that matches by prefix, the binding taken of exactly a seat that parties hold is
+/// tried first, before a wider one taken earlier.
+///
+/// Scenario: the live holds of `review/a/x` (§4.6, §3.1), of a role that matches by prefix: a
+/// binding of the prefix `a` taken first, and a binding taken of `review/a/x`, which covers it and
+/// every seat under it, taken next.
+///
+/// Expected behavior:
+/// - the binding taken of `review/a/x` comes first, then the prefix's.
+#[test]
+fn a_binding_taken_of_exactly_a_seat_under_a_prefix_is_tried_first() {
+    let space = crate::talk::space();
+    let prefixed = |id: &str, prefix: &str, taken: u64| {
+        Hold::Live(Live {
+            id: Id(id.to_owned()),
+            holder: Holder::Seat(seat("agent", "bo")),
+            region: Region::Prefix {
+                space: space.clone(),
+                role: name("review"),
+                prefix: name(prefix),
+            },
+            units: 1,
+            limit: None,
+            generation: Generation(1),
+            token: Token {
+                generation: Generation(1),
+                revision: None,
+            },
+            began: Time(0),
+            taken: Revision(taken),
+            renewed: Time(0),
+            source: None,
+        })
+    };
+    let holds = [prefixed("wider", "a", 2), prefixed("exact", "a/x", 3)];
+
+    let tried: Vec<&str> = turn::holders(&holds, &seat("review", "a/x"))
+        .iter()
+        .map(|binding| binding.id.0.as_str())
+        .collect();
+
+    assert_eq!(tried, ["exact", "wider"]);
+}
+
 /// A cursor keeps the furthest position on its seat's head its registration reported, as far as
 /// the task it names; one of a task its author does not hold keeps nothing.
 ///

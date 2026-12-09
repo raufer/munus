@@ -17,11 +17,13 @@ use crate::shape::envelope::Said;
 use crate::shape::ledger::{Fact, Name, Time};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
+use crate::shape::seats::{Hold, Region};
 
 /// Names every read the rule needs once its id is looked up: the chain at the seat it is made
 /// as, where it is made as one, with what falls due on its registration, the scope's owner, the
-/// role as it stands where it declares one, and the revision its answers are read at. A limit
-/// reads nothing else: the lines it sets replace the ones in force, whatever they are (§6.7).
+/// role as it stands where it declares one, and every hold of it where it stands, which an
+/// amendment states again, and the revision its answers are read at. A limit reads nothing else:
+/// the lines it sets replace the ones in force, whatever they are (§6.7).
 pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<'_>) {
     due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
@@ -30,7 +32,9 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
             name,
             declaration: _,
         } => {
-            round.read::<kind::Role>(name.clone());
+            if let Some(Some(_)) = round.read::<kind::Role>(name.clone()) {
+                round.read::<kind::Overlapping>(every(made, name));
+            }
         }
         Rule::Limit { lines: _ } => {}
     }
@@ -86,8 +90,19 @@ pub fn checks(
     }
 }
 
+/// Returns the region of every seat of the role `name` in the space `made` is in, whose holds an
+/// amendment of the role states again.
+fn every(made: &Made, name: &Name) -> Region {
+    Region::All {
+        space: made.space.clone(),
+        role: name.clone(),
+    }
+}
+
 /// The verdict of a rule that declares the role `name`: amended where it stands, by its declarer
-/// or the owner, else refused `no_power`; declared where it does not.
+/// or the owner, else refused `no_power`; declared where it does not. An amendment states each
+/// live hold of the role again beside it, unchanged, so that the step keys each by the role as
+/// amended: a lease or a term it changes moves when the hold next falls due (§3.3; §8.2).
 ///
 /// # Errors
 ///
@@ -105,14 +120,16 @@ fn role(
         if !owns && standing.declarer != *principal {
             return Ok(refused("no_power", None));
         }
+        let amended = declare::amended(standing, declaration);
+        let held = round.need::<kind::Overlapping>(every(made, name))?;
+        let mut facts = vec![Fact::Role(amended)];
+        facts.extend(held.iter().filter_map(|hold| match hold {
+            Hold::Live(_) => Some(Fact::Hold(hold.clone())),
+            Hold::Ended(_) => None,
+        }));
         let mut written = entry(made, author, at, now, &[]);
         written.declared.said.push(Said::Name(Name("amend".into())));
-        return Ok(admitted(
-            written,
-            vec![Fact::Role(declare::amended(standing, declaration))],
-            Vec::new(),
-            None,
-        ));
+        return Ok(admitted(written, facts, Vec::new(), None));
     }
     let declared = declare::role(name.clone(), declaration, principal.clone());
     Ok(admitted(

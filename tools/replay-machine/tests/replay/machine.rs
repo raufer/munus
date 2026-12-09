@@ -10,7 +10,8 @@
 //! The driver stops these itself, before the machine is asked, in its own words or the
 //! replayer's:
 //! - a setting of the vector that the replayer does not build;
-//! - a step of any kind but `act` and `time`, every signal among them;
+//! - a step of any kind but `act`, `time` and `courier`, every signal among them;
+//! - a `courier` that states a field beyond `do`;
 //! - an act that the replayer does not spell or aim;
 //! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
 //! - a `time` whose advance is no whole number of seconds;
@@ -33,10 +34,11 @@ use std::task::{Context, Poll, Waker};
 
 use kernel::ledger;
 use kernel::project::{Read, Seen, Thing};
+use kernel::shape::ask::Reacted;
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Reads;
-use machine::{Admission, Failed, Machine, Setting, Standing};
+use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
 use replay::kernel::abstraction::Abstraction;
@@ -124,6 +126,7 @@ impl Driver for MachineDriver {
     ) -> Result<Built<(Space, Observation)>, Fault> {
         match input.get("do").and_then(Value::as_str) {
             Some("time") => return Ok(time(space, input)),
+            Some("courier") => return courier(space, input),
             Some("act") => {}
             Some(_) | None => return Ok(Built::NotBuilt(words(input))),
         }
@@ -274,6 +277,25 @@ fn time(mut space: Space, input: &Map<String, Value>) -> Built<(Space, Observati
             entries: Vec::new(),
         },
     ))
+}
+
+/// The kit's step `courier`: the machine's pass, whose recorded entries the replayer's own
+/// `observe` spells, and which the kernel's `reacted` folds into the driver's state.
+fn courier(
+    mut space: Space,
+    input: &Map<String, Value>,
+) -> Result<Built<(Space, Observation)>, Fault> {
+    if let Some(field) = input.keys().find(|key| key.as_str() != "do") {
+        return Ok(Built::NotBuilt(format!("courier: the field `{field}`")));
+    }
+    let reacted = match answered(space.machine.react()) {
+        Ok(Pass::Landed { reacted, .. }) => *reacted,
+        Ok(Pass::Quiet) => Reacted::default(),
+        Err(failed) => return stopped("courier", failed),
+    };
+    let observed = observe::reacted(&reacted)?;
+    space.folded.state = ledger::reacted(space.folded.state, &reacted);
+    Ok(Built::Answered((space, observed)))
 }
 
 /// The lines that stand in the vector's space: each line admission reads that the kit's

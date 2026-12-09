@@ -33,6 +33,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 - [`src/parties/`](src/parties/AGENTS.md): who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
+- [`src/react/`](src/react/AGENTS.md): react (§8.2): the courier, the plane's one actor in time, as one pass over a space at a time.
 - [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7), and a rule that gates one (§5).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
 - [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role, the regions of seats, a take, an offer of a seat, a hold's end.
@@ -49,6 +50,7 @@ Its words are the specification's: §12 and each section define them, and the ke
 - **round**: one call of a decider, and the questions it names.
 - **verdict**: what a decider of an act returns: what fell due on the way, and the act's entry or its refusal.
 - **heard**: what a decider of a signal returns: what the plane kept of the signal, or its refusal, and what followed on its way.
+- **reacted**: what the decider of the courier's pass returns: the plane's entries of what fell due, in §8.2's order, and what they moved.
 
 ## Commands
 

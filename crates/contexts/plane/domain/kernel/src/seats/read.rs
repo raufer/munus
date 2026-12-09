@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use crate::seats::region;
 use crate::seats::take::units;
-use crate::shape::ledger::Time;
+use crate::shape::ledger::{Fact, Time};
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
 
@@ -120,5 +120,20 @@ fn chained(binding: &Live, registration: &Live) -> Token {
                 .revision
                 .map_or(bound, |registered| bound.max(registered))
         }),
+    }
+}
+
+/// Returns the hold a fact is, where it is one.
+#[must_use]
+pub const fn hold(fact: &Fact) -> Option<&Hold> {
+    match fact {
+        Fact::Hold(found) => Some(found),
+        Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }

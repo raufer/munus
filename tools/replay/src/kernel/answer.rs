@@ -2,8 +2,9 @@
 //! The kernel's questions, answered from the driver's space as a store and the seams would
 //! answer them: from the state its verdicts folded, the start it was made with, and the ids it
 //! has made. Nothing here decides: what counts in a measure over live facts is what the kernel's
-//! keys say each fact counts in, counted by the kernel's own count (`counted`), and a question the
-//! state can hold no answer to yet is answered as the state stands.
+//! keys say each fact counts in, counted by the kernel's own count (`counted`); what falls due by a
+//! time is what the kernel's keys say falls due (`ledger::state::due`); and a question the state
+//! can hold no answer to yet is answered as the state stands.
 //!
 //! The identity seam answers a credential with the principal of that name. No act that revokes
 //! a principal, opens a door or declares a meter is built, so the state holds none of those, and
@@ -18,7 +19,7 @@ use std::rc::Rc;
 
 use kernel::ledger;
 use kernel::saying;
-use kernel::seats::region::{covers, overlaps};
+use kernel::seats::region::{covers, exactly, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
@@ -94,6 +95,14 @@ pub fn answer(
     Ok(())
 }
 
+/// The entries recorded under `id`, of whichever author, in the order of the ledger.
+fn recorded_under(space: &Kernel, id: &Id) -> Vec<Entry> {
+    (space.state.entries.iter())
+        .filter(|entry| entry.id == *id)
+        .cloned()
+        .collect()
+}
+
 /// Answers `question` from `space` into `into`, as [`answer`] does.
 ///
 /// # Errors
@@ -167,6 +176,8 @@ fn answered(
         Question::Door(id) => into.put::<kind::Door>(id.clone(), None),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),
+        Question::Due(at) => into.put::<kind::Due>(*at, ledger::state::due(state, *at)),
+        Question::Entries(id) => into.put::<kind::Entries>(id.clone(), recorded_under(space, id)),
         Question::Made(key) => {
             into.put::<kind::Made>(key.clone(), made(space, handed, &key.0, key.1));
         }
@@ -174,7 +185,6 @@ fn answered(
         | Question::Authorization(_)
         | Question::Members(_)
         | Question::Grant(_)
-        | Question::Due(_)
         | Question::Hands(_)
         | Question::Live(_)
         | Question::Nearest(_)
@@ -266,9 +276,8 @@ fn chain(
 /// The binding among `held` that an act in the capacity of the seat `named` is made under: of those
 /// that cover it, the one of exactly that seat, else the one taken first.
 fn covering<'a>(held: impl Iterator<Item = &'a Live>, named: &Seat) -> Option<&'a Live> {
-    let exact = Region::Seat(named.clone());
     held.filter(|binding| covers(&binding.region, named))
-        .min_by_key(|binding| (binding.region != exact, binding.taken))
+        .min_by_key(|binding| (!exactly(&binding.region, named), binding.taken))
 }
 
 /// The name of a turn that the registration `id`, at the incarnation it now holds, has open at

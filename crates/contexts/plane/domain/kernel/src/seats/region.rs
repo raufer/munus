@@ -41,6 +41,30 @@ pub fn taken(role: &Role, seat: &Seat) -> Region {
     }
 }
 
+/// Returns whether `region` is that of exactly `seat`: the region a take of `seat` covers, the
+/// seat itself where regions are exact and the seat with every seat under its point where they
+/// match by prefix ([`taken`]). Of the holds that cover a seat, an act is made under the one of
+/// exactly that seat first, whatever its role's `match` (§2; §3.1).
+#[must_use]
+pub fn exactly(region: &Region, seat: &Seat) -> bool {
+    match region {
+        Region::Seat(own) => own == seat,
+        Region::Prefix {
+            space,
+            role,
+            prefix,
+        } => *space == seat.space && *role == seat.role && *prefix == seat.point,
+        Region::Interval {
+            space: _,
+            role: _,
+            within: _,
+            from: _,
+            to: _,
+        }
+        | Region::All { space: _, role: _ } => false,
+    }
+}
+
 /// Returns the space and the role a region is of.
 #[must_use]
 pub const fn of(region: &Region) -> (&Space, &Name) {

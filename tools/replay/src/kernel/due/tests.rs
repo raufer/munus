@@ -179,3 +179,43 @@ fn a_read_reads_each_fact_as_it_stands_and_an_act_records_what_fell_due_on_what_
         )
     );
 }
+
+/// The courier's pass records what has fallen due by the space's time, through the kernel's
+/// `React`, and folds it; a pass that states a field beyond `do` is not built.
+///
+/// Scenario: the space of `sent` after 60 seconds, when the task's deadline of 30 and cy's lease of
+/// 50 have passed; the courier passes. And a pass stating `"at": 60` (§8.2).
+///
+/// Expected behavior:
+/// - the pass is `ok`, and records the end of cy's hold, `lapsed` and due at 50, and then of the
+///   task, `expired` and due at 30;
+/// - after it, cy's hold reads as ended, and the task as closed;
+/// - the pass stating a field is not built, in words that name it.
+#[test]
+fn the_courier_s_pass_records_what_fell_due_and_folds_it() {
+    let mut steps = sent();
+    steps.push(json!({"do": "time", "advance": 60}));
+    let late = after(&steps);
+
+    let passed = KernelDriver.step(late.clone(), &step(&json!({"do": "courier"})));
+    let stated = KernelDriver.step(late, &step(&json!({"do": "courier", "at": 60})));
+
+    let Ok(Built::Answered((space, observed))) = passed else {
+        panic!("not taken: {passed:?}");
+    };
+    let field = |name: &str| -> Vec<Value> {
+        (observed.entries.iter())
+            .map(|entry| entry[name].clone())
+            .collect()
+    };
+    assert_eq!(observed.outcome, "ok");
+    assert_eq!(field("declared"), [json!(["lapsed"]), json!(["expired"])]);
+    assert_eq!(field("due"), [json!(50), json!(30)]);
+    let ended = |query: Value, field: &str| read(&space, query).map(|seen| seen[field].clone());
+    assert_eq!(ended(json!({"hold": "hold-3"}), "live"), Ok(json!(false)));
+    assert_eq!(
+        ended(json!({"task": "task-1"}), "position"),
+        Ok(json!("closed"))
+    );
+    assert!(matches!(stated, Ok(Built::NotBuilt(what)) if what == "courier: the field `at`"));
+}

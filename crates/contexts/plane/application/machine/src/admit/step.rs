@@ -45,9 +45,69 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 "the machine commits no verdict that carries a turn",
             ));
         }
-        let mut facts = Vec::new();
-        for fact in &verdict.facts {
-            let with = self.with(fact, verdict, asking, known).await?;
+        let mut step = self.framed(&verdict.facts, asking, known).await?;
+        step.signals = (verdict.signals.iter())
+            .map(|(signal, about, at)| Guard {
+                signal: *signal,
+                about: about.clone(),
+                at: *at,
+            })
+            .collect();
+        step.entries = entries(verdict, content);
+        step.measures = (verdict.measures.iter())
+            .map(|appended| Appended {
+                measure: appended.measure.clone(),
+                group: appended.group.clone(),
+                amount: appended.amount,
+            })
+            .collect();
+        step.heads.clone_from(&verdict.heads);
+        step.worked.clone_from(&verdict.worked);
+        Ok(step)
+    }
+
+    /// The step that makes or moves `facts`, each spelled with the kernel's keys of it, read at
+    /// the conversation's era and head, and nothing else yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::spelled`], and as the read that pins the head.
+    pub(crate) async fn framed(
+        &self,
+        facts: &[Fact],
+        asking: &mut Asking<'_>,
+        known: &Answers,
+    ) -> Result<Step, Halt> {
+        let facts = self.spelled(facts, asking, known).await?;
+        let (era, expected) = self.pinned(asking).await?;
+        Ok(Step {
+            space: self.setting.space.clone(),
+            era,
+            expected,
+            signals: Vec::new(),
+            entries: Vec::new(),
+            facts,
+            measures: Vec::new(),
+            heads: Vec::new(),
+            worked: None,
+        })
+    }
+
+    /// Each of `facts`, which one step makes or moves, spelled with the kernel's keys of it.
+    ///
+    /// # Errors
+    ///
+    /// Not built, where a fact is of a kind the machine does not spell; and as a read of a role or
+    /// a message a fact's keys need does.
+    async fn spelled(
+        &self,
+        facts: &[Fact],
+        asking: &mut Asking<'_>,
+        known: &Answers,
+    ) -> Result<Vec<store::Fact>, Halt> {
+        let mut spelled = Vec::new();
+        for fact in facts {
+            let with = self.with(fact, facts, asking, known).await?;
             let keys = keys::of(
                 fact,
                 &With {
@@ -55,51 +115,27 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     message: with.message.as_ref(),
                 },
             );
-            let spelled = spell::fact(fact, keys).map_err(|NotSpelled(kind)| {
+            spelled.push(spell::fact(fact, keys).map_err(|NotSpelled(kind)| {
                 not_built(&format!("the machine spells no fact of the kind `{kind}`"))
-            })?;
-            facts.push(spelled);
+            })?);
         }
-        let (era, expected) = self.pinned(asking).await?;
-        Ok(Step {
-            space: self.setting.space.clone(),
-            era,
-            expected,
-            signals: (verdict.signals.iter())
-                .map(|(signal, about, at)| Guard {
-                    signal: *signal,
-                    about: about.clone(),
-                    at: *at,
-                })
-                .collect(),
-            entries: entries(verdict, content),
-            facts,
-            measures: (verdict.measures.iter())
-                .map(|appended| Appended {
-                    measure: appended.measure.clone(),
-                    group: appended.group.clone(),
-                    amount: appended.amount,
-                })
-                .collect(),
-            heads: verdict.heads.clone(),
-            worked: verdict.worked.clone(),
-        })
+        Ok(spelled)
     }
 
     /// What a fact's keys read besides the fact: for a hold, its role; for a task, its message.
-    /// Each is the verdict's own where the verdict makes or moves it, else the one the kernel was
-    /// answered, else the store's.
+    /// Each is the step's own where the step makes or moves it (`made`), else the one the kernel
+    /// was answered, else the store's.
     async fn with(
         &self,
         fact: &Fact,
-        verdict: &Verdict,
+        made: &[Fact],
         asking: &mut Asking<'_>,
         known: &Answers,
     ) -> Result<Alongside, Halt> {
         match fact {
             Fact::Hold(hold) => {
                 let (_, name) = region::of(read::held(hold).1);
-                let role = match verdict.facts.iter().find_map(|made| named_role(made, name)) {
+                let role = match made.iter().find_map(|made| named_role(made, name)) {
                     Some(role) => Some(role),
                     None => match known.get::<kind::Role>(name) {
                         Some(role) => role.clone(),
@@ -113,7 +149,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
             Fact::Task(found) => {
                 let id = task::message(found);
-                let message = match verdict.facts.iter().find_map(|made| message_of(made, id)) {
+                let message = match made.iter().find_map(|made| message_of(made, id)) {
                     Some(message) => Some(message),
                     None => match known.get::<kind::Message>(id) {
                         Some(message) => message.clone(),
@@ -139,7 +175,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// What the anchor moves past before `step` is committed: each count of made ids the
     /// conversation handed past, and the space's highest revision issued, where either moves.
-    pub(super) fn advance(&self, asking: &Asking<'_>, step: &Step) -> Advance {
+    pub(crate) fn advance(&self, asking: &Asking<'_>, step: &Step) -> Advance {
         let space = &self.setting.space;
         let counts = (asking.handed.iter())
             .filter_map(|(word, most)| {
@@ -184,7 +220,16 @@ struct Alongside {
 /// The entries of a verdict, in the order of their revisions, each with its bytes: the act's own
 /// with its content, the others with none.
 fn entries(verdict: &Verdict, content: &[u8]) -> Vec<Recorded> {
-    let recorded = |entry: &Entry, content: &[u8]| Recorded {
+    let before = verdict.due.iter().chain(verdict.landed.iter());
+    let mut entries: Vec<Recorded> = before.map(|entry| recorded(entry, &[])).collect();
+    entries.extend(verdict.act.iter().map(|entry| recorded(entry, content)));
+    entries.extend(verdict.follows.iter().map(|entry| recorded(entry, &[])));
+    entries
+}
+
+/// `entry` as the store records it, spelled, with `content`.
+pub(crate) fn recorded(entry: &Entry, content: &[u8]) -> Recorded {
+    Recorded {
         at: Bookmark {
             generation: entry.generation,
             revision: entry.revision,
@@ -194,12 +239,7 @@ fn entries(verdict: &Verdict, content: &[u8]) -> Vec<Recorded> {
         id: entry.id.clone(),
         written: spell::entry(entry),
         content: content.to_vec(),
-    };
-    let before = verdict.due.iter().chain(verdict.landed.iter());
-    let mut entries: Vec<Recorded> = before.map(|entry| recorded(entry, &[])).collect();
-    entries.extend(verdict.act.iter().map(|entry| recorded(entry, content)));
-    entries.extend(verdict.follows.iter().map(|entry| recorded(entry, &[])));
-    entries
+    }
 }
 
 /// The role a fact is, where it is the role `name`.
@@ -213,6 +253,6 @@ fn message_of(fact: &Fact, id: &Id) -> Option<Message> {
 }
 
 /// The halt of a step the machine cannot hold yet, in `words`.
-fn not_built(words: &str) -> Halt {
+pub(crate) fn not_built(words: &str) -> Halt {
     Halt::Failed(Failed::NotBuilt(words.to_owned()))
 }
