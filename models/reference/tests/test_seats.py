@@ -5,6 +5,7 @@ a task, each made as the agent's seat it names, with custody counted by seat (§
 import pytest
 
 from kernel import holds as H, rules as R, surface as S, tasks as T
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
 from seats import hold_seat, seat_of, set_lines
@@ -184,6 +185,124 @@ def test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_take
     ends = {point: (S.read(w, {"hold": b})["ended"], S.read(w, {"hold": b})["ended_at"]) for point, b in holds.items()}
     assert ends == {"src/a": (None, None), "src/b": ("lapsed", 160), "src": ("lapsed", 100),
                     "src/a/b": ("lapsed", 100)}
+
+
+FRONT_A, PIA = ("desk", "front/a"), ("agent", "pia")
+AS_FRONT_A = {   # each act uma makes as `desk/front/a`, by its word and how she makes it
+    "a message to pia": ("send", lambda w: S.send(w, "uma", FRONT_A, PIA, "hello")),
+    "a take of bench/one": ("take", lambda w: S.take(w, "uma", "bench", "one", as_seat=FRONT_A)),
+    "a rule": ("rule", lambda w: S.rule(w, "uma", "role", "crew", as_seat=FRONT_A, eligible="any")),
+}
+FIRST = {"the region first": ("front", "front/a"), "the seat first": ("front/a", "front")}
+
+
+def registered_twice(first, **bench):
+    """pia and uma attend their own agent's seats; `desk`, a role whose seats are its keys, matched by prefix, with two
+    places and a term of 50; `bench`, a role whose seats parties hold, with two places. uma registers one of the
+    region `desk/front` and the seat `desk/front/a` at 0, and the other at 30."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("pia", "uma"):
+        w, _ = S.take(w, p, "agent", p)
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any", match="prefix", places=2, term=50)
+    w = S.rule(w, "owner", "role", "bench", eligible="any", places=2, **bench)
+    w, one = S.take(w, "uma", "desk", FIRST[first][0])
+    w, two = S.take(S.tick(w, 30), "uma", "desk", FIRST[first][1])
+    return w, one, two
+
+
+@pytest.mark.parametrize("ends", ["neither", "the first", "both"])
+@pytest.mark.parametrize("first", list(FIRST))
+@pytest.mark.parametrize("act", list(AS_FRONT_A))
+def test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives(act, first, ends):
+    """An act brings up to date every registration by which its principal attends the seat it acts as, in the order of
+    their takes, and is made as that seat while any of them survives: under the one of exactly that seat, else the one
+    taken first.
+
+    Scenario: as `registered_twice`, uma registers the region `desk/front` and the seat `desk/front/a`, one at 0 and
+    the other at 30, each for a term of 50. Then uma, as `desk/front/a`, sends pia a message, takes `bench/one` or
+    makes a rule: at 40, neither registration run out; at 60, the first run out at 50; or at 90, the second run out
+    at 80 too (§2: a principal attends a seat by a live registration of it or of a region that covers it; §3.1: an act
+    at a seat that several holds of its author cover; §8.1, step 4: the author's own chain, in the order of the takes,
+    then the seat again). What vary are the act, which registration is first, and when she acts.
+
+    Expected behavior:
+    - at 40, the act is admitted, its entry the one it adds, made by uma as `desk/front/a`;
+    - at 60, the first registration ends, `expired` due at 50, and the act is admitted after it, made as before;
+    - at 90, it is refused `not_holder`, keeping the ends of both registrations, due at 50 and at 80, in that order.
+    """
+    w, one, two = registered_twice(first)
+    w = S.tick(w, {"neither": 10, "the first": 30, "both": 60}[ends])
+    word, made = AS_FRONT_A[act]
+    author = dict(principal="uma", seat=FRONT_A, capacity=None)
+    if ends == "both":
+        with pytest.raises(Refused) as refused:
+            made(w)
+        assert refused.value.code == "not_holder"
+        kept = refused.value.world.entries[len(w.entries):]
+        assert [(e["act"], e["effects"][0]["id"], e["due"]) for e in kept] == [("end", one, 50), ("end", two, 80)]
+        return
+    out = made(w)
+    after = (out[0] if isinstance(out, tuple) else out).entries[len(w.entries):]
+    ended = [("end", one, 50)] if ends == "the first" else []
+    assert [(e["act"], e["effects"][0]["id"], e["due"]) for e in after[:-1]] == ended
+    assert (after[-1]["act"], after[-1]["outcome"], after[-1]["author"]) == (word, "admitted", author)
+
+
+@pytest.mark.parametrize("first", list(FIRST))
+def test_a_take_brings_every_registration_of_its_taker_and_the_holds_of_its_place_together(first):
+    """A take brings every registration by which its taker attends the seat it is made as together with the holds of
+    the place it would take, in the order of their takes, and is admitted while a registration survives.
+
+    Scenario: as `registered_twice`, where `bench`'s term is 20; at 30 uma, as `desk/front/a`, takes `bench/one`. At
+    60, her first registration and that binding both run out at 50, and she takes `bench/one` again as
+    `desk/front/a` (§3.3, rule 1: a take of a hold its taker had; §8.1, step 4: its chain and the holds of the place,
+    in the order of their takes). What varies is which registration is first.
+
+    Expected behavior:
+    - the first registration ends, `expired` due at 50, then the binding, `expired` due at 50;
+    - the take is admitted after them, a new binding, made by uma as `desk/front/a`.
+    """
+    w, one, two = registered_twice(first, term=20)
+    w, binding = S.take(w, "uma", "bench", "one", as_seat=FRONT_A)
+    w = S.tick(w, 30)
+    after, taken = S.take(w, "uma", "bench", "one", as_seat=FRONT_A)
+    made = after.entries[len(w.entries):]
+    assert [(e["act"], e["effects"][0]["id"], e["due"]) for e in made[:-1]] == [("end", one, 50),
+                                                                              ("end", binding, 50)]
+    assert taken not in (one, two, binding)
+    assert (made[-1]["act"], made[-1]["author"]) == ("take", dict(principal="uma", seat=FRONT_A, capacity=None))
+
+
+def test_an_act_on_a_task_at_a_seat_two_registrations_cover_is_work_under_the_one_of_exactly_that_seat():
+    """An act at a seat that two registrations of its principal cover is made under the one of exactly that seat,
+    though the other was taken first; a take of a task there is work under it alone.
+
+    Scenario: pia and uma attend their own agent's seats; `desk`, a role whose seats are its keys, matched by prefix,
+    with two places, whose leases are broken by work after 100 s of silence. uma registers the region `desk/front` at
+    0 and the seat `desk/front/a` at 30. At 60 pia sends a task to `desk/front/a`, and uma, as it, takes the task. At
+    135 uma, as `desk/front/a`, sends pia a message (§3.1: an act at a seat that several holds of its author cover is
+    made under the hold of exactly that seat; §3.2: work breaks the lease of the hold it is under; §8.1, step 4).
+
+    Expected behavior:
+    - the message brings both registrations up to date: the region's, never worked under, ends `lapsed` due at 100;
+    - the seat's, worked under at 60, stands, and the message is admitted after that end, made as `desk/front/a`.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("pia", "uma"):
+        w, _ = S.take(w, p, "agent", p)
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any", match="prefix", places=2, lease=100)
+    w, region = S.take(w, "uma", "desk", "front")
+    w, exact = S.take(S.tick(w, 30), "uma", "desk", "front/a")
+    w, task = S.send(S.tick(w, 30), "pia", PIA, FRONT_A, "for the seat")
+    w, _ = S.take(w, "uma", task, as_seat=FRONT_A, task=True)
+    w = S.tick(w, 75)
+    after, _ = S.send(w, "uma", FRONT_A, PIA, "hello")
+    made = after.entries[len(w.entries):]
+    assert [(brief(e)[:3], e.get("due")) for e in made[:-1]] == [(("end", region, "lapsed"), 100)]
+    assert (made[-1]["act"], made[-1]["author"]) == ("send", dict(principal="uma", seat=FRONT_A, capacity=None))
+    assert exact not in [f["id"] for e in made for f in e["effects"]]
 
 
 def test_a_capacity_may_be_named_by_its_holds_id():
