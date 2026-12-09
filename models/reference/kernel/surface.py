@@ -151,21 +151,19 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
         kw["capacity"] = capacity
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
     w._for = [T.counted_as(w, g["grantor"], None)] if g is not None else []   # §10: the grantor, as herself
+    before = len(w.entries)                            # what the act itself records comes after this
     if plan:                                           # §5: a plan to one seat is a plan of a selection of that seat
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
         own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made
         # §5: a plan of a selection keeps the whole of what the selection states; `asserted` is the identity seam's
         stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"}
         w, made = T.plan_send(w, principal, as_seat, seats, content, budget=budget, grant=grant, **own, **stated)
-        if g is not None:                              # §10: its entry records for whom; its act keeps its grant
-            GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"),
-                        w.plans[(as_seat, made["plan"])]["gid"])
+        _made_for(w, g, grant, before, w.plans[(as_seat, made["plan"])]["gid"])   # its act keeps its grant
         return w, made
     if isinstance(to, list):                           # §6.4: a selection says something; §10: for whom, as any send
         w, ref = T.send_each(w, principal, as_seat, to, content, budget=budget,
                              clause=_judged_clause(w), **kw)
-        if g is not None:
-            GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"), ref)
+        _made_for(w, g, grant, before, ref)
         return w, ref
     if kind is not None:
         w, ref = N.send_kind(w, principal, as_seat, to, kind, fields or {}, content, synopsis=synopsis,
@@ -177,9 +175,16 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
         w, ref = J.send(w, principal, as_seat, to, content, _judged_clause(w), **kw)
     else:
         w, ref = T.send(w, principal, as_seat, to, content, **kw)
-    if g is not None:                                  # §10: the entry records for whom it was made: its own, not the
-        GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"), ref)   # plane's after it
+    _made_for(w, g, grant, before, ref)
     return W.decide_after(w, principal, to, ref, wake, kw.get("asserted"))
+
+
+def _made_for(w, g, grant, before, ref):
+    """§1.1, §10: an act under a grant records for whom on the last entry it made itself, never on the plane's after it;
+    a retry answered from its id makes none, and marks none, for an entry never changes."""
+    made = [e for e in w.entries[before:] if e["author"] != "plane"]
+    if g is not None and made:
+        GR.made_for(w, g, grant, made[-1], ref)
 
 
 @_with_id

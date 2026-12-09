@@ -246,9 +246,9 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         decided["sent"] = G.message(w, sender_key, principal, as_seat, [to], reach=copies)
         if not joins:                                 # what is open: only a send that opens a task is counted or gated
             for_ = [f for f in w.__dict__.get("_for", []) if f != sender_key]   # §10: and each it is made for
-            positions, why = G.place(w, sender_key, [to] * copies, for_)
+            positions, why, whose = G.place(w, sender_key, [to] * copies, for_)
             if why:
-                w.refuse(why, sender=sender_key, to=to)
+                w.refuse(why, sender=whose or sender_key, to=to)   # the unit whose share is full, where one is
             decided.update(positions=positions, units=[sender_key] + for_)
 
     if not w.sw["id_first"]:
@@ -517,7 +517,7 @@ def _open_now(w, v, seats=None, for_=None):
     if v.get("id_"):
         w.outside.setdefault("passes", []).append((w.G, v["id_"]))   # P5 holds within one generation of the space
     if v.get("id_") or positions is None:             # at a gated act's pass, every measure is read again (§5), each
-        positions, why = G.place(w, v["sender_key"], seats, v.get("units", [])[1:])   # share it counted against too
+        positions, why, _ = G.place(w, v["sender_key"], seats, v.get("units", [])[1:])   # share it counted against too
         if why:
             v["state"] = "ended"                      # a line that refuses fails at the pass: the act ends, and its
             w.entry(PLANE, ("end", v["id_"], why))    # author is told
@@ -670,9 +670,9 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     _repeats(w, as_seat, list(seats), (content, None))
     sent = G.message(w, unit, principal, as_seat, list(seats), again=counted)   # each address; a plan's apply reads again
     for_ = [f for f in w.__dict__.get("_for", []) if f != unit]   # §10: and each it is made for
-    positions, why = G.place(w, unit, list(seats), for_)     # each address's cap and share; refused whole past one
+    positions, why, whose = G.place(w, unit, list(seats), for_)   # each address's cap and share; refused whole past one
     if why:
-        w.refuse(why, sender=unit)
+        w.refuse(why, sender=whose or unit)               # the unit whose share is full, where one is
     v = dict(selection=selection_digest(seats), principal=principal, as_seat=as_seat, to=tuple(seats), content=content, id=None, digest=_digest(seats, content),
              copies=len(seats), line=line, deadline=deadline, about=None, gate=None, capacity=capacity, default=default,
              rest=rest, reply_by=None, joins=False, sender_key=unit, units=[unit] + for_, positions=positions, cause=cause,

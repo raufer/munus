@@ -96,9 +96,10 @@ def gated(w, to, unit=None):
 
 
 def place(w, unit, addresses, for_=()):
-    """For each task a send would open, at each address in turn: None (it starts) or the line that gates it. Or a
-    refusal: (None, code) past the cap of gated tasks, or a share of it. k copies at one address are k tasks. Each
-    share is the act's unit's and, under a grant, its grantor's (`for_`, §10)."""
+    """For each task a send would open, at each address in turn: None (it starts) or the line that gates it, and None.
+    Or a refusal: (None, code, whose) past the cap of gated tasks, or a share of it, naming the unit whose share is full.
+    k copies at one address are k tasks. Each share is the act's unit's and, under a grant, its grantor's (`for_`,
+    §10)."""
     ucap, gcap, share = w.counts.get("unattended_cap"), w.counts.get("gated_cap"), w.counts.get("share")
     units = [unit] + [f for f in for_ if f != unit]
     added = {}
@@ -117,20 +118,22 @@ def place(w, unit, addresses, for_=()):
             out.append(None)
             continue
         g = gated(w, to) + added.get(("g", to), 0)
-        gmine = max(gated(w, to, x) + added.get(("g", to, x), 0) for x in units)
         if gcap is not None and g + 1 > gcap:
-            return None, "cap"
-        if gcap is not None and share and gmine + 1 > gcap * share:
-            return None, "share"
+            return None, "cap", None
+        full = [x for x in units if gcap is not None and share
+                and gated(w, to, x) + added.get(("g", to, x), 0) + 1 > gcap * share]   # whose gated share is full
+        if full:
+            return None, "share", full[0]
         for k in [("g", to)] + [("g", to, x) for x in units]:
             added[k] = added.get(k, 0) + 1
         out.append(why)
-    return out, None
+    return out, None, None
 
 
 def start_gated(w):
-    """A gated task starts, in the order of its opening, when its address is below the cap of unattended tasks and its
-    principal below its share. A task held at a full share holds back no other principal's."""
+    """A gated task starts, in the order of its opening, when its address is below the cap of unattended tasks and each
+    unit it counts against, its author's and, under a grant, its grantor's, below its share. A task held at a full
+    share holds back no other principal's."""
     ucap, share = w.counts.get("unattended_cap"), w.counts.get("share")
     for tid in sorted((t for t in w.tasks if w.tasks[t]["open"] and w.tasks[t].get("gated")),
                       key=lambda t: (w.tasks[t]["opened"], int(t[1:]))):
