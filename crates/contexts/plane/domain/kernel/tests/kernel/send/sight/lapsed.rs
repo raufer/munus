@@ -3,10 +3,10 @@
 //! The holds that sight rests on belong to step 4, so they are brought up to date with its chain
 //! before the seat is judged again. The refusal then keeps their ends with the registration's, all
 //! of them its author's own facts, in the order of the takes that began them, whichever is the
-//! registration. This holds on every path that asks sight: an `assign`, a message about a task, a
-//! set or a message, and an answer of a set; and only there, since a cancel of a set or an
-//! addition to an ask asks none. Step 4 comes before the lookups, and the ends of holds before the
-//! deadlines of sets.
+//! registration, and again while one end makes another due, until none is left. This holds on
+//! every path that asks sight: an `assign`, a message about a task, a set or a message, and an
+//! answer of a set; and only there, since a cancel of a set or an addition to an ask asks none.
+//! Step 4 comes before the lookups, and the ends of holds before the deadlines of sets.
 
 use munus_kernel::acts::{Answering, Asking, Assigned, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::ask::{Addition, Answer, Member};
@@ -220,6 +220,25 @@ fn each(world: &World, acts: &[Stated]) -> Vec<Kept> {
 ///   `lapsed`, and nothing else.
 #[test]
 fn the_ends_on_an_act_s_way_follow_the_order_of_the_takes_whichever_hold_is_the_registration() {
+    let (mut world, acts) = registered_again();
+    lapse(&mut world, &["agent", "review"]);
+    let registration = bos(&world, bo);
+    let binding = bos(&world, bos_seat);
+
+    let came = each(&world, &acts);
+
+    let ends = vec![
+        (bare("lapsed"), vec![binding]),
+        (bare("lapsed"), vec![registration]),
+    ];
+    assert_eq!(came, vec![(Some("not_holder".to_owned()), ends); 6]);
+}
+
+/// As `sent`; then bo releases its registration of `agent/bo` and takes the seat again, so that
+/// its registration is younger than its hold of `review/space`. Returns the space, and the acts
+/// bo makes as `agent/bo` that ask sight of a thread, as `seeing` lists them, and a take of
+/// `task-1`.
+fn registered_again() -> (World, Vec<Stated>) {
     let (mut world, message, set) = sent();
     let first = bos(&world, bo);
     let bo_seat = Some(seat("agent", "bo"));
@@ -230,17 +249,43 @@ fn the_ends_on_an_act_s_way_follow_the_order_of_the_takes_whichever_hold_is_the_
         incarnation: None,
     };
     world.must("bo", None, Stated::Take(Taking::Seat(again)));
-    lapse(&mut world, &["agent", "review"]);
-    let registration = bos(&world, bo);
-    let binding = bos(&world, bos_seat);
     let mut acts = seeing(&set, &message).to_vec();
     acts.push(Stated::Take(Taking::Task(one())));
+    (world, acts)
+}
+
+/// Step 4 brings the holds an act names until none is left to end: a registration's end on the
+/// way leaves its seat unattended, so a hold that seat holds whose lease presence breaks lapses
+/// in the same step, though it was taken before the registration and brought while it stood.
+///
+/// Scenario: as `registered_again`; then `agent` is given the lease of `lapse`, and `review` a
+/// lease that presence breaks, with no silence; at 150 bo's registration has lapsed, and nobody
+/// else attends `agent/bo`. As `agent/bo`, bo makes one act: each of the acts that ask sight, and
+/// a take of `task-1` (§3.2: such a lease's silence runs from the last end of a registration of
+/// its seat; §8.1, step 4; §8.2). What varies is the act.
+///
+/// Expected behavior:
+/// - each is refused `not_holder`;
+/// - each records the end of bo's registration, `lapsed`, then of its hold of `review/space`,
+///   `lapsed`, and nothing else.
+#[test]
+fn a_hold_whose_lease_presence_breaks_lapses_once_its_seat_s_registration_ends_on_the_way() {
+    let (mut world, acts) = registered_again();
+    lapse(&mut world, &["agent"]);
+    if let Some(review) = world.state.roles.get_mut(&name("review")) {
+        review.lease = Some(Lease {
+            silence: Time(0),
+            breaks: Breaks::Presence,
+        });
+    }
+    let registration = bos(&world, bo);
+    let binding = bos(&world, bos_seat);
 
     let came = each(&world, &acts);
 
     let ends = vec![
-        (bare("lapsed"), vec![binding]),
         (bare("lapsed"), vec![registration]),
+        (bare("lapsed"), vec![binding]),
     ];
     assert_eq!(came, vec![(Some("not_holder".to_owned()), ends); 6]);
 }

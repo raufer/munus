@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The holds by which a seat holds another (§3.1, §4.4): every live hold it holds whose region
 //! covers that seat, a region's included. Each is brought up to date before anything rests on it
-//! (§8.1, step 4), in the order of the takes that began them (§8.2), so that one past its lease or
-//! term holds nothing, whatever the others give; the seat is held while any survives.
+//! (§8.1, step 4), in the order of the takes that began them (§8.2), and again while an end on the
+//! way may have made it due, until none is left to end, so that one past its lease or term holds
+//! nothing, whatever the others give; the seat is held while any survives.
 
 use alloc::vec::Vec;
 
@@ -47,7 +48,12 @@ pub fn covering<'r>(
 }
 
 /// Returns `fallen` once each of `lives` that it does not yet name is brought up to date, in their
-/// order, its entries taking the places after those before them.
+/// order, its entries taking the places after those before them; then, while a pass records an
+/// end, once every hold it names that still stands is brought up to date again, in the order of
+/// the takes that began them, until none is left to end (§8.1, step 4; §8.2). One end may make
+/// another due: a registration's end leaves its seat unattended, and a hold that seat holds whose
+/// lease presence breaks lapses (§3.2). An end never un-ends, so no more passes record one than
+/// there are holds, and the pass after the last of them records none.
 ///
 /// # Errors
 ///
@@ -60,16 +66,42 @@ pub fn brought(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    for live in lives {
-        if fallen.holds.iter().any(|hold| id(hold) == &live.id) {
-            continue;
+    let mut pass: Vec<Live> = lives
+        .iter()
+        .filter(|live| !fallen.holds.iter().any(|hold| id(hold) == &live.id))
+        .map(|live| (*live).clone())
+        .collect();
+    while !pass.is_empty() {
+        let ends = fallen.due.len();
+        for live in pass {
+            fallen.holds.retain(|hold| id(hold) != &live.id);
+            let Some(role) = round.need::<kind::Role>(region::of(&live.region).1.clone())? else {
+                return Err(Stop::Fault(Fault("a hold of a role not declared")));
+            };
+            fallen = due::fallen(role, &[Hold::Live(live)], fallen, at, now, round)?;
         }
-        let Some(role) = round.need::<kind::Role>(region::of(&live.region).1.clone())? else {
-            return Err(Stop::Fault(Fault("a hold of a role not declared")));
+        pass = if fallen.due.len() > ends {
+            standing(&fallen)
+        } else {
+            Vec::new()
         };
-        fallen = due::fallen(role, &[Hold::Live((*live).clone())], fallen, at, now, round)?;
     }
     Ok(fallen)
+}
+
+/// Returns every hold that `fallen` names as still live, in the order of the takes that began
+/// them: what a pass brings again once the pass before it recorded an end.
+fn standing(fallen: &Fallen) -> Vec<Live> {
+    let mut lives: Vec<Live> = fallen
+        .holds
+        .iter()
+        .filter_map(|hold| match hold {
+            Hold::Live(live) => Some(live.clone()),
+            Hold::Ended(_) => None,
+        })
+        .collect();
+    lives.sort_by_key(|live| live.taken);
+    lives
 }
 
 /// Returns the hold of `to` that an act is made under, among `lives` once `fallen` is recorded:
