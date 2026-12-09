@@ -20,7 +20,7 @@ use crate::saying::set::{self, Opening};
 use crate::saying::{copies, selection, stamp, task};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Budget, Carried, Entry, Fact, Id, Name, Outcome, Time};
+use crate::shape::ledger::{Bookmark, Budget, Carried, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Reaction, Receipt, Referred};
 use crate::shape::parties::{Author, Selection};
 use crate::shape::rules::Clause;
@@ -98,7 +98,7 @@ pub fn shaped(
 pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 
 /// Returns the verdict of a send by `author` as `seat` with nothing left to wait for (§4.1, §4.2,
-/// §4.7): its entry at the place after the revision read, naming its message, each task in order
+/// §4.7): its entry at the place after `at`, what was recorded before it, naming its message, each task in order
 /// and, under a line, its set, and stating a selection's digest; the message, to its seat or to
 /// its selection; a task waiting at each address for each copy, all under one parent and one stamp,
 /// each carrying the budget the send gives, the draw above being their sum; each served to its
@@ -118,10 +118,9 @@ pub fn opened(
     (seat, author): (&Seat, Author),
     (parent, given, drawn): Under<'_>,
     capped: &[Option<Past>],
-    now: Time,
+    (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let at = *round.need::<kind::Revision>(())?;
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
     let ids = made_ids(send::tasks(send), round)?;
     let set_id = match send.set {

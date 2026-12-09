@@ -483,7 +483,7 @@ def _surface_step_body(fn, a, act, s):
         return st
     if fn == "witness":
         if a.get("ref") is not None and a.get("meter") is None and a.get("kind") is None \
-                and (a["ref"] in w.gated or a["ref"] not in w.tasks):   # an approval, of an id that names nothing too
+                and (a["ref"] in w.gated or a["ref"] not in w.tasks and T.of_kind(a["ref"], "g")):   # by its form
             return act("witness", a["principal"], a.get("as_seat"), gated=a["ref"])
         if a.get("meter") is not None:
             return act("witness", a["principal"], a.get("as_seat"), cost={"task": a["ref"], "meter": a["meter"], "amount": a["amount"]})

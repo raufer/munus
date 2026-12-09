@@ -73,7 +73,7 @@ def test_an_escalation_to_a_seat_that_parties_hold_makes_it_one_member_nobody_an
     w = S.courier(S.tick(w, 100))
     s2 = S.read(w, {"gated": g})["after"]
     assert s2 != s and S.read(w, {"set": s2})["expected"] == [SEAT]
-    assert code(S.answer, w, "bo", s2, as_seat=SEAT) == "not_asked"
+    assert code(S.answer, w, "bo", s2, as_seat=SEAT) == "not_holder"
 
 
 def under_a_turn(w, budget, deadline=None):

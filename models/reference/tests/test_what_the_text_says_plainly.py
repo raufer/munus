@@ -227,14 +227,18 @@ def test_a_take_at_an_agents_own_seat_takes_nothing_on_and_attention_completes_i
 
 # ---- §4.3: joining is by the task's two seats ----
 def test_a_message_joins_by_the_tasks_two_seats_and_not_by_principal():
-    w = space()
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")   # no power to witness: ana2 sees no task of bo's
+    for p in ("ana", "bo", "cy", "di"):
+        w, _ = H.take(w, p, "agent", p)
     w = S.rule(w, "owner", "role", "desk", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana2")
     w, t = T.send(w, "ana", ANA, BO, "x")
     w, m = T.send(w, "bo", BO, ANA, "about it, before taking it", about=t)    # the addressed seat: it joins
     assert m not in w.tasks and T._custodian(w.tasks[t])["principal"] == "bo"
-    w, n = T.send(w, "ana", ("agent", "ana2"), BO, "from another of ana's seats", about=t)
-    assert n in w.tasks                                                       # a third party by seat: a task of its own
+    w, n = T.send(w, "ana", ANA, CY, "to a third party", about=t)
+    assert n in w.tasks                                                       # to a third party: a task of its own
+    assert code(T.send, w, "ana", ("agent", "ana2"), BO, "from another of ana's seats", about=t) == "no_such_fact"
 
 
 # ---- §4.3: a message about a fact that does not exist is refused ----
@@ -373,7 +377,8 @@ def test_a_record_by_a_party_without_the_power_to_witness_is_refused():
     for p in ("ana", "bo", "di"):
         w, _ = H.take(w, p, "agent", p)
     w, t = T.send(w, "ana", ANA, BO, "x")
-    assert code(R.witness, w, "di", DI, t) == "no_power"
+    assert code(R.witness, w, "ana", ANA, t) == "no_power"     # its sender sees it, and may not witness
+    assert code(R.witness, w, "di", DI, t) == "no_such_fact"   # §8.3: one that may not witness it does not see it
 
 
 # ---- §1.1, §8.1 step 2: the digest covers the whole act ----

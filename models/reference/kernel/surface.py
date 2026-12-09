@@ -217,6 +217,7 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
         return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
+    _attends(w, principal, as_seat)                   # §8.1, step 3: the seat first, whatever the id names
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
 
@@ -273,10 +274,18 @@ def amend(w, principal, tid, deadline, as_seat=None):
 
 @_with_id
 def assign(w, by, what, region=None, principal=None, as_seat=None):
-    """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2)."""
+    """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2). A task its author
+    may not see as the seat it is made as is answered as a name that is no role, as an id that names nothing is: a
+    stranger learns nothing of which ids name a task (§8.1, "Whose before what"). Sight is judged once what is due on
+    its author's chain and on the holds sight rests on is recorded, as a message's is (§8.1, step 4; §8.3): a hold
+    past its term or lease lets nothing be seen, and its end is the author's own fact."""
     _attends(w, by, as_seat)
-    w = _due(_as(w, by, as_seat), by, as_seat, what if what in w.tasks else None)
-    if what in w.tasks:
+    w = _as(w, by, as_seat)
+    sight = T.sight_holds(w, as_seat, what) if what in w.tasks else set()
+    looked = _due(w.clone(), by, as_seat, *sight)
+    seen = what in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[what])
+    w = _due(w, by, as_seat, *sight, what if seen else None)
+    if seen:
         return D.redrive(w, by, what)
     if what not in w.roles:
         w.refuse("undeclared", name=what, candidates=N.nearest(what, w.roles))
@@ -314,7 +323,8 @@ def witness(w, principal, as_seat, ref=None, meter=None, amount=None, kind=None,
     """`witness`, which leaves a record (§1.2): an approval of a gated act (§5); a cost (§1.5); a record over a task
     (§6.3); a judged record (§6.4), or one that settles it."""
     w = _as(w, principal, as_seat, capacity)
-    if ref is not None and (ref in w.gated or ref not in w.tasks) and meter is None and kind is None:
+    approval = ref in w.gated or ref not in w.tasks and T.of_kind(ref, "g")   # §8.1: by the form it names
+    if ref is not None and approval and meter is None and kind is None:
         _attends(w, principal, as_seat)                # §2: a witness approves as a seat it attends; the owner, as none
         return R.approve(w, principal, ref, as_seat)
     if meter is not None:                              # §2, §1.5: a cost is recorded acting as a seat attended
