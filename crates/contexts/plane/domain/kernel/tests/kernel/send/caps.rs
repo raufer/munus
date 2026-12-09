@@ -189,6 +189,29 @@ fn at_one_address_the_cap_comes_before_its_share() {
     assert_eq!(after_the_first(&d), [gate("cap")]);
 }
 
+/// A share of none of a cap is a share: a principal's sends fill none of the cap, so each of its
+/// tasks is past it.
+///
+/// Scenario: the cap of unattended tasks at 3, each principal's share 0, and ana sends `a` to bo;
+/// then, with the cap of gated tasks at 2 as well, she sends `b` to bo (§6.7: a principal's share
+/// of a cap "is the part of it that its sends may fill").
+///
+/// Expected behavior:
+/// - `a` is admitted, its task gated, the plane's `gate` stating `share`;
+/// - `b` is refused `share`, under the rule `open tasks`: past her share of the gated cap too.
+#[test]
+fn a_share_of_none_of_a_cap_fills_none_of_it() {
+    let none = Share::new(0, 1);
+    let mut ungated = world(caps(3, None, none));
+    let mut gated = world(caps(3, Some(2), none));
+
+    let a = by(&mut ungated, "ana", to("bo", "a"));
+    let b = by(&mut gated, "ana", to("bo", "b"));
+
+    assert_eq!(after_the_first(&a), [gate("share")]);
+    assert_eq!(b, Ok(Err(open_tasks("share"))));
+}
+
 /// A send's gated tasks at one address are counted with each other against the cap of gated
 /// tasks: a send whose second task would be the second gated there is refused whole.
 ///

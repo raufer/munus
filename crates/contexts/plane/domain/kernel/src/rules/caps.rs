@@ -44,15 +44,15 @@ impl Past {
 }
 
 /// The caps in force and the share of each: the count of each cap, where it has a line, and the
-/// share, where it has one other than none of the cap.
+/// share, where it has one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lines {
     /// The cap of unattended tasks.
     pub unattended: Option<u32>,
     /// The cap of gated tasks.
     pub gated: Option<u32>,
-    /// A principal's share of each cap. A share of none of the cap is no share, as the reference
-    /// model reads it: the text gives no value of it, and no vector holds one.
+    /// A principal's share of each cap. A share of none of the cap is a share: its sends fill
+    /// none of it (§6.7), so each of its tasks is past it.
     pub share: Option<Share>,
 }
 
@@ -64,7 +64,7 @@ pub struct Lines {
 pub fn lines(rules: &[Clause]) -> Result<Lines, Stop> {
     let share = match guards::line(rules, Guard::Share)?.map(|line| &line.bound) {
         None => None,
-        Some(Bound::Share(share)) => Some(*share).filter(|share| share.parts() > 0),
+        Some(Bound::Share(share)) => Some(*share),
         Some(
             Bound::Count(_)
             | Bound::PerWindow {

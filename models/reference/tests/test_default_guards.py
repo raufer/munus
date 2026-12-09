@@ -248,6 +248,64 @@ def test_a_principal_past_its_share_is_gated_while_another_principal_starts_and_
     assert not w.tasks[t3]["gated"] and w.tasks[t4]["gated"] == "share"   # in the order of opening
 
 
+def test_a_share_of_a_cap_is_compared_exactly_with_no_rounding():
+    """A principal's share of a cap is the cap times the share, compared exactly: at a share of 0.29 of 100 places, its
+    29th task is within its share, and its 30th past it, in each half and when a gated task starts.
+
+    Scenario: the cap of unattended tasks at an address and the cap of gated ones are each 100, and a principal's
+    share of each is 0.29 (§6.7; §6.2, "Which side of a line": a part of a line is its number times the part, with no
+    rounding). ana sends bo 59 tasks; then she cancels her first, and the courier passes.
+
+    Expected behavior:
+    - her first 29 tasks are not gated, and her 30th is gated `share`;
+    - her 58th is gated, and her 59th is refused `share`;
+    - once she cancels her first, the courier starts her 30th, and her 31st still waits.
+    """
+    w = space(unattended_cap=100, gated_cap=100, share=0.29)
+    sent = []
+    for n in range(58):
+        w, t = T.send(w, "ana", ANA, BO, "task %d" % n)
+        sent.append(t)
+    assert [w.tasks[t]["gated"] for t in sent[28:30]] == [None, "share"]
+    assert w.tasks[sent[57]]["gated"] == "share"
+    assert code(T.send, w, "ana", ANA, BO, "one past the gated share") == "share"
+    w = H.courier(T.cancel(w, "ana", sent[0]))
+    assert [w.tasks[t]["gated"] for t in sent[29:31]] == [None, "share"]
+
+
+def test_a_share_of_0_fills_none_of_the_cap():
+    """A share of 0 is a share: a principal's sends fill none of the cap, so its first task is gated.
+
+    Scenario: the cap of unattended tasks at an address is 10 and a principal's share of it is 0 (§6.7: a principal's
+    share of a cap is the part of it that its sends may fill). ana sends bo a task; then, with a cap of gated tasks of
+    10 as well, she sends him another.
+
+    Expected behavior:
+    - her first task is gated `share`, as a wake is deferred `share` under a wake share of 0;
+    - her second is refused `share`: past her share of the gated cap too.
+    """
+    w = space(unattended_cap=10, share=0)
+    w, t = T.send(w, "ana", ANA, BO, "one, under a share of none")
+    assert w.tasks[t]["gated"] == "share"
+    w = set_lines(w, {"gated_cap": 10})
+    assert code(T.send, w, "ana", ANA, BO, "two, under a share of none of each cap") == "share"
+
+
+def test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes():
+    """A task held at a share of 0 never starts: however much room its address has, its principal's share has none.
+
+    Scenario: the cap of unattended tasks at an address is 10 and a principal's share of it is 0 (§6.7). ana sends bo a
+    task, and the courier passes (§8.2: a gated task starts at a pass when its address and its share have room).
+
+    Expected behavior:
+    - her task is gated `share`, and is still gated `share` once the courier has passed.
+    """
+    w = space(unattended_cap=10, share=0)
+    w, t = T.send(w, "ana", ANA, BO, "one, under a share of none")
+    w = H.courier(w)
+    assert w.tasks[t]["gated"] == "share" and check(w) == []
+
+
 def test_a_send_about_a_closed_task_opens_a_task_and_is_counted():
     w = space(unattended_cap=1)
     w, t = T.send(w, "ana", ANA, BO, "one")

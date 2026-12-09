@@ -211,6 +211,27 @@
   }
  },
  {
+  "test": "tests/test_budgets.py::test_a_draw_of_exactly_what_a_budget_has_left_is_admitted",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_draw_of_exactly_what_a_budget_has_left_is_admitted": 10
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_gated_send_holds_a_sum_past_a_floats_digits_exactly_and_its_parent_keeps_what_it_had_left",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_gated_send_holds_a_sum_past_a_floats_digits_exactly_and_its_parent_keeps_what_it_had_left": 9
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_gated_send_holds_its_sum_exactly_and_its_copies_carry_it_at_the_pass",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_gated_send_holds_its_sum_exactly_and_its_copies_carry_it_at_the_pass": 9
+  }
+ },
+ {
   "test": "tests/test_budgets.py::test_a_gated_send_still_waiting_under_an_ended_task_stays_allotted_above_it",
   "status": "recorded",
   "vectors": {
@@ -295,6 +316,20 @@
   }
  },
  {
+  "test": "tests/test_budgets.py::test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted[plan]",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted_plan_": 10
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted[selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted_selection_": 10
+  }
+ },
+ {
   "test": "tests/test_budgets.py::test_a_selection_past_what_is_left_is_refused_whole_and_opens_no_task",
   "status": "recorded",
   "vectors": {
@@ -334,6 +369,13 @@
   "status": "recorded",
   "vectors": {
    "test_budgets__test_a_send_outside_any_budgeted_task_may_carry_any_budget_with_nothing_declared": 8
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_send_whose_sum_is_exactly_what_is_left_is_admitted_whole",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_send_whose_sum_is_exactly_what_is_left_is_admitted_whole": 8
   }
  },
  {
@@ -416,6 +458,13 @@
   "status": "recorded",
   "vectors": {
    "test_budgets__test_at_the_pass_the_task_carries_the_budget_drawn_at_admission": 14
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_costs_that_reach_a_budget_exactly_record_no_overrun",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_costs_that_reach_a_budget_exactly_record_no_overrun": 9
   }
  },
  {
@@ -882,10 +931,31 @@
   "reason": "sets `rate_selection` to `once`, a form the text does not take"
  },
  {
+  "test": "tests/test_default_guards.py::test_a_share_of_0_fills_none_of_the_cap",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_share_of_0_fills_none_of_the_cap": 10
+  }
+ },
+ {
+  "test": "tests/test_default_guards.py::test_a_share_of_a_cap_is_compared_exactly_with_no_rounding",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_share_of_a_cap_is_compared_exactly_with_no_rounding": 68
+  }
+ },
+ {
   "test": "tests/test_default_guards.py::test_a_task_held_at_a_full_share_holds_back_no_later_task_of_another_principal",
   "status": "recorded",
   "vectors": {
    "test_default_guards__test_a_task_held_at_a_full_share_holds_back_no_later_task_of_another_principal": 14
+  }
+ },
+ {
+  "test": "tests/test_default_guards.py::test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes": 9
   }
  },
  {
@@ -8373,6 +8443,13 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding": 22
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_wake_answered_ok_is_not_called_again",
   "status": "recorded",
   "vectors": {
@@ -8394,6 +8471,27 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole": 12
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole": 22
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_wake_share_of_0_fills_none_of_the_wakes",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_share_of_0_fills_none_of_the_wakes": 7
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_wake_whose_card_price_passes_the_line_for_a_send_is_deferred_and_the_message_kept",
   "status": "recorded",
   "vectors": {
@@ -8402,6 +8500,13 @@
   "left_out": [
    "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
   ]
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted": 11
+  }
  },
  {
   "test": "tests/test_wakes.py::test_after_an_interruption_a_wakes_unanswered_call_is_retried_in_its_fold_started_again",
@@ -8447,6 +8552,13 @@
   "left_out": [
    "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
   ]
+ },
+ {
+  "test": "tests/test_wakes.py::test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted": 14
+  }
  },
  {
   "test": "tests/test_wakes.py::test_with_nothing_set_a_notice_wakes_its_subscriber",

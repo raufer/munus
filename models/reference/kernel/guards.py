@@ -12,6 +12,8 @@ of its opening when its address and each share it counts against have room. An a
 None of these lines holds until it is set: `default_guards` sets the grammar's defaults. A model test sets what it
 needs, so that the rest of the suite keeps the behaviour it was written for.
 """
+from fractions import Fraction
+
 from .world import PLANE, OWNER
 
 HOUR, DAY = 3600, 86400
@@ -77,7 +79,28 @@ def count(w, record):
         w.__dict__.setdefault("sent", []).append(record)
 
 
+# ---- a number compared exactly ----
+def exact(x):
+    """A share or an amount, read as the decimal it is written as, so that it is compared as it is, with no rounding
+    (§6.2, "Which side of a line"; §1.5, money "in a currency"): 0.1 is a tenth, where a float is just above it. The
+    one reader of a share and of an amount."""
+    return Fraction(str(x))
+
+
+def shown(q):
+    """An exact number as it is read: whole, or else the float nearest it. Only a reading: past a float's 17
+    significant digits it is not the number, so state keeps the exact number and shows it here."""
+    return int(q) if q.denominator == 1 else float(q)
+
+
 # ---- the cap on open tasks, and each principal's share of it ----
+def portion(cap, share):
+    """A principal's part of a cap: the cap times its share, exactly (§6.2, "Which side of a line": with no rounding).
+    A share is read as the decimal it is written as, so 0.29 of 100 is 29, where a float's product is just below it.
+    A share of 0 is a share: its sends fill none of the cap (§6.7)."""
+    return exact(cap) * exact(share)
+
+
 def units_of(t):
     """The units a task counts against until it ends: the one its opening act was counted as, and, under a grant, its
     grantor as herself (§6.7, §10)."""
@@ -110,7 +133,7 @@ def place(w, unit, addresses, for_=()):
         why = None
         if ucap is not None and u + 1 > ucap:
             why = "cap"
-        elif ucap is not None and share and mine + 1 > ucap * share:
+        elif ucap is not None and share is not None and mine + 1 > portion(ucap, share):
             why = "share"
         if why is None:
             for k in [("u", to)] + [("u", to, x) for x in units]:
@@ -120,8 +143,8 @@ def place(w, unit, addresses, for_=()):
         g = gated(w, to) + added.get(("g", to), 0)
         if gcap is not None and g + 1 > gcap:
             return None, "cap", None
-        full = [x for x in units if gcap is not None and share
-                and gated(w, to, x) + added.get(("g", to, x), 0) + 1 > gcap * share]   # whose gated share is full
+        full = [x for x in units if gcap is not None and share is not None
+                and gated(w, to, x) + added.get(("g", to, x), 0) + 1 > portion(gcap, share)]   # whose gated share is full
         if full:
             return None, "share", full[0]
         for k in [("g", to)] + [("g", to, x) for x in units]:
@@ -140,7 +163,8 @@ def start_gated(w):
         t = w.tasks[tid]
         if ucap is not None and unattended(w, t["to"]) + 1 > ucap:
             continue
-        if ucap is not None and share and any(unattended(w, t["to"], x) + 1 > ucap * share for x in units_of(t)):
+        if ucap is not None and share is not None and any(unattended(w, t["to"], x) + 1 > portion(ucap, share)
+                                                          for x in units_of(t)):
             continue
         t["gated"] = None
         w.entry(PLANE, ("pass", tid))
