@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
+use crate::admit::task::covered;
 use crate::parties::acting;
 use crate::parties::capacity::InCapacity;
 use crate::saying::custody;
@@ -54,7 +55,8 @@ pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a release in a
-/// capacity, of a hold that does not exist, and of a hold or by a chain past its due time.
+/// capacity, made as a seat whose role's seats are no longer its keys, of a hold that does not
+/// exist, and of a hold or by a chain past its due time.
 pub fn release(
     made: &Made,
     release: &Release,
@@ -66,7 +68,8 @@ pub fn release(
         return Ok(refused("not_holder", None));
     };
     let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-    let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
+    let role = round.need::<kind::Role>(seat.role.clone())?;
+    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
         return Ok(refused("not_holder", None));
     };
     let chain = Some((seat, attending.registration()));
@@ -159,7 +162,8 @@ fn named<'r>(
 }
 
 /// Holds that nothing has fallen due on the hold `id` an act would end, nor on the registration
-/// by which its author attends the seat it acts as (§8.1, step 4).
+/// by which its author attends the seat it acts as, each whose role is declared, brought up to
+/// date by `covered::brought` (§8.1, step 4).
 ///
 /// # Errors
 ///
@@ -172,19 +176,22 @@ fn current(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(), Stop> {
-    let mut fallen = due::Fallen::default();
+    let mut lives: Vec<&Live> = Vec::new();
     if let Some((seat, registration)) = chain
-        && let Some(acting) = round.need::<kind::Role>(seat.role.clone())?
+        && round.need::<kind::Role>(seat.role.clone())?.is_some()
     {
-        let registration = [Hold::Live(registration.clone())];
-        fallen = due::fallen(acting, &registration, fallen, at, now, round)?;
+        lives.push(registration);
     }
-    if let Some(found) = round.need::<kind::Hold>(id.clone())? {
-        let (_, covered) = read::held(found);
-        if let Some(role) = round.need::<kind::Role>(region::of(covered).1.clone())? {
-            fallen = due::fallen(role, core::slice::from_ref(found), fallen, at, now, round)?;
-        }
+    if let Some(Hold::Live(found)) = round.need::<kind::Hold>(id.clone())?
+        && round
+            .need::<kind::Role>(region::of(&found.region).1.clone())?
+            .is_some()
+        && !lives.iter().any(|live| live.id == found.id)
+    {
+        lives.push(found);
     }
+    lives.sort_by_key(|live| due::taken(live));
+    let fallen = covered::brought(&lives, due::Fallen::default(), at, now, round)?;
     if fallen.due.is_empty() {
         Ok(())
     } else {

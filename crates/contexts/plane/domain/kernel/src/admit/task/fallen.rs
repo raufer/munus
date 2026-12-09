@@ -3,19 +3,19 @@
 //! decided (§8.1, step 4): its author's registration, then the task, its end at its deadline
 //! after the ends of holds, as §8.2 orders them (§5), or, for a copy under a line, its set's.
 
-use crate::admit::due::{self, Fallen};
-use crate::admit::task::{Order, closing, ended, set};
+use crate::admit::due::Fallen;
+use crate::admit::task::{Order, closing, covered, ended, set};
 use crate::parties::acting::Attending;
 use crate::saying::joined::{self, Clock};
 use crate::saying::task;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Fact, Id, Outcome, Time};
-use crate::shape::seats::Hold;
 use crate::shape::task::{Ending, Task};
 use crate::time::deadline;
 
 /// Returns what fell due by `now` on the registration by which an act's author attends the seat it
-/// acts as, the first of its chain (§8.1, step 4), its entries taking the places after `at`.
+/// acts as, the first of its chain, by `covered::brought` (§8.1, step 4), its entries taking the
+/// places after `at`.
 ///
 /// # Errors
 ///
@@ -27,13 +27,21 @@ pub fn chained(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    let Some(role) = round.need::<kind::Role>(attending.seat().role.clone())? else {
+    if round
+        .need::<kind::Role>(attending.seat().role.clone())?
+        .is_none()
+    {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));
-    };
-    let registration = [Hold::Live(attending.registration().clone())];
-    due::fallen(role, &registration, Fallen::default(), at, now, round)
+    }
+    covered::brought(
+        &[attending.registration()],
+        Fallen::default(),
+        at,
+        now,
+        round,
+    )
 }
 
 /// Returns the task `id` as what fell due on the act's way leaves it, or as the store answers it.

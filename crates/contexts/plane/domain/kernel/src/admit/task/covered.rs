@@ -5,7 +5,9 @@
 //! way may have made it due, until none is left to end, so that one past its lease or term holds
 //! nothing, whatever the others give; the seat is held while any survives. [`brought`] is the one
 //! way any holds are brought up to date until none is left, an act's and the courier's alike, in
-//! the one order of [`due::taken`].
+//! the one order of [`due::taken`]: a take's chain and the holds of its place together, a send's
+//! chain in the capacity it names, the holds that sight or a task rests on, the registration of an
+//! act that names no more, and what a release or a revoke must find has not fallen due.
 
 use alloc::vec::Vec;
 
