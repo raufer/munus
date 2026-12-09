@@ -243,6 +243,79 @@ def test_a_term_added_by_an_amendment_ends_a_live_hold_at_the_courier():
     assert w.bindings[c2]["live"]
     assert w.bindings == after.bindings and check(w) == []
 
+# ---- the courier brings the ends of holds until none is left, before the deadlines of tasks (§8.2, step 1) ----
+QUIN, RAE, UMA, PIA = ("agent", "quin"), ("agent", "rae"), ("agent", "uma"), ("agent", "pia")
+FRONT, BOT = ("desk", "front"), ("bot", "q")
+
+
+def a_presence_binding_older_than_its_seats_registration(deadline=None):
+    """pia, quin, rae and uma each attend their own agent's seat. `desk`'s lease is broken by presence, with no
+    silence, with two places; `bot`, a role whose seats are its keys, holds for a term of 50, with two places. quin
+    takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a task, with the deadline given, and where it has
+    one quin, as `bot/q`, takes it under that binding. At 60, his registration run out, quin takes `bot/q` again,
+    until 110, after the binding; nobody else attends `bot/q`. Returns the space at 115, with that registration, the
+    binding and the task."""
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "desk", eligible="any", by_presence=True, places=2)
+    w = S.rule(w, "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, binding = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, task = S.send(w, "pia", PIA, FRONT, "for the desk", **({"deadline": deadline} if deadline else {}))
+    if deadline:
+        w, _ = S.take(w, "quin", task, as_seat=BOT, task=True)
+    w, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    return S.tick(w, 55), registration, binding, task
+
+
+def passed(w):
+    """The courier's pass over `w`: the space after it, and each entry it recorded, its words and when it was due."""
+    after = S.courier(w)
+    return after, [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]]
+
+
+def test_the_courier_records_in_one_pass_the_lapse_that_a_registrations_end_makes_due():
+    """The courier's step 1 goes on until no end is left: the end of a registration leaves its seat unattended, and a
+    binding that seat holds, whose lease presence breaks, lapses in the same pass, though the binding was taken first
+    and was looked at while the registration stood.
+
+    Scenario: as `a_presence_binding_older_than_its_seats_registration`, with no task taken. At 115 the courier passes,
+    and again at once (§3.2: for a binding, presence is that some principal attends the seat that holds it; §8.2, step
+    1: in the order of the takes, until none is left; level-triggered).
+
+    Expected behavior:
+    - the first pass records the end of quin's registration, `expired` due at 110, then of the binding, `lapsed` due at
+      115, and nothing else;
+    - the second pass records nothing.
+    """
+    w, registration, binding, _ = a_presence_binding_older_than_its_seats_registration()
+    w, first = passed(w)
+    _, second = passed(w)
+    assert first == [(("end", registration, "expired"), 110), (("end", binding, "lapsed"), 115)]
+    assert second == []
+
+
+def test_a_binding_that_a_registrations_end_lapses_at_the_courier_returns_its_task_before_the_task_expires():
+    """The ends of holds come before the deadlines of tasks, the ends that one end makes due among them: a binding
+    that lapses at the courier once its seat's registration has ended returns the task taken under it to its seat
+    before the task's deadline ends it.
+
+    Scenario: as `a_presence_binding_older_than_its_seats_registration`, the task's deadline at 112, and quin, as
+    `bot/q`, taking it at 0 under the binding. At 115 the courier passes (§3.3, rule 5: a hold's end returns what was
+    in hand to its seat; §8.2: the ends of holds, step 1, until none is left, then the deadlines of tasks, step 4; "a
+    registration that lapses as its task's deadline passes returns the task to its seat before the task expires").
+
+    Expected behavior:
+    - the pass records the end of quin's registration, `expired` due at 110, then of the binding, `lapsed` due at 115,
+      then of the task, `expired` due at 112, and nothing else;
+    - the binding's end returned the task to its seat: its custody under the binding ended `returned`.
+    """
+    w, registration, binding, task = a_presence_binding_older_than_its_seats_registration(deadline=112)
+    w, entries = passed(w)
+    assert entries == [(("end", registration, "expired"), 110), (("end", binding, "lapsed"), 115),
+                       (("end", task, "expired"), 112)]
+    assert [(c["binding"], c["outcome"]) for c in w.tasks[task]["custody"]] == [(binding, "returned")]
+
+
 # ---- a change to a role revokes nobody; where `places` shrinks, takes are refused until the count is within it (§3.3) ----
 def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_the_count_is_within_it():
     w = fleet()
@@ -511,6 +584,103 @@ def test_a_presence_lease_whose_seat_was_left_ends_at_its_silence_before_its_ter
     w, _ = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
     read = S.read(w, {"hold": b})
     assert (read["ended"], read["ended_at"]) == ("lapsed", 150)
+
+
+# ---- a seat is attended by each principal that attends it, by a region of its role too, and by no seat (§3.2) ----
+def a_binding_of_a_seat_another_holds(how, again):
+    """pia, quin, rae and uma each attend their own agent's seat. `crew`, a role whose seats are its keys, holds for a
+    term of 50, with three places; `desk`'s lease is broken by presence, with no silence, with two places. quin takes
+    his seat of `crew` and, as it, `desk/front`; pia sends `desk/front` a task, and a selection of `desk/front` and
+    `agent/rae` under the line `one`. Another party holds quin's seat beside him, as `how` says:
+    - `a region`: `crew` matches by prefix, quin's seat is `crew/x/y`, and rae takes the region `crew/x`, which covers
+      it;
+    - `a seat`: quin's seat is `crew/x`; the owner amends `crew` to a role whose seats parties hold, uma takes `crew/x`
+      as `agent/uma`, and the owner amends `crew` back.
+    Unless `again`, the other hold is taken at 30, and the space returned at 60, quin's registration run out at 50.
+    Where `again`, quin takes his seat again at 60, until 110, after the binding, the other hold is taken at 70, and
+    the space returned at 115. Returns the space, quin's seat, the registration that ran out, the binding and the facts
+    by name."""
+    region = how == "a region"
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "crew", scope="key", eligible="any", term=50, places=3,
+               **({"match": "prefix"} if region else {}))
+    w = S.rule(w, "owner", "role", "desk", eligible="any", by_presence=True, places=2)
+    seat = ("crew", "x/y") if region else ("crew", "x")
+
+    def other(w):
+        if region:
+            return S.take(w, "rae", "crew", "x")[0]
+        w, _ = S.take(S.rule(w, "owner", "role", "crew", scope=None), "uma", "crew", "x", as_seat=UMA)
+        return S.rule(w, "owner", "role", "crew", scope="key")
+
+    w, registration = S.take(w, "quin", *seat)
+    w, binding = S.take(w, "quin", "desk", "front", as_seat=seat)
+    w, task = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, selection = S.send(w, "pia", PIA, [FRONT, RAE], "either of you", line={"n": 1})
+    if again:
+        w, registration = S.take(S.tick(w, 60), "quin", *seat)
+        w = S.tick(other(S.tick(w, 10)), 45)
+    else:
+        w = S.tick(other(S.tick(w, 30)), 30)
+    return w, seat, registration, binding, dict(task=task, selection=selection)
+
+
+ACTS_AS = {
+    "an assign of the task": lambda w, seat, x: S.assign(w, "quin", x["task"], as_seat=seat),
+    "a message about the task": lambda w, seat, x: S.send(w, "quin", seat, RAE, "re", about=x["task"]),
+    "a message about the selection": lambda w, seat, x: S.send(w, "quin", seat, RAE, "re", about=x["selection"]),
+    "an answer of the selection": lambda w, seat, x: S.answer(w, "quin", x["selection"], as_seat=seat),
+    "a take of the task": lambda w, seat, x: S.take(w, "quin", x["task"], as_seat=seat, task=True),
+    "an answer of the task": lambda w, seat, x: S.answer(w, "quin", x["task"], as_seat=seat),
+    "a completion report of the task": lambda w, seat, x: S.report(w, "quin", x["task"], completion=True,
+                                                                   as_seat=seat),
+}
+AGAIN = {"his first registration": False, "a registration taken again after the binding": True}
+
+
+@pytest.mark.parametrize("again", list(AGAIN))
+@pytest.mark.parametrize("act", list(ACTS_AS))
+def test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends(act, again):
+    """A principal attends a seat by its hold of a region of the seat's role that covers it, and so keeps a binding
+    that the seat holds, whose lease presence breaks, from lapsing, though the region is not exactly the seat.
+
+    Scenario: as `a_binding_of_a_seat_another_holds`, `a region`. At 60, or at 115 where quin took his seat again,
+    quin acts as his seat, his registration run out (§2: a principal attends a seat through a registration of it or
+    of a region of its role that covers it; §3.1; §3.2: for a binding, presence is that some principal attends the
+    seat that holds it; §8.1, step 4). What vary are the act, an `assign` of the task, a message to rae about the task
+    or the selection, an answer of the selection, a take of the task, an answer of it or a completion report on it,
+    and which registration ran out.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, and nothing else: rae attends the seat, and the binding
+      stands.
+    """
+    w, seat, registration, _, made = a_binding_of_a_seat_another_holds("a region", AGAIN[again])
+    due = 110 if AGAIN[again] else 50
+    assert judged(w, lambda: ACTS_AS[act](w, seat, made)) == ("not_holder", [(("end", registration, "expired"), due)])
+
+
+@pytest.mark.parametrize("again", list(AGAIN))
+@pytest.mark.parametrize("act", list(ACTS_AS))
+def test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends(act, again):
+    """A seat attends nothing: a hold of exactly a seat, held by another seat, keeps no binding that the first seat
+    holds from lapsing once no principal attends it, as no principal acts as a seat through a seat it holds.
+
+    Scenario: as `a_binding_of_a_seat_another_holds`, `a seat`. At 60, or at 115 where quin took his seat again, quin
+    acts as his seat, his registration run out (§2; §3.2: for a binding, presence is that some principal attends the
+    seat that holds it, and its lease with no silence lapses when it is looked at; §8.1, step 4: until none is left).
+    What vary are the act, as in the test before, and which registration ran out.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, then of the binding, `lapsed` at the act's time, and
+      nothing else: uma's seat holds quin's seat, and nobody attends it.
+    """
+    w, seat, registration, binding, made = a_binding_of_a_seat_another_holds("a seat", AGAIN[again])
+    due, now = (110, 115) if AGAIN[again] else (50, 60)
+    assert judged(w, lambda: ACTS_AS[act](w, seat, made)) == ("not_holder", [(("end", registration, "expired"), due),
+                                                                            (("end", binding, "lapsed"), now)])
 
 
 def agents(*principals, places=1):
@@ -1017,6 +1187,39 @@ def test_an_act_records_what_is_due_on_the_fact_it_names_before_it_is_judged(act
     made, expected = NAMED[act]
     w, act_on = made()
     assert judged(w, act_on) == expected
+
+
+@pytest.mark.parametrize("desk", ["a term of 100", "a lease presence breaks"])
+def test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_order_of_their_takes(desk):
+    """A send in the capacity of a binding records the ends of its chain in the order of the takes that began them,
+    and until none is left: a binding taken before its seat's registration ends first where it ran out first, and
+    after it where the registration's end lapses it.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat; `bot`, a role whose seats are its keys, holds
+    for a term of 50, with two places, and `desk`, with two places, for a term of 100, or with a lease presence breaks,
+    with no silence. quin takes `bot/q`, and as it `desk/front`; at 60, his registration run out, quin takes `bot/q`
+    again, until 110. At 115, as `bot/q`, quin sends rae a message in the capacity of that binding (§2: a chain of
+    holds, each link live; §3.2; §8.1, step 4: the ends of holds in the order of the takes, until none is left). What
+    varies is `desk`.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - under a term, it records the binding's end, `expired` due at 100, then the registration's, `expired` due at 110;
+    - under a lease presence breaks, the registration's end, `expired` due at 110, then the binding's, `lapsed` due at
+      115.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    lease = dict(term=100) if desk == "a term of 100" else dict(by_presence=True)
+    w = S.rule(w, "owner", "role", "desk", eligible="any", places=2, **lease)
+    w = S.rule(w, "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, binding = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    w = S.tick(w, 55)
+    ends = ([(("end", binding, "expired"), 100), (("end", registration, "expired"), 110)] if "term" in desk
+            else [(("end", registration, "expired"), 110), (("end", binding, "lapsed"), 115)])
+    assert judged(w, lambda: S.send(w, "quin", BOT, RAE, "in the desk's name", capacity=binding)) == ("not_holder",
+                                                                                                      ends)
 
 
 def a_turn_that_showed_a_task_due_at_120():
