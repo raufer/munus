@@ -239,6 +239,41 @@ fn a_pass_another_writer_s_pass_beat_decides_again_and_records_nothing_twice() {
     assert_eq!(ends, 1);
 }
 
+/// A pass whose head another writer's pass moved before any one of its reads, those its decision
+/// rests on and those its step's keys make alike, commits against no head but the one its first
+/// read pinned: it decides again, finds what the other recorded, and records nothing twice.
+///
+/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; the courier passes at 6, in one
+/// space for each of the four reads the pass makes, with another machine's pass on the same store
+/// armed to come in before that read, the first included (§8.2; §9, clause 3).
+///
+/// Expected behavior:
+/// - in each, the pass is quiet;
+/// - in each, the ledger holds the `end` of `task-1` once, the other's.
+#[test]
+fn a_pass_another_writer_s_pass_beat_before_any_of_its_reads_records_nothing_twice() {
+    let came: Vec<(Result<Pass, Failed>, usize)> = (0..4)
+        .map(|read| {
+            let world = sent(&format!("pass-beaten-at-{read}"), declare());
+            let other = world.another();
+            world.machine.store().arm(Point::Read(read), move || {
+                assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
+            });
+            world.at(6);
+            let came = world.react();
+            let ends = (world.ledger().iter())
+                .filter(|entry| entry.id.0.starts_with("end:task-1"))
+                .count();
+            (came, ends)
+        })
+        .collect();
+
+    assert!(
+        (came.iter()).all(|(came, ends)| *came == Ok(Pass::Quiet) && *ends == 1),
+        "{came:?}"
+    );
+}
+
 /// A pass reads nothing between the reads its decision rests on and its commit, so its commit
 /// holds the head those reads were made at, and a writer that comes in after them moves it.
 ///
