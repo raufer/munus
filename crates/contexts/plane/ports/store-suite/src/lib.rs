@@ -39,6 +39,10 @@
 //! [`kills`] holds durability through a child process that each store's tests start and end,
 //! by [`kills::Ends`].
 //!
+//! [`census`] reads the text of a module of a store's tests that runs each clause of a group
+//! alone, a test of its own so that each is timed alone, and says each member that has no test
+//! there in the one form.
+//!
 //! What the suite does not hold yet: that an entry's time is not after the store's own; how a signal's due time
 //! and a fact's combine for one thing, which is not settled; that no revision issued before a
 //! restore is issued again, which is the plane's; a copy beside a writer that a store tears
@@ -49,6 +53,7 @@
 pub mod anchor;
 pub mod beside;
 mod calls;
+pub mod census;
 pub mod courier;
 mod factory;
 mod faults;
