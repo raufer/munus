@@ -931,6 +931,13 @@
   }
  },
  {
+  "test": "tests/test_default_guards.py::test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes": 9
+  }
+ },
+ {
   "test": "tests/test_default_guards.py::test_an_ask_counts_once_for_each_member_against_the_burst",
   "status": "recorded",
   "vectors": {

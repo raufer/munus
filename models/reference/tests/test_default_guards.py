@@ -291,6 +291,21 @@ def test_a_share_of_0_fills_none_of_the_cap():
     assert code(T.send, w, "ana", ANA, BO, "two, under a share of none of each cap") == "share"
 
 
+def test_a_task_held_at_a_share_of_0_stays_held_when_the_courier_passes():
+    """A task held at a share of 0 never starts: however much room its address has, its principal's share has none.
+
+    Scenario: the cap of unattended tasks at an address is 10 and a principal's share of it is 0 (§6.7). ana sends bo a
+    task, and the courier passes (§8.2: a gated task starts at a pass when its address and its share have room).
+
+    Expected behavior:
+    - her task is gated `share`, and is still gated `share` once the courier has passed.
+    """
+    w = space(unattended_cap=10, share=0)
+    w, t = T.send(w, "ana", ANA, BO, "one, under a share of none")
+    w = H.courier(w)
+    assert w.tasks[t]["gated"] == "share" and check(w) == []
+
+
 def test_a_send_about_a_closed_task_opens_a_task_and_is_counted():
     w = space(unattended_cap=1)
     w, t = T.send(w, "ana", ANA, BO, "one")
