@@ -102,7 +102,10 @@ def _check_synopsis(w, form, synopsis):
             w.refuse("synopsis_malformed", part=part, form=shape)
 
 
-def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, **kw):
+def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, clause=None, **kw):
+    """A send of a declared kind (§6.6): its fields as its epoch requires, then the send, which a judged clause covers
+    as it covers any send (§6.4, whatever its form). Its task is stamped when it opens, at once or, where it waits at a
+    gate, at its pass (§5), and always with the epoch of its admission (§9, clause 5)."""
     w = w.clone()
     n = _n(w)
     if kind not in n["kinds"]:
@@ -111,13 +114,28 @@ def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, *
     missing = required_at(w, kind, n["epoch"]) - set(fields)
     if missing:
         w.refuse("field_required", fields=sorted(missing), epoch=n["epoch"])
-    w, ref = _send(w, principal, as_seat, to, content, **kw)
-    w.tasks[ref].update(kind=kind, fields=dict(fields), epoch=_n(w)["epoch"])     # as owed, stamped when it opens
-    if w.tasks[ref].get("message") in w.messages:
-        w.messages[w.tasks[ref]["message"]]["kind"] = kind        # §13: a message of a declared kind reads its name
-    if synopsis is not None and w.tasks[ref].get("message") in w.messages:
-        w.messages[w.tasks[ref]["message"]]["synopsis"] = dict(synopsis)       # content: it stays with the message
+    if clause is not None:
+        from .judged import send as judged_send
+        w, ref = judged_send(w, principal, as_seat, to, content, clause, **kw)
+    else:
+        w, ref = _send(w, principal, as_seat, to, content, **kw)
+    declared = dict(kind=kind, fields=dict(fields), synopsis=synopsis, epoch=n["epoch"])   # §9 clause 5: at admission
+    if ref in w.gated:
+        w.gated[ref]["declared_kind"] = declared      # §5: it waits; what it opens takes the kind at its pass
+    else:
+        stamp(w, ref, declared)
     return w, ref
+
+
+def stamp(w, tid, declared):
+    """A task of a declared kind, stamped when it opens with the epoch in force at its send's admission, the epoch it
+    is decided under (§6.6: acts made earlier are decided under their own epoch; §9 clause 5), though a send that
+    waited opens it at its pass; its message reads the kind's name, and keeps the synopsis with its content (§13)."""
+    w.tasks[tid].update(kind=declared["kind"], fields=dict(declared["fields"]), epoch=declared["epoch"])
+    if w.tasks[tid].get("message") in w.messages:
+        w.messages[w.tasks[tid]["message"]]["kind"] = declared["kind"]
+        if declared["synopsis"] is not None:
+            w.messages[w.tasks[tid]["message"]]["synopsis"] = dict(declared["synopsis"])
 
 
 def valid(w, tid):

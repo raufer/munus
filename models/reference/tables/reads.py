@@ -104,7 +104,7 @@ HOLDS = {
                          "`deferred`, with its reason as `why`; for a gated send that asked one, the gated act's reads "
                          "`{decision: at the pass, why: none}`, and the task or set its pass opened carries the "
                          "decision made at the pass, with its `why`",
-    ("grant", "live"): "true until it is revoked or its grantor's power ends",
+    ("grant", "live"): "true until it is revoked or its source ends",
 }
 LISTS = {
     "head": "a list of `{word, fact}`, one for each thing served to the seat, in the order served; the words are those "
