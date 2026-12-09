@@ -13,12 +13,13 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::entry::{admitted, missed, refused, stating};
+use crate::admit::nearest::nearest;
 use crate::admit::owed::{self, set::Named, set::Sight};
 use crate::admit::send::ask::guarded;
 use crate::ledger::order::next;
 use crate::parties::capacity::InCapacity;
 use crate::rules::messages::{self, Sent};
-use crate::saying::ask::{self, Addition};
+use crate::saying::ask::{self, Addition, Member};
 use crate::saying::selection;
 use crate::saying::set as owing;
 use crate::shape::act::Act;
@@ -35,6 +36,43 @@ pub fn reads(made: &Made, addition: &Addition, principal: &Principal, round: &mu
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask));
 }
 
+/// Names the reads of an addition's lookups, as [`lookups`] makes them: the role of each member
+/// that is a seat, and every role's name where one of them is not declared.
+pub fn looked_up(addition: &Addition, round: &mut Round<'_>) {
+    for member in &addition.members {
+        let role = match member {
+            Member::Seat(seat) => round.read::<kind::Role>(seat.role.clone()),
+            Member::Name(_) => continue,
+        };
+        if let Some(None) = role {
+            round.read::<kind::Roles>(());
+        }
+    }
+}
+
+/// Returns the refusal of an addition's lookups, where one refuses it, in the reference model's
+/// order, which makes them before whose the ask is (§6.6, §8.1): each member in turn, one that is
+/// no seat `undeclared` with no nearest value, and a seat whose role is not declared `undeclared`
+/// with the nearest declared roles. The scope's owner's addition made as no seat makes them
+/// (`owed::owner`).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where a role it looks up is not known.
+pub fn lookups(addition: &Addition, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
+    for member in &addition.members {
+        let seat = match member {
+            Member::Seat(seat) => seat,
+            Member::Name(_) => return Ok(Some(missed("undeclared", Vec::new()))),
+        };
+        if round.need::<kind::Role>(seat.role.clone())?.is_none() {
+            let roles = round.need::<kind::Roles>(())?;
+            return Ok(Some(missed("undeclared", nearest(&seat.role, roles))));
+        }
+    }
+    Ok(None)
+}
+
 /// Makes an addition's checks and returns its verdict (§4.7, §8.1): the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration, and the set's close at its deadline
 /// where that has come (step 4), an author whose registration ended on the way refused
@@ -42,6 +80,9 @@ pub fn reads(made: &Made, addition: &Addition, principal: &Principal, round: &mu
 /// that is no seat, `undeclared` with no nearest value; a seat it adds twice, `selection_repeats`;
 /// the guards on messages in force; and else its entry, stating `add` and naming the set, which
 /// appends its members to the expected set in their order.
+///
+/// One made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's
+/// rule.
 ///
 /// # Errors
 ///

@@ -11,10 +11,11 @@
 //! what falls due on the holds an act names in `due`; what every act on a task shares in `task`,
 //! what falls due on its way among it,
 //! a task's end at its deadline after the ends of holds; the acts of a task's holder in
-//! `custody`; its sender's and a redrive in `owed`, where a cancel made as no seat, whatever it
-//! names, is the scope's owner's to decide, in `owed::owner`; `attend`; and a cost's record in
-//! `cost`. Each clause it calls lives in its section's folder. Where a lookup misses, [`nearest`]
-//! picks the nearest of the values that the section gives as valid.
+//! `custody`; its sender's and a redrive in `owed`; `attend`; and a cost's record in `cost`. An
+//! act made as no seat of the party a thing is owed to, of a task's holder, or on an ask, whatever
+//! it names, is the scope's owner's to decide, in `owed::owner`, in both halves. Each clause it
+//! calls lives in its section's folder. Where a lookup misses, [`nearest`] picks the nearest of the
+//! values that the section gives as valid.
 //!
 //! A signal has a decider of its own, a file each, whose `Happened` is the signal as the section
 //! that builds it makes it and whose output is a `Heard`: [`beat`] for a heartbeat, [`pull`] for
@@ -63,6 +64,10 @@ impl Decider for Admit {
         // else, so that the id decides before anything is read for the rest.
         let key = (principal.clone(), made.seat.clone(), made.id.clone());
         if round.read::<kind::Entry>(key).is_none() {
+            return;
+        }
+        if let Some(act) = owed::owner::Seatless::of(made) {
+            owed::owner::reads(made, act, round);
             return;
         }
         match &made.stated {
@@ -115,6 +120,9 @@ impl Decider for Admit {
 
     fn checks(made: &Made, now: Time, round: &mut Round<'_>) -> Result<Verdict, Stop> {
         let principal = shared(made, round)?;
+        if let Some(act) = owed::owner::Seatless::of(made) {
+            return owed::owner::checks(made, act, principal, round);
+        }
         match &made.stated {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
@@ -159,9 +167,6 @@ impl Decider for Admit {
                 round,
                 |on, order, round| custody::endings::refuse(made, stated, on, order, now, round),
             ),
-            Stated::Cancel(canceling) if made.seat.is_none() => {
-                owed::owner::cancel(made, canceling, principal, round)
-            }
             Stated::Cancel(Canceling::Task(id)) => owed::cancel(made, id, principal, now, round),
             Stated::Cancel(Canceling::Message(id)) => {
                 owed::root::cancel(made, id, principal, now, round)

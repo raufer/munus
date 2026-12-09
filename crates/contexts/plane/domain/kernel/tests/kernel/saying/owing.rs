@@ -5,6 +5,7 @@
 
 mod owner;
 mod root;
+mod seatless;
 
 use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
