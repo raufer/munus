@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's loop through the machines of two spaces on one store (§8.2): one pass over each
-//! space the due list names, safe to make twice; a space whose pass stops, alone, and never ahead
-//! of the others under a limit; a call read on from where the last stopped; and a pass whose
-//! commit's answer is lost, or whose head another writer moved, which records nothing twice. The
-//! clock is the test's own.
+//! space the due list names, safe to make twice, and once a call though its items stand on two
+//! pages; a space whose pass stops, alone, and never ahead of the others under a limit; a call
+//! read on from where the last stopped; a store whose list does not read on, which ends the call
+//! as a fault; and a pass whose commit's answer is lost, or whose head another writer moved,
+//! which records nothing twice. The clock is the test's own.
 
 use kernel::acts::{Stated, Taking};
 use kernel::seats::take::Take;
@@ -41,6 +42,16 @@ fn by(mut stated: Stated, deadline: u64) -> Stated {
 /// ana each took its seat, and ana sent bo `status?`: in `work` with a deadline of 5, and in
 /// `play` with a deadline of 8, its role's holds ending after `term` where one is given; all at 0.
 fn two(name: &str, term: Option<u64>) -> (World, Machine<Store, Shared>) {
+    two_at(name, term, 5, 8)
+}
+
+/// The two spaces of [`two`], `work`'s task due at `work_by` and `play`'s at `play_by`.
+fn two_at(
+    name: &str,
+    term: Option<u64>,
+    work_by: u64,
+    play_by: u64,
+) -> (World, Machine<Store, Shared>) {
     let mut world = World::new(name, lines());
     let play = world.serving(PLAY);
     for (who, seat, stated) in [
@@ -50,7 +61,7 @@ fn two(name: &str, term: Option<u64>) -> (World, Machine<Store, Shared>) {
         (
             "ana",
             Some(agent("ana")),
-            by(send(agent("bo"), "status?"), 5),
+            by(send(agent("bo"), "status?"), work_by),
         ),
     ] {
         assert!(matches!(
@@ -65,7 +76,7 @@ fn two(name: &str, term: Option<u64>) -> (World, Machine<Store, Shared>) {
         (
             "ana",
             Some(played("ana")),
-            by(send(played("bo"), "status?"), 8),
+            by(send(played("bo"), "status?"), play_by),
         ),
     ] {
         let came = world.act_in(&play, PLAY, who, seat, stated);
@@ -246,18 +257,70 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
     let mut from: Option<Due> = None;
     let mut seen = Vec::new();
     for _ in 0..3 {
-        let passes = (world.courier(&[&world.machine, &play], from.as_ref(), 1)).unwrap();
-        from.clone_from(&passes.more);
-        seen.push((told(&passes), stopped(&passes)));
+        let came = world.courier(&[&world.machine, &play], from.as_ref(), 1);
+        from = (came.as_ref().ok()).and_then(|passes| passes.more.clone());
+        seen.push(came.map(|passes| (told(&passes), stopped(&passes))));
     }
 
     assert_eq!(
         seen,
         [
-            (vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 3))),
-            (vec![pair("work", "landed")], Some(("work".to_owned(), 5))),
-            (vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 8))),
+            Ok((vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 3)))),
+            Ok((vec![pair("work", "landed")], Some(("work".to_owned(), 5)))),
+            Ok((vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 8)))),
         ]
+    );
+}
+
+/// A space whose items stand on two pages of one call is passed once in it: the call reads past
+/// its items on the later page too.
+///
+/// Scenario: as in the stuck-space test, but `play`'s task is due at 8 and `work`'s at 9, so that
+/// the list holds `play`'s two holds at 3, which fill the first page of two, and then `play`'s
+/// task and `work`'s on the second; the loop is called at 10 at most two spaces (§8.2).
+///
+/// Expected behavior:
+/// - `play` stops once, and `work` lands, in the one call; `play` is not passed again at its
+///   task on the second page.
+#[test]
+fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
+    let (world, play) = two_at("pages", Some(3), 9, 8);
+    world.at(10);
+
+    let came = world.courier(&[&world.machine, &play], None, 2);
+
+    assert_eq!(
+        came.map(|passes| told(&passes)),
+        Ok(vec![pair(PLAY, NOT_BUILT), pair("work", "landed")])
+    );
+}
+
+/// A store whose due list does not read on ends the call as a fault naming both items, and never
+/// holds the loop: each item the loop reads must come after the one before it.
+///
+/// Scenario: as in the stuck-space test, `play`'s two holds at 3 filling a page of two; the store
+/// the loop reads gives the list from its start whatever item it is asked after, and answers at
+/// most a fixed number of pages; the loop is called at 10 at most two spaces (§8.2).
+///
+/// Expected behavior:
+/// - the call ends as a fault: the store gave `play`'s first hold after its second, which is not
+///   after it in the list's order; so it ends at the second page, long before the store stops
+///   answering.
+#[test]
+fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
+    let (world, play) = two("unmoved", Some(3));
+    world.at(10);
+    world.machine.store().reads_from_the_start();
+
+    let came = world.courier(&[&world.machine, &play], None, 2);
+
+    assert_eq!(
+        came,
+        Err(Failed::Fault(
+            "the store's due list gave `hold-1` of `play` at 3 after `hold-2` of `play` at 3, \
+             which is not after it in the list's order"
+                .to_owned()
+        ))
     );
 }
 
