@@ -12,14 +12,14 @@
 //! are one entry.
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
-//! seat, in the order of the takes that began them; and step 4, the deadlines of tasks, in the
-//! order of the revisions that made them. Every other reaction that has fallen due stops the
-//! whole pass as not built before anything is decided, so that a pass is never recorded in part:
-//! the end of a hold's source, which the model does not record; a gated act's expiry (step 2); a
-//! question whose time to reply has come (step 3); a set's deadline and the end of a copy under it
-//! (steps 5 and 6); and the start of a task gated at a cap (step 7). The reactions at doors (steps
-//! 8 to 11) need a door, which no act of the kernel opens. A pass with nothing due records
-//! nothing.
+//! seat, in the order of the takes that began them, until none is left; and step 4, the deadlines
+//! of tasks, in the order of the revisions that made them. Every other reaction that has fallen
+//! due stops the whole pass as not built before anything is decided, so that a pass is never
+//! recorded in part: the end of a hold's source, which the model does not record; a gated act's
+//! expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and the end
+//! of a copy under it (steps 5 and 6); and the start of a task gated at a cap (step 7). The
+//! reactions at doors (steps 8 to 11) need a door, which no act of the kernel opens. A pass with
+//! nothing due records nothing.
 
 mod holds;
 mod tasks;

@@ -3,19 +3,21 @@
 //! reads the capacity it names needs, what falls due on its chain, the work it is under the binding
 //! it names, and the refusal of a capacity that is no live hold of its seat.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::missed;
 use crate::admit::nearest::nearest;
+use crate::admit::task::covered;
 use crate::parties::acting::Attending;
 use crate::parties::capacity::{self, InCapacity};
 use crate::seats::work;
 use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Chain;
-use crate::shape::seats::{Hold, Role, Seat, Worked};
+use crate::shape::seats::{Hold, Live, Role, Seat, Worked};
 
 /// Names the reads that the capacity a send names needs once its chain is known: the role of the
 /// binding found, for what falls due on it; or, where none is found and the send is to be refused,
@@ -39,7 +41,8 @@ pub fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
 }
 
 /// Returns what fell due on the send's chain (§8.1, step 4): on its registration of the seat it is
-/// made as, by that seat's role, and on the binding it names as its capacity, by its own; each end
+/// made as and on the binding it names as its capacity, in the order of the takes that began them,
+/// until none is left, by `covered::brought`, as every act's step 4 brings its holds; each end
 /// returns to its seat each task it was the source of custody for.
 ///
 /// # Errors
@@ -53,24 +56,26 @@ pub fn due(
     round: &mut Round<'_>,
 ) -> Result<due::Fallen, Stop> {
     let at = *round.need::<kind::Revision>(())?;
-    let Some(held) = round.need::<kind::Role>(acting.seat().role.clone())? else {
+    if round
+        .need::<kind::Role>(acting.seat().role.clone())?
+        .is_none()
+    {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));
-    };
-    let registration = [Hold::Live(acting.registration().clone())];
-    let mut fallen = due::fallen(held, &registration, due::Fallen::default(), at, now, round)?;
+    }
+    let mut lives: Vec<&Live> = vec![acting.registration()];
     if let Some(InCapacity::Held {
         named: _,
         binding,
         seat: bound,
     }) = lent
     {
-        let role = bound_role(bound, round)?;
-        let bound = [Hold::Live((*binding).clone())];
-        fallen = due::fallen(role, &bound, fallen, at, now, round)?;
+        bound_role(bound, round)?;
+        lives.push(*binding);
     }
-    Ok(fallen)
+    lives.sort_by_key(|live| due::taken(live));
+    covered::brought(&lives, due::Fallen::default(), at, now, round)
 }
 
 /// Returns what the plane keeps of an admitted send in the capacity of a binding, whatever its

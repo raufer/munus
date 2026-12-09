@@ -3,7 +3,9 @@
 //! covers that seat, a region's included. Each is brought up to date before anything rests on it
 //! (§8.1, step 4), in the order of the takes that began them (§8.2), and again while an end on the
 //! way may have made it due, until none is left to end, so that one past its lease or term holds
-//! nothing, whatever the others give; the seat is held while any survives.
+//! nothing, whatever the others give; the seat is held while any survives. [`brought`] is the one
+//! way any holds are brought up to date until none is left, an act's and the courier's alike, in
+//! the one order of [`due::taken`].
 
 use alloc::vec::Vec;
 
@@ -43,17 +45,18 @@ pub fn covering<'r>(
         })
         .filter(|live| tos.iter().any(|to| region::covers(&live.region, to)))
         .collect();
-    lives.sort_by_key(|live| live.taken);
+    lives.sort_by_key(|live| due::taken(live));
     Ok(lives)
 }
 
 /// Returns `fallen` once each of `lives` that it does not yet name is brought up to date, in their
 /// order, its entries taking the places after those before them; then, while a pass records an
 /// end, once every hold it names that still stands is brought up to date again, in the order of
-/// the takes that began them, until none is left to end (§8.1, step 4; §8.2). One end may make
-/// another due: a registration's end leaves its seat unattended, and a hold that seat holds whose
-/// lease presence breaks lapses (§3.2). An end never un-ends, so no more passes record one than
-/// there are holds, and the pass after the last of them records none.
+/// the takes that began them, until none is left to end (§8.1, step 4; §8.2, step 1). One end may
+/// make another due: a registration's end leaves its seat unattended, and a hold that seat holds
+/// whose lease presence breaks lapses (§3.2). An end never un-ends, so no more passes record one
+/// than there are holds, and the pass after the last of them records none. A hold already ended on
+/// the way is passed over wherever it comes, so that one named twice ends once.
 ///
 /// # Errors
 ///
@@ -74,6 +77,9 @@ pub fn brought(
     while !pass.is_empty() {
         let ends = fallen.due.len();
         for live in pass {
+            if fallen.ended(&live.id) {
+                continue;
+            }
             fallen.holds.retain(|hold| id(hold) != &live.id);
             let Some(role) = round.need::<kind::Role>(region::of(&live.region).1.clone())? else {
                 return Err(Stop::Fault(Fault("a hold of a role not declared")));
@@ -100,7 +106,7 @@ fn standing(fallen: &Fallen) -> Vec<Live> {
             Hold::Ended(_) => None,
         })
         .collect();
-    lives.sort_by_key(|live| live.taken);
+    lives.sort_by_key(due::taken);
     lives
 }
 

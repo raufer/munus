@@ -2356,6 +2356,13 @@
   ]
  },
  {
+  "test": "tests/test_holds.py::test_a_binding_that_a_registrations_end_lapses_at_the_courier_returns_its_task_before_the_task_expires",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_binding_that_a_registrations_end_lapses_at_the_courier_returns_its_task_before_the_task_expires": 15
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_change_to_the_seats_role_moves_no_token_of_a_live_holder",
   "status": "recorded",
   "vectors": {
@@ -2494,6 +2501,104 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a completion report of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_completion_report_of_the_task-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a completion report of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_completion_report_of_the_task-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a message about the selection-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_message_about_the_selection-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a message about the selection-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_message_about_the_selection-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a message about the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_message_about_the_task-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a message about the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_message_about_the_task-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a take of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_take_of_the_task-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[a take of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_a_take_of_the_task-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an answer of the selection-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_answer_of_the_selection-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an answer of the selection-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_answer_of_the_selection-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an answer of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_answer_of_the_task-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an answer of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_answer_of_the_task-his_first_registration_": 15
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an assign of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_assign_of_the_task-a_registration_taken_again_after_the_binding_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends[an assign of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_principals_region_that_covers_a_seat_keeps_attending_it_once_the_seats_own_registration_ends_an_assign_of_the_task-his_first_registration_": 15
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_principals_take_of_its_seat_with_no_incarnation_is_still_a_new_start",
   "status": "recorded",
   "vectors": {
@@ -2550,6 +2655,104 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a completion report of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_completion_report_of_the_task-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a completion report of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_completion_report_of_the_task-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a message about the selection-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_message_about_the_selection-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a message about the selection-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_message_about_the_selection-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a message about the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_message_about_the_task-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a message about the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_message_about_the_task-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a take of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_take_of_the_task-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[a take of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_a_take_of_the_task-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an answer of the selection-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_answer_of_the_selection-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an answer of the selection-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_answer_of_the_selection-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an answer of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_answer_of_the_task-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an answer of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_answer_of_the_task-his_first_registration_": 17
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an assign of the task-a registration taken again after the binding]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_assign_of_the_task-a_registration_taken_again_after_the_binding_": 19
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends[an assign of the task-his first registration]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_seat_that_holds_a_seat_attends_nothing_so_a_binding_lapses_once_its_seats_registration_ends_an_assign_of_the_task-his_first_registration_": 17
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_seats_take_of_a_hold_it_already_has_renews_its_lease_and_moves_no_generation_and_no_token",
   "status": "recorded",
   "vectors": {
@@ -2568,6 +2771,20 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended_selection_": 5
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_order_of_their_takes[a lease presence breaks]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_order_of_their_takes_a_lease_presence_breaks_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_order_of_their_takes[a term of 100]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_send_in_the_capacity_of_a_binding_records_its_chains_ends_in_the_order_of_their_takes_a_term_of_100_": 13
   }
  },
  {
@@ -3027,6 +3244,13 @@
   "test": "tests/test_holds.py::test_the_checker_catches_a_token_of_one_place_that_carries_no_order",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
+  "test": "tests/test_holds.py::test_the_courier_records_in_one_pass_the_lapse_that_a_registrations_end_makes_due",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_the_courier_records_in_one_pass_the_lapse_that_a_registrations_end_makes_due": 15
+  }
  },
  {
   "test": "tests/test_holds.py::test_the_mark_is_accepted_by_default_and_a_resource_never_refuses_a_live_holder_for_good",

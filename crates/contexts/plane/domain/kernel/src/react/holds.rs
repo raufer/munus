@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Step 1 of a pass (§8.2): the ends of holds by lease or term, each returning what was in hand
-//! to its seat, in the order of the takes that began them, as an act records them on its way
-//! (`admit::due`). Where a hold's lease and its term end at one instant, its lease's end is
-//! recorded (§5).
+//! to its seat, in the order of the takes that began them, until none is left, by the one path an
+//! act records them by on its way (`admit::task::covered::brought`). Where a hold's lease and its
+//! term end at one instant, its lease's end is recorded (§5).
 
 use alloc::vec::Vec;
 use core::slice;
 
 use crate::admit::due::{self, Fallen};
+use crate::admit::task::covered;
 use crate::seats::region;
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Time};
@@ -39,39 +40,30 @@ pub fn stops(lives: &[&Live]) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Returns what fell due after `fallen` on the live holds `lives`, each by `due::fallen` in the
-/// order of the takes that began them, by their bookmarks, the generation first ([`taken`]), its
-/// entries taking the places after `at` (§1.1; §8.2).
+/// Returns what fell due after `fallen` on the live holds `lives`, brought up to date in the order
+/// of the takes that began them ([`due::taken`]) and again while a pass records an end, until none
+/// is left, by `covered::brought`, as an act's step 4 brings its own (§8.1, step 4; §8.2, step 1):
+/// a registration's end leaves its seat unattended, and a hold that seat holds whose lease
+/// presence breaks lapses at the same pass, before the deadline of a task held under it. Its
+/// entries take the places after `at` (§1.1).
 ///
 /// # Errors
 ///
-/// As `due::fallen`; and [`Stop::Fault`] for a hold whose role is not declared, and for one whose
-/// role has neither a lease nor a term, which falls due at no time.
+/// As `covered::brought`; and [`Stop::Fault`] for a hold whose role is not declared, and for one
+/// whose role has neither a lease nor a term, which falls due at no time.
 pub fn ended(
     mut lives: Vec<&Live>,
-    mut fallen: Fallen,
+    fallen: Fallen,
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    lives.sort_by_key(|live| taken(live));
-    for live in lives {
+    lives.sort_by_key(|live| due::taken(live));
+    for live in &lives {
         let role = due::declared(live, "a hold whose role is not declared", round)?;
         if crate::seats::read::due(role, live).is_none() {
             return Err(super::no_time());
         }
-        let held = [Hold::Live(live.clone())];
-        fallen = due::fallen(role, &held, fallen, at, now, round)?;
     }
-    Ok(fallen)
-}
-
-/// The bookmark of the take that began `live`: its token's generation, which a new start moves
-/// only within the generation it began in, since a restore ends every hold made under an earlier
-/// one (§9, clause 4), and the take's revision.
-const fn taken(live: &Live) -> Bookmark {
-    Bookmark {
-        generation: live.token.generation,
-        revision: live.taken,
-    }
+    covered::brought(&lives, fallen, at, now, round)
 }
