@@ -88,7 +88,8 @@ def exact(x):
 
 
 def shown(q):
-    """An exact number as it is shown: whole, or else the decimal nearest it, which `exact` reads back."""
+    """An exact number as it is read: whole, or else the float nearest it. Only a reading: past a float's 17
+    significant digits it is not the number, so state keeps the exact number and shows it here."""
     return int(q) if q.denominator == 1 else float(q)
 
 

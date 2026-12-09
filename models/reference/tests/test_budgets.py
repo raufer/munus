@@ -2,6 +2,8 @@
 """Budgets (§1.5): a task carries its budget; a send draws the sum for every task it opens on the nearest budget
 above, or nothing; a gated send holds its draw while it waits; a cost counts, in its step, against the nearest
 budget at or above its task; the overruns of one step come in order; and a send's `declared` holds no budget."""
+from fractions import Fraction
+
 import pytest
 
 from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
@@ -59,11 +61,11 @@ def copies_under(gate=None, copies=3, amount=3, root=10):
     return w, t, kw, amount
 
 
-def selection_under():
+def selection_under(root=10):
     w = space()
     for p in ("dee", "eve"):
         w, _ = H.take(w, p, "agent", p)
-    w, t = M.send_under(w, "ana", ANA, BO, "a task with 10", {"money": 10})
+    w, t = M.send_under(w, "ana", ANA, BO, "a task with %s" % root, {"money": root})
     w = D.pull(T.take_task(w, "bo", t, via="agent"), "bo", BO, "work", fetch=[t])
     return w, t, [CY, ("agent", "dee"), ("agent", "eve")]
 
@@ -246,11 +248,34 @@ def test_a_gated_send_holds_its_sum_exactly_and_its_copies_carry_it_at_the_pass(
     """
     w, t, kw, a = copies_under(gate="approval", amount=0.1, root=0.3)
     w, g = M.send_under(w, "bo", BO, ("review", "space"), "three of 0.1", {"money": a}, **kw)
-    assert M._m(w)["budgets"][g]["amounts"] == {"money": 0.3} and M.left(w, t, "money") == 0
+    assert M._m(w)["budgets"][g]["amounts"] == {"money": Fraction("0.3")} and M.left(w, t, "money") == 0
     w = S.witness(w, "owner", None, g)
     s = max(w.sets, key=lambda x: int(x[1:]))
     assert all(M._m(w)["budgets"][c]["amounts"] == {"money": 0.1} for c in w.sets[s]["copies"])
     assert M.check(w) == [] and check(w) == []
+
+
+def test_a_gated_send_holds_a_sum_past_a_floats_digits_exactly_and_its_parent_keeps_what_it_had_left():
+    """A gated send holds the exact sum of its copies' budgets even where no float is that sum, so its parent has the
+    same left while it waits and after its pass, and what was drawn is what is held, given or given back.
+
+    Scenario: ana gives bo a task carrying 10 of money, which bo takes and works; bo sends three copies to the review
+    seat behind an approval, each carrying 1.0000000000000002 (17 significant digits), and the owner approves (§1.5: a
+    gated send holds its draw while it waits; §6.2: with no rounding; P20: what was drawn equals what is held, given
+    or given back).
+
+    Expected behavior:
+    - while it waits it holds 3.0000000000000006, and the task has 6.9999999999999994 left;
+    - after its pass the task has the same left, read as the same number, and every property holds.
+    """
+    w, t, kw, a = copies_under(gate="approval", amount=1.0000000000000002, root=10)
+    w, g = M.send_under(w, "bo", BO, ("review", "space"), "three of 1.0000000000000002", {"money": a}, **kw)
+    assert M._m(w)["budgets"][g]["amounts"] == {"money": Fraction("3.0000000000000006")}
+    assert M.left(w, t, "money") == Fraction("6.9999999999999994")
+    waiting = S.read(w, {"budget": t, "meter": "money"})["left"]
+    w = S.witness(w, "owner", None, g)
+    assert M.left(w, t, "money") == Fraction("6.9999999999999994")
+    assert S.read(w, {"budget": t, "meter": "money"})["left"] == waiting and check(w) == []
 
 
 def test_a_draw_of_exactly_what_a_budget_has_left_is_admitted():
@@ -485,6 +510,23 @@ def test_a_selection_may_draw_exactly_what_is_left():
     w = D.pull(T.take_task(w, "bo", r, via="agent"), "bo", BO, "u", fetch=[r])
     w, _ = T.send_each(w, "bo", BO, [CY, ANA], "to each", turn="u", budget={"money": 3})
     assert M.left(w, r, "money") == 0 and M._m(w)["overruns"] == set()
+
+
+@pytest.mark.parametrize("send", [T.send_each, T.plan_send], ids=["selection", "plan"])
+def test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted(send):
+    """Money is compared as it is written: a selection or a plan of three tasks of 0.1 under a budget of 0.3 draws
+    exactly what is left, and is admitted.
+
+    Scenario: ana gives bo a task carrying 0.3 of money, which bo takes and works; bo sends three seats a notice, each
+    task carrying 0.1, as a selection or as a plan (§1.5: the sum for every task it opens, or nothing; §6.2: with no
+    rounding).
+
+    Expected behavior:
+    - it is admitted, and the task has 0 left.
+    """
+    w, t, seats = selection_under(root=0.3)
+    w, _ = send(w, "bo", BO, seats, "three of 0.1", turn="work", budget={"money": 0.1})
+    assert M.left(w, t, "money") == 0 and M.check(w) == [] and check(w) == []
 
 
 def test_reaching_a_budget_records_nothing_and_passing_it_records_one_overrun_that_is_never_cleared():

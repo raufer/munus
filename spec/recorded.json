@@ -218,6 +218,13 @@
   }
  },
  {
+  "test": "tests/test_budgets.py::test_a_gated_send_holds_a_sum_past_a_floats_digits_exactly_and_its_parent_keeps_what_it_had_left",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_gated_send_holds_a_sum_past_a_floats_digits_exactly_and_its_parent_keeps_what_it_had_left": 9
+  }
+ },
+ {
   "test": "tests/test_budgets.py::test_a_gated_send_holds_its_sum_exactly_and_its_copies_carry_it_at_the_pass",
   "status": "recorded",
   "vectors": {
@@ -306,6 +313,20 @@
   "status": "recorded",
   "vectors": {
    "test_budgets__test_a_selection_may_draw_exactly_what_is_left": 8
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted[plan]",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted_plan_": 10
+  }
+ },
+ {
+  "test": "tests/test_budgets.py::test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted[selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_selection_or_a_plan_whose_sum_is_exactly_what_is_left_is_admitted_selection_": 10
   }
  },
  {
@@ -8479,6 +8500,13 @@
   "left_out": [
    "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
   ]
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted": 11
+  }
  },
  {
   "test": "tests/test_wakes.py::test_after_an_interruption_a_wakes_unanswered_call_is_retried_in_its_fold_started_again",

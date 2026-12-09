@@ -130,8 +130,9 @@ def _drawn(w, amounts):
 
 
 def times(budget, n):
-    """The sum of n tasks' budgets, on each meter, made exactly: three of 0.1 are 0.3."""
-    return {k: shown(exact(a) * n) for k, a in budget.items()}
+    """The sum of n tasks' budgets, on each meter, made and kept exactly: three of 0.1 are 0.3, and three of
+    1.0000000000000002 are 3.0000000000000006, which no float is. It is shown only when it is read."""
+    return {k: exact(a) * n for k, a in budget.items()}
 
 
 def give(w, tids, budget, drawn):

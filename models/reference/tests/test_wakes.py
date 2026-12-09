@@ -218,6 +218,26 @@ def test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted():
     assert out == [("granted", None)] * 3 + [("deferred", "spend")]
 
 
+def test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted():
+    """Reaching the line on the spend of one wake is not passing it: an estimate equal to the line is within it.
+
+    Scenario: the card prices each wake at 0.1 of money, and the line on the spend of one wake is 0.1; ana asks the
+    woken seat something. Then the owner lowers that line to 0.09, and 16 minutes later ana asks again (§6.2, "Which
+    side of a line": a number equal to the line's is within it, compared with no rounding).
+
+    Expected behavior:
+    - the first is granted, its estimate reaching the line;
+    - the second is deferred by the spend, its estimate past the line.
+    """
+    w, _ = space(wakeable=True, wake_cost={"money": 0.1})
+    w = set_lines(w, {"spend": {"per_send": {"money": 0.1}}})       # the owner's limit, so that the vector holds it
+    w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a0")
+    assert (r["decision"], r["why"]) == ("granted", None)
+    w = set_lines(w, {"spend": {"per_send": {"money": 0.09}}})
+    w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a1")
+    assert (r["decision"], r["why"]) == ("deferred", "spend")
+
+
 # ---- the wake's call: recorded before it is made, answered `ok`, retried within its fold (§8.4, rule 7) ----
 def test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once():
     w, b = space_with_a_door(wakeable=True)
