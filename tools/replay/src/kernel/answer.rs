@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use kernel::ledger;
 use kernel::saying;
-use kernel::seats::region::{covers, overlaps};
+use kernel::seats::region::{covers, exactly, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
@@ -276,9 +276,8 @@ fn chain(
 /// The binding among `held` that an act in the capacity of the seat `named` is made under: of those
 /// that cover it, the one of exactly that seat, else the one taken first.
 fn covering<'a>(held: impl Iterator<Item = &'a Live>, named: &Seat) -> Option<&'a Live> {
-    let exact = Region::Seat(named.clone());
     held.filter(|binding| covers(&binding.region, named))
-        .min_by_key(|binding| (binding.region != exact, binding.taken))
+        .min_by_key(|binding| (!exactly(&binding.region, named), binding.taken))
 }
 
 /// The name of a turn that the registration `id`, at the incarnation it now holds, has open at

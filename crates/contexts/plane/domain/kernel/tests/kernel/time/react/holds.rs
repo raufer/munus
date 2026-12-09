@@ -6,6 +6,7 @@
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::shape::ledger::{Entry, Time};
+use munus_kernel::shape::seats::Hold;
 
 use super::{end, ends, leased, registration};
 use crate::saying::acts::{one, send};
@@ -105,6 +106,40 @@ fn holds_that_end_in_one_pass_end_in_the_order_of_their_takes_whatever_their_ids
         .map(|(_, _, _, effects)| effects[0].fact.clone())
         .collect();
     assert_eq!(ended, taken);
+}
+
+/// Holds that end in one pass end in the order of their takes' bookmarks, the generation first,
+/// as tasks end in the order of the bookmarks of the entries that made them.
+///
+/// Scenario: under a lease of 10 that work breaks, ana and then bo registered their agents' seats
+/// at 0; ana's registration is then put back as shown under a token of the space's generation 2,
+/// so that the generations of the two takes order them otherwise than their revisions do, which
+/// no ledger makes, since a restore ends every hold made under an earlier generation; the courier
+/// passes at 15 (§1.1: "Pairs are ordered by the generation first"; §8.2; §9, clause 4).
+///
+/// Expected behavior:
+/// - the pass records the `end` of bo's registration, then of ana's.
+#[test]
+fn holds_that_end_in_one_pass_end_in_the_order_of_their_takes_by_generation_first() {
+    use munus_kernel::shape::ledger::{Fact, Generation};
+    let mut world = leased(10, None, &["ana", "bo"]);
+    let (ana, bo) = (registration(&world, "ana"), registration(&world, "bo"));
+    let Some(Fact::Hold(Hold::Live(mut later))) = world.state.facts.get(&ana).cloned() else {
+        panic!("ana's live registration");
+    };
+    later.token.generation = Generation(2);
+    let facts = [Fact::Hold(Hold::Live(later))];
+    world.state = munus_kernel::ledger::state::stated(core::mem::take(&mut world.state), &facts);
+    let before = world.state.entries.len();
+    world.now = Time(15);
+
+    world.react().expect("a pass built");
+
+    let ended: Vec<_> = ends(&world, before)
+        .into_iter()
+        .map(|(_, _, _, effects)| effects[0].fact.clone())
+        .collect();
+    assert_eq!(ended, [bo, ana]);
 }
 
 /// The end of a hold recorded by the courier is the very entry an act records of it on its way,

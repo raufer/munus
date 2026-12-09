@@ -10,6 +10,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
+use crate::shape::ask::Fault;
 use crate::shape::envelope::{About, Declared, End, Envelope, Kind, Label, Lifetime, Source};
 use crate::shape::ledger::{Amount, Budget, Digest, Fact, Generation, Id, Meter, Name, Time};
 use crate::shape::machine::{Audience, Grade, Timing};
@@ -17,7 +18,7 @@ use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
 use crate::shape::saying::{ClosingRule, Message, Rest, SetDefault};
 use crate::shape::seats::Seat;
-use crate::shape::task::{History, Pause, Stamp, Task, Waiting};
+use crate::shape::task::{Gated, History, Pause, Stamp, Task, Waiting};
 use crate::shape::turn::{Item, Served};
 
 /// A `send` (§4.2, §4.7, §7, §10): its address or its selection, the digest of its content, which
@@ -291,5 +292,34 @@ pub const fn message_of(fact: &Fact) -> Option<&Message> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_) => None,
+    }
+}
+
+/// Returns `task`, opened waiting, as one that waits at a cap of its address instead and has not
+/// started (§4.5, §6.7): what it holds is its own, and it is served to nobody until it starts.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that does not wait, which only a send just opened is.
+pub fn gated(task: Task) -> Result<Task, Fault> {
+    match task {
+        Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on: None,
+            aside: None,
+            history,
+        }) => Ok(Task::Gated(Gated {
+            id,
+            envelope,
+            message,
+            to,
+            history,
+        })),
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            Err(Fault("a task gated at a cap that was not just opened"))
+        }
     }
 }

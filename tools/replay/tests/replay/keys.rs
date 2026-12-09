@@ -184,7 +184,7 @@ fn vectors() -> std::path::PathBuf {
 
 /// How many parts the floor is replayed in, each in a test of its own, so that each takes a share
 /// of the time.
-const PARTS: usize = 8;
+const PARTS: usize = 12;
 
 /// What a part of the floor came to: the vectors that did not pass, each answer from the keys
 /// that was not the driver's, and whether any question was answered both ways.
@@ -236,7 +236,7 @@ fn agree_over(part: usize) -> Agreed {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the first part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 0 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 0 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -253,7 +253,7 @@ fn the_keys_answer_as_the_driver_over_the_first_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the second part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 1 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 1 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -270,7 +270,7 @@ fn the_keys_answer_as_the_driver_over_the_second_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the third part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 2 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 2 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -287,7 +287,7 @@ fn the_keys_answer_as_the_driver_over_the_third_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the fourth part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 3 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 3 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -304,7 +304,7 @@ fn the_keys_answer_as_the_driver_over_the_fourth_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the fifth part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 4 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 4 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -321,7 +321,7 @@ fn the_keys_answer_as_the_driver_over_the_fifth_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the sixth part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 5 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 5 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -338,7 +338,7 @@ fn the_keys_answer_as_the_driver_over_the_sixth_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the seventh part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 6 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 6 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -355,7 +355,7 @@ fn the_keys_answer_as_the_driver_over_the_seventh_part_of_the_floor() {
 /// The keys the kernel gives each fact answer each question a store answers from them as the
 /// driver answers it, over the eighth part of the floor.
 ///
-/// Scenario: each vector of `spec/passed.txt` whose place is 7 past a multiple of eight,
+/// Scenario: each vector of `spec/passed.txt` whose place is 7 past a multiple of twelve,
 /// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
 /// `Held` and `Overlapping` answered again over the space it was asked of,
 /// from the keys of its facts.
@@ -367,4 +367,72 @@ fn the_keys_answer_as_the_driver_over_the_seventh_part_of_the_floor() {
 #[test]
 fn the_keys_answer_as_the_driver_over_the_eighth_part_of_the_floor() {
     assert_eq!(agree_over(7), AGREED);
+}
+
+/// The keys the kernel gives each fact answer each question a store answers from them as the
+/// driver answers it, over the ninth part of the floor.
+///
+/// Scenario: each vector of `spec/passed.txt` whose place is 8 past a multiple of twelve,
+/// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
+/// from the keys of its facts.
+///
+/// Expected behavior:
+/// - every vector still passes;
+/// - each answer from the keys is the driver's;
+/// - some question was answered both ways.
+#[test]
+fn the_keys_answer_as_the_driver_over_the_ninth_part_of_the_floor() {
+    assert_eq!(agree_over(8), AGREED);
+}
+
+/// The keys the kernel gives each fact answer each question a store answers from them as the
+/// driver answers it, over the tenth part of the floor.
+///
+/// Scenario: each vector of `spec/passed.txt` whose place is 9 past a multiple of twelve,
+/// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
+/// from the keys of its facts.
+///
+/// Expected behavior:
+/// - every vector still passes;
+/// - each answer from the keys is the driver's;
+/// - some question was answered both ways.
+#[test]
+fn the_keys_answer_as_the_driver_over_the_tenth_part_of_the_floor() {
+    assert_eq!(agree_over(9), AGREED);
+}
+
+/// The keys the kernel gives each fact answer each question a store answers from them as the
+/// driver answers it, over the eleventh part of the floor.
+///
+/// Scenario: each vector of `spec/passed.txt` whose place is 10 past a multiple of twelve,
+/// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
+/// from the keys of its facts.
+///
+/// Expected behavior:
+/// - every vector still passes;
+/// - each answer from the keys is the driver's;
+/// - some question was answered both ways.
+#[test]
+fn the_keys_answer_as_the_driver_over_the_eleventh_part_of_the_floor() {
+    assert_eq!(agree_over(10), AGREED);
+}
+
+/// The keys the kernel gives each fact answer each question a store answers from them as the
+/// driver answers it, over the twelfth part of the floor.
+///
+/// Scenario: each vector of `spec/passed.txt` whose place is 11 past a multiple of twelve,
+/// replayed on the kernel's driver; at each step and each read, each question of `Holders`,
+/// `Held` and `Overlapping` answered again over the space it was asked of,
+/// from the keys of its facts.
+///
+/// Expected behavior:
+/// - every vector still passes;
+/// - each answer from the keys is the driver's;
+/// - some question was answered both ways.
+#[test]
+fn the_keys_answer_as_the_driver_over_the_twelfth_part_of_the_floor() {
+    assert_eq!(agree_over(11), AGREED);
 }

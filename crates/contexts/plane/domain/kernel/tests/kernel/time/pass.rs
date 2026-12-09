@@ -14,13 +14,12 @@ use munus_kernel::shape::ledger::{
 };
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Plane};
-use munus_kernel::shape::rules::Scope;
 use munus_kernel::shape::seats::{
     Breaks, Ending as Ended, Hold, Holder, Lapse, Lease, Live, Worked,
 };
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::talk::{converse, kinds, line, name, principal, registration, seat};
+use crate::talk::{converse, kinds, name, principal, registration, seat};
 use crate::time::waits::{approval, approving, waiting};
 
 /// The entry the scope's owner's approval records at revision 6, naming `gated-1`.
@@ -274,54 +273,37 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
     }
 }
 
-/// What a pass meets after it is read again and has not built stops it as not built: a cap on open
-/// tasks with a line, and a wake at an address whose registration has a door.
+/// What a pass meets after it is read again and has not built stops it as not built: a wake at an
+/// address whose registration has a door.
 ///
-/// Scenario: the owner approves `gated-1`, ana's send to bo, at 0: in turn, the line of the cap of
-/// unattended tasks is in force; and bo's registration has a door (§5, §6.7, §8.4, rule 7).
+/// Scenario: the owner approves `gated-1`, ana's send to bo, at 0, and bo's registration has a door
+/// (§5, §8.4, rule 7).
 ///
 /// Expected behavior:
-/// - the first stops as not built, as the caps on open tasks with a line;
-/// - the second, as a wake on a gated send.
+/// - it stops as not built, as a wake on a gated send.
 #[test]
-fn what_a_pass_meets_and_has_not_built_stops_it_as_not_built() {
-    let capped = {
-        let mut world = approving(Gated::Waiting(waiting()), 0);
-        world.put::<kind::Rules>(
-            (Scope::Space(crate::talk::space()), Act::Send),
-            vec![line("repeats"), line("unattended")],
-        );
-        world
-    };
-    let woken = {
-        let mut world = approving(Gated::Waiting(waiting()), 0);
-        world.put::<kind::Door>(
-            Id("bo's hold".to_owned()),
-            Some((
-                munus_kernel::shape::seats::Door {
-                    registration: Id("bo's hold".to_owned()),
-                    address: name("door"),
-                },
-                munus_kernel::shape::seats::Card {
-                    repeat_safe: false,
-                    shared_state: false,
-                    wait: Time(30),
-                },
-            )),
-        );
-        world
-    };
-    let decided = |world| {
-        converse::<Admit>(&approval("owner", None), world)
-            .0
-            .map(|_| ())
-    };
-
-    assert_eq!(
-        decided(&capped),
-        Err(NotBuilt("the caps on open tasks, with a line"))
+fn a_wake_a_pass_meets_stops_it_as_not_built() {
+    let mut woken = approving(Gated::Waiting(waiting()), 0);
+    woken.put::<kind::Door>(
+        Id("bo's hold".to_owned()),
+        Some((
+            munus_kernel::shape::seats::Door {
+                registration: Id("bo's hold".to_owned()),
+                address: name("door"),
+            },
+            munus_kernel::shape::seats::Card {
+                repeat_safe: false,
+                shared_state: false,
+                wait: Time(30),
+            },
+        )),
     );
-    assert_eq!(decided(&woken), Err(NotBuilt("a wake on a gated send")));
+
+    let decided = converse::<Admit>(&approval("owner", None), &woken)
+        .0
+        .map(|_| ());
+
+    assert_eq!(decided, Err(NotBuilt("a wake on a gated send")));
 }
 
 /// A pass is work under the hold its act names as its capacity, kept as a send's is: the hold's

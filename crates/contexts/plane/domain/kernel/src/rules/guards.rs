@@ -7,13 +7,14 @@
 //! has the grammar's effect, or the clause of the charter that the owner's limit put for it, which
 //! replaces the grammar's (§6.7: "sets another value"); a guard whose line is set to none is no
 //! clause at all, and holds nothing. Of the guards a send meets at its admission, hops and repeats
-//! are built here, and the rate, the burst and the limit for a pair in `rules::messages`: the caps
-//! with a line stop the send as not built. A send to a selection meets each guard once for each
-//! address, and the line on its size, a line like any other.
+//! are built here, the rate, the burst and the limit for a pair in `rules::messages`, and the caps
+//! on open tasks and the share in `rules::caps`. A send to a selection meets each guard once for
+//! each address, and the line on its size, a line like any other.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::rules::caps;
 use crate::saying::stamp;
 use crate::saying::task::{self, Position};
 use crate::shape::act::{Opens, Waiting};
@@ -304,7 +305,7 @@ pub fn line(clauses: &[Clause], guard: Guard) -> Result<Option<&Line>, Stop> {
 /// # Errors
 ///
 /// As [`line()`], and [`Stop::Fault`] for a bound that is no count.
-fn count(clauses: &[Clause], guard: Guard) -> Result<Option<u32>, Stop> {
+pub(crate) fn count(clauses: &[Clause], guard: Guard) -> Result<Option<u32>, Stop> {
     match line(clauses, guard)?.map(|line| &line.bound) {
         None => Ok(None),
         Some(Bound::Count(count)) => Ok(Some(*count)),
@@ -350,15 +351,19 @@ pub fn past_hops(parent: Option<&Task>, line: u32) -> bool {
 }
 
 /// Returns why a guard in force with a line stops a send to one seat as not built, or none for
-/// the guard on hops, the repeats guard and the guards on messages that count what is said, which
-/// are built.
+/// each guard a send meets, all built: hops, the repeats guard, the guards on messages that count
+/// what is said and the caps on open tasks with the share.
 #[must_use]
 pub const fn not_built(guard: Guard) -> Option<NotBuilt> {
     match guard {
-        Guard::Hops | Guard::Repeats | Guard::Rate | Guard::Burst | Guard::Pair => None,
-        Guard::Unattended | Guard::Gated | Guard::Share => {
-            Some(NotBuilt("the caps on open tasks, with a line"))
-        }
+        Guard::Hops
+        | Guard::Repeats
+        | Guard::Rate
+        | Guard::Burst
+        | Guard::Pair
+        | Guard::Unattended
+        | Guard::Gated
+        | Guard::Share => None,
         Guard::Selections
         | Guard::Showings
         | Guard::Releases
@@ -386,36 +391,49 @@ pub(crate) fn measure(guard: Guard) -> Measure {
 }
 
 /// Returns each group a task counts in, with what it counts there once and since when (§1.4,
-/// §6.7): while it is unattended, in `unattended` at its address and, where its sender is a seat
-/// and `message` is its message, in `repeats` by [`group`], its message once whatever its copies;
-/// while it reads as gated, in `gated` at its address. Each count runs since it started.
+/// §6.7): while it is unattended, in `unattended`, and while it reads as gated, in `gated`, each at
+/// its address and at its address and the principal that sent it (`caps`); and while it is either,
+/// where its sender is a seat and `message` is its message, in `repeats` by [`group`], its message
+/// once whatever its copies: a task gated at a cap counts for the repeats guard (§6.7). Each count
+/// runs since it started.
 #[must_use]
 pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
     let envelope = task::envelope(task);
     let to = task::to(task);
     let since = envelope.lifetime.started;
-    let at = |guard: Guard, once: &Id| Counts {
-        measure: measure(guard),
-        group: vec![Grouped::Party(Party::Seat(to.clone()))],
-        once: once.clone(),
-        since,
+    let principal = crate::parties::principal(&envelope.source.author);
+    let at = |guard: Guard| {
+        let once = task::id(task);
+        let mut groups = vec![caps::at(to)];
+        groups.extend(principal.map(|principal| caps::mine(to, principal)));
+        groups.into_iter().map(move |group| Counts {
+            measure: measure(guard),
+            group,
+            once: once.clone(),
+            since,
+        })
     };
+    let gated = task::position(task) == Position::Gated;
     let mut counts = Vec::new();
     if task::unattended(task) {
-        counts.push(at(Guard::Unattended, task::id(task)));
-        let said = message.filter(|message| message.id == *task::message(task));
-        if let (Some(Party::Seat(from)), Some(message)) = (task::sender(envelope), said) {
-            let about = envelope.about.as_ref().map(|about| &about.fact);
-            counts.push(Counts {
-                measure: repeats(),
-                group: group(from, to, &message.content, about),
-                once: message.id.clone(),
-                since,
-            });
-        }
+        counts.extend(at(Guard::Unattended));
     }
-    if task::position(task) == Position::Gated {
-        counts.push(at(Guard::Gated, task::id(task)));
+    if gated {
+        counts.extend(at(Guard::Gated));
+    }
+    let said = message.filter(|message| message.id == *task::message(task));
+    if let (true, Some(Party::Seat(from)), Some(message)) = (
+        task::unattended(task) || gated,
+        task::sender(envelope),
+        said,
+    ) {
+        let about = envelope.about.as_ref().map(|about| &about.fact);
+        counts.push(Counts {
+            measure: repeats(),
+            group: group(from, to, &message.content, about),
+            once: message.id.clone(),
+            since,
+        });
     }
     counts
 }

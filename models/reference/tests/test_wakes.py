@@ -7,6 +7,7 @@ from kernel import door as D, holds as H, surface as S, tasks as T, wakes as W
 from kernel.entry import brief
 from kernel.props import check
 from kernel.world import World
+from seats import set_lines
 
 SENDER, OTHER, RUN = ("agent", "ana"), ("agent", "bo"), ("agent", "run")
 MIN = 60
@@ -100,6 +101,78 @@ def test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve():
     assert r == dict(decision="deferred", why="guard") and check(w) == []
 
 
+def test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding():
+    """A sender's share of a seat's wakes in a day is the day's wakes times the share, compared exactly: at a share of
+    0.07 of 100 wakes, its 7th wake is granted and its 8th deferred.
+
+    Scenario: the guard on wakes allows 100 a day at a seat, and a sender's share is 0.07; ana asks the woken seat
+    something eight times, 16 minutes apart, each past the fold (§6.2, "Which side of a line": with no rounding).
+
+    Expected behavior:
+    - the first seven are granted, and the eighth is deferred by its share.
+    """
+    w, _ = space(wakeable=True)
+    w = set_lines(w, {"wakes": 100, "wake_share": 0.07})
+    out = []
+    for i in range(8):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append(r["decision"])
+    assert out == ["granted"] * 7 + ["deferred"] and w.receipts[max(w.tasks)]["wake"]["why"] == "share"
+
+
+def test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole():
+    """A sender's wake is counted with itself against its share, and a share that is not whole is not rounded up: of
+    13 wakes at a share of one half, 6.5, its 7th wake is past it.
+
+    Scenario: the guard on wakes allows 13 a day at a seat, and a sender's share is 0.5; ana asks the woken seat
+    something eight times, 16 minutes apart, each past the fold (§6.2, "Which side of a line": an act is counted with
+    itself, and a part of a line is compared as it is, with no rounding).
+
+    Expected behavior:
+    - the first six are granted, and the seventh and eighth are deferred by her share.
+    """
+    w, _ = space(wakeable=True)
+    w = set_lines(w, {"wakes": 13, "wake_share": 0.5})
+    out = []
+    for i in range(8):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append((r["decision"], r["why"]))
+    assert out == [("granted", None)] * 6 + [("deferred", "share")] * 2
+
+
+def test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole():
+    """A seat's wakes in a day are counted with the wake asked against the line, and a line that is not whole is not
+    rounded up: under a line of 2.5, the third wake is past it.
+
+    Scenario: the guard on wakes allows 2.5 a day at a seat, and a sender's share is the whole of it; ana asks the
+    woken seat something three times, 16 minutes apart (§6.2: an act is counted with itself).
+
+    Expected behavior:
+    - the first two are granted, and the third is deferred by the guard.
+    """
+    w, _ = space(wakeable=True)
+    w = set_lines(w, {"wakes": 2.5, "wake_share": 1})
+    out = []
+    for i in range(3):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append((r["decision"], r["why"]))
+    assert out == [("granted", None)] * 2 + [("deferred", "guard")]
+
+
+def test_a_wake_share_of_0_fills_none_of_the_wakes():
+    """A wake share of 0 is a share: a sender's wakes fill none of the day's, so its first wake is deferred.
+
+    Scenario: a sender's share of a seat's wakes is 0 (§6.7), and ana asks the woken seat something.
+
+    Expected behavior:
+    - her wake is deferred `share`, as a task is gated `share` under a share of 0 of a cap.
+    """
+    w, _ = space(wakeable=True)
+    w = set_lines(w, {"wake_share": 0})
+    w, r = asked(w, "ana", SENDER, "one, under a share of none")
+    assert (r["decision"], r["why"]) == ("deferred", "share")
+
+
 def test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card():
     w, _ = space(wakeable=False)
     w, r = asked(w, "ana", SENDER, "one")
@@ -124,6 +197,45 @@ def test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_granted
         w, t = W.send(H.tick(w, 16 * MIN), who, seat, RUN, "m%d" % i, wake=True)
         out.append(w.receipts[t]["wake"]["decision"])
     assert out == ["granted", "granted", "deferred"] and all(x["open"] for x in w.tasks.values()) and check(w) == []
+
+
+def test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted():
+    """Money is compared as it is written: wakes whose estimates sum to the line for a day reach it and do not pass it.
+
+    Scenario: the card prices each wake at 0.1 of money, and the line on the spend on wakes in a day is 0.3; ana asks
+    the woken seat something four times, 16 minutes apart (§6.2, "Which side of a line": a count equal to the line's
+    number is within it, and a number is compared with no rounding).
+
+    Expected behavior:
+    - the first three are granted, the third reaching the line, and the fourth is deferred by the spend.
+    """
+    w, _ = space(wakeable=True, wake_cost={"money": 0.1})
+    w = set_lines(w, {"spend": {"per_day": {"money": 0.3}}})       # the owner's limit, so that the vector holds it
+    out = []
+    for i in range(4):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append((r["decision"], r["why"]))
+    assert out == [("granted", None)] * 3 + [("deferred", "spend")]
+
+
+def test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted():
+    """Reaching the line on the spend of one wake is not passing it: an estimate equal to the line is within it.
+
+    Scenario: the card prices each wake at 0.1 of money, and the line on the spend of one wake is 0.1; ana asks the
+    woken seat something. Then the owner lowers that line to 0.09, and 16 minutes later ana asks again (§6.2, "Which
+    side of a line": a number equal to the line's is within it, compared with no rounding).
+
+    Expected behavior:
+    - the first is granted, its estimate reaching the line;
+    - the second is deferred by the spend, its estimate past the line.
+    """
+    w, _ = space(wakeable=True, wake_cost={"money": 0.1})
+    w = set_lines(w, {"spend": {"per_send": {"money": 0.1}}})       # the owner's limit, so that the vector holds it
+    w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a0")
+    assert (r["decision"], r["why"]) == ("granted", None)
+    w = set_lines(w, {"spend": {"per_send": {"money": 0.09}}})
+    w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a1")
+    assert (r["decision"], r["why"]) == ("deferred", "spend")
 
 
 # ---- the wake's call: recorded before it is made, answered `ok`, retried within its fold (§8.4, rule 7) ----

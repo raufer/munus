@@ -13,7 +13,7 @@ use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, Fault, Question, decide, kind};
 use munus_kernel::shape::ledger::{Digest, Fact, Time};
 use munus_kernel::shape::seats::{
-    Breaks, Eligible, Hold, Holder, Lease, Live, Match, Region, Worked,
+    Breaks, Eligible, Hold, Holder, Lease, Live, Match, Places, Region, Worked,
 };
 use munus_kernel::shape::task::Custodian;
 
@@ -25,12 +25,18 @@ use crate::talk::{declaration, made, name, principal, seat};
 /// ana register their own agent's seats; bo binds the prefix `a` of `review` as `agent/bo`; and ana
 /// sends `x` to `review/a/x`. Returns it, with bo's binding.
 fn prefixed(lease: Option<Lease>) -> (World, Live) {
+    prefixed_in(lease, None)
+}
+
+/// As [`prefixed`], with `review` of `places`.
+fn prefixed_in(lease: Option<Lease>, places: Option<Places>) -> (World, Live) {
     let mut world = World::default();
     let mut review = declaration();
     review.keys = Some(false);
     review.eligible = Some(Eligible::Any);
     review.matching = Some(Match::Prefix);
     review.lease = lease;
+    review.places = places;
     review.keepalive = Some(false);
     for (role, declared) in [("agent", declaration()), ("review", review)] {
         world.must(
@@ -151,16 +157,82 @@ fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
     );
 }
 
-/// A chain in the capacity of a task's seat whose binding is not its seat's, or covers another
-/// seat, is a fault of whoever answered, as for a send's capacity.
+/// Of the bindings that cover a task's seat, its holder's act is made under the one taken of
+/// exactly that seat, where its role matches by prefix as where it matches exactly, before a wider
+/// one taken first.
 ///
-/// Scenario: bo, bound to the prefix `a` of `review`, takes the task sent to `review/a/x` as
-/// `agent/bo`; the chain asked in the capacity of `review/a/x` answers his binding held by
-/// `agent/ana` instead; and, apart, his binding of the seat `review/b` (§2; §3.1). What varies is
-/// the binding answered.
+/// Scenario: `review`, of two places, matches by prefix under a lease of 100 seconds that work
+/// breaks; bo binds the prefix `a` as `agent/bo`, ana sends `x` to `review/a/x`, and bo then binds
+/// `review/a/x` itself, which covers `review/a/x` and every seat under it; bo takes the task as
+/// `agent/bo` at 0 (§2, an act at a seat that several holds cover; §3.1).
 ///
 /// Expected behavior:
-/// - each is the fault of a binding found that is not the capacity its seat names.
+/// - the take is admitted, and keeps work under bo's binding of `review/a/x` at 0, next due at
+///   100, and not under his binding of the prefix `a`.
+#[test]
+fn a_binding_taken_of_exactly_a_task_s_seat_holds_the_task_before_a_wider_one_taken_first() {
+    let lease = Lease {
+        silence: Time(100),
+        breaks: Breaks::Work,
+    };
+    let two = Places {
+        lower: 1,
+        upper: Some(2),
+    };
+    let (mut world, wider) = prefixed_in(Some(lease), Some(two));
+    let bound = world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("review", "a/x"),
+            incarnation: None,
+        })),
+    );
+    let exact = (bound.facts.iter())
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
+        })
+        .unwrap();
+
+    let came = world.act(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+
+    let worked = match &came {
+        Ok(Ok(verdict)) => verdict.worked.clone(),
+        Ok(Err(_)) | Err(_) => None,
+    };
+    assert_ne!(exact, wider.id);
+    assert_eq!(
+        worked,
+        Some(Worked {
+            hold: exact,
+            at: Time(0),
+            due: Some(Time(100)),
+        })
+    );
+}
+
+/// The holds a seat holds, answered with one that another holds, are a fault of whoever answered;
+/// answered with one that covers another seat, they hold no hold of the task's seat.
+///
+/// Scenario: bo, bound to the prefix `a` of `review`, takes the task sent to `review/a/x` as
+/// `agent/bo`; the holds of `agent/bo` answer his binding held by `agent/ana` instead; and, apart,
+/// his binding of the seat `review/b` (§2; §3.1). What varies is the binding answered.
+///
+/// Expected behavior:
+/// - the first is the fault of a hold answered as a seat's that another holds;
+/// - the second is no fault: the take is decided.
 #[test]
 fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_is_a_fault() {
     let decided = |changed: &dyn Fn(Live) -> Live| {
@@ -178,12 +250,16 @@ fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_i
                 Ok(Asked::Questions(questions)) => {
                     for question in &questions {
                         world.answer(question, &mut handed, &mut known);
-                        if let Question::Chain(key) = question
-                            && key.2.is_some()
-                            && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
+                        if let Question::Held(key) = question
+                            && let Some(holds) = known.get::<kind::Held>(key).cloned()
                         {
-                            chain.binding = chain.binding.map(changed);
-                            known.put::<kind::Chain>(key.clone(), Some(chain));
+                            let holds = (holds.into_iter())
+                                .map(|hold| match hold {
+                                    Hold::Live(live) => Hold::Live(changed(live)),
+                                    Hold::Ended(ended) => Hold::Ended(ended),
+                                })
+                                .collect();
+                            known.put::<kind::Held>(key.clone(), holds);
                         }
                     }
                 }
@@ -203,9 +279,9 @@ fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_i
         ..live
     });
 
-    let fault = Some(Fault(
-        "a binding found that is not the capacity its seat names",
-    ));
-    assert_eq!(another_holder, fault);
-    assert_eq!(another_seat, fault);
+    assert_eq!(
+        another_holder,
+        Some(Fault("a hold answered as a seat's that another holds"))
+    );
+    assert_eq!(another_seat, None);
 }

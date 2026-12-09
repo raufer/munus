@@ -4,10 +4,17 @@
 Two meters are built in, `money` and `tokens`. Any other is a declared name. Nothing here converts
 one meter into another: a rate would be the owner's declaration, and the model has none.
 """
+from .guards import exact, shown
 from .tasks import send as _send
 from .world import OWNER, PLANE
 
 BUILT_IN = ("money", "tokens")
+
+
+def records(w, principal):
+    """Whether a meter names `principal` as its recorder, who may record a cost on every task (§1.5), and so sees it
+    (§8.3)."""
+    return any(principal in d["recorders"] for d in _m(w)["declared"].values())
 
 
 def _m(w):
@@ -55,8 +62,9 @@ def _ended(w, key):
 
 def used(w, key, meter):
     """§1.5: the costs that count against this budget (each counts against the nearest budget at or above its task),
-    and what was used under each budget drawn on it whose task has ended, in place of what was allotted to it."""
-    own = sum(c[2] for c in _m(w)["costs"] if c[1] == meter and c[3] == key)
+    and what was used under each budget drawn on it whose task has ended, in place of what was allotted to it. Money is
+    exact: each amount is read as written and summed exactly, so 0.1 and 0.2 make 0.3."""
+    own = sum(exact(c[2]) for c in _m(w)["costs"] if c[1] == meter and c[3] == key)
     return own + sum(used(w, c, meter) for c in _children(w, key, meter) if _ended(w, c))
 
 
@@ -67,7 +75,7 @@ def allotted(w, key, meter):
     out = 0
     for c in _children(w, key, meter):
         if not _ended(w, c):
-            out += _amounts(w, c).get(meter, 0)
+            out += exact(_amounts(w, c).get(meter, 0))
         elif kept:
             out += allotted(w, c, meter)
     return out
@@ -80,7 +88,8 @@ def home(w, tid, meter):
 
 
 def left(w, key, meter):
-    return _amounts(w, key).get(meter, 0) - used(w, key, meter) - allotted(w, key, meter)
+    """What a budget has left on a meter, exactly: `shown` gives it as a number."""
+    return exact(_amounts(w, key).get(meter, 0)) - used(w, key, meter) - allotted(w, key, meter)
 
 
 def source(w, start, meter):
@@ -110,14 +119,20 @@ def draw(w, cause, budget, n):
             continue
         if (src, meter) in m["overruns"]:
             w.refuse("overrun", meter=meter)
-        if amount * n > left(w, src, meter):
-            w.refuse("over_budget", meter=meter, left=left(w, src, meter))
+        if exact(amount) * n > left(w, src, meter):     # §1.5: what is left may be drawn whole
+            w.refuse("over_budget", meter=meter, left=shown(left(w, src, meter)))
     return drawn
 
 
 def _drawn(w, amounts):
     """The log of every draw, on each meter, for the conservation of P20."""
     _m(w).setdefault("drawn", []).extend(amounts.items())
+
+
+def times(budget, n):
+    """The sum of n tasks' budgets, on each meter, made and kept exactly: three of 0.1 are 0.3, and three of
+    1.0000000000000002 are 3.0000000000000006, which no float is. It is shown only when it is read."""
+    return {k: exact(a) * n for k, a in budget.items()}
 
 
 def give(w, tids, budget, drawn):
@@ -131,9 +146,8 @@ def give(w, tids, budget, drawn):
 def hold(w, key, budget, drawn, n):
     """A gated act holds the sum while it waits, as one allotment under `key`."""
     first = next((s for s in drawn.values() if s is not None), None)
-    _m(w)["budgets"][key] = dict(parent=first, amounts={k: a * n for k, a in budget.items()}, source=dict(drawn),
-                                 each=dict(budget))
-    _drawn(w, {k: a * n for k, a in budget.items()})
+    _m(w)["budgets"][key] = dict(parent=first, amounts=times(budget, n), source=dict(drawn), each=dict(budget))
+    _drawn(w, times(budget, n))
 
 
 def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=None, **kw):
@@ -162,8 +176,8 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
             continue                                   # nothing above carries one: nothing bounds it
         if (src, meter) in m["overruns"]:
             w.refuse("overrun", meter=meter)                 # nothing more is given under a budget that was overrun
-        if amount * kw.get("copies", 1) > left(w, src, meter):   # §1.5: the sum for every task it opens, or nothing
-            w.refuse("over_budget", meter=meter, left=left(w, src, meter))
+        if exact(amount) * kw.get("copies", 1) > left(w, src, meter):   # §1.5: the sum for every task, or nothing
+            w.refuse("over_budget", meter=meter, left=shown(left(w, src, meter)))
     from .judged import cover
     after = cover(w, v, clause, principal) if clause is not None else (lambda ref: None)
     ref = commit_send(w, v)
@@ -171,9 +185,8 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     first = next((s for s in drawn.values() if s is not None), None)
     n = kw.get("copies", 1)
     if not isinstance(ref, list) and ref in getattr(w, "gated", {}):   # held while it waits: the sum, as one allotment of the act
-        _m(w)["budgets"][ref] = dict(parent=first, amounts={k: a * n for k, a in budget.items()}, source=drawn,
-                                     each=dict(budget))
-        _drawn(w, {k: a * n for k, a in budget.items()})
+        _m(w)["budgets"][ref] = dict(parent=first, amounts=times(budget, n), source=drawn, each=dict(budget))
+        _drawn(w, times(budget, n))
         return w, ref
     tids = ref if isinstance(ref, list) else (w.sets[ref]["copies"] if ref in w.sets else [ref])
     for tid in tids:                                   # each task it opens carries the budget; a set carries none
@@ -220,7 +233,7 @@ def settle(w):
     holders = [(k, b["amounts"]) for k, b in m["budgets"].items()]
     for tid, amounts in holders:
         for meter, amount in amounts.items():
-            if used(w, tid, meter) + allotted(w, tid, meter) > amount and (tid, meter) not in m["overruns"]:
+            if used(w, tid, meter) + allotted(w, tid, meter) > exact(amount) and (tid, meter) not in m["overruns"]:
                 m["overruns"].add((tid, meter))
                 w.entry(PLANE, ("overrun", tid, meter))
 
@@ -232,7 +245,7 @@ def check(w):
     holders = [(k, b["amounts"]) for k, b in _m(w)["budgets"].items()]
     for tid, amounts in holders:
         for meter, amount in amounts.items():
-            if allotted(w, tid, meter) > amount - used(w, tid, meter) and (tid, meter) not in _m(w)["overruns"]:
+            if allotted(w, tid, meter) > exact(amount) - used(w, tid, meter) and (tid, meter) not in _m(w)["overruns"]:
                 bad.append("P19 budgets: %s gave its children %s %s with %s left"
-                           % (tid, allotted(w, tid, meter), meter, amount - used(w, tid, meter)))
+                           % (tid, shown(allotted(w, tid, meter)), meter, shown(exact(amount) - used(w, tid, meter))))
     return bad

@@ -12,7 +12,9 @@ use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Revision};
 use munus_kernel::shape::parties::{Author, Capacity, Chain};
-use munus_kernel::shape::seats::{Eligible, Lands, Match, OnFull, Places, Role};
+use munus_kernel::shape::seats::{
+    Eligible, Ended, Ending, Hold, Holder, Lands, Match, OnFull, Places, Region, Role,
+};
 
 use crate::talk::{
     agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole,
@@ -140,8 +142,9 @@ fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {
 ///
 /// Expected behavior:
 /// - it is refused `not_holder`, with no rule;
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Owner`, `Role` and
-///   `Revision`.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Owner` and
+///   `Revision`: the role of the seat it is made as, which what falls due on a registration
+///   reads, is the role it declares.
 #[test]
 fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
     let (verdict, rounds) =
@@ -150,7 +153,7 @@ fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
     assert_eq!(refusal(&verdict.unwrap()), Some(("not_holder", None)));
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Owner Role Revision"]
+        ["Principal", "Entry", "Chain Role Owner Revision"]
     );
 }
 
@@ -173,18 +176,27 @@ fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
 
 /// A party declares a role as a seat it attends, and is its declarer.
 ///
-/// Scenario: ana, attending `agent/ana`, declares `agent` as that seat, where it is not yet
-/// declared (§2, §3.2).
+/// Scenario: ana, attending `agent/ana`, declares `desk` as that seat, where it is not yet
+/// declared and `agent` is (§2, §3.2).
 ///
 /// Expected behavior:
-/// - its entry is admitted, by ana as `agent/ana`, stating `agent`;
-/// - it declares `agent` with ana as its declarer.
+/// - its entry is admitted, by ana as `agent/ana`, stating `desk`;
+/// - it declares `desk` with ana as its declarer.
 #[test]
 fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
-    let (verdict, _) = converse::<Admit>(
-        &rule("ana", Some(seat("agent", "ana"))),
-        &attended(ruling(None)),
+    let desk = made(
+        "ana",
+        Some(seat("agent", "ana")),
+        "r1",
+        Stated::Rule(Rule::Role {
+            name: name("desk"),
+            declaration: declaration(),
+        }),
     );
+    let mut world = attended(ruling(Some(agent())));
+    world.put::<kind::Role>(name("desk"), None);
+
+    let (verdict, _) = converse::<Admit>(&desk, &world);
 
     let verdict = verdict.unwrap();
     let entry = verdict.act.unwrap();
@@ -197,7 +209,7 @@ fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
                 capacity: None,
                 chain: Vec::new(),
             },
-            vec![Said::Name(name("agent"))]
+            vec![Said::Name(name("desk"))]
         )
     );
     let [Fact::Role(declared)] = verdict.facts.as_slice() else {
@@ -206,16 +218,19 @@ fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
     assert_eq!(declared.declarer, principal("ana"));
 }
 
-/// A role declared again is amended at once by its declarer or the owner, and refused to any
-/// other party.
+/// A role declared again is amended at once by its declarer or the owner, who states each live
+/// hold of the role again beside it, and refused to any other party.
 ///
-/// Scenario: `agent` is declared by the owner with one place; the owner declares it again with
-/// two places; ana, attending `agent/ana`, does the same (§3.2; §3.3, a change to a role revokes
-/// nobody; §12, the power to amend a role).
+/// Scenario: `agent` is declared by the owner with one place, ana's registration of `agent/ana`
+/// live and bo's of `agent/bo` released; the owner declares it again with two places; ana,
+/// attending `agent/ana`, does the same (§3.2; §3.3, a change to a role revokes nobody; §8.2, a
+/// hold falls due by its role as it stands; §12, the power to amend a role).
 ///
 /// Expected behavior:
-/// - the owner's is admitted, stating `agent` and `amend`, and the role has two places and is
-///   otherwise unchanged;
+/// - the owner's is admitted, stating `agent` and `amend`; the role has two places and is
+///   otherwise unchanged, and ana's live registration is stated again, unchanged, after it, and
+///   bo's ended one is not;
+/// - its fourth round asks for every hold of `agent`;
 /// - ana's is refused `no_power`, with no rule.
 #[test]
 fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_others() {
@@ -234,8 +249,27 @@ fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_
     by_ana.credential = munus_kernel::shape::parties::Credential("ana".to_owned());
     by_ana.seat = Some(seat("agent", "ana"));
 
-    let (owner, _) = converse::<Admit>(&two, &ruling(Some(agent())));
-    let (ana, _) = converse::<Admit>(&by_ana, &attended(ruling(Some(agent()))));
+    let live = registration("ana", &seat("agent", "ana"), 1);
+    let ended = Hold::Ended(Ended {
+        id: munus_kernel::shape::ledger::Id("bo's hold".to_owned()),
+        holder: Holder::Principal(principal("bo")),
+        region: Region::Seat(seat("agent", "bo")),
+        units: 1,
+        generation: munus_kernel::shape::ledger::Generation(1),
+        ended: munus_kernel::shape::ledger::Time(0),
+        ending: Ending::Release,
+    });
+    let holds = |mut world: Answers| {
+        let every = Region::All {
+            space: crate::talk::space(),
+            role: name("agent"),
+        };
+        world.put::<kind::Overlapping>(every, vec![Hold::Live(live.clone()), ended.clone()]);
+        world
+    };
+
+    let (owner, rounds) = converse::<Admit>(&two, &holds(ruling(Some(agent()))));
+    let (ana, _) = converse::<Admit>(&by_ana, &holds(attended(ruling(Some(agent())))));
 
     let owner = owner.unwrap();
     assert_eq!(
@@ -247,7 +281,14 @@ fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_
         lower: 1,
         upper: Some(2),
     };
-    assert_eq!(owner.facts, [Fact::Role(amended)]);
+    assert_eq!(
+        owner.facts,
+        [Fact::Role(amended), Fact::Hold(Hold::Live(live))]
+    );
+    assert_eq!(
+        kinds(&rounds),
+        ["Principal", "Entry", "Owner Role Revision", "Overlapping"]
+    );
     assert_eq!(refusal(&ana.unwrap()), Some(("no_power", None)));
 }
 

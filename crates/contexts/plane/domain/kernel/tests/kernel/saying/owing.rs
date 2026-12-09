@@ -3,6 +3,7 @@
 //! over a space that answers from its own state (§1.5, §4.5, §7, §8.1); a cancel of the root of
 //! several copies in `root`.
 
+mod owner;
 mod root;
 
 use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};

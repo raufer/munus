@@ -40,11 +40,13 @@ pub fn stops(lives: &[&Live]) -> Result<(), Stop> {
 }
 
 /// Returns what fell due after `fallen` on the live holds `lives`, each by `due::fallen` in the
-/// order of the takes that began them, its entries taking the places after `at` (§8.2).
+/// order of the takes that began them, by their bookmarks, the generation first ([`taken`]), its
+/// entries taking the places after `at` (§1.1; §8.2).
 ///
 /// # Errors
 ///
-/// As `due::fallen`; and [`Stop::Fault`] for a hold whose role is not declared.
+/// As `due::fallen`; and [`Stop::Fault`] for a hold whose role is not declared, and for one whose
+/// role has neither a lease nor a term, which falls due at no time.
 pub fn ended(
     mut lives: Vec<&Live>,
     mut fallen: Fallen,
@@ -52,11 +54,24 @@ pub fn ended(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    lives.sort_by_key(|live| live.taken);
+    lives.sort_by_key(|live| taken(live));
     for live in lives {
         let role = due::declared(live, "a hold whose role is not declared", round)?;
+        if crate::seats::read::due(role, live).is_none() {
+            return Err(super::no_time());
+        }
         let held = [Hold::Live(live.clone())];
         fallen = due::fallen(role, &held, fallen, at, now, round)?;
     }
     Ok(fallen)
+}
+
+/// The bookmark of the take that began `live`: its token's generation, which a new start moves
+/// only within the generation it began in, since a restore ends every hold made under an earlier
+/// one (§9, clause 4), and the take's revision.
+const fn taken(live: &Live) -> Bookmark {
+    Bookmark {
+        generation: live.token.generation,
+        revision: live.taken,
+    }
 }

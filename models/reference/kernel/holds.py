@@ -246,7 +246,7 @@ def apply_due(w, names=None):
     commits depends only on what its author may see, and what fell due on what it acts on is the plane's own step to
     record. Of the holds of a place a take would take, its own are those held as exactly what the take is made as,
     the seat it names or, naming none, its principal: a hold of another seat of the same principal is not."""
-    w.__dict__.pop("after_due", None)
+    prior = w.__dict__.pop("after_due", None)        # what an earlier pass of the same step kept, were it refused
     principal = None
     for n in names or ():                             # §1.1: a refusal is counted by its author
         if isinstance(n, tuple) and n[0] == "principal":
@@ -267,6 +267,8 @@ def apply_due(w, names=None):
         _apply_due(w, names)
     if kept is not None:
         w.after_due = kept
+    elif prior is not None:
+        w.after_due = prior                           # nothing more fell due: what the step kept stands
 
 
 def _last_attended(w, b):
@@ -315,6 +317,10 @@ def _apply_due(w, names=None):
 def end_binding(w, b, how, author, at=None):
     b["live"], b["how"], b["ended_at"] = False, how, (w.now if at is None else at)
     w.entry(author, ("end", b["id"], how), due=b["ended_at"])
+    from .grants import end_grant
+    for gid, g in getattr(w, "powers", {}).items():   # §2: a grant ends with its source, as the plane's entry
+        if not g["revoked"] and g["source"] == b["id"]:
+            end_grant(w, gid, "source", at=b["ended_at"])
     from .tasks import return_custody
     return_custody(w, b["id"])                      # what was owed stays at the thing
 
