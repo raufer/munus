@@ -6,7 +6,7 @@ import pytest
 
 from kernel import surface as S
 from seats import attended, seat_of
-from kernel import holds as H, judged as J, rules as R, tasks as T
+from kernel import holds as H, judged as J, names as N, rules as R, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
 from kernel.entry import brief, stated
@@ -393,3 +393,75 @@ def test_a_judges_record_brings_up_to_date_its_own_seats_judging_hold_and_no_oth
     w = S.witness(S.tick(w, 50), "p1", ("agent", "k1"), kind="safe", digest="d9", belief=0.9, by="m1")
     assert w.entries[-1]["act"] == "witness"
     assert S.read(w, {"hold": other})["live"]
+
+
+# ---- rule 1, whatever the act's capacity or form ----
+@pytest.mark.parametrize("form", ["one seat under a grant", "a selection under a grant", "a budget under a grant",
+                                  "a declared kind in its author's own name"])
+def test_a_judged_clause_gates_a_send_whatever_its_capacity_or_form(form):
+    """A judged clause covers a send whatever capacity it is made in and whatever its form: under a grant, to a
+    selection, with a budget, or of a declared kind; and a send under a grant that a judge's record lets pass after the
+    grant was revoked ends `capacity_gone`.
+
+    Scenario: the quoting desk, clause X enforced. pc granted pq `send` as `agent/kc`, and `quote` is declared as a
+    kind. pq sends `agent/kc` the same words, in the form given:
+    to one seat under the grant; to a selection of `agent/kc` under the grant; with a budget of 5 `money` under the grant; or of the
+    kind `quote`, in its own name. pc then revokes the grant, and the judge records a belief of 0.93 in the act's
+    digest (§6.4, rule 1: a judged clause's aim is an act that says something; §5: at the pass the capacity is read
+    again; §10).
+
+    Expected behavior:
+    - the send waits on clause X, as pq's own send to one seat does, and opens nothing;
+    - under a grant, once the judge's record lets it pass, it ends `capacity_gone`, opening nothing;
+    - of a declared kind, it passes and opens one task of the kind `quote`.
+    """
+    w = desk()
+    w = S.rule(w, "owner", "kind", name="quote", fields=())
+    w, g = S.grant(w, "pc", "pq", {"send"}, as_seat=KC)
+    if form == "one seat under a grant":
+        w, gid = S.send(w, "pq", KQ, KC, "our price is 4,000", grant=g)
+    elif form == "a selection under a grant":
+        w, gid = S.send(w, "pq", KQ, [KC], "our price is 4,000", grant=g)
+    elif form == "a budget under a grant":
+        w, gid = S.send(w, "pq", KQ, KC, "our price is 4,000", grant=g, budget={"money": 5})
+    else:
+        w, gid = S.send(w, "pq", KQ, KC, "our price is 4,000", kind="quote")
+    assert state(w, gid) == "waiting" and not w.tasks and w.gated[gid]["gate"] == ("judged", "X")
+    if form != "a declared kind in its author's own name":
+        w = S.revoke(w, "pc", g, as_seat=KC)
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[gid]["digest"], 0.93, "jev-1.13.0")
+    if form == "a declared kind in its author's own name":
+        assert state(w, gid) == "passed" and [t.get("kind") for t in w.tasks.values()] == ["quote"]
+    else:
+        assert (state(w, gid), w.tasks, brief(w.entries[-1])) == ("ended", {}, ("end", gid, "capacity_gone"))
+
+
+def test_a_send_of_a_declared_kind_that_waits_on_an_approval_opens_a_task_of_its_kind_at_its_pass():
+    """A send of a declared kind that waits on an approval keeps its kind and fields, and its pass opens a task of that
+    kind, stamped with the epoch in force at the send's admission, under which it is decided.
+
+    Scenario: a space with no judged clause; pq, pr and pc attend their agents' seats, and `quote` is declared as a kind
+    with the field `amount`. pq sends `agent/kc` a `quote` with `amount` 4,000, gated on pr's approval; the owner then
+    requires the field `currency` of `quote` from a new epoch; pr approves the send (§5; §6.6: acts made earlier are
+    decided under their own epoch; §9 clause 5: the one in force at its admission).
+
+    Expected behavior:
+    - the send waits, opening nothing;
+    - pr's approval passes it, and it opens one task of the kind `quote`, with `amount` 4,000, and its message reads
+      the kind's name;
+    - the task carries the epoch of the send's admission, and is valid under it, though it was never asked for
+      `currency`.
+    """
+    w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
+    for p, k in (("pq", "kq"), ("pr", "kr"), ("pc", "kc")):
+        w, _ = H.take(w, p, "agent", k)
+    w = S.rule(w, "owner", "kind", name="quote", fields=("amount",))
+    w, gid = S.send(w, "pq", KQ, KC, "our price", kind="quote", fields={"amount": 4000}, gate=("approval", {"pr"}))
+    assert state(w, gid) == "waiting" and not w.tasks
+    admitted = N._n(w)["epoch"]
+    w = S.rule(w, "owner", "required", name="quote", field="currency")
+    assert N._n(w)["epoch"] != admitted
+    w = S.witness(w, "pr", KR, gid)
+    (t,) = w.tasks.values()
+    assert (t["kind"], t["fields"], w.messages[t["message"]]["kind"]) == ("quote", {"amount": 4000}, "quote")
+    assert t["epoch"] == admitted and N.valid(w, t["id"])

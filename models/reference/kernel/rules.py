@@ -6,22 +6,48 @@ from .world import PLANE, Refused
 
 
 # ---- a gated act and its pass ----
-def approve(w, principal, gid):
-    """An approval lets a gated act pass. At the pass, the capacity it was made in is read again."""
+DISTINCT, NAMED = "distinct", "named"                # §6.3: an approval gate's mode, a closed sum
+
+
+def _mode(gate):
+    """Who an approval gate asks (§5, §6.3): `distinct`, a witness that is neither the act's author's principal nor a
+    principal it is made for, unless the gate says otherwise; `named`, one of the principals it names, the grantor among
+    them. A gate of another mode is refused when the act is made, so none reaches here."""
+    if isinstance(gate, tuple) and gate[0] == "approval" and len(gate) > 2:
+        if gate[2] == NAMED:
+            return NAMED
+        if gate[2] == DISTINCT:
+            return DISTINCT
+        raise ValueError(gate[2])
+    return DISTINCT
+
+
+def approve(w, principal, gid, as_seat=None):
+    """An approval lets a gated act pass (§5). §8.1: the caller's own chain is brought up to date first, whatever it
+    names, and the seat checked again; then whose before what (the gate's mode; an id naming no gated act is a stranger's);
+    only then is the act itself brought up to date, and its state read. At the pass, a meet: capacity, then repeats."""
+    from .holds import acts_as
     w = w.clone()
-    apply_due(w, {("principal", principal), gid})
+    apply_due(w, {("principal", principal)})           # §8.1 step 4 for the caller, independent of the target
+    if not (principal == "owner" and as_seat is None) and not acts_as(w, principal, as_seat):
+        w.refuse("not_holder", seat=as_seat)           # §8.1: the seat again, as the kernel does
+    known = gid in w.gated
+    g = w.gated[gid] if known else {}
+    gate = g.get("gate")
+    if principal == g.get("principal") or (_mode(gate) == DISTINCT and principal == g.get("for_")):
+        w.refuse("not_distinct")                      # §5, §6.3
+    witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+    if not known or g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") \
+            or principal not in witnesses:
+        w.refuse("no_power")
+    src = getattr(w, "powers", {}).get(g.get("grant"), {}).get("source")
+    apply_due(w, {("principal", principal), gid} | ({src} if src not in (None, "owner") else set()))
+                                                      # the act itself and its grant's source, once its caller may see it
     g = w.gated[gid]
-    gate = g.get("gate")                              # §8.1: whose before what state; only its author and its
-    if principal == g.get("principal"):               # witnesses may see a gated act (§5)
-        w.refuse("not_distinct")                      # §5, §6.3: an act's author never witnesses its own act
-    witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}   # none named: the owner
-    if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") or principal not in witnesses:
-        w.refuse("no_power")                          # §5: a plan passes by its apply, a condition by the acts; a rule's
-                                                      # gate by the witnesses it names, and this is none of them
     if g["state"] != "waiting":
-        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
+        w.refuse("closed", state=g["state"])
     w.entry(principal, ("witness", gid, "approved"))
-    if not read_again(w, g, gid):                       # §5: its capacity, then repeats, the act itself left out
+    if not read_again(w, g, gid):
         return w
     g["state"] = "passed"
     w.entry(PLANE, ("pass", gid))
@@ -43,9 +69,11 @@ def revoke_principal(w, by, principal, since=0):
         for key, r in j["records"].items():
             if r["witness"] == principal and r["rev"] >= since:
                 j["voided"].add(key)
-    for g in getattr(w, "powers", {}).values():       # §10: its grants end, given or held
-        if g["live"] and principal in (g["grantor"], g["grantee"]):
-            g["live"] = False
+    from .grants import alive, end_grant
+    for gid, g in getattr(w, "powers", {}).items():   # §10: its grants end, given or held, each the plane's entry
+        if alive(w, g) and principal in (g["grantor"], g["grantee"]):
+            g["revoked"] = True
+            end_grant(w, gid, "revoked")
     for b in list(w.bindings.values()):
         if b["live"] and b["holder"] == principal:
             end_binding(w, b, "revoked", by)
@@ -92,11 +120,22 @@ def _carries(w, as_seat, power, capacity=None):
 
 
 def witness(w, principal, as_seat, tid, capacity=None):
+    """A record over a task (§6.3), made as a seat its author attends. The power to witness lets a seat act on every
+    task, so it sees them (§8.3); a task its author may not see as that seat, nor in the capacity it names, is refused
+    as an id that names no task, and records nothing of it, only what fell due on its author's own facts (§8.1, "Whose
+    before what"). Sight is judged once the holds it rests on are brought up to date (§8.3)."""
     w = w.clone()
-    t = w.tasks[tid]
     from .holds import acts_as
+    from .tasks import sees_task, sight_holds
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
+    sight = sight_holds(w, as_seat, tid) if tid in w.tasks else set()   # and the holds its sight of the task rests on
+    apply_due(w, {("principal", principal), tid} | ({capacity} if capacity else set()) | sight)   # §8.1 step 4
+    if not acts_as(w, principal, as_seat):             # and the seat again, once what fell due is recorded
+        w.refuse("not_holder", seat=as_seat)
+    if tid not in w.tasks or not sees_task(w, principal, as_seat, w.tasks[tid], capacity):
+        w.refuse("no_such_fact", task=tid)
+    t = w.tasks[tid]
     if not _carries(w, as_seat, "witness", capacity):
         w.refuse("no_power", power="witness")        # §8.1 step 5: a power must exist for an act that needs one
     if w.sw["distinct_by_principal"]:                   # §6.3: over the thing and whatever was opened under it

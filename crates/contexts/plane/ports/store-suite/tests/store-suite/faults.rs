@@ -157,7 +157,7 @@ fn the_wrapper_passes_every_other_call_through_and_says_what_its_store_lacks() {
         ready(faults.count(&s, &refusal, &Author::Plane(Plane))).err(),
         ready(faults.keep_last_able(&s, Time(0))).err(),
         ready(faults.last_able(&s)).err(),
-        ready(faults.due(Time(0), 1)).err(),
+        ready(faults.due(Time(0), None, 1)).err(),
         ready(faults.feed(&s, empty(), 1)).err(),
         ready(faults.save(&follower, &s, empty())).err(),
         ready(faults.cursor(&follower, &s)).err(),

@@ -295,3 +295,69 @@ fn an_approval_as_a_seat_its_author_does_not_attend_is_refused_and_records_nothi
 
     assert_eq!(decided, Ok(refused_whole("not_holder", None)));
 }
+
+/// An approval of an id that names no gated act is refused as an approval of a gated act its
+/// author may not see: the same code, leaving the same, its own chain brought up to date first.
+///
+/// Scenario: `gated-1` is ana's send to bo, gated on an approval that names no witness and
+/// expiring at 0; or no gated act is `gated-1`. bo, no witness, approves `gated-1` as `agent/bo`
+/// at 0; then at 10, where the role `agent` states a term of 5 seconds, so that bo's registration,
+/// taken at 0, expired at 5 (§5: only the act's author and its witnesses may see it; §8.1, "Whose
+/// before what": the caller first, and a refused act commits only what fell due on its author's
+/// own facts).
+///
+/// Expected behavior:
+/// - at 0, each is refused `no_power`, whole: the act's expiry is not among what it records;
+/// - at 10, each is refused `not_holder`, recording the end of bo's registration alone.
+#[test]
+fn an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves() {
+    let mut expiring = waiting();
+    expiring.expires = Time(0);
+    let world = |gated: Option<Gated>, termed: bool| {
+        let mut world = approving(Gated::Waiting(expiring.clone()), 0);
+        world.put::<kind::Gated>(Id("gated-1".to_owned()), gated);
+        if termed {
+            let declared = munus_kernel::seats::declare::Declaration {
+                term: Some(Time(5)),
+                ..crate::talk::declaration()
+            };
+            world.put::<kind::Role>(
+                name("agent"),
+                Some(munus_kernel::seats::declare::role(
+                    name("agent"),
+                    &declared,
+                    principal("owner"),
+                )),
+            );
+            world.put::<kind::Sourced>(Id("bo's hold".to_owned()), Vec::new());
+        }
+        world
+    };
+    let left = |gated: Option<Gated>, termed: bool| {
+        let now = if termed { Time(10) } else { Time(0) };
+        converse_at::<Admit>(
+            &approval("bo", Some(seat("agent", "bo"))),
+            now,
+            &world(gated, termed),
+        )
+        .map(|decided| {
+            let named: Vec<String> = decided
+                .due
+                .iter()
+                .flat_map(|entry| entry.effects.iter().map(|effect| effect.fact.0.clone()))
+                .collect();
+            (named, decided.act.map_err(|refused| refused.code.0))
+        })
+    };
+
+    for termed in [false, true] {
+        let hidden = left(Some(Gated::Waiting(expiring.clone())), termed);
+        assert_eq!(left(None, termed), hidden);
+        let expected = if termed {
+            (vec!["bo's hold".to_owned()], Err("not_holder".to_owned()))
+        } else {
+            (Vec::new(), Err("no_power".to_owned()))
+        };
+        assert_eq!(hidden, Ok(expected));
+    }
+}

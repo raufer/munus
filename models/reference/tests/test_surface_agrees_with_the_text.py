@@ -166,7 +166,7 @@ def test_a_power_carried_by_a_seat_held_is_not_used_unless_named():
         w, _ = S.take(w, p, "agent", p)
     w, aud = S.take(w, "cy", "auditor", "a", as_seat=CY)
     w, t = S.send(w, "ana", ANA, BO, "x")
-    assert code(S.witness, w, "cy", CY, t) == "no_power"
+    assert code(S.witness, w, "cy", CY, t) == "no_such_fact"     # §8.3: unnamed, it lets cy act on no task of others
     assert S.witness(w, "cy", CY, t, capacity=aud).entries[-1]["act"] == "witness"
 
 

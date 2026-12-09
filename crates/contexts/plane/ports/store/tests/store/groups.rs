@@ -83,7 +83,12 @@ impl Beside for OnlyBeside {
 struct OnlyCourier;
 
 impl Courier for OnlyCourier {
-    fn due(&self, _: Time, _: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+    fn due(
+        &self,
+        _: Time,
+        _: Option<&Due>,
+        _: usize,
+    ) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
         answer(Err(Error::NotBuilt))
     }
 }
@@ -252,7 +257,7 @@ fn besides<B: Beside>(beside: &B) -> Vec<Option<Error>> {
 
 /// Makes the courier's call, and returns its answer's error.
 fn couriers<C: Courier>(courier: &C) -> Vec<Option<Error>> {
-    vec![ready(courier.due(Time(0), 1)).err()]
+    vec![ready(courier.due(Time(0), None, 1)).err()]
 }
 
 /// Makes every call of the followers' group, and returns each answer's error.

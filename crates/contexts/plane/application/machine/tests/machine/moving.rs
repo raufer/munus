@@ -6,7 +6,12 @@
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
 //! can say how often a fact was read.
+//!
+//! Its due list can be made to read from its start whatever item it is asked after, a store that
+//! does not read on; and it answers at most [`PAGES`] pages of it, then unavailable, so that a loop
+//! that reads the list without end fails its test, never hangs it.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
@@ -14,8 +19,8 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Error, Kept, Ledger,
-    MemoryAnchor, Read, SeatHead, Step, Summed, Work,
+    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
+    Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Work,
 };
 
 /// Where the other writer comes in.
@@ -43,6 +48,9 @@ enum Call {
 /// What runs at the point armed.
 type Writer = Box<dyn FnOnce() + Send>;
 
+/// The most pages of the due list one wrapper answers, far past what any test's loop reads.
+pub const PAGES: usize = 256;
+
 /// A store, and the writer armed at a point, with the reads by an index made since it was armed.
 pub struct Moving<S> {
     /// The store every call reaches.
@@ -51,6 +59,10 @@ pub struct Moving<S> {
     armed: Mutex<Option<(Point, Writer, usize)>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
+    /// Whether the due list reads from its start whatever item it is asked after.
+    from_the_start: AtomicBool,
+    /// The pages of the due list asked for.
+    pages: AtomicUsize,
 }
 
 impl<S> Moving<S> {
@@ -60,7 +72,14 @@ impl<S> Moving<S> {
             store,
             armed: Mutex::new(None),
             facts: Mutex::new(Vec::new()),
+            from_the_start: AtomicBool::new(false),
+            pages: AtomicUsize::new(0),
         }
+    }
+
+    /// Makes the due list read from its start whatever item it is asked after, from now on.
+    pub fn reads_from_the_start(&self) {
+        self.from_the_start.store(true, Ordering::SeqCst);
     }
 
     /// Returns the id of each fact read by its id since the last call, in the order read, and
@@ -166,6 +185,26 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
         self.reach(Call::Commit);
         self.store.commit(step)
+    }
+}
+
+impl<S: Courier> Courier for Moving<S> {
+    fn due(
+        &self,
+        by: Time,
+        after: Option<&Due>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+        let page = self.pages.fetch_add(1, Ordering::SeqCst);
+        let after = after.filter(|_| !self.from_the_start.load(Ordering::SeqCst));
+        let read = self.store.due(by, after, limit);
+        async move {
+            if page < PAGES {
+                read.await
+            } else {
+                Err(Error::Unavailable)
+            }
+        }
     }
 }
 

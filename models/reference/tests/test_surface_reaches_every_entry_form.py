@@ -326,6 +326,14 @@ def runs():
         w, p = S.send(w, "ana", ANA, [BO, CY], "planned", plan=True)
         return S.apply(w, "ana", ANA, p["plan"])
     r["a_plan_that_passes_at_its_apply"] = a_plan_that_passes_at_its_apply
+
+    def a_grant_whose_source_ends():
+        """§2, §9 clause 9: the grantor releases the hold she granted in, and the plane ends the grant, stating
+        `source`."""
+        w = space()
+        w, gr = S.grant(w, "ana", "bo", {"send"}, as_seat=ANA)
+        return S.release(w, "ana", next(b for b, x in w.bindings.items() if x["holder"] == "ana"), as_seat=ANA)
+    r["a_grant_whose_source_ends"] = a_grant_whose_source_ends
     return r
 
 

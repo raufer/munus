@@ -87,6 +87,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Signal(key) => self.signal(key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
+            Question::Due(at) => {
+                let due = self.facts(asking, store::By::Due(*at)).await?;
+                known.put::<kind::Due>(*at, due);
+            }
+            Question::Entries(id) => {
+                let entries = self.entries(asking, id).await?;
+                known.put::<kind::Entries>(id.clone(), entries);
+            }
             Question::Made(key) => {
                 let id = made(asking, &self.setting.space, key);
                 known.put::<kind::Made>(key.clone(), id);
@@ -101,7 +109,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Budget(_)
             | Question::Meter(_)
             | Question::Cursor(_)
-            | Question::Due(_)
             | Question::Hands(_)
             | Question::Live(_)
             | Question::Nearest(_)

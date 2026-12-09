@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An approval of a gated act (§5, §8.1): a witness's record, `approved`, that lets it pass. Its
-//! checks in §8.1's order: the seat it is made as, attended, or none for the scope's owner
-//! (`not_holder`); what falls due on its own chain and on the gated act it names, recorded first,
-//! the act's expiry among it (step 4); then an approval's own, in §8.1's table, whose before what
-//! state, since only the act's author and its witnesses may see a gated act (§5): its witness is
-//! not its author's principal (`not_distinct`), it is a witness the gate names, or the scope's
-//! owner where it names none (`no_power`), and the act still waits (`closed`). Once admitted, the
-//! act passes in the same step, read again as §5 says.
+//! checks in §8.1's order, caller first, then whose before what state, since only the act's author
+//! and its witnesses may see a gated act (§5): the seat it is made as, attended, or none for the
+//! scope's owner, with what falls due on its own chain recorded first (`not_holder`, step 4); then
+//! an approval's own, in §8.1's table: its witness is not its author's principal
+//! (`not_distinct`), and it is a witness the gate names, or the scope's owner where it names none
+//! (`no_power`), which an id that names no gated act is too, refused alike and leaving alike;
+//! then what falls due on the act, its expiry, and the act still waits (`closed`). Once admitted,
+//! the act passes in the same step, read again as §5 says.
 
 use alloc::vec;
 
@@ -42,8 +43,7 @@ pub fn reads(made: &Made, gated: &Id, principal: &Principal, now: Time, round: &
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an approval in a
-/// capacity it names, for one of a gated act that does not exist, and for what its pass meets that
-/// is not built; [`Stop::Fault`] for a chain at a seat whose role is not declared.
+/// capacity it names, and for what its pass meets that is not built; [`Stop::Fault`] for a chain at a seat whose role is not declared.
 pub fn checks(
     made: &Made,
     gated: &Id,
@@ -62,18 +62,15 @@ pub fn checks(
     };
     let at = *round.need::<kind::Revision>(())?;
     let fallen = due::registered(attends.as_ref(), at, now, round)?;
-    let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an approval of a gated act that does not exist",
-        )));
-    };
-    let (found, fallen) = expire(found, fallen, at, now, round)?;
     if attends
         .as_ref()
         .is_some_and(|(_, registration)| fallen.ended(&registration.id))
     {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
+    let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
+        return Ok(fallen.carried(refused("no_power", None)));
+    };
     let (by, waits) = match &found {
         Gated::Waiting(act) => (&act.author, &act.waits),
         Gated::Passed(act) => (&act.author, &act.waits),
@@ -83,6 +80,7 @@ pub fn checks(
     if let Err(why) = witness::may(by, waits, principal, owner.as_ref()) {
         return Ok(fallen.carried(refused(why.code(), None)));
     }
+    let (found, fallen) = expire(found, fallen, at, now, round)?;
     let waiting = match found {
         Gated::Waiting(waiting) => waiting,
         Gated::Passed(_) | Gated::Ended(_) => return Ok(fallen.carried(refused("closed", None))),

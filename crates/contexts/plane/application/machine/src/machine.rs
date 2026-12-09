@@ -4,7 +4,7 @@
 //! an act and a read, and how it fails.
 
 use kernel::rules::guards::{self, Guard};
-use kernel::shape::ask::{Stop, Verdict};
+use kernel::shape::ask::{Reacted, Stop, Verdict};
 use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
@@ -35,6 +35,12 @@ impl<S, A> Machine<S, A> {
             anchor,
             setting,
         }
+    }
+
+    /// Returns whether it serves `space`.
+    #[must_use]
+    pub fn serves(&self, space: &Space) -> bool {
+        self.setting.space == *space
     }
 
     /// Returns the store it writes through.
@@ -133,6 +139,20 @@ pub enum Admission {
         /// The count of refusals of its code, rule and author, after it: its author as the kernel
         /// names it (`Made::author`).
         counted: u64,
+    },
+}
+
+/// What the machine answers a courier's pass it took to its end (§8.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pass {
+    /// Nothing had fallen due: nothing was written.
+    Quiet,
+    /// What had fallen due landed: its step is durable, and this is the space's head after it.
+    Landed {
+        /// The space's head after the step.
+        at: Bookmark,
+        /// What the kernel's `React` recorded, which the step wrote.
+        reacted: Box<Reacted>,
     },
 }
 

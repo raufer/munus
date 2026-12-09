@@ -8,9 +8,10 @@
 use alloc::vec::Vec;
 
 use crate::saying::parent::HOUR;
+use crate::seats::region;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
-use crate::shape::seats::{Hold, Holder, Live, Region, Seat};
+use crate::shape::seats::{Hold, Holder, Live, Seat};
 use crate::shape::task::Acted;
 use crate::shape::turn::{By, Ended, Fetched, Open, Served, Turn};
 
@@ -24,7 +25,6 @@ pub const SHOWINGS: u32 = 3;
 /// as the chain of holds reads a capacity (§2).
 #[must_use]
 pub fn holders<'h>(holders: &'h [Hold], seat: &Seat) -> Vec<&'h Live> {
-    let exact = Region::Seat(seat.clone());
     let mut bound: Vec<&Live> = holders
         .iter()
         .filter_map(|hold| match hold {
@@ -35,7 +35,7 @@ pub fn holders<'h>(holders: &'h [Hold], seat: &Seat) -> Vec<&'h Live> {
             Hold::Ended(_) => None,
         })
         .collect();
-    bound.sort_by_key(|binding| (binding.region != exact, binding.taken));
+    bound.sort_by_key(|binding| (!region::exactly(&binding.region, seat), binding.taken));
     bound
 }
 

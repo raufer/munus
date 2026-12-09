@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The properties of the specification (§11), checked on any state."""
+from .guards import exact, shown
 from .holds import covers
 
 
@@ -142,8 +143,8 @@ def conservation(w):
     m = getattr(w, "meters", None)
     if m is not None:
         drawn, now = {}, {}
-        for meter, a in m.get("drawn", []):
-            drawn[meter] = drawn.get(meter, 0) + a
+        for meter, a in m.get("drawn", []):            # money is exact: summed as written
+            drawn[meter] = drawn.get(meter, 0) + exact(a)
         for key, b in m["budgets"].items():
             g = gated.get(key)
             if key not in w.tasks and g is None:
@@ -151,11 +152,11 @@ def conservation(w):
             if g is not None and g["state"] == "passed":
                 bad.append("P20 conservation: the draw under %s is both held and given" % key)
             for meter, a in b["amounts"].items():
-                now[meter] = now.get(meter, 0) + a
+                now[meter] = now.get(meter, 0) + exact(a)
         for meter in set(drawn) | set(now):
             if drawn.get(meter, 0) != now.get(meter, 0):
                 bad.append("P20 conservation: %s drawn on %s, and %s held, given or given back"
-                           % (drawn.get(meter, 0), meter, now.get(meter, 0)))
+                           % (shown(drawn.get(meter, 0)), meter, shown(now.get(meter, 0))))
     for gid, g in gated.items():
         if g["state"] not in GATED_STATES:
             bad.append("P20 conservation: gated act %s is in no state (%r)" % (gid, g["state"]))

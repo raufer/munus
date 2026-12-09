@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The storage suite's groups of a step, of what a step carries, of a measure over live facts, of what takes no revision, of
-//! followers, of the courier and of the operator, on the store in memory and on a file, each called by its name and its run
-//! asserted whole: no clause broken and none left unrun, since either store serves several writers
-//! and takes a backup, and these groups need nothing else it lacks.
+//! The storage suite's groups of what a step carries, of a measure over live facts, of what takes
+//! no revision, of followers, of the courier and of the operator, on the store in memory and on a
+//! file, each called by its name and its run asserted whole: no clause broken and none left unrun,
+//! since either store serves several writers and takes a backup, and these groups need nothing
+//! else it lacks. The group of a step runs clause by clause, each a test of its own, in
+//! `clauses.rs`.
 
 use store_suite::ledger::{carried, counted};
-use store_suite::{beside, courier, followers, ledger, operator};
+use store_suite::{beside, courier, followers, operator};
 
 use crate::factory::{Places, drive};
 use crate::files::Files;
@@ -36,26 +38,6 @@ fn every_clause_of_the_operator_holds_in_memory_and_on_a_file() {
         assert!(run.broken().is_empty(), "{run}");
         assert_eq!(run.lacked(), [], "{run}");
     }
-}
-
-/// Every clause of a step holds on the store on a file.
-///
-/// Scenario: the storage suite's group of a step, run whole by its name on places on files whose
-/// clock runs back on every read: the reads, the store's time and the commit, several writers at
-/// once among them, and an acknowledged commit outliving every connection on the file (§9,
-/// clauses 1, 2, 3 and 10).
-///
-/// Expected behavior:
-/// - no clause breaks;
-/// - no clause is left unrun for a capability the store lacks.
-#[test]
-fn every_clause_of_a_step_holds_on_the_store_on_a_file() {
-    let factory = Files::named("a step");
-
-    let run = drive(ledger::every(&factory));
-
-    assert!(run.broken().is_empty(), "{run}");
-    assert_eq!(run.lacked(), [], "{run}");
 }
 
 /// Every clause of what takes no revision holds on the store on a file.
@@ -100,27 +82,6 @@ fn every_clause_of_followers_holds_in_memory_and_on_a_file() {
         assert!(run.broken().is_empty(), "{run}");
         assert_eq!(run.lacked(), [], "{run}");
     }
-}
-
-/// Every clause of a step holds on the store in memory.
-///
-/// Scenario: the storage suite's group of a step, run whole by its name on places in memory
-/// whose clock runs back on every read: the reads by id, by party and by overlap of regions, the
-/// store's time and the commit, a fact's due time and its regions among what it writes (§9,
-/// clauses 1, 2, 3 and 10).
-///
-/// Expected behavior:
-/// - no clause breaks;
-/// - no clause is left unrun for a capability the store lacks, those of several writers at once
-///   among them.
-#[test]
-fn every_clause_of_a_step_holds_on_the_store_in_memory() {
-    let factory = Places::named("a step");
-
-    let run = drive(ledger::every(&factory));
-
-    assert!(run.broken().is_empty(), "{run}");
-    assert_eq!(run.lacked(), [], "{run}");
 }
 
 /// Every clause of what takes no revision holds on the store in memory.

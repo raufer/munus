@@ -82,10 +82,12 @@ def eligible(w, name, principal, holder, offered):
 
 
 def attended(w, holder):
-    """Is this holder present: a principal always is; a seat is while some principal holds it."""
+    """Is this holder present (§3.2): a principal always is; a seat is while some principal attends it, by a live hold
+    of the seat or of a region of its role that covers it (§2, §3.1). A seat that holds it attends nothing, as no
+    principal acts as a seat through a seat it holds."""
     if isinstance(holder, str):
         return True
-    return any(b["live"] and (b["role"], b["region"]) == holder for b in w.bindings.values())
+    return any(b["live"] and isinstance(b["holder"], str) and _covers_seat(w, b, holder) for b in w.bindings.values())
 
 
 def party_of(w, scope):
@@ -241,12 +243,13 @@ def _its_own(w, principal, n):
 
 
 def apply_due(w, names=None):
-    """Record what has fallen due on what an act names (§8.1, step 4), in one pass, each hold in the order it was
-    taken. Were the act refused, only what fell due on its author's own facts stays (§1.1): what a refused act
-    commits depends only on what its author may see, and what fell due on what it acts on is the plane's own step to
-    record. Of the holds of a place a take would take, its own are those held as exactly what the take is made as,
-    the seat it names or, naming none, its principal: a hold of another seat of the same principal is not."""
-    w.__dict__.pop("after_due", None)
+    """Record what has fallen due on what an act names (§8.1, step 4), its holds until none is left to end, each pass
+    in the order of their takes (`_apply_due`). Were the act refused, only what fell due on its author's own facts
+    stays (§1.1): what a refused act commits depends only on what its author may see, and what fell due on what it
+    acts on is the plane's own step to record. Of the holds of a place a take would take, its own are those held as
+    exactly what the take is made as, the seat it names or, naming none, its principal: a hold of another seat of the
+    same principal is not."""
+    prior = w.__dict__.pop("after_due", None)        # what an earlier pass of the same step kept, were it refused
     principal = None
     for n in names or ():                             # §1.1: a refusal is counted by its author
         if isinstance(n, tuple) and n[0] == "principal":
@@ -267,6 +270,8 @@ def apply_due(w, names=None):
         _apply_due(w, names)
     if kept is not None:
         w.after_due = kept
+    elif prior is not None:
+        w.after_due = prior                           # nothing more fell due: what the step kept stands
 
 
 def _last_attended(w, b):
@@ -293,9 +298,25 @@ def _ran_out(w, b, d):
 
 
 def _apply_due(w, names=None):
-    """Record what has already fallen due (specification §8.1, step 4). An act passes `names`, and only what it names
-    is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks, sets
-    and gated acts it names. The courier passes none, and brings everything up to date (§8.2)."""
+    """Record what has already fallen due (specification §8.1, step 4; §8.2). An act passes `names`, and only what it
+    names is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks,
+    sets and gated acts it names. The courier passes none, and brings everything up to date, its step 1 over every
+    live hold. Either way the holds are brought until none is left to end: a pass over them in the order of their
+    takes, then another while a pass records an end, since one end may make another due: the end of a principal's
+    hold of a seat leaves the seat unattended, and a hold the seat holds whose lease presence breaks lapses (§3.2).
+    An end never un-ends, so no more passes record one than there are holds, and the pass after the last of them
+    records none. Then the tasks, after the holds (§8.2), so that a hold that one end lapses returns its task to its
+    seat before the task's deadline is met."""
+    while _ends_due(w, names):
+        pass
+    from .tasks import tasks_due
+    tasks_due(w, names)
+
+
+def _ends_due(w, names):
+    """One pass over the live holds `names` names, or over every live hold where it names none, in the order of their
+    takes: the end of each whose lease or term has run out by now (§5; §8.1, step 4). Returns whether it ended one."""
+    ended = False
     for b in list(w.bindings.values()):
         d = w.roles[b["role"]]
         if not b["live"]:
@@ -306,15 +327,20 @@ def _apply_due(w, names=None):
         expired = b["began"] + d["term"] if d["term"] is not None and w.now >= b["began"] + d["term"] else None
         if expired is not None and (lapsed is None or expired < lapsed):   # §5: a hold ends at the first of its ends
             end_binding(w, b, "expired", PLANE, at=expired)
+            ended = True
         elif lapsed is not None:                      # §5: at its instant, and the lease's where both end at once
             end_binding(w, b, "lapsed", PLANE, at=lapsed)
-    from .tasks import tasks_due
-    tasks_due(w, names)
+            ended = True
+    return ended
 
 
 def end_binding(w, b, how, author, at=None):
     b["live"], b["how"], b["ended_at"] = False, how, (w.now if at is None else at)
     w.entry(author, ("end", b["id"], how), due=b["ended_at"])
+    from .grants import end_grant
+    for gid, g in getattr(w, "powers", {}).items():   # §2: a grant ends with its source, as the plane's entry
+        if not g["revoked"] and g["source"] == b["id"]:
+            end_grant(w, gid, "source", at=b["ended_at"])
     from .tasks import return_custody
     return_custody(w, b["id"])                      # what was owed stays at the thing
 
