@@ -733,10 +733,10 @@ def _join(w, v):
             room = None
             if w.sw["pause_bounded"] and t["first_deadline"] is not None:
                 room = (t["first_deadline"] - t["opened"]) - t["paused_total"]
-            if room is None:
-                t["paused"] = dict(at=at, until=v["reply_by"])
+            if room is None:                          # `rev`: the revision of the question, which orders its clock (§8.2)
+                t["paused"] = dict(at=at, until=v["reply_by"], rev=w.rev)
             elif room > 0:
-                t["paused"] = dict(at=at, until=min(v["reply_by"], at + room))
+                t["paused"] = dict(at=at, until=min(v["reply_by"], at + room), rev=w.rev)
             # past its own length a question is a message, and stops no clock
     elif side == "waiting":
         w.serve(t["sender"], "joined", mid)             # the addressed seat's message, to the sender
@@ -1213,15 +1213,16 @@ def tasks_due(w, names=None):
     if names is None and hasattr(w, "judged"):         # §8.2 step 2: a judged clause's on_silence
         from .judged import on_silence_due
         on_silence_due(w)
-    for t in w.tasks.values():
-        if not seen(t["id"]):
-            continue
-        if t["open"] and t["paused"] and w.now >= t["paused"]["until"]:
-            at = t["paused"]["until"]
-            _resume(w, t, at=at)                       # the question's own deadline passed: the clock runs again
-            w.entry(PLANE, ("question", t["id"], "unanswered"), due=at)
-            w.serve(t["to"], "unanswered", t["id"])    # §5: the custodian is told
-        if t["open"] and not t["paused"] and t["deadline"] is not None and w.now >= t["deadline"] and not t["parent"]:
+    ran_out = [t for t in w.tasks.values() if seen(t["id"]) and t["open"] and t["paused"]
+               and w.now >= t["paused"]["until"]]
+    for t in sorted(ran_out, key=lambda t: t["paused"]["rev"]):   # §8.2 step 3: every question's clock, before any
+        at = t["paused"]["until"]                     # deadline, in the order the questions were asked, not their tasks
+        _resume(w, t, at=at)                          # the question's own deadline passed: the clock runs again
+        w.entry(PLANE, ("question", t["id"], "unanswered"), due=at)
+        w.serve(t["to"], "unanswered", t["id"])       # §5: the custodian is told
+    for t in w.tasks.values():                         # §8.2 step 4: then the deadlines of tasks
+        if (seen(t["id"]) and t["open"] and not t["paused"] and t["deadline"] is not None and w.now >= t["deadline"]
+                and not t["parent"]):
             _end(w, t, "expired", None, PLANE, due=t["deadline"])
     for s in list(w.sets.values()):
         if seen(s["id"]) and s["open"] and s["deadline"] is not None and w.now >= s["deadline"]:
