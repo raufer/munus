@@ -45,16 +45,16 @@ impl Drop for Placed {
 /// A factory of places on files, each named by the factory's word and a count.
 pub struct Files {
     /// The word that opens each file's name, one for each test.
-    word: &'static str,
+    word: String,
     /// How many places it made.
     made: AtomicU64,
 }
 
 impl Files {
     /// Returns a factory whose files' names open with `word`.
-    pub const fn named(word: &'static str) -> Self {
+    pub fn named(word: impl Into<String>) -> Self {
         Self {
-            word,
+            word: word.into(),
             made: AtomicU64::new(0),
         }
     }
