@@ -2041,6 +2041,13 @@
   }
  },
  {
+  "test": "tests/test_grants.py::test_a_retry_of_a_send_under_a_grant_records_nothing_and_marks_no_entry",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_retry_of_a_send_under_a_grant_records_nothing_and_marks_no_entry": 10
+  }
+ },
+ {
   "test": "tests/test_grants.py::test_a_revoke_of_its_grantors_or_its_grantees_principal_ends_a_grant_revoked_in_its_step",
   "status": "recorded",
   "vectors": {
@@ -2049,15 +2056,44 @@
   }
  },
  {
-  "test": "tests/test_grants.py::test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends",
+  "test": "tests/test_grants.py::test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path",
   "status": "recorded",
   "vectors": {
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.1": 11,
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.2": 8,
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.3": 9,
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.4": 9,
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.5": 8,
-   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_until_it_ends.6": 9
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.1": 11,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.2": 8,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.3": 9,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.4": 9,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.5": 8,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_her_share_in_every_path.6": 9
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_task_opened_for_its_grantor_counts_against_its_authors_share_her_gated_share_and_each_copy",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_its_authors_share_her_gated_share_and_each_copy.1": 11,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_its_authors_share_her_gated_share_and_each_copy.2": 11,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_its_authors_share_her_gated_share_and_each_copy.3": 10,
+   "test_grants__test_a_task_opened_for_its_grantor_counts_against_its_authors_share_her_gated_share_and_each_copy.4": 9
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_task_opened_for_its_grantor_leaves_both_shares_once_it_ends_or_is_taken_on",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_task_opened_for_its_grantor_leaves_both_shares_once_it_ends_or_is_taken_on.1": 12,
+   "test_grants__test_a_task_opened_for_its_grantor_leaves_both_shares_once_it_ends_or_is_taken_on.2": 11
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.1": 11,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.2": 11,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.3": 11,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.4": 11,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.5": 12
   }
  },
  {
