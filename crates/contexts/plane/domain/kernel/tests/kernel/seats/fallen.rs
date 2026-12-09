@@ -3,7 +3,9 @@
 //! end of each hold that ran out at the place or on the taker's chain, in the order of the takes
 //! that began them, at the act's time and applied as due at its own; a lease whose silence a
 //! renewal starts again; and a take made as a seat its taker does not attend, refused before any
-//! of it (step 3).
+//! of it (step 3). [`together`] holds the chain and the place brought in one order.
+
+mod together;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::admit::Admit;

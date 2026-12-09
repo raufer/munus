@@ -2,8 +2,10 @@
 //! Who acts (§2): the seat an act is made as, attended by its principal; the capacity it names,
 //! looked up in the one answer of the chain of holds, or refused with the nearest valid values;
 //! and a reader in a capacity, which [`reader`] holds. [`author`] holds the author an act's entry
-//! records, named by the kernel whether or not the act is admitted.
+//! records, named by the kernel whether or not the act is admitted, and [`amended`] an act made as
+//! a seat whose role's seats are no longer its keys.
 
+mod amended;
 mod author;
 mod reader;
 
