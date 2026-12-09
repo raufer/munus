@@ -10,7 +10,7 @@ use crate::admit::due::{self, Fallen};
 use crate::seats::region;
 use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Id, Time};
-use crate::shape::seats::{Hold, Holder, Live, Region, Seat};
+use crate::shape::seats::{Hold, Holder, Live, Seat};
 
 /// Returns every live hold that `seat` holds and whose region covers one of `tos`, in the order of
 /// the takes that began them.
@@ -81,11 +81,10 @@ pub fn chosen<'r>(lives: &[&'r Live], to: &Seat, fallen: &Fallen) -> Option<&'r 
         .copied()
         .filter(|live| region::covers(&live.region, to) && !fallen.ended(&live.id));
     let first = standing.next()?;
-    let exact = Region::Seat(to.clone());
     Some(
         core::iter::once(first)
             .chain(standing)
-            .find(|live| live.region == exact)
+            .find(|live| region::exactly(&live.region, to))
             .unwrap_or(first),
     )
 }

@@ -20,7 +20,7 @@ use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revis
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
-use munus_machine::{Admission, Failed, Machine, Setting, Standing, spell};
+use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
 use store::{Advance, Anchor, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
@@ -188,6 +188,11 @@ impl World {
         self.acts += 1;
         let made = made(who, seat, &format!("act-{}", self.acts), stated);
         answered(self.machine.admit(&principal(who), &made, b"content"))
+    }
+
+    /// Passes over the space once, as the courier, through the machine.
+    pub fn react(&self) -> Result<Pass, Failed> {
+        answered(self.machine.react())
     }
 
     /// The space's ledger, read back whole by a follower from its start, in revision order.

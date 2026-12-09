@@ -122,7 +122,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// The entries recorded under `id`, of whichever author, each read back from its bytes.
-    async fn entries(&self, asking: &mut Asking<'_>, id: &Id) -> Result<Vec<Entry>, Halt> {
+    pub(super) async fn entries(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+    ) -> Result<Vec<Entry>, Halt> {
         let rows = self.rows(asking, By::Entry(id.clone())).await?;
         rows.iter().map(|row| read_entry(&row.written)).collect()
     }

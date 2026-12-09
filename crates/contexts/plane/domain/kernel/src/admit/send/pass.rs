@@ -209,12 +209,11 @@ fn refused(
 ///
 /// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a role that is not declared.
 fn role<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
-    round
-        .need::<kind::Role>(region::of(&live.region).1.clone())?
-        .as_ref()
-        .ok_or(Stop::Fault(Fault(
-            "a capacity at a seat whose role is not declared",
-        )))
+    crate::admit::due::declared(
+        live,
+        "a capacity at a seat whose role is not declared",
+        round,
+    )
 }
 
 /// Stops a pass as not built where it meets what is not built after its capacity and its repeats:

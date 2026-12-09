@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::task;
-use crate::shape::ask::{Heard, Verdict};
+use crate::shape::ask::{Heard, Reacted, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
     Time, Window,
@@ -29,6 +29,10 @@ pub struct State {
     pub entries: Vec<Entry>,
     /// Each fact that has an id, at its last value.
     pub facts: BTreeMap<Id, Fact>,
+    /// Each fact's one due time, by its id, as its keys stated it when a verdict, a signal's
+    /// outcome or a pass last put the fact: what a store keeps of it, and no due time a later
+    /// role or message would give it (§8.2).
+    pub dues: BTreeMap<Id, Time>,
     /// Each role declared, by its name.
     pub roles: BTreeMap<Name, Role>,
     /// What each seat's head has been served, in order.
@@ -65,15 +69,8 @@ pub struct State {
 pub fn apply(mut state: State, verdict: &Verdict) -> State {
     state.entries.extend(verdict.entries().cloned());
     let stepped = verdict.entries().last().map(|entry| entry.time);
-    for fact in &verdict.facts {
-        state = put(state, fact);
-    }
-    for carried in &verdict.budgets {
-        state.budgets.insert(
-            (carried.carrier.clone(), carried.budget.meter.clone()),
-            carried.clone(),
-        );
-    }
+    state = stated(state, &verdict.facts);
+    state = carried(state, &verdict.budgets);
     if let Some(at) = stepped {
         for appended in &verdict.measures {
             state
@@ -109,17 +106,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
 /// no order of entries to keep beside a verdict's.
 #[must_use]
 pub fn heard(mut state: State, heard: &Heard) -> State {
-    state.entries.extend(heard.due.iter().cloned());
-    for fact in &heard.facts {
-        state = put(state, fact);
-    }
-    for served in &heard.heads {
-        state
-            .heads
-            .entry(served.seat.clone())
-            .or_default()
-            .push(served.clone());
-    }
+    state = followed(state, &heard.due, &heard.facts, &heard.heads);
     if let Ok(Some(signalled)) = &heard.kept {
         state = kept(state, signalled);
         match signalled {
@@ -146,6 +133,88 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
         }
     }
     state
+}
+
+/// Returns `state` with what the courier's decider decided folded in, as a verdict is (§8.2): the
+/// plane's entries appended in order, each fact they move put at its new value, each budget put at
+/// its new numbers, and what they serve appended to each head. A pass has no act and appends to
+/// no measure.
+#[must_use]
+pub fn reacted(mut state: State, reacted: &Reacted) -> State {
+    state = followed(state, &reacted.due, &reacted.facts, &reacted.heads);
+    carried(state, &reacted.budgets)
+}
+
+/// Returns `state` with each budget of `budgets` put at its new numbers (§1.5).
+fn carried(mut state: State, budgets: &[Carried]) -> State {
+    for carried in budgets {
+        state.budgets.insert(
+            (carried.carrier.clone(), carried.budget.meter.clone()),
+            carried.clone(),
+        );
+    }
+    state
+}
+
+/// Returns `state` with the plane's entries `due` appended, each of `facts` put at its value and
+/// what `heads` serves appended to each head: what a signal's and a pass's outcomes share.
+fn followed(mut state: State, due: &[Entry], facts: &[Fact], heads: &[Served]) -> State {
+    state.entries.extend(due.iter().cloned());
+    state = stated(state, facts);
+    for served in heads {
+        state
+            .heads
+            .entry(served.seat.clone())
+            .or_default()
+            .push(served.clone());
+    }
+    state
+}
+
+/// Returns `state` with each of `facts`, which one step makes or moves, put at its value, and
+/// then keyed as a store keys a step's facts: its due time by its keys (`ledger::keys::of`), read
+/// with the role and the message as they stand once the step's own are put, kept until a step
+/// moves the fact again. So a fact's due time moves only where a step moves the fact (§8.2).
+#[must_use]
+pub fn stated(mut state: State, facts: &[Fact]) -> State {
+    for fact in facts {
+        state = put(state, fact);
+    }
+    for fact in facts {
+        let Some(id) = id(fact) else {
+            continue;
+        };
+        let role = crate::seats::read::hold(fact).and_then(|hold| {
+            let (_, region) = crate::seats::read::held(hold);
+            state.roles.get(crate::seats::region::of(region).1)
+        });
+        let message = task::of(fact)
+            .and_then(|found| state.facts.get(task::message(found)))
+            .and_then(crate::saying::send::message_of);
+        let with = crate::ledger::keys::With { role, message };
+        match crate::ledger::keys::of(fact, &with).due {
+            Some(due) => {
+                state.dues.insert(id.clone(), due);
+            }
+            None => {
+                state.dues.remove(id);
+            }
+        }
+    }
+    state
+}
+
+/// Returns the id a fact is kept under among the facts of a state, where it is kept there: a
+/// role, an offer and a clause are kept by their own keys, and fall due at no time.
+fn id(fact: &Fact) -> Option<&Id> {
+    match fact {
+        Fact::Hold(hold) => Some(held(hold)),
+        Fact::Message(message) => Some(&message.id),
+        Fact::Task(found) => Some(task::id(found)),
+        Fact::Gated(gated) => Some(crate::time::gated::id(gated)),
+        Fact::Set(set) => Some(crate::saying::set::id(set)),
+        Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) => None,
+    }
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
@@ -206,6 +275,20 @@ pub fn summed(state: &State, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64
         .get(&(measure.clone(), group.clone()))
         .map_or(&[][..], Vec::as_slice);
     crate::ledger::measure::summed(rows, *window, *now)
+}
+
+/// Returns each fact of `state` whose one due time has come by `at`, in the order of their ids:
+/// the due time its keys stated when a step last put it ([`stated`]), as a store keeps it, so that
+/// what is due here is what a store's read by due time finds where no signal has moved a due time
+/// later (§8.2). A hold's lease is counted from its last renewal alone, so a hold whose silence a
+/// heartbeat or work broke since is among them: the courier decides what has come.
+#[must_use]
+pub fn due(state: &State, at: Time) -> Vec<Fact> {
+    (state.dues.iter())
+        .filter(|(_, due)| **due <= at)
+        .filter_map(|(id, _)| state.facts.get(id))
+        .cloned()
+        .collect()
 }
 
 /// Returns a hold's id.

@@ -19,8 +19,9 @@ use munus_kernel::shape::task::Task;
 use crate::talk::{declaration, name, seat, space};
 
 mod answers;
-mod facts;
+pub mod facts;
 mod measures;
+mod passes;
 mod rounds;
 mod turns;
 
