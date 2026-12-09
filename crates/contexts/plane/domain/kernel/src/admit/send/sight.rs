@@ -23,7 +23,7 @@
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::due::Fallen;
+use crate::admit::due::{self, Fallen};
 use crate::admit::task::covered;
 use crate::saying::{ask, on, set as owing, task as read};
 use crate::shape::ask::{Round, Stop, kind};
@@ -133,7 +133,7 @@ impl Seer<'_> {
         let seats = rested_on(thread, round)?;
         let mut lives: Vec<&Live> = self.covering(&seats.iter().collect::<Vec<_>>(), round)?;
         lives.push(chain);
-        lives.sort_by_key(|live| live.taken);
+        lives.sort_by_key(|live| due::taken(live));
         covered::brought(&lives, Fallen::default(), self.at, self.now, round)
     }
 

@@ -277,7 +277,7 @@ pub fn fallen(
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
     let mut lives: Vec<&Live> = holds.iter().filter_map(live).collect();
-    lives.sort_by_key(|live| live.taken);
+    lives.sort_by_key(|live| taken(live));
     for hold in holds {
         if let Hold::Ended(_) = hold {
             fallen.holds.push(hold.clone());
@@ -374,6 +374,18 @@ fn attended(
             matches!(registration.holder, Holder::Principal(_)) && !fallen.ended(&registration.id)
         },
     )))
+}
+
+/// The bookmark of the take that began `live`, the one order in which holds are brought up to
+/// date, by an act and by the courier (§8.1, step 4; §8.2): its token's generation, which a new
+/// start moves only within the generation it began in, since a restore ends every hold made under
+/// an earlier one (§9, clause 4), and the take's revision.
+#[must_use]
+pub const fn taken(live: &Live) -> Bookmark {
+    Bookmark {
+        generation: live.token.generation,
+        revision: live.taken,
+    }
 }
 
 /// A hold, where it is live.
