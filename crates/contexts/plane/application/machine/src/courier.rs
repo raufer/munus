@@ -44,7 +44,9 @@ pub struct Passes {
     /// Where the call stopped short of the list's end, at its limit of spaces: the last item it
     /// read, of the last space it passed, after which spaces may be due that it did not pass, and
     /// from which the next call reads on to reach them. None where it read the list to its end:
-    /// then every space due by the call's time after where it began was passed once.
+    /// then every space due by the call's time after where it began was passed once, but the space
+    /// of `from`, which the call read past and did not pass; what of it fell due since the call
+    /// that stopped there passed it waits for a call from the start.
     pub more: Option<Due>,
 }
 
