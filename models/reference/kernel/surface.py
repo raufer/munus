@@ -99,21 +99,27 @@ def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=
         T.apply_due(w, {("principal", principal)})
         w.refuse("not_holder", task=what)              # §8.1: whose before what state, an id that names nothing included
     if what in w.tasks:
-        w = _on_task(w, principal, what, as_seat)
         if amend:
-            return T.take_amend(w, principal, what), what
-        return T.take_task(w, principal, what, via="agent", as_seat=as_seat), what
+            return T.take_amend(_on_task(w, principal, what, as_seat), principal, what), what
+        return T.take_task(_at_task(w, principal, what, as_seat), principal, what, via="agent", as_seat=as_seat), what
     w = _as(w, principal, as_seat)
     kw = {"presenting": presenting} if presenting is not None else {}
     return H.take(w, principal, what, region, as_seat=as_seat, units=units, **kw)
 
 
-def _on_task(w, principal, tid, as_seat):
+def _at_task(w, principal, tid, as_seat):
     """§2: an act on a task names the agent's seat it is made as, which its author attends; at a seat that parties
-    hold, the task's seat is then its capacity (§1.1). Then, for every act on a task alike, what is due on the facts it
-    names is recorded before it is judged (§8.1, step 4): its author's chain, the task, and the hold it acts under."""
+    hold, the task's seat is then its capacity (§1.1)."""
     _attends(w, principal, as_seat)
-    w = _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+    return _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+
+
+def _on_task(w, principal, tid, as_seat):
+    """As `_at_task`; then what is due on the facts the act names is recorded before it is judged (§8.1, step 4): its
+    author's chain, the task, and the hold it acts under. A take of a task, an answer of one and a completion report
+    take that step in their own code, where a door's reply or a test reaches them too, and come through `_at_task`
+    alone, so that every act takes the step once."""
+    w = _at_task(w, principal, tid, as_seat)
     T.apply_due(w, {("principal", principal), tid})
     return w
 
@@ -216,7 +222,7 @@ def post(w, principal, as_seat, audience, content, **kw):
 def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
-        return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
+        return T.answer(_at_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
     _attends(w, principal, as_seat)                   # §8.1, step 3: the seat first, whatever the id names
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
@@ -224,8 +230,9 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
 @_with_id
 def report(w, principal, tid, completion=False, as_seat=None):
     """`report` on a task (§4.4), or a completion `report` (§4.5)."""
-    w = _on_task(w, principal, tid, as_seat)
-    return T.complete(w, principal, tid, as_seat=as_seat) if completion else T.take_on(w, principal, tid)
+    if completion:
+        return T.complete(_at_task(w, principal, tid, as_seat), principal, tid, as_seat=as_seat)
+    return T.take_on(_on_task(w, principal, tid, as_seat), principal, tid)
 
 
 @_with_id
