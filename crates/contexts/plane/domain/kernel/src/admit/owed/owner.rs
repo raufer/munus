@@ -2,7 +2,8 @@
 //! The scope's owner acting as no seat on a task, a message's copies or a set (§1.1, §4.5, §4.7):
 //! only the owner acts so, and the act of a sender made as no seat is decided here, as the text's
 //! table of the places that read two ways states and the reference model decides it. A cancel made
-//! as no seat comes here from `Admit` whatever it names ([`cancel`]); an amend, from `owed`.
+//! as no seat comes here from `Admit` whatever it names ([`cancel`]); an amend, from `owed`. The
+//! reads of the author of a sender's act are named here too, as no seat or as a seat.
 
 use crate::acts::{Canceling, Made};
 use crate::admit::due;
@@ -13,6 +14,18 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Id;
 use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
+
+/// Names the reads of the author of an act of a sender: the scope's owner, where it is made as no
+/// seat; else the chain at the seat it is made as, its role and what falls due on its registration.
+/// The owner is named first, in the round that names what the act names: left out, the check that
+/// needs it would ask it after them in that same round, so it costs no round, and each act's test
+/// of its rounds holds where it is named.
+pub fn sender_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
+    due::chained(made, principal, round);
+}
 
 /// Returns whether `principal` is the scope's owner of the space `made` is in, who alone acts as
 /// no seat (§1.1).

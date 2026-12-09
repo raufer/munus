@@ -35,24 +35,12 @@ pub mod owner;
 pub mod root;
 pub mod set;
 
-/// Names the reads of the author of an act of a sender: the scope's owner, where it is made as no
-/// seat; else the chain at the seat it is made as, its role and what falls due on its registration.
-/// The owner is named first, in the round that names what the act names: left out, the check that
-/// needs it would ask it after them in that same round, so it costs no round, and each act's test
-/// of its rounds holds where it is named.
-pub fn sender_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
-    if made.seat.is_none() {
-        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
-    }
-    due::chained(made, principal, round);
-}
-
 /// Names every read an act of a task's sender needs once its id is looked up: the scope's owner,
 /// where it is made as no seat; the chain at the seat it is made as, its role and what falls due on
 /// its registration, the task and the revision; and once the task is known, what a copy under a
 /// line needs of its set.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    sender_reads(made, principal, round);
+    owner::sender_reads(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
     if let Some(Some(found)) = found {

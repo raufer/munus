@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{Rooting, rooting, sender_reads, sent};
+use crate::admit::owed::{Rooting, owner, rooting, sent};
 // jscpd:ignore-end
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
@@ -24,9 +24,9 @@ use crate::shape::parties::Principal;
 use crate::shape::task::{Canceled, Ending, Task};
 
 /// Names every read a cancel of the root needs once its id is looked up: its author's, as
-/// `sender_reads` names them; the message, the copies it opened and the revision.
+/// `owner::sender_reads` names them; the message, the copies it opened and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    sender_reads(made, principal, round);
+    owner::sender_reads(made, principal, round);
     round.read::<kind::Message>(id.clone());
     round.read::<kind::Copies>(id.clone());
     round.read::<kind::Revision>(());
