@@ -142,8 +142,9 @@ fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {
 ///
 /// Expected behavior:
 /// - it is refused `not_holder`, with no rule;
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Owner`, `Role` and
-///   `Revision`.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Owner` and
+///   `Revision`: the role of the seat it is made as, which what falls due on a registration
+///   reads, is the role it declares.
 #[test]
 fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
     let (verdict, rounds) =
@@ -152,7 +153,7 @@ fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
     assert_eq!(refusal(&verdict.unwrap()), Some(("not_holder", None)));
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Owner Role Revision"]
+        ["Principal", "Entry", "Chain Role Owner Revision"]
     );
 }
 
@@ -175,18 +176,27 @@ fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
 
 /// A party declares a role as a seat it attends, and is its declarer.
 ///
-/// Scenario: ana, attending `agent/ana`, declares `agent` as that seat, where it is not yet
-/// declared (§2, §3.2).
+/// Scenario: ana, attending `agent/ana`, declares `desk` as that seat, where it is not yet
+/// declared and `agent` is (§2, §3.2).
 ///
 /// Expected behavior:
-/// - its entry is admitted, by ana as `agent/ana`, stating `agent`;
-/// - it declares `agent` with ana as its declarer.
+/// - its entry is admitted, by ana as `agent/ana`, stating `desk`;
+/// - it declares `desk` with ana as its declarer.
 #[test]
 fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
-    let (verdict, _) = converse::<Admit>(
-        &rule("ana", Some(seat("agent", "ana"))),
-        &attended(ruling(None)),
+    let desk = made(
+        "ana",
+        Some(seat("agent", "ana")),
+        "r1",
+        Stated::Rule(Rule::Role {
+            name: name("desk"),
+            declaration: declaration(),
+        }),
     );
+    let mut world = attended(ruling(Some(agent())));
+    world.put::<kind::Role>(name("desk"), None);
+
+    let (verdict, _) = converse::<Admit>(&desk, &world);
 
     let verdict = verdict.unwrap();
     let entry = verdict.act.unwrap();
@@ -199,7 +209,7 @@ fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
                 capacity: None,
                 chain: Vec::new(),
             },
-            vec![Said::Name(name("agent"))]
+            vec![Said::Name(name("desk"))]
         )
     );
     let [Fact::Role(declared)] = verdict.facts.as_slice() else {

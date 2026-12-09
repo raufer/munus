@@ -13,7 +13,8 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{self, set::Named, set::NotAttending};
+use crate::admit::owed::{self, set::Named, set::Sight};
+use crate::admit::send::sight::Seer;
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::capacity::InCapacity;
@@ -30,15 +31,16 @@ pub fn reads(made: &Made, answer: &Answer, principal: &Principal, round: &mut Ro
 }
 
 /// Makes an answer of an ask and returns its verdict (§4.7, §8.1): the seat it is made as, attended
-/// (step 3), and where it is not, what the set is decides, nothing brought up to date first:
-/// `answer_a_copy` for a set of copies, and `not_asked` for an ask, made as a member of its
-/// expected set (as §13's table of the sentences that read two ways has it), as no member or as no
-/// seat; what falls due on its registration, and the set's close at its deadline where that has
-/// come (step 4), an author whose registration ended on the way refused the same way; a set of copies,
-/// answered on a copy (`answer_a_copy`); a seat that is no member of the expected set
-/// (`not_asked`); after the close, its entry stating `late`, its principal kept in the set's tally
-/// as late; and else its entry stating its kind, by the member seat, naming the set, its
-/// principal's latest answer, and the set's close where it meets the line.
+/// (step 3, `not_holder`); what falls due on its registration and on the holds that sight of the
+/// set rests on, in the order of their takes (§8.3), then the set's close at its deadline where
+/// that has come (step 4; §8.2), an author whose registration ended on the way refused `not_holder`
+/// with what fell due on its own holds; a set its author does not see as that seat, refused as an
+/// answer of a task it may not read (`not_custodian`; §8.1, "Whose before what"), so that the set's
+/// kind is told only to one who sees it; a set of copies, answered on a copy (`answer_a_copy`); a
+/// seat that is no member of the expected set (`not_asked`); after the close, its entry stating
+/// `late`, its principal kept in the set's tally as late; and else its entry stating its kind, by
+/// the member seat, naming the set, its principal's latest answer, and the set's close where it
+/// meets the line.
 ///
 /// # Errors
 ///
@@ -55,19 +57,22 @@ pub fn checks(
     let Named {
         attending,
         at,
-        fallen,
+        mut fallen,
         found,
-    } = match owed::set::named(
-        made,
-        principal,
-        &answer.set,
-        NotAttending::Answer,
-        now,
-        round,
-    )? {
+    } = match owed::set::named(made, principal, (&answer.set, Sight::Asked), now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
+    let seer = Seer {
+        principal,
+        space: &made.space,
+        seat: attending.seat(),
+        at,
+        now,
+    };
+    if !seer.set(&found, &mut fallen, round)? {
+        return Ok(fallen.carried(refused("not_custodian", None)));
+    }
     if ask::asked(&found).is_none() {
         return Ok(fallen.carried(refused("answer_a_copy", None)));
     }

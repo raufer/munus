@@ -21,9 +21,9 @@ use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
 use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
-use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
+use crate::rules::{caps, gate};
 use crate::saying::send::{self as said, Addressed, Send};
 use crate::saying::{copies, selection};
 use crate::shape::act::Act;
@@ -41,6 +41,7 @@ mod joined;
 mod lent;
 mod opens;
 mod pass;
+pub(crate) mod sight;
 mod under;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
@@ -68,6 +69,9 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         opened(send, rules, round);
     }
     gated::reads(rules, round);
+    if let Some(Ok(lines)) = rules.map(|rules| caps::lines(rules)) {
+        caps::reads(&lines, principal, apart(&send.to, rules), now, round);
+    }
     for to in apart(&send.to, rules) {
         round.read::<kind::Measure>(repeats(seat, to, send, now));
     }
@@ -169,11 +173,12 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// against the places of its address, then its line (§4.7); its parent and turn by §10's table,
 /// and the hold of its parent where it states a budget; the guards in force, of which repeats
 /// refuses a message said again to an address while the first is unattended there, a message
-/// counting once whatever its copies (§6.7); what its budget draws, for every task, from the
-/// nearest budget at or above its parent (§1.5); and no wake owed at any address (§8.4, rule 7).
-/// Each of its tasks is stamped with its depth and its nearest budgets. Admitted in the capacity of
-/// a binding, it is work under it, which its verdict keeps (§3.2). A send about a fact is first
-/// decided by `joined`, and goes on here only where it opens a task of its own.
+/// counting once whatever its copies, and the caps on open tasks gate a task or refuse the send
+/// whole (§6.7); what its budget draws, for every task, from the nearest budget at or above its
+/// parent (§1.5); and no wake owed at any address (§8.4, rule 7). Each of its tasks is stamped with
+/// its depth and its nearest budgets, and each that a cap gates waits there. Admitted in the
+/// capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about a fact
+/// is first decided by `joined`, and goes on here only where it opens a task of its own.
 ///
 /// # Errors
 ///
@@ -188,11 +193,15 @@ pub fn checks(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     unbuilt(made, send)?;
-    if let (Some(about), Addressed::Seat(to)) = (&send.about, &send.to)
-        && let Some(decided) = joined::checks(made, send, to, about, principal, now, round)?
-    {
-        return Ok(decided);
-    }
+    let sight = match (&send.about, &send.to) {
+        (Some(about), Addressed::Seat(to)) => {
+            match joined::checks(made, send, to, about, principal, now, round)? {
+                joined::Decided::Verdict(decided) => return Ok(*decided),
+                joined::Decided::Opens(fallen) => Some(fallen),
+            }
+        }
+        (Some(_) | None, Addressed::Seat(_) | Addressed::Selection(_)) => None,
+    };
     let Some(seat) = made.seat.as_ref() else {
         return Ok(refused("not_holder", None));
     };
@@ -202,7 +211,10 @@ pub fn checks(
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
-    let fallen = lent::due(&acting, lent.as_ref(), now, round)?;
+    let fallen = match sight {
+        Some(fallen) => fallen,
+        None => lent::due(&acting, lent.as_ref(), now, round)?,
+    };
     if fallen.ended(&acting.registration().id) {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
@@ -239,8 +251,8 @@ fn unbuilt(made: &Made, send: &Send) -> Result<(), Stop> {
 
 /// Makes the send's checks after what fell due on its chain, and returns its verdict: the rest of
 /// [`checks`], a capacity whose binding ended on the way being no live hold (`capacity_ended`). Its
-/// entry takes the place after the revision read: any end on its chain refuses a send, so one that
-/// is admitted had nothing fall due on its way.
+/// entry takes the place after what fell due: any end on its chain refuses a send, so one that is
+/// admitted carries only what sight of the fact it is about brought up to date (`joined`).
 ///
 /// # Errors
 ///
@@ -279,6 +291,11 @@ fn decided(
     if let Some(refusal) = guarded(&counting, send, parent, rules, now, round)? {
         return Ok(refusal);
     }
+    let tasks = opens::seats(send);
+    let placed = match caps::placed(&caps::lines(rules)?, counting.principal, &tasks, now, round)? {
+        Ok(placed) => placed,
+        Err(past) => return Ok(refused(past.code(), Some(caps::RULE))),
+    };
     let (given, drawn) = match under::drawn(send, parent, round)? {
         Ok(drawn) => drawn,
         Err(refusal) => return Ok(refusal),
@@ -320,7 +337,10 @@ fn decided(
         }
     }
     let author = acting.author(&lent);
-    let mut verdict = opens::opened(made, send, seat, author, (parent, given, drawn), now, round)?;
+    let at = fallen.after(*round.need::<kind::Revision>(())?);
+    let under = (parent, given, drawn);
+    let by = (seat, author);
+    let mut verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

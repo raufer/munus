@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::acts::rule::Rule;
+use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::seats::declare::{self, Declaration};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -19,14 +20,12 @@ use crate::shape::rules::Scope;
 use crate::shape::seats::{Hold, Region};
 
 /// Names every read the rule needs once its id is looked up: the chain at the seat it is made
-/// as, where it is made as one, the scope's owner, the role as it stands where it declares one,
-/// and every hold of it where it stands, which an amendment states again, and the revision its
-/// answers are read at. A limit reads nothing else: the lines it sets
-/// replace the ones in force, whatever they are (§6.7).
+/// as, where it is made as one, with what falls due on its registration, the scope's owner, the
+/// role as it stands where it declares one, and every hold of it where it stands, which an
+/// amendment states again, and the revision its answers are read at. A limit reads nothing else:
+/// the lines it sets replace the ones in force, whatever they are (§6.7).
 pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<'_>) {
-    if let Some(seat) = &made.seat {
-        round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
-    }
+    due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
     match rule {
         Rule::Role {
@@ -44,8 +43,11 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
 
 /// Makes the rule's checks in §8.1's order and returns its verdict: a rule made as a seat that
 /// its author does not attend is refused `not_holder` (§2); the scope's owner acts with no seat
-/// (§1.1), and else an act that names no seat is refused `not_holder` (§2); then a role is
-/// declared once (§3.2), and a limit is the owner's (`limit::checks`).
+/// (§1.1), and else an act that names no seat is refused `not_holder` (§2); what falls due on the
+/// registration by which its author attends its seat is recorded first, and an author whose
+/// registration ended on the way is refused `not_holder` with that end (step 4); then a role is
+/// declared once (§3.2), and a limit is the owner's (`limit::checks`). One admitted had nothing
+/// fall due on its way.
 ///
 /// # Errors
 ///
@@ -58,13 +60,18 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let author = match by_owner_or_seat(made, principal, round)? {
-        Ok((author, _)) => author,
+    let (author, attends) = match by_owner_or_seat(made, principal, round)? {
+        Ok(authored) => authored,
         Err(refusal) => return Ok(refusal),
     };
-    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
+    }
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    let at = *round.need::<kind::Revision>(())?;
+    let fallen = due::registered(attends.as_ref(), at, now, round)?;
+    if !fallen.due.is_empty() {
+        return Ok(fallen.carried(refused("not_holder", None)));
     }
     let owns = owner.as_ref() == Some(principal);
     match rule {

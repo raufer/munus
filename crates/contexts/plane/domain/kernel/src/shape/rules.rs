@@ -300,7 +300,7 @@ pub struct Power {
 }
 
 /// **grant**: a power or a read grade that one party passes on to a named party (§12). It
-/// only narrows, and it ends with its source.
+/// only narrows, and it ends with its source (§2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Grant {
     /// A power passed on.

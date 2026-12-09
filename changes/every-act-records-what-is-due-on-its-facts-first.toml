@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "Every act, a post and an attend among them, records what is due on its author's chain and on the facts it names before it is judged (§7; §8.1, step 4), so an attend completes no task its turn showed that is past its deadline, courier or none, a release of a hold past its due is refused `not_holder` and a revoke of one `closed`, and a cost on a task past its deadline records the task's end first."

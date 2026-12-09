@@ -5,10 +5,13 @@
 //! then the repeats guard with the act itself left out, both before the `pass` is recorded; an act
 //! that either stops ends with no `pass`, its author told. The rate, the burst and the limit for a pair,
 //! which counted it at its admission, add nothing; its turn is not read again, and no budget is.
-//! Then the plane's `pass`, and its author's own `send` of what it holds, opening its task with
-//! the deadline counted from its admission, the parent and the budget its admission fixed, and the
-//! turn it stated (§1.1, §1.5, §10); that send is work under the hold the act names as its
-//! capacity, kept as a send's is (§3.2). An end without a pass releases the draw it held (§1.5).
+//! Then the plane's `pass`, and the caps on open tasks, met as its task opens: past the cap of
+//! gated tasks, or its author's share of it, the act ends after its `pass`; else its author's own
+//! `send` of what it holds, opening its task with the deadline counted from its admission, the
+//! parent and the budget its admission fixed, and the turn it stated (§1.1, §1.5, §10), gated
+//! where it is past the cap of unattended tasks or the share of it, as at admission (§6.7). That
+//! send is work under the hold the act names as its capacity, kept as a send's is (§3.2). An end
+//! without a pass releases the draw it held (§1.5).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,6 +20,7 @@ use crate::acts::Stated;
 use crate::admit::entry::reaction;
 use crate::admit::task::{self, Order};
 use crate::ledger::budget;
+use crate::rules::caps::{self, Past};
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Sent};
 use crate::saying::task as read;
@@ -72,6 +76,13 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     {
         round.read::<kind::Without>(repeats(waiting, seat, now));
     }
+    if let (Some(Ok(lines)), Some(principal)) = (
+        rules.map(|rules| caps::lines(rules)),
+        crate::parties::principal(&waiting.author),
+    ) {
+        let to = core::slice::from_ref(&opened.to);
+        caps::reads(&lines, principal, to, now, round);
+    }
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
     let holders = round.read::<kind::Holders>(opened.to.clone());
@@ -87,15 +98,17 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
 /// Returns what the pass of `waiting` makes at `now`, its entries taking the places after
 /// `order`'s, each budget of a chain read as `moved` leaves it (§5): its capacity read again, a
 /// hold no longer live ending it `capacity_gone`; then the repeats guard, the act itself left out,
-/// a message said again ending it `repeat`; else the plane's `pass` and its author's `send`, which
-/// is work under the hold it names as its capacity, kept as a send's is (§3.2).
+/// a message said again ending it `repeat`; else the plane's `pass`, then the caps on open tasks at
+/// its address (§6.7): past the cap of gated tasks, or its author's share of it, the act ends
+/// refused with that line's code; else its author's `send`, its task gated past the cap of
+/// unattended tasks or the share of it, which is work under the hold it names as its capacity,
+/// kept as a send's is (§3.2).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a capacity that
-/// is no hold named by its id, for the caps on open tasks with a line and for a wake on a gated
-/// send; [`Stop::Fault`] for an act whose author acted as no seat, or a capacity whose role is not
-/// declared.
+/// is no hold named by its id, and for a wake on a gated send; [`Stop::Fault`] for an act whose
+/// author acted as no seat or is no principal, or a capacity whose role is not declared.
 pub fn pass(
     waiting: Waiting,
     space: &Space,
@@ -139,14 +152,55 @@ pub fn pass(
             round,
         );
     }
-    unbuilt(&waiting, &met, round)?;
+    unbuilt(&waiting, round)?;
+    let principal = crate::parties::principal(&waiting.author).ok_or(Stop::Fault(Fault(
+        "a gated act whose author is no principal",
+    )))?;
+    let to = [&opened(&waiting.opens).to];
+    let capped = match caps::placed(&caps::lines(rules)?, principal, &to, now, round)? {
+        Ok(placed) => placed.first().copied().flatten(),
+        Err(past) => return refused(waiting, past, moved, order, now, round),
+    };
     let worked = match bound {
         Some(live) => Some(work::kept(role(live, round)?, live, now)),
         None => None,
     };
-    let mut passing = passed(waiting, seat, order, now, round)?;
+    let mut passing = passed(waiting, seat, capped, order, now, round)?;
     passing.worked = worked;
     Ok(passing)
+}
+
+/// Returns what the pass of `waiting` makes where its task is past the cap of gated tasks at its
+/// address, or its author's share of it (§5, §6.7): the plane's `pass`, then its end, stating the
+/// line's code, with what an end without a pass makes.
+///
+/// # Errors
+///
+/// As [`end`].
+fn refused(
+    waiting: Waiting,
+    past: Past,
+    moved: &[Carried],
+    order: &mut Order,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Passing, Stop> {
+    let reacted = reaction(
+        Reaction::Pass,
+        Declared::default(),
+        order.next(),
+        now,
+        &[&waiting.id],
+    );
+    let refusal = crate::shape::machine::Refusal {
+        code: Name(past.code().into()),
+        rule: Some(Name(caps::RULE.into())),
+        values: crate::shape::machine::Values::None,
+    };
+    let ending = Ending::Refused(refusal);
+    let mut ended = end(waiting, ending, now, now, moved, order, round)?;
+    ended.entries.insert(0, reacted);
+    Ok(ended)
 }
 
 /// Returns the declaration of the role of the hold a gated act names as its capacity.
@@ -163,20 +217,12 @@ fn role<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
 }
 
 /// Stops a pass as not built where it meets what is not built after its capacity and its repeats:
-/// a cap on open tasks with a line, which its tasks would meet as they open, and a wake, where a
-/// registration at its address has a door (§8.4, rule 7).
+/// a wake, where a registration at its address has a door (§8.4, rule 7).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for each.
-fn unbuilt(waiting: &Waiting, met: &[Guard], round: &mut Round<'_>) -> Result<(), Stop> {
-    for guard in met {
-        if matches!(guard, Guard::Unattended | Guard::Gated | Guard::Share)
-            && let Some(why) = guards::not_built(*guard)
-        {
-            return Err(Stop::NotBuilt(why));
-        }
-    }
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a wake.
+fn unbuilt(waiting: &Waiting, round: &mut Round<'_>) -> Result<(), Stop> {
     let holders = round.need::<kind::Holders>(opened(&waiting.opens).to.clone())?;
     for registration in holders.iter().filter_map(super::registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {
@@ -188,8 +234,9 @@ fn unbuilt(waiting: &Waiting, met: &[Guard], round: &mut Round<'_>) -> Result<()
 
 /// Returns what the pass of `waiting`, made as `seat`, records once it is read again (§1.1, §5):
 /// the plane's `pass`, then its author's `send` stating its address and its turn, opening its
-/// message and its task, which opened at the act's pass; its task served to its address's head;
-/// and the draw it held given to its task, the pass drawing nothing.
+/// message and its task, which opened at the act's pass; its task served to its address's head,
+/// or, `capped` past a cap, waiting at it with the plane's `gate` stating the line after the send
+/// (§6.7); and the draw it held given to its task, the pass drawing nothing.
 ///
 /// # Errors
 ///
@@ -197,13 +244,14 @@ fn unbuilt(waiting: &Waiting, met: &[Guard], round: &mut Round<'_>) -> Result<()
 fn passed(
     waiting: Waiting,
     seat: Seat,
+    capped: Option<Past>,
     order: &mut Order,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Passing, Stop> {
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
     let task = round.need::<kind::Made>((Name(TASK.into()), 1))?.clone();
-    let pass = reaction(
+    let reacted = reaction(
         Reaction::Pass,
         Declared::default(),
         order.next(),
@@ -249,15 +297,33 @@ fn passed(
         })
         .collect();
     let passed = Gated::Passed(gated::passed(waiting, now));
+    let mut entries = vec![reacted, authored];
+    let (task, heads) = match capped {
+        None => (opening.task, vec![opening.served]),
+        Some(past) => {
+            let declared = Declared {
+                said: vec![Said::Name(Name(past.code().into()))],
+                ..Declared::default()
+            };
+            entries.push(reaction(
+                Reaction::Gate,
+                declared,
+                order.next(),
+                now,
+                &[&task],
+            ));
+            (send::gated(opening.task).map_err(Stop::Fault)?, Vec::new())
+        }
+    };
     Ok(Passing {
         facts: vec![
             Fact::Gated(passed.clone()),
             Fact::Message(opening.message),
-            Fact::Task(opening.task),
+            Fact::Task(task),
         ],
         gated: passed,
-        entries: vec![pass, authored],
-        heads: vec![opening.served],
+        entries,
+        heads,
         budgets,
         worked: None,
     })

@@ -368,11 +368,11 @@ def test_the_seat_acted_as_comes_before_an_asks_close_falls_due():
 
     Scenario: under no line of §6.7, `agent` declared with two places; p1 and p2 attend `agent/k1` and p3 attends
     `agent/k3`; p3 asks itself, expecting `agent/k1` and `agent/k3` under `all`, its deadline at 100; p1 releases its
-    registration; at 200, before any pass of the courier, p1 answers the ask as `agent/k1` (§8.1, steps 3 and 4; §4.7;
-    §13: an answer as a member seat its author does not attend is refused `not_asked`).
+    registration; at 200, before any pass of the courier, p1 answers the ask as `agent/k1` (§8.1, steps 3 and 4; §4.7:
+    an answer naming a set checks the seat it is made as first, as every act does).
 
     Expected behavior:
-    - the answer is refused `not_asked`;
+    - the answer is refused `not_holder`;
     - the space it leaves holds no entry more than the space it was given: the ask's close was not recorded.
     """
     k1, k3 = ("agent", "k1"), ("agent", "k3")
@@ -385,7 +385,7 @@ def test_the_seat_acted_as_comes_before_an_asks_close_falls_due():
     w = S.tick(S.release(w, "p1", registration, as_seat=k1), 200)
     with pytest.raises(Refused) as r:
         S.answer(w, "p1", s, as_seat=k1)
-    assert r.value.code == "not_asked"
+    assert r.value.code == "not_holder"
     assert (r.value.world or w).entries == w.entries
 
 
@@ -458,21 +458,21 @@ def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_t
     assert (again, S.send(left, "ana", ANA, BO, "work", id="j1")[1]) == (budgeted, judged)
 
 
-# ---- an answer naming a set, as a seat not attended or one that lapses on its way, is refused for the set (§8.1) ----
-def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set():
-    """An answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set
-    is, or for the member seat it names.
+# ---- an answer naming a set, as a seat not attended or one that lapses on its way, is refused for the seat (§8.1) ----
+def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_not_holder():
+    """An answer naming a set checks the seat it is made as first, as every act does, and tells nothing of the set:
+    made as a seat its author does not attend, or as no seat, it is refused `not_holder`.
 
     Scenario: ana, bo and cy attend their agents' seats, and bo's holds `review/space`, of two places. ana sends two
     copies to `review/space` under the line `one`, which opens a set of copies, and asks `agent/bo`, expecting
     `agent/bo` and `agent/cy`. cy answers the set of copies as `agent/bo`, a seat cy does not attend; answers the ask
     as `agent/zed`, a seat cy does not attend and no member of its expected set; and answers the ask stating no seat
-    (§4.7, §8.1).
+    (§4.7; §8.1, steps 3 and "Whose before what").
 
     Expected behavior:
-    - the answer of the set of copies is refused `answer_a_copy`;
-    - the answer of the ask as `agent/zed` is refused `not_asked`;
-    - the answer of the ask that states no seat is refused `not_asked`.
+    - the answer of the set of copies is refused `not_holder`;
+    - the answer of the ask as `agent/zed` is refused `not_holder`;
+    - the answer of the ask that states no seat is refused `not_holder`.
     """
     w = S.space()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
@@ -482,14 +482,14 @@ def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_
     w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
     w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
     w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO, CY], line={"n": "all"})
-    assert code(S.answer, w, "cy", copies, as_seat=BO) == "answer_a_copy"
-    assert code(S.answer, w, "cy", asked, as_seat=("agent", "zed")) == "not_asked"
-    assert code(S.answer, w, "cy", asked) == "not_asked"
+    assert code(S.answer, w, "cy", copies, as_seat=BO) == "not_holder"
+    assert code(S.answer, w, "cy", asked, as_seat=("agent", "zed")) == "not_holder"
+    assert code(S.answer, w, "cy", asked) == "not_holder"
 
 
-def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set():
-    """An answer naming a set, made as a seat whose registration ends on its way, is refused for what the set is, or
-    for the member seat it names, with that end recorded.
+def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_not_holder_with_that_end():
+    """An answer naming a set, made as a seat whose registration ends on its way, is refused `not_holder`, whatever
+    the set, with that end recorded.
 
     Scenario: `runner` declared, whose seats are its keys, with a lease of 100 seconds that work or a heartbeat breaks;
     ana and bo attend their agents' seats, bo's holds `review/space`, of two places, and cy registers `runner/cy`. ana
@@ -498,9 +498,9 @@ def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_
     of its expected set (§4.7, §8.1).
 
     Expected behavior:
-    - the answer of the set of copies is refused `answer_a_copy`;
+    - the answer of the set of copies is refused `not_holder`;
     - the space that refusal leaves holds cy's registration ended `lapsed` at 100 seconds;
-    - the answer of the ask is refused `not_asked`;
+    - the answer of the ask is refused `not_holder`;
     - the space that refusal leaves holds the same end.
     """
     w = S.space()
@@ -517,11 +517,11 @@ def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_
     lapsed = dict(seat=("runner", "cy"), holder="cy", live=False, ended="lapsed", ended_at=100, generation=1, units=1)
     with pytest.raises(Refused) as of_copies:
         S.answer(w, "cy", copies, as_seat=("runner", "cy"))
-    assert of_copies.value.code == "answer_a_copy"
+    assert of_copies.value.code == "not_holder"
     assert S.read(of_copies.value.world, {"hold": runner}) == lapsed
     with pytest.raises(Refused) as of_ask:
         S.answer(w, "cy", asked, as_seat=("runner", "cy"))
-    assert of_ask.value.code == "not_asked"
+    assert of_ask.value.code == "not_holder"
     assert S.read(of_ask.value.world, {"hold": runner}) == lapsed
 
 
@@ -633,3 +633,46 @@ def test_a_plans_capacity_comes_after_its_seat_and_before_its_turn():
     w, _ = space()
     assert [code(S.send, w, "ana", seat, [CY], "planned", plan=True, capacity="b99", **more)
             for seat, more in ((BO, {}), (ANA, {"turn": "none-such"}))] == ["not_holder", "capacity_ended"]
+
+
+@pytest.mark.parametrize("state", ["its own chain current", "its own lease run out", "the act's expiry come"])
+def test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves(state):
+    """An approval of an id that names nothing is answered as an approval of a gated act its author may not see: the
+    same refusal, with the same details, recording the same entries, which are its own facts alone; and a witness of
+    an act whose expiry came is refused `closed`.
+
+    Scenario: `agent` holds with a lease of 100 where a lease runs out, and else none; ana, bo and cy attend their
+    agents' seats. Bo sends `agent/cy` a message gated on cy's approval, expiring at 300. Ana, no witness, approves it
+    and approves `g99`, which names nothing: with her own chain current; at 500, her lease run out unrecorded and bo's
+    and cy's renewed; and at 500 with no lease, the act's expiry come and unrecorded. Cy approves it then too (§5:
+    until it passes, only its author and its witnesses can see a gated act; §8.1, "Whose before what": a refused act
+    records what fell due on its author's own facts alone).
+
+    Expected behavior:
+    - ana's two approvals are refused alike: `no_power` recording nothing, with her chain current or the act's expiry
+      come; `not_holder` recording her lapse alone, with her lease run out;
+    - with the act's expiry come, cy is refused `closed`.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any",
+               **({"lease": 100, "keepalive": True} if state == "its own lease run out" else {}))
+    for p in ("ana", "bo", "cy"):
+        w, _ = H.take(w, p, "agent", p)
+    w, gid = S.send(w, "bo", BO, CY, "needs cy", gate=("approval", {"cy"}), expires=300)
+    if state != "its own chain current":
+        w = H.tick(w, 500)
+    if state == "its own lease run out":
+        for p in ("bo", "cy"):
+            w = H.heartbeat(w, p, next(b for b, x in w.bindings.items() if x["holder"] == p))
+
+    def told(principal, seat, ref):
+        with pytest.raises(Refused) as r:
+            S.witness(w, principal, seat, ref)
+        kept = r.value.world if r.value.world is not None else w
+        return r.value.code, sorted(r.value.details.items()), [(e["act"], e["declared"]) for e in kept.entries[len(w.entries):]]
+    hidden, unknown = told("ana", ANA, gid), told("ana", ANA, "g99")
+    assert hidden == unknown
+    assert hidden[0] == ("not_holder" if state == "its own lease run out" else "no_power")
+    assert hidden[2] == ([("end", ["lapsed"])] if state == "its own lease run out" else [])
+    if state == "the act's expiry come":
+        assert told("cy", CY, gid)[0] == "closed"

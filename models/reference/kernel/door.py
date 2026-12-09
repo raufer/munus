@@ -62,7 +62,7 @@ def _hand(w, bid, t):
     a["n"], a["last"] = a["n"] + 1, w.now
     t["last_hand"] = w.now
     e = w.entry(PLANE, ("hand", t["id"], d["principal"]))      # the hand is recorded before the call
-    d["out"][t["to"]] = dict(task=t["id"], at=w.now, push=d["push"], n=a["n"])   # one outstanding for each key
+    d["out"][t["to"]] = dict(task=t["id"], at=w.now, push=d["push"], n=a["n"], rev=e["revision"])   # one for each key
     _sync(d)
     request = dict(hand=e["revision"], task=t["id"], address=t["to"], attempt=a["n"], reply_by=w.now + d["wait"])
     if d["push"]:                                       # a push carries the task's content with the hand
@@ -103,15 +103,32 @@ def turn_ended(w, principal, seat, turn):
         w.refuse("turn_ended", turn=turn)               # §4.6: past its hour it has ended unfinished
     e = w.entry(seat, ("attend", turn))
     turns[key] = dict(turns[key], open=False, end=e["revision"])   # what it fetched stays its own (§4.6)
+    for tid in completes(w, principal, seat, turn):
+        t = w.tasks[tid]
+        c = _custodian(t)
+        if c is None:
+            continue                                   # an earlier completion's close of its set ended it (§4.7)
+        c["outcome"] = "attended"
+        t["attended"] = True
+        _end(w, t, "completed", "attention", PLANE)
+    return w
+
+
+def completes(w, principal, seat, turn):
+    """The tasks an attend of `turn` completes, as they stand: each open, in its principal's custody at the seat, that
+    the turn fetched, that the cursor shows was shown, and that the seat has not taken on (§4.6, §7). An attend names
+    them, so what is due on them is recorded before it is judged (§8.1, step 4)."""
+    from .tasks import _registration
+    reg = _registration(w, principal, seat)
+    key = ((reg["id"], reg["gen"]), turn) if reg else None
+    out = []
     for tid in sorted(w.tasks):
         t = w.tasks[tid]
         c = _custodian(t)
         if (t["open"] and c and c["principal"] == principal and not c["taken_on"] and c["shown"]
                 and any((r.get("reg"), r.get("turn")) == key for r in t.get("shown_turns", []))):
-            c["outcome"] = "attended"
-            t["attended"] = True
-            _end(w, t, "completed", "attention", PLANE)
-    return w
+            out.append(tid)
+    return out
 
 
 def attempts(w, bid):
@@ -188,10 +205,10 @@ def unsent(w, bid):
 
 def _lapse_hands(w):
     """A hand with no reply within the door's wait reads `unknown`. A bell carried no content, so it is the door's."""
-    for bid, d in sorted(_doors(w).items()):
-        for key, o in sorted(d["out"].items()):
-            if w.now >= o["at"] + d["wait"]:
-                _unknown(w, bid, o["at"] + d["wait"], key)
+    lapsed = [(o["rev"], bid, key, o["at"] + d["wait"]) for bid, d in _doors(w).items() for key, o in d["out"].items()
+              if w.now >= o["at"] + d["wait"]]
+    for _, bid, key, due in sorted(lapsed):            # §8.2 step 8: in the order of the hands, at every door
+        _unknown(w, bid, due, key)
 
 
 ANSWERS = ("taken", "refused", "gone")
@@ -227,16 +244,18 @@ UNFETCHED = 86400                                      # the line on the time a 
 def _take_back_unfetched(w):
     """A task taken at a door and never fetched returns to the plane. No content left with a bell: the door's."""
     line = w.counts.get("unfetched_line", UNFETCHED)
-    for tid in sorted(w.tasks):
-        t = w.tasks[tid]
+    unfetched = []
+    for t in w.tasks.values():
         c = _custodian(t)
         if t["open"] and c and "taken_at" in c and not c.get("fetched") and w.now >= c["taken_at"] + line:
-            c["outcome"] = "returned"
-            w.entry(PLANE, ("taken back", tid), due=c["taken_at"] + line)
-            if c.get("push"):                         # its content left with the push: a showing with no finished turn
-                _charge(w, t, c["round"])
-            elif c["door"] in _doors(w):
-                w.doors[c["door"]]["unanswered"] += 1
+            unfetched.append((t, c))
+    for t, c in sorted(unfetched, key=lambda tc: tc[1]["taken_rev"]):   # §8.2: in the order of the takes, not of
+        c["outcome"] = "returned"                                       # the tasks
+        w.entry(PLANE, ("taken back", t["id"]), due=c["taken_at"] + line)
+        if c.get("push"):                             # its content left with the push: a showing with no finished turn
+            _charge(w, t, c["round"])
+        elif c["door"] in _doors(w):
+            w.doors[c["door"]]["unanswered"] += 1
 
 
 def react(w):
@@ -343,6 +362,7 @@ def reply(w, bid, tid, answer):
         w = T.take_task(w, d["principal"], tid, via="door", as_seat=seat)
         c = _custodian(w.tasks[tid])
         c.setdefault("taken_at", w.now)
+        c.setdefault("taken_rev", w.rev)              # the revision of the take, which orders its line (§8.2 step 9)
         c.setdefault("door", bid)
         c.setdefault("push", d["push"])
         c.setdefault("round", w.now)

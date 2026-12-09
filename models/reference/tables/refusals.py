@@ -19,25 +19,25 @@ SECTION = {
     "floor_needed": "§6.4", "full": "§3.3", "gated": "§4.5", "grant_ended": "§10", "hops": "§6.7",
     "id_conflict": "§8.1, §9", "joined_takes_no_copies": "§4.7", "judged_confers": "§6.4", "line_below_one": "§4.7",
     "line_over_one_copy": "§4.7", "line_past_copies": "§4.7", "more_copies_than_places": "§4.7", "negative_cost": "§1.5",
-    "no_change": "§8.1", "no_copies": "§4.7",
-    "no_offer": "§7", "no_power": "§8.1, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
+    "no_change": "§8.1, §10", "no_copies": "§4.7",
+    "no_offer": "§7", "no_power": "§8.1, §10, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
     "not_a_registration": "§3.4", "not_a_thread": "§4.3", "not_an_ask": "§4.7",
     "not_asked": "§4.7, §8.1", "not_custodian": "§1.5, §8.1, §10", "not_distinct": "§6.3", "not_eligible": "§3.1, §3.2",
     "not_fetched": "§10", "not_granted": "§10", "not_held": "§4.6", "not_holder": "§2, §8.1", "not_owed": "§7",
-    "not_set_aside": "§4.5", "not_the_grantor": "§6.3", "one_copy_each": "§4.7", "over_budget": "§1.5",
+    "not_set_aside": "§4.5", "one_copy_each": "§4.7", "over_budget": "§1.5",
     "overrun": "§1.5", "pair": "§6.7", "parent_unnamed": "§10", "parent_without_turn": "§10",
     "plan_digest": "§5", "plan_ended": "§5", "planted_case_fails": "§6.4", "planted_cases_needed": "§6.4",
     "reason_class": "§4.5", "reason_needed": "§6.4", "repeat": "§6.7", "revoked": "§10", "selection_cap": "§6.7",
     "selection_repeats": "§4.7", "superseded": "§3.3", "synopsis_malformed": "§1.2", "synopsis_required": "§1.2",
     "synopsis_unread": "§6.6", "taken": "§3.3", "turn_ended": "§4.6, §10", "turn_unnamed": "§10",
-    "undeclared": "§6.6, §8.1", "undeclared_meter": "§1.5", "unknown_effect": "§6.5",
+    "undeclared": "§5, §6.6, §8.1, §10", "undeclared_meter": "§1.5", "unknown_effect": "§6.5",
     "rate": "§6.7", "burst": "§6.7", "cap": "§6.7", "share": "§6.7",
 }
 DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.place", "share": "guards.place"}
 ORDERED = {"a take of a seat": ("holds.attends", "holds.judge_take"), "a pull": "door.pull",
            "a cost": "meters.record_cost", "an approval": "rules.approve", "a record": "rules.witness",
            "an assign of a seat": ("holds.attends", "surface.assign", "holds.assign"),
-           "an addition to an ask": ("holds.attends", "tasks.add_to_ask")}
+           "an addition to an ask": ("holds.attends", "tasks.add_to_ask"), "a grant": ("holds.attends", "grants.grant")}
 # each act that opens no task, and the functions whose checks it makes, in turn: §8.1's order
 
 

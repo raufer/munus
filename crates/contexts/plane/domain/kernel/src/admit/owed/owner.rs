@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The scope's owner acting as no seat on a task (§1.1, §4.5): only the owner acts so, and the act
+//! of a task's sender made as no seat is decided here, as the text's table of the places that read
+//! two ways states and the reference model decides it.
+
+use crate::acts::Made;
+use crate::admit::due;
+use crate::admit::entry::refused;
+use crate::admit::task::fallen;
+use crate::saying::task as read;
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ledger::Id;
+use crate::shape::parties::Principal;
+use crate::shape::rules::Scope;
+
+/// Returns whether `principal` is the scope's owner of the space `made` is in, who alone acts as
+/// no seat (§1.1).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the owner is not known.
+pub(super) fn owns(
+    made: &Made,
+    principal: &Principal,
+    round: &mut Round<'_>,
+) -> Result<bool, Stop> {
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    Ok(owner.as_ref() == Some(principal))
+}
+
+/// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
+/// any but the scope's owner; by the owner, on a task another principal sent, `not_owed`, as the
+/// text's table of the places that read two ways states, which no chain of its own brings anything
+/// due to and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
+/// capacity it names, on a task that does not exist, and by the owner on a task it sent itself, as
+/// one of its seats, which the reference model decides as that sender's act.
+pub(super) fn unowed(
+    made: &Made,
+    principal: &Principal,
+    id: &Id,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    if !owns(made, principal, round)? {
+        return Ok(refused("not_holder", None));
+    }
+    if made.capacity.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act in a capacity it names, on a task or a turn",
+        )));
+    }
+    let found = fallen::named(id, &due::Fallen::default(), round)?;
+    if crate::parties::principal(&read::envelope(&found).source.author) == Some(principal) {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a task made as no seat by the scope's owner, who sent it as a seat",
+        )));
+    }
+    Ok(refused("not_owed", None))
+}
