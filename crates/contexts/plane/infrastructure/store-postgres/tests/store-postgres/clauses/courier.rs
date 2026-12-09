@@ -66,9 +66,9 @@ fn what_is_due_comes_earliest_first_across_spaces_at_most_the_limit() {
     assert_eq!(ran, Ok(Ran::Held));
 }
 
-/// What is due after an item is what comes after it in the order of due time, then space, then id,
-/// each by its bytes, whether the list holds the item or not, at most the limit asked, and an
-/// item's time past 2^63 is too large (§8.2).
+/// What is due comes in the order of due time, then space, then id, each by its bytes, from the
+/// start and after an item, whether the list holds the item or not, at most the limit asked, and
+/// an item's time past 2^63 is too large (§8.2).
 ///
 /// Scenario: the storage suite's clause
 /// `what_is_due_is_read_on_after_an_item_in_the_order_of_due_time_space_and_id`, of its group of

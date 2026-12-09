@@ -181,8 +181,8 @@ pub(crate) fn asked(far: u64) -> Vec<Stage> {
     }]
 }
 
-/// Returns the plan of what is due across two spaces: interleaved times, two due at one time,
-/// and limits that never cut between those two.
+/// Returns the plan of what is due across two spaces: interleaved times, and two due at one time,
+/// which come in the order of their spaces.
 pub(crate) fn spread() -> Vec<Stage> {
     let all = [
         ("a", "a1", 10),
@@ -190,8 +190,8 @@ pub(crate) fn spread() -> Vec<Stage> {
         ("a", "a2", 30),
         ("b", "b2", 40),
         ("a", "a3", 50),
-        ("b", "b3", 60),
         ("a", "a4", 60),
+        ("b", "b3", 60),
     ];
     vec![Stage {
         what: "seven facts due at interleaved times were written in two spaces",
@@ -208,9 +208,11 @@ pub(crate) fn spread() -> Vec<Stage> {
     }]
 }
 
-/// Returns the plan of what is read on after an item: seven facts in two spaces, two due at one
-/// time in one space and others in either, where the order of id would differ from the order of
-/// space; each asked after an item, in the list or not.
+/// Returns the plan of the list's one order: eleven facts in four spaces, due at times two, three
+/// or four share, where the order of id would differ from the order of space at 30; and at 40,
+/// names of upper and lower case and beyond ASCII, whose order by their bytes differs from any
+/// collation's: `B` before `a` before `é` among spaces, `f1` before `é1` among ids. Each is asked
+/// from the start, at limits that cut a time's items, and after an item, in the list or not.
 pub(crate) fn read_on() -> Vec<Stage> {
     let all = [
         ("a", "a1", 10),
@@ -220,18 +222,30 @@ pub(crate) fn read_on() -> Vec<Stage> {
         ("b", "b2", 20),
         ("a", "z1", 30),
         ("b", "b3", 30),
+        ("B", "m1", 40),
+        ("a", "f1", 40),
+        ("a", "é1", 40),
+        ("é", "Z1", 40),
     ];
     vec![Stage {
-        what: "seven facts due at times two or three share were written in two spaces",
+        what: "eleven facts due at times two, three or four share were written in four spaces",
         facts: all.iter().map(|(s, i, t)| due_at(s, i, *t)).collect(),
         asks: vec![
+            ask(1000, 100, &all),
+            ask(1000, 6, &all[..6]),
+            ask(1000, 8, &all[..8]),
+            ask(1000, 10, &all[..10]),
             on(1000, ("a", "a0", 0), 100, &all),
             on(1000, ("a", "a1", 10), 100, &all[1..]),
             on(1000, ("a", "a2", 20), 2, &all[3..5]),
             on(1000, ("a", "zz", 20), 100, &all[4..]),
             on(1000, ("b", "b2", 20), 100, &all[5..]),
             on(25, ("a", "a3", 20), 100, &all[4..5]),
-            on(1000, ("b", "b3", 30), 100, &[]),
+            on(35, ("b", "b3", 30), 100, &[]),
+            on(1000, ("b", "b3", 30), 2, &all[7..9]),
+            on(1000, ("B", "m1", 40), 100, &all[8..]),
+            on(1000, ("a", "f1", 40), 1, &all[9..10]),
+            on(1000, ("é", "Z1", 40), 100, &[]),
             on(1000, ("b", "a", 5), 1, &all[..1]),
         ],
         ..Stage::default()
@@ -301,16 +315,12 @@ fn cursor(question: &Ask) -> Option<Due> {
     })
 }
 
-/// Holds an answer against what a right store gives to a question: in its order exactly where the
-/// question reads on after an item, since a reader reads on by that order; otherwise by
-/// [`judge::due`], in any order among those due at one time.
+/// Holds an answer against what a right store gives to a question, in its order exactly, from the
+/// start as after an item: the port gives the list in one order, and a reader reads on from the
+/// last item of a page by that order, so a page cut among items due at one time must end at the
+/// item that order puts last.
 pub(crate) fn judged(which: &str, found: &[Due], question: &Ask) -> Result<(), String> {
-    let wanted = answer(question);
-    if question.after.is_some() {
-        judge::equal(which, &found, &wanted.as_slice())
-    } else {
-        judge::due(which, found, &wanted)
-    }
+    judge::equal(which, &found, &answer(question).as_slice())
 }
 
 /// Carries a plan out on a store: each stage's facts moved by one step in each space they name,

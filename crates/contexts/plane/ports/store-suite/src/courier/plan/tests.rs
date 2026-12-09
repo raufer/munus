@@ -254,25 +254,15 @@ impl Kept {
     }
 }
 
-/// Returns, for each stage of a plan replayed under a rule, what is due for each question, and
-/// whether a limit of a question from the start cuts between two items due at one time.
-fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
+/// Returns, for each stage of a plan replayed under a rule, what is due for each question.
+fn replayed(plan: &[Stage], rule: Rule) -> Vec<Vec<Vec<Due>>> {
     let mut kept = Kept::default();
     let mut stages = Vec::new();
     for stage in plan {
         kept.stepped(stage, rule);
         kept.signalled(stage, rule);
         let mut answers = Vec::new();
-        let mut cut = false;
         for ask in &stage.asks {
-            let whole = kept.due(ask, usize::MAX, rule);
-            if let (None, Some(last), Some(next)) = (
-                ask.after,
-                whole.get(ask.limit.wrapping_sub(1)),
-                whole.get(ask.limit),
-            ) {
-                cut |= last.0 == next.0;
-            }
             let due = kept.due(ask, ask.limit, rule);
             answers.push(
                 due.into_iter()
@@ -284,7 +274,7 @@ fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
                     .collect(),
             );
         }
-        stages.push((answers, cut));
+        stages.push(answers);
     }
     stages
 }
@@ -299,19 +289,18 @@ fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
 ///
 /// Expected behavior:
 /// - the judgment of each answer the plan states holds it against the replayed one, in its order
-///   exactly where the question reads on after an item;
-/// - no limit asked from the start cuts between two items due at one time.
+///   exactly, from the start as after an item, where a limit cuts among items due at one time as
+///   where it does not.
 #[test]
 fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
     for (name, plan) in plans() {
         let replayed = replayed(&plan, Rule::Right);
 
-        for (n, (stage, (answers, cut))) in plan.iter().zip(&replayed).enumerate() {
+        for (n, (stage, answers)) in plan.iter().zip(&replayed).enumerate() {
             for (ask, right) in stage.asks.iter().zip(answers) {
                 let what = format!("plan `{name}`, stage {n}, by {}", ask.by);
                 assert_eq!(judged(&what, right, ask), Ok(()));
             }
-            assert!(!cut, "plan `{name}` cuts a tie at stage {n}");
         }
     }
 }
@@ -337,7 +326,7 @@ fn each_wrong_rule_of_the_due_list_gives_an_answer_that_some_plan_finds() {
             plans().iter().all(|(_, plan)| {
                 plan.iter()
                     .zip(replayed(plan, *rule))
-                    .all(|(stage, (answers, _))| {
+                    .all(|(stage, answers)| {
                         (stage.asks.iter().zip(&answers))
                             .all(|(ask, wrong)| judged("wrong", wrong, ask).is_ok())
                     })

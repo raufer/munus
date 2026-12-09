@@ -113,9 +113,9 @@ impl Clause {
                 "what is due comes from every space, the earliest first, at most the limit asked"
             }
             Self::WhatIsDueIsReadOnAfterAnItemInTheOrderOfDueTimeSpaceAndId => {
-                "what is due after an item is what comes after it in the order of due time, then \
-                 space, then id, each by its bytes, whether the list holds the item or not, at \
-                 most the limit asked, and an item's time past 2^63 is too large (§8.2)"
+                "what is due comes in the order of due time, then space, then id, each by its \
+                 bytes, from the start and after an item, whether the list holds the item or not, \
+                 at most the limit asked, and an item's time past 2^63 is too large (§8.2)"
             }
             Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
                 "what is due follows each step that makes, moves or removes a fact's due time, a \
@@ -260,8 +260,8 @@ where
 ///
 /// Seven facts in two spaces fall due at interleaved times, two of them at one time. Asked with
 /// a limit past them all, with one of seven, five, three and one, and by a time between them, the
-/// store gives the earliest that many, in order, those due at one time in either order; no limit
-/// cuts between two due at one time.
+/// store gives the earliest that many, in order, the two due at one time in the order of their
+/// spaces.
 ///
 /// # Errors
 ///
@@ -276,15 +276,18 @@ where
     clause.judged(planned(factory, |_| plan::spread()).await)
 }
 
-/// Holds that what is due after an item is what comes after it in the order of due time, then
-/// space, then id, each by its bytes, whether the list holds the item or not, at most the limit
+/// Holds that what is due comes in the order of due time, then space, then id, each by its bytes,
+/// from the start and after an item, whether the list holds the item or not, at most the limit
 /// asked, and that an item's time past 2^63 is too large (§8.2).
 ///
-/// Seven facts in two spaces fall due at 10, 20 and 30, two or three at each, the ids of those at
-/// 30 in the other order from their spaces. Asked after an item before them all, the store gives
-/// the seven in that order; after an item of the list, those after it; after one the list does
-/// not hold, those after where it would stand; at a limit, by an earlier time, and after the last,
-/// what comes after it of those. Asked after an item due at 2^63 it answers `too_large`.
+/// Eleven facts in four spaces fall due at 10, 20, 30 and 40, two to four at each: the ids of
+/// those at 30 in the other order from their spaces, and at 40 names of upper and lower case and
+/// beyond ASCII, whose order by their bytes is no collation's. Asked from the start, the store
+/// gives the eleven in that order, and at limits that cut a time's items, the first that many of
+/// it; after an item before them all, the eleven; after an item of the list, those after it;
+/// after one the list does not hold, those after where it would stand; at a limit, by an earlier
+/// time, and after the last, what comes after it of those. Asked after an item due at 2^63 it
+/// answers `too_large`.
 ///
 /// # Errors
 ///
