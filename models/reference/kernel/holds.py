@@ -82,10 +82,12 @@ def eligible(w, name, principal, holder, offered):
 
 
 def attended(w, holder):
-    """Is this holder present: a principal always is; a seat is while some principal holds it."""
+    """Is this holder present (§3.2): a principal always is; a seat is while some principal attends it, by a live hold
+    of the seat or of a region of its role that covers it (§2, §3.1). A seat that holds it attends nothing, as no
+    principal acts as a seat through a seat it holds."""
     if isinstance(holder, str):
         return True
-    return any(b["live"] and (b["role"], b["region"]) == holder for b in w.bindings.values())
+    return any(b["live"] and isinstance(b["holder"], str) and _covers_seat(w, b, holder) for b in w.bindings.values())
 
 
 def party_of(w, scope):
@@ -296,19 +298,17 @@ def _ran_out(w, b, d):
 
 
 def _apply_due(w, names=None):
-    """Record what has already fallen due (specification §8.1, step 4). An act passes `names`, and only what it names
-    is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks, sets
-    and gated acts it names. Its holds are brought until none is left to end: a pass over them in the order of their
+    """Record what has already fallen due (specification §8.1, step 4; §8.2). An act passes `names`, and only what it
+    names is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks,
+    sets and gated acts it names. The courier passes none, and brings everything up to date, its step 1 over every
+    live hold. Either way the holds are brought until none is left to end: a pass over them in the order of their
     takes, then another while a pass records an end, since one end may make another due: the end of a principal's
     hold of a seat leaves the seat unattended, and a hold the seat holds whose lease presence breaks lapses (§3.2).
-    An end never un-ends, so no more passes record one than there are holds it names, and the pass after the last of
-    them records none. Then the tasks, after the holds (§8.2). The courier passes none, and brings everything up to
-    date, each hold once in its pass (§8.2): what one end leaves due waits for its next pass."""
-    if names is None:
-        _ends_due(w, None)
-    else:
-        while _ends_due(w, names):
-            pass
+    An end never un-ends, so no more passes record one than there are holds, and the pass after the last of them
+    records none. Then the tasks, after the holds (§8.2), so that a hold that one end lapses returns its task to its
+    seat before the task's deadline is met."""
+    while _ends_due(w, names):
+        pass
     from .tasks import tasks_due
     tasks_due(w, names)
 

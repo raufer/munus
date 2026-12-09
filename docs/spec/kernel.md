@@ -674,7 +674,7 @@ The courier is the plane's one actor in time. It is level-triggered: for each co
 
 Reactions that fall due at one instant do not all commute, so every courier makes them in this order:
 
-1. the ends of holds, by lease, term or the end of a source, each returning what was in hand to its seat;
+1. the ends of holds, by lease, term or the end of a source, each returning what was in hand to its seat, in the order of the takes that began them, and the step goes on until none is left: one end may make another due, as in an act's step 4 (§8.1). An end never un-ends, so the step stops, and records at most one end for each hold;
 2. the expiry of gated acts, then a judged clause's `on_silence`. **[awaits the model]** Then come the other passes that the clock allows: an act `--not-before` whose time has come, a queued act that now has room;
 3. the clock of a question whose time to reply ran out;
 4. the deadlines of tasks, a kind's grace counted in, but for a copy under a line, whose deadline is its set's;
