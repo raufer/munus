@@ -40,11 +40,8 @@ pub fn stops(lives: &[&Live]) -> Result<(), Stop> {
 }
 
 /// Returns what fell due after `fallen` on the live holds `lives`, each by `due::fallen` in the
-/// order of the takes that began them, its entries taking the places after `at` (§8.2). A take's
-/// revision alone orders them as its bookmark would: a space's revisions rise across its
-/// generations, each entry of its ledger keyed by its revision alone, and a later generation
-/// begins past the revisions the ledger holds, so of two holds of one ledger the one taken at the
-/// lesser revision was taken first, whatever their generations.
+/// order of the takes that began them, by their bookmarks, the generation first ([`taken`]), its
+/// entries taking the places after `at` (§1.1; §8.2).
 ///
 /// # Errors
 ///
@@ -57,7 +54,7 @@ pub fn ended(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    lives.sort_by_key(|live| live.taken);
+    lives.sort_by_key(|live| taken(live));
     for live in lives {
         let role = due::declared(live, "a hold whose role is not declared", round)?;
         if crate::seats::read::due(role, live).is_none() {
@@ -67,4 +64,14 @@ pub fn ended(
         fallen = due::fallen(role, &held, fallen, at, now, round)?;
     }
     Ok(fallen)
+}
+
+/// The bookmark of the take that began `live`: its token's generation, which a new start moves
+/// only within the generation it began in, since a restore ends every hold made under an earlier
+/// one (§9, clause 4), and the take's revision.
+const fn taken(live: &Live) -> Bookmark {
+    Bookmark {
+        generation: live.token.generation,
+        revision: live.taken,
+    }
 }
