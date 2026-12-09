@@ -42,8 +42,9 @@ def _over_spend(w, estimate):
     return any(past(m, a) for m, a in estimate.items())
 
 
-def decide(w, seat, sender, estimate=None):
-    """The plane's decision about a wake that is asked or declared: granted, folded or deferred, and why."""
+def decide(w, seat, units, estimate=None):
+    """The plane's decision about a wake that is asked or declared: granted, folded or deferred, and why. A wake counts
+    against the share of each unit it is counted as: its send's, and, under a grant, its grantor's (§6.7, §10)."""
     k = _wk(w)
     today = [(t, s) for to, t, s in k["granted"] if to == seat and w.now - t < DAY]
     fold, per_day, share = w.counts.get("fold", FOLD), w.counts.get("wakes", PER_DAY), w.counts.get("wake_share", SHARE)
@@ -53,7 +54,8 @@ def decide(w, seat, sender, estimate=None):
         return dict(decision="deferred", why="spend", estimate=dict(estimate), source="card")
     if len(today) + 1 > exact(per_day):                # §6.2: the wake counted with itself
         return dict(decision="deferred", why="guard")
-    if sum(1 for _, s in today if s == sender) + 1 > portion(per_day, share):   # §6.2: with itself, exactly
+    mine = [sum(1 for _, s in today if u in s) for u in units]   # each unit the wake counts as (§10)
+    if any(n + 1 > portion(per_day, share) for n in mine):        # §6.2: with itself, exactly
         return dict(decision="deferred", why="share")
     return dict(decision="granted", why=None)
 
@@ -88,15 +90,16 @@ def decide_after(w, principal, to, ref, wake=False, asserted=None):
         return w, ref
     c = card_of(w, to)
     k = _wk(w)
+    unit = counted_as(w, principal, kw.get("asserted"))     # a wake counts as the send that asked for it was counted:
+    units = [unit] + [f for f in w.__dict__.get("_for", []) if f != unit]   # under a grant, for its grantor too (§10)
     if (wake or c["arrivals_wake"]) and ref in getattr(w, "gated", {}):
-        w.gated[ref].update(wake_asked=True, wake_unit=counted_as(w, principal, kw.get("asserted")))
+        w.gated[ref].update(wake_asked=True, wake_units=units)
         w.receipts[ref] = dict(wake=dict(decision="at the pass", why=None))   # nothing is decided or called while it waits
         return w, ref
     if wake or c["arrivals_wake"]:
-        unit = counted_as(w, principal, kw.get("asserted"))     # a wake counts as the send that asked for it was counted
-        d = decide(w, to, unit, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
+        d = decide(w, to, units, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
         if d["decision"] == "granted":
-            k["granted"].append((to, w.now, unit))
+            k["granted"].append((to, w.now, units))
             k["estimates"].append((dict(c["wake_cost"] or {}), w.now))
             k["owed"].append((to, ref))
             k.setdefault("inflight", {})[ref] = dict(seat=to, granted=w.now, n=0, next=w.now)   # §8.4 rule 7: the fold runs from the grant
@@ -114,10 +117,10 @@ def serve_notice(w, seat, fact, subscriber):
     k = _wk(w)
     if not w.counts.get("notices_wake", OWNER["notices_wake"]) or not c["arrivals_wake"]:
         return w
-    d = decide(w, seat, subscriber, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
+    d = decide(w, seat, [subscriber], c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
     w.entry("plane", ("wake", seat, fact, d["decision"]))
     if d["decision"] == "granted":
-        k["granted"].append((seat, w.now, subscriber))
+        k["granted"].append((seat, w.now, [subscriber]))
         k["owed"].append((seat, fact))
         k.setdefault("inflight", {})[fact] = dict(seat=seat, granted=w.now, n=0, next=w.now)
     k.setdefault("notice_decisions", {})[fact] = d
@@ -129,10 +132,10 @@ def decide_at_pass(w, g, ref):
     to = g["to"]
     c = card_of(w, to)
     k = _wk(w)
-    unit = g.get("wake_unit", g["principal"])
-    d = decide(w, to, unit, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
+    units = g.get("wake_units", [g["principal"]])
+    d = decide(w, to, units, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
     if d["decision"] == "granted":
-        k["granted"].append((to, w.now, unit))
+        k["granted"].append((to, w.now, units))
         k["estimates"].append((dict(c["wake_cost"] or {}), w.now))
         k["owed"].append((to, ref))
         k.setdefault("inflight", {})[ref] = dict(seat=to, granted=w.now, n=0, next=w.now)

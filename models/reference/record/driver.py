@@ -256,7 +256,7 @@ def _gate(x):
     if x is None or x == "approval":
         return x
     if "approval" in x:
-        return ("approval", set(x["approval"]))
+        return ("approval", set(x["approval"])) + ((x["mode"],) if "mode" in x else ())
     if "after" in x:
         return ("set", x["after"])
     raise ValueError(x)
@@ -421,7 +421,7 @@ def _act_body(w, a, by, at, f):
         target = f.get("hold", f.get("grant", f.get("principal")))
         return S.revoke(w, by, target, ground=f.get("ground"), since=f.get("since", 0), as_seat=at)
     if a == "grant":
-        return S.grant(w, by, f["to"], f["acts"], as_seat=at)
+        return S.grant(w, by, f["to"], f["acts"], as_seat=at, **({"capacity": f["capacity"]} if "capacity" in f else {}))
     if a == "witness":
         if "gated" in f:
             return S.witness(w, by, at, ref=f["gated"])

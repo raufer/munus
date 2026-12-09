@@ -29,6 +29,7 @@ def _done(out):
     """Who acted is the act's alone (§1.1, §2): once it is recorded, nothing later is authored by it."""
     w = out[0] if isinstance(out, tuple) else out
     w._author = w._seat = w._capacity = w._agent_seat = None
+    w.__dict__.pop("_for", None)
     w.__dict__.pop("after_due", None)                 # what a step kept, were it refused, is that step's alone
     return out
 
@@ -149,34 +150,41 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
     if capacity is not None:
         kw["capacity"] = capacity
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
+    w._for = [T.counted_as(w, g["grantor"], None)] if g is not None else []   # §10: the grantor, as herself
+    before = len(w.entries)                            # what the act itself records comes after this
     if plan:                                           # §5: a plan to one seat is a plan of a selection of that seat
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
         own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made
         # §5: a plan of a selection keeps the whole of what the selection states; `asserted` is the identity seam's
         stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"}
         w, made = T.plan_send(w, principal, as_seat, seats, content, budget=budget, grant=grant, **own, **stated)
-        if g is not None:                              # §10: its entry records for whom; its act keeps its grant
-            GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"),
-                        w.plans[(as_seat, made["plan"])]["gid"])
+        _made_for(w, g, grant, before, w.plans[(as_seat, made["plan"])]["gid"])   # its act keeps its grant
         return w, made
     if isinstance(to, list):                           # §6.4: a selection says something; §10: for whom, as any send
         w, ref = T.send_each(w, principal, as_seat, to, content, budget=budget,
-                             clause=_judged_clause(w) if grant is None else None, **kw)
-        if g is not None:
-            GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"), ref)
+                             clause=_judged_clause(w), **kw)
+        _made_for(w, g, grant, before, ref)
         return w, ref
     if kind is not None:
-        w, ref = N.send_kind(w, principal, as_seat, to, kind, fields or {}, content, synopsis=synopsis, **kw)
+        w, ref = N.send_kind(w, principal, as_seat, to, kind, fields or {}, content, synopsis=synopsis,
+                             clause=_judged_clause(w), **kw)   # §6.4: a declared kind says something too
     elif budget is not None:                           # §6.4: a send with a budget says something too
         w, ref = M.send_under(w, principal, as_seat, to, content, budget,
-                              clause=_judged_clause(w) if grant is None else None, **kw)
-    elif grant is None and _judged_clause(w) is not None:
+                              clause=_judged_clause(w), **kw)
+    elif _judged_clause(w) is not None:
         w, ref = J.send(w, principal, as_seat, to, content, _judged_clause(w), **kw)
     else:
         w, ref = T.send(w, principal, as_seat, to, content, **kw)
-    if g is not None:                                  # §10: the entry records for whom it was made
-        GR.made_for(w, g, grant, w.entries[-1], ref)
+    _made_for(w, g, grant, before, ref)
     return W.decide_after(w, principal, to, ref, wake, kw.get("asserted"))
+
+
+def _made_for(w, g, grant, before, ref):
+    """§1.1, §10: an act under a grant records for whom on the last entry it made itself, never on the plane's after it;
+    a retry answered from its id makes none, and marks none, for an entry never changes."""
+    made = [e for e in w.entries[before:] if e["author"] != "plane"]
+    if g is not None and made:
+        GR.made_for(w, g, grant, made[-1], ref)
 
 
 @_with_id
@@ -294,7 +302,7 @@ def revoke(w, by, target, ground=None, since=0, as_seat=None):
     if target in w.bindings:
         return H.revoke(w, by, target, ground)
     if target in getattr(w, "powers", {}):
-        return GR.revoke(w, by, target)
+        return GR.revoke(w, by, target, as_seat=as_seat)
     return R.revoke_principal(w, by, target, since)
 
 
@@ -302,11 +310,11 @@ _attends = H.attends                                   # §2: a principal acts o
 
 
 @_with_id
-def grant(w, grantor, grantee, acts, as_seat=None):
-    """`grant` (§10): by a principal, as a seat that it attends."""
-    w = _as(w, grantor, as_seat)
+def grant(w, grantor, grantee, acts, as_seat=None, capacity=None):
+    """`grant` (§10): by a principal, as a seat that it attends, in the capacity it names, if any."""
+    w = _as(w, grantor, as_seat, capacity)
     _attends(w, grantor, as_seat)
-    return GR.grant(_due(w, grantor, as_seat), grantor, grantee, acts)
+    return GR.grant(_due(w, grantor, as_seat), grantor, grantee, acts, as_seat=as_seat, capacity=capacity)
 
 
 @_with_id
@@ -315,9 +323,10 @@ def witness(w, principal, as_seat, ref=None, meter=None, amount=None, kind=None,
     """`witness`, which leaves a record (§1.2): an approval of a gated act (§5); a cost (§1.5); a record over a task
     (§6.3); a judged record (§6.4), or one that settles it."""
     w = _as(w, principal, as_seat, capacity)
-    if ref is not None and ref in w.gated:
+    approval = ref in w.gated or ref not in w.tasks and T.of_kind(ref, "g")   # §8.1: by the form it names
+    if ref is not None and approval and meter is None and kind is None:
         _attends(w, principal, as_seat)                # §2: a witness approves as a seat it attends; the owner, as none
-        return GR.approve(w, principal, ref) if w.gated[ref].get("grant") else R.approve(w, principal, ref)
+        return R.approve(w, principal, ref, as_seat)
     if meter is not None:                              # §2, §1.5: a cost is recorded acting as a seat attended
         if as_seat is None or not H.acts_as(w, principal, as_seat):
             w.refuse("not_holder", seat=as_seat)
@@ -569,7 +578,7 @@ def read(w, query, reader=None):
         return W.owed(w, query["wakes"])
     if "grant" in query:
         g = getattr(w, "powers", {}).get(query["grant"])
-        return None if g is None else dict(live=g["live"])
+        return None if g is None else dict(live=GR.alive(w, g))
     if "measure" in query:                             # §6.6: a measure grouped by a field says how it treats absence
         return N.measure_by(w, query["measure"], query["by"], query.get("absent"))
     return None
