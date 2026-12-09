@@ -179,6 +179,27 @@ def test_a_courier_takes_back_the_tasks_not_fetched_in_the_order_they_were_taken
                                                                                           ("take back", a)]
 
 
+def test_a_courier_lapses_the_hands_whose_wait_ran_out_in_the_order_they_were_handed():
+    """Hands at different doors whose wait ran out lapse in the order they were handed, not the order of the doors.
+
+    Scenario: ana sends a task B to r2's seat, then a task A to r1's seat, whose door was opened first. One pass of
+    the courier hands B at r2's door, then A at r1's, and neither door replies within its wait of 30 seconds. The
+    courier passes at 30 (§8.2, step 8; within one kind, the order of the revisions that made the facts: here, the
+    hands).
+
+    Expected behavior:
+    - the pass records B's hand as `unknown`, and r2's door as `unreached`, then A's hand, and r1's door.
+    """
+    w, (b1, b2) = two_doors()
+    w, b = T.send(w, "ana", ANA, R2, "B, opened first", deadline=10 * 86400)
+    w, a = T.send(w, "ana", ANA, R1, "A, opened second", deadline=10 * 86400)
+    w = D.react(w)
+    before = len(w.entries)
+    w = D.react(H.tick(w, 30))
+    assert [brief(e)[:3] for e in w.entries[before:]][:4] == [("hand", b, "unknown"), ("change status", b2, "unreached"),
+                                                              ("hand", a, "unknown"), ("change status", b1, "unreached")]
+
+
 def test_a_courier_lapses_a_hand_at_a_door_before_it_takes_back_a_task_not_fetched():
     """At one instant the hands whose wait ran out lapse before the tasks not fetched in time are taken back.
 

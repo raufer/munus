@@ -5877,6 +5877,13 @@
   }
  },
  {
+  "test": "tests/test_small_rules.py::test_a_courier_lapses_the_hands_whose_wait_ran_out_in_the_order_they_were_handed",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_a_courier_lapses_the_hands_whose_wait_ran_out_in_the_order_they_were_handed": 13
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_courier_records_every_question_whose_time_ran_out_before_any_task_s_deadline",
   "status": "recorded",
   "vectors": {
