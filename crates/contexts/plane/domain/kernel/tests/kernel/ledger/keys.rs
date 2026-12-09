@@ -79,16 +79,24 @@ fn id(text: &str) -> Id {
     Id(text.to_owned())
 }
 
-/// What a task to `to` counts in `name` at its address, `task` once, since `since`.
-fn count(name: &str, to: &Party, task: &str, since: u64) -> Counts {
-    Counts {
+/// What a task to `to` sent by `by` counts in `name`: at its address, and at its address and its
+/// sender's principal, `task` once, since `since`.
+fn count(name: &str, to: &Party, by: &str, task: &str, since: u64) -> Vec<Counts> {
+    let at = |group: Vec<Grouped>| Counts {
         measure: Measure {
             name: Name(name.to_owned()),
         },
-        group: vec![Grouped::Party(to.clone())],
+        group,
         once: id(task),
         since: Time(since),
-    }
+    };
+    vec![
+        at(vec![Grouped::Party(to.clone())]),
+        at(vec![
+            Grouped::Party(to.clone()),
+            Grouped::Principal(principal(by)),
+        ]),
+    ]
 }
 
 /// What a message of `x` from `from` to `to`, about nothing, counts in `repeats`, `once` once,
@@ -151,8 +159,9 @@ fn ended(world: &World, id: &Id) -> bool {
 /// - no hold falls due, its role stating no lease and no term;
 /// - `message-1` by ana's and bo's seats, and nothing else;
 /// - `task-1`, waiting and then taken, by ana's and bo's seats, due at its fortnight's deadline,
-///   counting in `unattended` at bo, itself once, and in `repeats` from ana to bo, `message-1`
-///   once, each since 0, when it started, and not since 50, when it was taken;
+///   counting in `unattended` at bo and at bo and ana's principal, itself once, and in `repeats`
+///   from ana to bo, `message-1` once, each since 0, when it started, and not since 50, when it
+///   was taken;
 /// - `task-1` completed by its parties alone: no due time and no count.
 #[test]
 fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
@@ -162,10 +171,16 @@ fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
         owed.clone(),
         Vec::new(),
         Some(FORTNIGHT),
-        vec![
-            count("unattended", &party("bo"), "task-1", 0),
-            repeat(&seat("agent", "ana"), &seat("agent", "bo"), "message-1", 0),
-        ],
+        [
+            count("unattended", &party("bo"), "ana", "task-1", 0),
+            vec![repeat(
+                &seat("agent", "ana"),
+                &seat("agent", "bo"),
+                "message-1",
+                0,
+            )],
+        ]
+        .concat(),
     );
 
     let registered = keyed(&world, "hold-1");
@@ -304,8 +319,8 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
 ///
 /// Expected behavior:
 /// - `task-1` is keyed by cy's and `review/space`'s seats, due at no time, counting in
-///   `unattended` at `review/space`, itself once, and in `repeats` from cy there, `message-1`
-///   once, each since 0;
+///   `unattended` at `review/space` and there at cy's principal, itself once, and in `repeats`
+///   from cy there, `message-1` once, each since 0;
 /// - `set-1` by cy's seat, due at 1000, counting in nothing;
 /// - closed, by cy's seat alone, due at no time.
 #[test]
@@ -342,15 +357,16 @@ fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
             vec![party("cy"), review.clone()],
             Vec::new(),
             None,
-            vec![
-                count("unattended", &review, "task-1", 0),
-                repeat(
+            [
+                count("unattended", &review, "cy", "task-1", 0),
+                vec![repeat(
                     &seat("agent", "cy"),
                     &seat("review", "space"),
                     "message-1",
-                    0
-                ),
+                    0,
+                )],
             ]
+            .concat()
         )
     );
     assert_eq!(
@@ -421,19 +437,22 @@ fn a_gated_act_counts_as_itself_while_it_waits_and_not_once_it_has_passed() {
     );
 }
 
-/// A task at a cap counts in `gated` and nowhere else; a role is keyed by nothing, and an offer
-/// by the seat it offers.
+/// A task at a cap counts in `gated` and in `repeats`, and not in `unattended`; a role is keyed by
+/// nothing, and an offer by the seat it offers.
 ///
 /// Scenario: ana sends `x` to bo, and `task-1` is put as waiting at a cap of bo's seat (§4.4,
 /// §6.7); the role `agent`; an offer of `agent/bo` to bo (§3.3, rule 1).
 ///
 /// Expected behavior:
-/// - the task is keyed by ana's and bo's seats, due at its deadline, counting in `gated` at bo,
-///   itself once, since 0, and neither in `unattended` nor in `repeats`;
+/// - the task is keyed by ana's and bo's seats, due at its deadline, counting in `gated` at bo and
+///   at bo and ana, itself once, and in `repeats` from ana to bo, `message-1` once (§6.7: a message
+///   counts for the repeats guard while its task is unattended, a task gated at a cap included),
+///   each since 0, and not in `unattended`;
 /// - the role by nothing;
 /// - the offer by bo's seat alone.
 #[test]
-fn a_task_at_a_cap_counts_in_gated_alone_a_role_is_keyed_by_nothing_and_an_offer_by_its_seat() {
+fn a_task_at_a_cap_counts_in_gated_and_repeats_a_role_is_keyed_by_nothing_and_an_offer_by_its_seat()
+{
     let mut world = sent(&seat("agent", "bo"));
     let at_a_cap = match world.state.facts.get(&one()).cloned() {
         Some(Fact::Task(Task::Waiting(waiting))) => Fact::Task(Task::Gated(Gated {
@@ -461,7 +480,16 @@ fn a_task_at_a_cap_counts_in_gated_alone_a_role_is_keyed_by_nothing_and_an_offer
             vec![party("ana"), party("bo")],
             Vec::new(),
             Some(FORTNIGHT),
-            vec![count("gated", &party("bo"), "task-1", 0)]
+            [
+                count("gated", &party("bo"), "ana", "task-1", 0),
+                vec![repeat(
+                    &seat("agent", "ana"),
+                    &seat("agent", "bo"),
+                    "message-1",
+                    0,
+                )],
+            ]
+            .concat()
         )
     );
     assert_eq!(role, Keys::default());

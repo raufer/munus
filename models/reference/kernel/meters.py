@@ -10,6 +10,12 @@ from .world import OWNER, PLANE
 BUILT_IN = ("money", "tokens")
 
 
+def records(w, principal):
+    """Whether a meter names `principal` as its recorder, who may record a cost on every task (§1.5), and so sees it
+    (§8.3)."""
+    return any(principal in d["recorders"] for d in _m(w)["declared"].values())
+
+
 def _m(w):
     if not hasattr(w, "meters"):
         w.meters = dict(declared={k: dict(unit=k, recorders=set()) for k in BUILT_IN}, budgets={}, costs=[], overruns=set())

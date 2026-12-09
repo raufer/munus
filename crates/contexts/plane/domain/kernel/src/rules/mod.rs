@@ -4,9 +4,11 @@
 //! [`guards`] names the grammar's guards, says which a send meets, and holds the repeats guard: the
 //! group a message counts in, and when a send is past it; and the line on a selection's size.
 //! [`messages`] holds the rate, the burst and the limit for a pair: what a message counts as, when
-//! it is past each, and what it appends. [`gate`] says what a clause that gates a send makes it
-//! wait for.
+//! it is past each, and what it appends. [`caps`] holds the caps on open tasks and each
+//! principal's share of them: where a send's tasks are placed, started or gated, or the send
+//! refused whole. [`gate`] says what a clause that gates a send makes it wait for.
 
+pub mod caps;
 pub mod gate;
 pub mod guards;
 pub mod messages;

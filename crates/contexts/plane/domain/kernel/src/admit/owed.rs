@@ -9,7 +9,9 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{refused, stating};
+use crate::admit::entry::{missed, refused, stating};
+use crate::admit::nearest::nearest;
+use crate::admit::send::sight::{Seer, Thread};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
 use crate::rules::guards;
@@ -29,13 +31,18 @@ use crate::shape::task::{Canceled, Ending, Task};
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
 
+mod owner;
 pub mod root;
 pub mod set;
 
-/// Names every read an act of a task's sender needs once its id is looked up: the chain at the
-/// seat it is made as, its role and what falls due on its registration, the task and the revision;
-/// and once the task is known, what a copy under a line needs of its set.
+/// Names every read an act of a task's sender needs once its id is looked up: the scope's owner,
+/// where it is made as no seat; the chain at the seat it is made as, its role and what falls due on
+/// its registration, the task and the revision; and once the task is known, what a copy under a
+/// line needs of its set.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    if made.seat.is_none() {
+        round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    }
     due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
@@ -125,7 +132,8 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act.
+/// finds has had nothing fall due on the way: an end there refuses the act. An act made as no seat
+/// is decided by `owner::unowed`: only the scope's owner acts so (§1.1).
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -134,6 +142,9 @@ fn owed<'a, 'r: 'a>(
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
+    if made.seat.is_none() {
+        return owner::unowed(made, principal, id, round).map(Err);
+    }
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(Err(refusal)),
@@ -197,20 +208,12 @@ fn checked(
 ///
 /// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
 fn sent(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
-    let envelope = read::envelope(found);
-    let sent_by = match &envelope.source.author {
-        Author::Principal {
-            principal: sender,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(sender),
-        Author::Owner(_) | Author::Plane(_) => None,
-    };
-    if sent_by != Some(principal) {
+    if crate::parties::principal(&read::envelope(found).source.author) != Some(principal) {
         return Ok(Some(refused("not_owed", None)));
     }
-    if read::sender(envelope) != Some(&crate::shape::parties::Party::Seat(seat.clone())) {
+    if read::sender(read::envelope(found))
+        != Some(&crate::shape::parties::Party::Seat(seat.clone()))
+    {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as",
         )));
@@ -343,10 +346,11 @@ pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
     round.read::<kind::Revision>(());
 }
 
-/// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): by the
-/// scope's owner, acting with no seat, or by its address's role's declarer as a seat it attends;
-/// anyone else is refused `no_power`, and a task that is open and not set aside `not_set_aside`.
-/// A redrive offers the task again, and starts both of its counts again.
+/// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): the seat
+/// it is made as, attended (`not_holder`; the owner may make it as no seat); what falls due on its
+/// author's chain and on the holds that sight of the task rests on, by take, then on the task, an
+/// author whose registration ended on the way refused `not_holder` (§8.1, step 4; §8.3); then as
+/// `redrive` judges it. A redrive offers the task again, and starts both of its counts again.
 ///
 /// # Errors
 ///
@@ -361,8 +365,7 @@ pub fn assign(
 ) -> Result<Verdict, Stop> {
     let attending = match &made.seat {
         None => {
-            let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-            if owner.as_ref() != Some(principal) {
+            if !owner::owns(made, principal, round)? {
                 return Ok(refused("not_holder", None));
             }
             None
@@ -391,29 +394,54 @@ pub fn assign(
             (author, fallen, lapsed)
         }
     };
-    let found = fallen::named(id, &fallen, round)?;
-    let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
+    let mut fallen = fallen;
+    let mut found = fallen::named(id, &fallen, round)?;
+    if lapsed && let Some(attending) = &attending {
+        let seer = Seer {
+            principal,
+            space: &made.space,
+            seat: attending.seat(),
+            at,
+            now,
+        };
+        fallen = seer.rests(attending.registration(), Thread::Task(&found), round)?;
+        found = fallen::named(id, &fallen, round)?;
+    }
+    let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;
     if lapsed {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let order = Order(at);
-    Ok(fallen.carried(redrive(made, principal, author, &found, order, now, round)?))
+    let verdict = redrive(
+        made,
+        (principal, author),
+        &found,
+        (order, now),
+        &mut fallen,
+        round,
+    )?;
+    Ok(fallen.carried(verdict))
 }
 
-/// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s,
-/// once what fell due on its way is recorded: by the scope's owner, or by its address's role's
-/// declarer (`no_power`), of a task set aside (`not_set_aside`).
+/// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s
+/// and what fell due on its way: by the scope's owner, as no seat or any, or by its address's
+/// role's declarer, of a task set aside (`not_set_aside`). Anyone else is refused `no_power` where
+/// it sees the task as the seat it is made as, and else as an `assign` naming a name that is no
+/// role (`undeclared`), as one naming nothing is: a stranger learns nothing of which ids name a
+/// task (§8.1, "Whose before what"; §8.3). Made as a seat, it first brings up to date the holds
+/// that sight of the task rests on, whoever makes it, and what falls due on them joins `fallen`: a
+/// hold past its term or lease lets nothing be seen, and its end is its author's own fact (§8.1,
+/// step 4).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known.
 fn redrive(
     made: &Made,
-    principal: &Principal,
-    author: Author,
+    (principal, author): (&Principal, Author),
     found: &Task,
-    mut order: Order,
-    now: Time,
+    (mut order, now): (Order, Time),
+    fallen: &mut due::Fallen,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let id = read::id(found);
@@ -429,14 +457,32 @@ fn redrive(
             capacity: _,
             chain: _,
         }
-        | Author::Plane(_) => declarer == Some(principal),
+        | Author::Plane(_) => declarer == Some(principal) || owner::owns(made, principal, round)?,
+    };
+    let sees = match made.seat.as_ref() {
+        Some(seat) => {
+            let seer = Seer {
+                principal,
+                space: &made.space,
+                seat,
+                at: order.0,
+                now,
+            };
+            seer.task(found, fallen, round)?
+        }
+        None => true,
     };
     if !owns {
-        return Ok(refused("no_power", None));
+        if sees {
+            return Ok(refused("no_power", None));
+        }
+        let roles = round.need::<kind::Roles>(())?;
+        return Ok(missed("undeclared", nearest(&Name(id.0.clone()), roles)));
     }
     let Some(redriven) = custody::redriven(found.clone()) else {
         return Ok(refused("not_set_aside", None));
     };
+    order = Order(fallen.after(order.0));
     let entry = stating(
         made,
         author,

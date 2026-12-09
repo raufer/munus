@@ -362,7 +362,8 @@ fn a_set_is_read_by_no_seat_but_its_sender_s() {
 /// Expected behavior:
 /// - the send's fourth round names the ids of its second copy and of its set, once the address's
 ///   role is known, beside the turn its registration has open;
-/// - the take's fourth round names `Copies`, `Set` and `Waiting` beside the binding's reads;
+/// - the take's fourth round names `Copies`, `Set` and `Waiting` beside the reads of the holds
+///   `agent/ana` holds;
 /// - the cancel's fourth round names `Set`, `Copies` and `Waiting`.
 #[test]
 fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_half() {
@@ -400,7 +401,7 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
             "Principal",
             "Entry",
             "Chain Role Task Revision",
-            "Copies Set Waiting Role Chain"
+            "Copies Set Waiting Role Held"
         ]
     );
     assert_eq!(

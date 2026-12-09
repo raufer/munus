@@ -29,6 +29,7 @@ def _done(out):
     """Who acted is the act's alone (§1.1, §2): once it is recorded, nothing later is authored by it."""
     w = out[0] if isinstance(out, tuple) else out
     w._author = w._seat = w._capacity = w._agent_seat = None
+    w.__dict__.pop("after_due", None)                 # what a step kept, were it refused, is that step's alone
     return out
 
 
@@ -108,9 +109,21 @@ def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=
 
 def _on_task(w, principal, tid, as_seat):
     """§2: an act on a task names the agent's seat it is made as, which its author attends; at a seat that parties
-    hold, the task's seat is then its capacity (§1.1)."""
+    hold, the task's seat is then its capacity (§1.1). Then, for every act on a task alike, what is due on the facts it
+    names is recorded before it is judged (§8.1, step 4): its author's chain, the task, and the hold it acts under."""
     _attends(w, principal, as_seat)
-    return _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+    w = _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+    T.apply_due(w, {("principal", principal), tid})
+    return w
+
+
+def _due(w, principal, as_seat, *named):
+    """§8.1, step 4, for every other act alike: once the seat it is made as is attended (step 3), what is due on its
+    author's chain and on the facts it names is recorded before it is judged; then the seat again, since what fell
+    due may have ended the hold by which its author attended it. `w` is the act's own copy."""
+    T.apply_due(w, {("principal", principal)} | {n for n in named if n is not None})
+    _attends(w, principal, as_seat)
+    return w
 
 
 @_with_id
@@ -179,13 +192,16 @@ def ask(w, principal, as_seat, to=None, content=None, add_to=None, members=None,
     w = _as(w, principal, as_seat)
     if add_to is not None:
         _attends(w, principal, as_seat)                # §2: the asker adds as the seat it asked as, which it attends
-        return T.add_to_ask(w, principal, add_to, members), add_to
+        return T.add_to_ask(_due(w, principal, as_seat, add_to), principal, add_to, members), add_to
     return T.ask(w, principal, as_seat, to, content, **kw)
 
 
 @_with_id
 def post(w, principal, as_seat, audience, content, **kw):
-    return T.post(_as(w, principal, as_seat), principal, as_seat, audience, content, **kw)
+    """`post` (§7): a message to an audience, as a seat its author attends; as every act, what is due on its author's
+    chain is recorded first (§8.1, step 4), and the seat is checked again."""
+    _attends(w, principal, as_seat)
+    return T.post(_due(_as(w, principal, as_seat), principal, as_seat), principal, as_seat, audience, content, **kw)
 
 
 @_with_id
@@ -193,6 +209,7 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
         return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
+    _attends(w, principal, as_seat)                   # §8.1, step 3: the seat first, whatever the id names
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
 
@@ -205,8 +222,12 @@ def report(w, principal, tid, completion=False, as_seat=None):
 
 @_with_id
 def attend(w, principal, seat, turn):
-    """`attend`, naming the turn (§4.6, §7)."""
-    return D.turn_ended(_as(w, principal, seat), principal, seat, turn)
+    """`attend`, naming the turn (§4.6, §7), and so the tasks it would complete: what is due on them is recorded first
+    (§8.1, step 4), so that one whose deadline has passed has ended before the attend, courier or none: a task
+    `expired`, and a copy under a line as its set's close at the set's deadline ends it (§8.2)."""
+    _attends(w, principal, seat)
+    named = D.completes(w, principal, seat, turn)
+    return D.turn_ended(_due(_as(w, principal, seat), principal, seat, *named), principal, seat, turn)
 
 
 @_with_id
@@ -219,7 +240,7 @@ def release(w, principal, ref, as_seat=None):
     b = w.bindings.get(ref)
     if b is not None and as_seat not in (b["holder"], (b["role"], b["region"])):
         w.refuse("not_holder", seat=as_seat)
-    return H.release(_as(w, principal, as_seat), principal, ref)
+    return H.release(_due(_as(w, principal, as_seat), principal, as_seat, ref), principal, ref)
 
 
 @_with_id
@@ -230,24 +251,33 @@ def refuse(w, principal, tid, reason="declined", as_seat=None):
 
 @_with_id
 def cancel(w, principal, ref, as_seat=None):
-    """`cancel`, by the sender, as the seat it sent as (§4.7)."""
+    """`cancel`, by the sender, as the seat it sent as (§4.7). A cancel that names a message names its copies."""
     _attends(w, principal, as_seat)
-    return T.cancel(_as(w, principal, as_seat), principal, ref)
+    copies = [k for k, t in w.tasks.items() if t.get("message") == ref] if ref in w.messages else []
+    return T.cancel(_due(_as(w, principal, as_seat), principal, as_seat, ref, *copies), principal, ref)
 
 
 @_with_id
 def amend(w, principal, tid, deadline, as_seat=None):
     """`amend`, by the party the task is owed to, as the seat it sent as (§7)."""
     _attends(w, principal, as_seat)
-    return T.amend(_as(w, principal, as_seat), principal, tid, deadline)
+    return T.amend(_due(_as(w, principal, as_seat), principal, as_seat, tid), principal, tid, deadline)
 
 
 @_with_id
 def assign(w, by, what, region=None, principal=None, as_seat=None):
-    """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2)."""
+    """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2). A task its author
+    may not see as the seat it is made as is answered as a name that is no role, as an id that names nothing is: a
+    stranger learns nothing of which ids name a task (§8.1, "Whose before what"). Sight is judged once what is due on
+    its author's chain and on the holds sight rests on is recorded, as a message's is (§8.1, step 4; §8.3): a hold
+    past its term or lease lets nothing be seen, and its end is the author's own fact."""
     _attends(w, by, as_seat)
     w = _as(w, by, as_seat)
-    if what in w.tasks:
+    sight = T.sight_holds(w, as_seat, what) if what in w.tasks else set()
+    looked = _due(w.clone(), by, as_seat, *sight)
+    seen = what in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[what])
+    w = _due(w, by, as_seat, *sight, what if seen else None)
+    if seen:
         return D.redrive(w, by, what)
     if what not in w.roles:
         w.refuse("undeclared", name=what, candidates=N.nearest(what, w.roles))
@@ -259,7 +289,8 @@ def revoke(w, by, target, ground=None, since=0, as_seat=None):
     """`revoke`: of a hold, with its ground (§3.3); of a grant, by its grantor as a seat it attends; or of a principal
     (§10)."""
     _attends(w, by, as_seat)
-    w = _as(w, by, as_seat)
+    named = target if target in w.bindings or target in getattr(w, "powers", {}) else None   # a principal is no fact
+    w = _due(_as(w, by, as_seat), by, as_seat, named)
     if target in w.bindings:
         return H.revoke(w, by, target, ground)
     if target in getattr(w, "powers", {}):
@@ -275,7 +306,7 @@ def grant(w, grantor, grantee, acts, as_seat=None):
     """`grant` (§10): by a principal, as a seat that it attends."""
     w = _as(w, grantor, as_seat)
     _attends(w, grantor, as_seat)
-    return GR.grant(w, grantor, grantee, acts)
+    return GR.grant(_due(w, grantor, as_seat), grantor, grantee, acts)
 
 
 @_with_id
@@ -290,7 +321,7 @@ def witness(w, principal, as_seat, ref=None, meter=None, amount=None, kind=None,
     if meter is not None:                              # §2, §1.5: a cost is recorded acting as a seat attended
         if as_seat is None or not H.acts_as(w, principal, as_seat):
             w.refuse("not_holder", seat=as_seat)
-        return M.record_cost(w, principal, as_seat, ref, meter, amount)
+        return M.record_cost(_due(w, principal, as_seat, ref), principal, as_seat, ref, meter, amount)
     if kind is not None and settles is not None:
         return J.override(w, principal, as_seat, kind, digest, settles, reason)
     if kind is not None:
@@ -306,7 +337,7 @@ def rule(w, by, what, name=None, as_seat=None, **decl):
     (§6.1); and an owner's limit: a line of §6.7, by its name. A party other than the owner makes it as a seat it
     attends (§2)."""
     _attends(w, by, as_seat)
-    w = _as(w, by, as_seat)
+    w = _due(_as(w, by, as_seat), by, as_seat)
     if what == "role":
         if name in w.roles:
             if by not in (w.roles[name]["declared_by"], "owner"):

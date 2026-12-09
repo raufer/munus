@@ -388,7 +388,7 @@ def test_h3_an_ask_keeps_its_cheap_record():
     assert len(w.tasks) == 0 and len(w.entries) - e0 == 1 + 3 + 1 and check(w) == []      # the ask, three answers, the close
 
 
-def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_and_a_stranger():
+def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_and_the_holder_of_its_seat():
     w = team()
     w, s = T.ask(w, "asker", ASKER, SEAT, "first answer wins", MEMBERS, {"n": 1}, deadline=10)
     w = (lambda _w: S.answer(_w, "p2", s, as_seat=AS["p2"]))(w)
@@ -396,7 +396,7 @@ def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_an
     w = (lambda _w: S.answer(_w, "p1", s, as_seat=AS["p1"]))(w)                                                              # late: recorded, counts for nothing
     assert w.sets[s]["late"] == ["p1"] and list(w.sets[s]["answers"]) == ["p2"]
     w, s2 = T.ask(w, "asker", ASKER, SEAT, "everyone", MEMBERS, {"n": "all"}, deadline=w.now + 10, default="stop")
-    refused(lambda: (lambda _w: S.answer(_w, "p4", s2, as_seat=AS["p4"]))(w), "not_asked")
+    refused(lambda: (lambda _w: S.answer(_w, "p4", s2, as_seat=AS["p4"]))(w), "not_asked")   # it holds the seat asked
     w = (lambda _w: S.answer(_w, "p1", s2, as_seat=AS["p1"], kind="confirm"))((lambda _w: S.answer(_w, "p1", s2, as_seat=AS["p1"], kind="reject"))(w))                    # replaced before the close
     w = (lambda _w: S.answer(_w, "p2", s2, as_seat=AS["p2"], kind="confirm"))(w)
     w = H.courier(H.tick(w, 10))                                                          # p3 never answers

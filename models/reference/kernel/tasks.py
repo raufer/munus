@@ -124,13 +124,144 @@ def _held_as(w, t, principal):
 
 def _party(w, t, principal, as_seat):
     """§4.3: which of a task's two parties is the seat this act is made as: the sender's seat, or the seat it is
-    addressed to (directly, or as an agent's seat that holds it)? By seat, not by principal."""
+    addressed to (directly, or as an agent's seat that holds a hold that covers it)? By seat, not by principal."""
     if as_seat == t["sender"]:
         return "sender"
-    if as_seat == t["to"] or any(b["live"] and b["holder"] == as_seat and (b["role"], b["region"]) == t["to"]
-                                 for b in w.bindings.values()):
+    if at_seat(w, as_seat, t["to"]):
         return "custodian" if _binding(w, principal, t["to"]) is not None else None
     return None
+
+
+# ---- who sees a fact (§8.3) ----
+# One rule, derived from what the plane already lets a seat do: as the seat an act is made as, a party sees a fact
+# exactly when the plane would let it, as that seat, act on the fact or read it. Every act that judges sight asks here.
+def _seats_of(to):
+    """The seats a message is to: one seat, or each seat of a selection; none for a post."""
+    if to is None:
+        return []
+    if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str):
+        return [to]
+    return list(to)
+
+
+def held_by(w, as_seat, seat):
+    """The live holds the seat `as_seat` holds that cover `seat` (§3.1): what lets it take a task there, hold it, and
+    read what is said to it."""
+    from .holds import _covers_seat
+    return [b["id"] for b in w.bindings.values() if b["live"] and b["holder"] == as_seat and _covers_seat(w, b, seat)]
+
+
+def at_seat(w, as_seat, seat):
+    """Is `as_seat` the seat `seat`, or one that holds a hold that covers it?"""
+    return as_seat is not None and (as_seat == seat or bool(held_by(w, as_seat, seat)))
+
+
+def _thread_seats(w, ref):
+    """The seats whose holders sight of the thread `ref` may rest on: a task's seat; an ask's seat and its members'; a
+    set of copies' copies' seats; a message's addresses, and the seats of the tasks it opened or joined."""
+    if ref in w.tasks:
+        return [w.tasks[ref]["to"]]
+    if ref in w.sets:
+        s = w.sets[ref]
+        if s["expected"] is not None:
+            m = w.messages.get(s["message"])
+            return list(s["expected"]) + _seats_of(m.get("to") if isinstance(m, dict) else None)
+        return [w.tasks[c]["to"] for c in s["copies"] if c in w.tasks]
+    m = w.messages.get(ref)
+    if not isinstance(m, dict):
+        return []
+    return _seats_of(m.get("to")) + [t["to"] for t in w.tasks.values()
+                                     if t.get("message") == ref or ref in t.get("joined", ())]
+
+
+def sight_holds(w, as_seat, ref):
+    """The holds `as_seat` holds that sight of the thread `ref` rests on, each to be brought up to date before sight is
+    judged (§8.1, step 4: what is due comes first): a hold past its term or lease lets nothing be seen by it."""
+    return {b for seat in _thread_seats(w, ref) for b in held_by(w, as_seat, seat)}
+
+
+def sees_task(w, principal, as_seat, t, capacity=None):
+    """A task is seen as its sender's seat; as a seat that may take it, its own or one that holds a hold that covers
+    it; as the seat a custody of it was held as, now or before; as a seat that may witness it, by its role or in the
+    capacity it names (§6.3, §12: the power to witness); as any seat of a principal a meter names as its recorder,
+    which may record a cost on it (§1.5); and as any seat of the owner or of the principal that declared the role of
+    its seat, which may assign it again once it is set aside (§4.5, §12)."""
+    if as_seat == t["sender"] or at_seat(w, as_seat, t["to"]):
+        return True
+    from .rules import _carries
+    if as_seat is not None and as_seat[0] in w.roles and _carries(w, as_seat, "witness", capacity):
+        return True
+    from .meters import records
+    if principal == "owner" or (as_seat is not None and (records(w, principal)
+                                                         or principal == w.roles[t["to"][0]]["declared_by"])):
+        return True                                    # the owner, in no seat or any
+    return any(c["principal"] == principal and custody_seat(w, t, c) == as_seat for c in t["custody"])
+
+
+def sees_set(w, principal, as_seat, s, capacity=None):
+    """A set is seen as the seat it was sent as; for an ask, as the seat it is served at or a member seat of its
+    expected set, or one that holds either; for a set of copies, as any seat that sees one of its copies, in the
+    capacity the act names. The seats of an ask's escalation see it only once the escalation puts it to them (§4.7)."""
+    if as_seat is None:
+        return False
+    if as_seat == s["sender"]:
+        return True
+    if s["expected"] is not None:
+        m = w.messages.get(s["message"])
+        asked = _seats_of(m.get("to") if isinstance(m, dict) else None)
+        return any(at_seat(w, as_seat, x) for x in list(s["expected"]) + asked)
+    return any(sees_task(w, principal, as_seat, w.tasks[c], capacity) for c in s["copies"] if c in w.tasks)
+
+
+def sees_message(w, principal, as_seat, mid, capacity=None):
+    """A message is seen as the seat it was said as; as a seat it is to, or one that holds it; as a seat of its
+    audience; and as any seat that sees a task it opened or joined (§4.2: a copy's stakeholders may read its
+    message), in the capacity the act names. An ask's message is to the seat it is served at: its members see the ask,
+    and not its message."""
+    m = w.messages[mid]
+    if as_seat is None:
+        return False
+    if as_seat == m.get("author") or as_seat in m.get("audience", ()):
+        return True
+    if any(at_seat(w, as_seat, x) for x in _seats_of(m.get("to"))):
+        return True
+    return any((t.get("message") == mid or mid in t.get("joined", ())) and sees_task(w, principal, as_seat, t, capacity)
+               for t in w.tasks.values())
+
+
+def _sees(w, principal, as_seat, fid):
+    """A fact that is no thread is seen by the same rule, as the seat an act is made as: a hold, as the seat that holds
+    it or the seat it is a registration of, the seats that may release it; a gated act, as its author's seat, which
+    may apply or revoke it, and by a principal whose record would let it pass, which approves as any seat it attends;
+    a grant, by its grantor and its grantee, which act on it as any seat they attend; a record, by its author, its
+    witness and its audience. None, for an id that names nothing."""
+    if fid in w.bindings:
+        b = w.bindings[fid]
+        return as_seat is not None and (b["holder"] == as_seat
+                                        or (b["holder"] == principal and (b["role"], b["region"]) == as_seat))
+    if fid in w.gated:
+        g = w.gated[fid]
+        gate = g.get("gate")
+        witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+        return (principal == g.get("principal") and as_seat == g.get("as_seat")) or principal in witnesses
+    grant = getattr(w, "powers", {}).get(fid)
+    if grant is not None:
+        return principal in (grant["grantor"], grant["grantee"])
+    f = next((f for f in w.evidence if f.get("id") == fid), None)
+    return f is not None and (principal in (f.get("author"), f.get("witness")) or as_seat == f.get("author")
+                              or as_seat in f.get("audience", ()) or principal in f.get("audience", ()))
+
+
+def sees_thread(w, principal, as_seat, ref, capacity=None):
+    """Whether a principal, as the seat it is made as and in the capacity it names, may see the thread `ref` names: a
+    task, a set or a message, as above. True for an id that names no thread, which is judged as one."""
+    if ref in w.tasks:
+        return sees_task(w, principal, as_seat, w.tasks[ref], capacity)
+    if ref in w.sets:
+        return sees_set(w, principal, as_seat, w.sets[ref], capacity)
+    if isinstance(w.messages.get(ref), dict):
+        return sees_message(w, principal, as_seat, ref, capacity)
+    return True
 
 
 def counted_as(w, principal, asserted=None):
@@ -155,7 +286,9 @@ def made_as_unless_retried(w, principal, as_seat, kw):
     records that for a retry too, where a plain send's retry is answered and records nothing (`send`)."""
     if not recorded_under(w, principal, as_seat, kw.get("id")):
         attends(w, principal, as_seat)
-    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
+    about = kw.get("about")
+    sight = sight_holds(w, as_seat, about) if about is not None else set()   # §8.1 step 4: what its sight rests on
+    apply_due(w, {("principal", principal)} | {x for x in (about, kw.get("capacity")) if x} | sight)
 
 
 def _looked_up(w, seats):
@@ -174,7 +307,8 @@ def _made_as(w, principal, as_seat, *named):
     nothing; then what has fallen due on its author's own chain, and on each fact the act names, its capacity among
     them, is recorded first."""
     attends(w, principal, as_seat)
-    apply_due(w, {("principal", principal)} | {x for x in named if x})
+    sight = {b for x in named if x for b in sight_holds(w, as_seat, x)}   # and the holds its sight of a thread rests on
+    apply_due(w, {("principal", principal)} | {x for x in named if x} | sight)
 
 
 def _made_as_attended(w, principal, as_seat, *named):
@@ -212,8 +346,11 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
     sender_key = counted_as(w, principal, asserted)   # a task counts, until it ends, as the act that opened it was counted
     _looked_up(w, [to])                               # an exact lookup that missed answers with candidates
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
-        # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
-        w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
+        # §4.3: a message is about a task, a set or a message; about any other fact it may see, refused `not_a_thread`,
+        # and about one it may not see, as about an id that names nothing (§8.1, whose before what)
+        w.refuse("not_a_thread" if _sees(w, principal, as_seat, about) else "no_such_fact", about=about)
+    if about is not None and not sees_thread(w, principal, as_seat, about, capacity):
+        w.refuse("no_such_fact", about=about)           # §4.3, §8.1: a thread its sender may not see, as no fact
     _in_capacity(w, capacity, as_seat)
     joins = False                                     # a message joins a task only by one of its parties, to the other
     if about and w.sw["message_kind"] and about in w.tasks and w.tasks[about]["open"]:
@@ -861,13 +998,16 @@ def take_on(w, principal, tid):
 def answer(w, principal, ref, kind="answer", as_seat=None):
     """The reply that discharges: it ends a task, or counts in an ask."""
     w = w.clone()
-    if ref in w.sets and (as_seat is None or not acts_as(w, principal, as_seat)):
-        # §4.7: an answer naming a set, as a seat its author does not attend, is refused before anything falls due, in
-        # the codes `_answer_ask` gives
-        w.refuse("answer_a_copy" if w.sets[ref]["expected"] is None else "not_asked")
-    apply_due(w, {("principal", principal), ref})
-    if ref in w.sets:
+    if ref not in w.tasks:                             # a set, or an id that names nothing
+        sight = sight_holds(w, as_seat, ref) if ref in w.sets else set()   # §8.1 step 4: and what its sight rests on
+        apply_due(w, {("principal", principal)} | sight)
+        if as_seat is not None:
+            attends(w, principal, as_seat)            # §8.1: the seat, once its own chain is brought up to date
+        if ref not in w.sets or not sees_set(w, principal, as_seat, w.sets[ref]):
+            w.refuse("not_custodian", task=ref)       # §8.1: whose before what, answered as a task it may not read
+        apply_due(w, {ref})
         return _answer_ask(w, principal, w.sets[ref], kind, as_seat)
+    apply_due(w, {("principal", principal), ref})
     if as_seat is not None:
         attends(w, principal, as_seat)                # §8.1: the seat again, before the task's own checks
     t = w.tasks[ref]

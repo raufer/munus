@@ -25,10 +25,12 @@ use crate::talk::{
 
 pub(crate) mod ask;
 mod budget;
+mod caps;
 mod copies;
 pub(crate) mod hops;
 pub(crate) mod messages;
 pub(crate) mod selection;
+mod sight;
 
 /// ana's send to bo, under the id `s1`.
 pub fn send() -> munus_kernel::acts::Made {
@@ -199,10 +201,9 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 /// Scenario: a table of ana's send of `x` to bo, each in the world above with one thing
 /// changed: her agent's role states a lease that presence breaks after a silence, which the
 /// model starts counting when its courier first looks; her registration has a turn open at her
-/// seat; the rules in force hold, beside repeats, a line of the cap of unattended tasks, of the cap
-/// of gated tasks, or of a principal's share; the rules hold a clause that is none of the grammar's
-/// guards; bo's registration has a door; or an entry is already recorded under the id. What varies
-/// is that thing.
+/// seat; the rules hold, beside repeats, a clause that is none of the grammar's guards; bo's
+/// registration has a door; or an entry is already recorded under the id. What varies is that
+/// thing.
 ///
 /// Expected behavior:
 /// - each stops as not built, at the check it changed, in the specification's words, and
@@ -253,21 +254,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
             }),
             send(),
             "a lease broken by presence, with a silence",
-        ),
-        (
-            guard("unattended"),
-            send(),
-            "the caps on open tasks, with a line",
-        ),
-        (
-            guard("gated"),
-            send(),
-            "the caps on open tasks, with a line",
-        ),
-        (
-            guard("share"),
-            send(),
-            "the caps on open tasks, with a line",
         ),
         (
             guard("a judged clause"),
