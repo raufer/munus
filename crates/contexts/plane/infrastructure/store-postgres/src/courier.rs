@@ -3,12 +3,13 @@
 //!
 //! A fact's one due time is the column `due` of its row, which a step writes with the fact and a
 //! keep may move (`beside`). What falls due in every space is one statement, [`DUE`], a search of
-//! the third migration's index `fact_due`, which holds only the facts that have a due time, the
-//! earliest first and at most the limit asked, against the time asked and never the database's
-//! clock; [`DUE_AFTER`] reads on after an item by the same index. The list's order is of the due
-//! time, then the space, then the id, each by its bytes as `bytea` orders them: the index gives
-//! the due time, and the few facts due at one time are sorted among themselves. The read by due
-//! time in one space is the group of a step's (`ledger`), by the first
+//! the fifth migration's index `fact_due_list`, which holds only the facts that have a due time,
+//! in the list's order, at most the limit asked, against the time asked and never the database's
+//! clock; [`DUE_AFTER`] reads on after an item by the same index, from the item's place in it. The
+//! list's order is of the due time, then the space, then the id, each by its bytes as `bytea`
+//! orders them, and the index holds it whole, so that a read gives its items as the index holds
+//! them, with no sort, and reads no more of them than it gives, however many facts are due at one
+//! time. The read by due time in one space is the group of a step's (`ledger`), by the first
 //! migration's index `fact_space_due`. `src/courier/tests.rs` holds each statement of the due list
 //! to its plan. Nothing reserves an item and nothing expires one: the step that does an item moves
 //! or removes its fact's due time.
@@ -27,9 +28,8 @@ pub(crate) const DUE: &str =
     "SELECT space, id, due FROM {s}.fact WHERE due <= $1 ORDER BY due, space, id LIMIT $2";
 
 /// What falls due by a time in every space after an item, its due time, space and id, in that
-/// order, at most a limit: the server takes the row value's first column as the index's bound
-/// from the item's due time and keeps the whole row value as a filter, which orders the facts due
-/// at that time; so the bound is written once, in the row value.
+/// order, at most a limit: the row value is the index's own key, so the server begins its search
+/// of the index at the item's place in it.
 pub(crate) const DUE_AFTER: &str = "SELECT space, id, due FROM {s}.fact
     WHERE due <= $1 AND (due, space, id) > ($3, $4, $5)
     ORDER BY due, space, id LIMIT $2";

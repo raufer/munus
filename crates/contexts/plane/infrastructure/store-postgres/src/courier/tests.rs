@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The due list's statements held to their plans on a real Postgres: what is due in every space,
 //! the read by due time, and a keep's move of a due time, each planned by the server over a
-//! store of 100,000 facts and entries in 100 spaces, its statistics taken.
+//! store of 100,000 facts and entries in 100 spaces, its statistics taken; and what is due in
+//! every space again, run, over 20,000 facts due at one time, where a read must cost its limit
+//! and not the facts that share its time.
 //!
 //! A statement that stops using its index is seen by no test of behaviour, so its plan is held:
 //! the relation and the index each step reads, and that none reads a large table whole. A plan is
@@ -30,6 +32,8 @@ pub(crate) struct Node {
     pub(crate) condition: String,
     /// What it holds each row it reads to besides its index's condition, where it holds any.
     pub(crate) filter: String,
+    /// The rows it gave, where the plan was run.
+    pub(crate) rows: String,
 }
 
 /// Returns a field's value in a line of a plan in YAML, its quotes taken off and its escaped
@@ -67,6 +71,9 @@ pub(crate) fn nodes(plan: &str) -> Vec<Node> {
         if let Some(filter) = valued(line, "Filter:") {
             node.filter = filter;
         }
+        if let Some(rows) = valued(line, "Actual Rows:") {
+            node.rows = rows;
+        }
     }
     nodes
 }
@@ -79,8 +86,26 @@ pub(crate) async fn planned(
     template: &str,
     values: &[(&(dyn ToSql + Sync), Type)],
 ) -> String {
-    let text = format!("EXPLAIN (FORMAT YAML) {}", written(template, schema));
-    let rows = client.query_typed(&text, values).await.unwrap();
+    explained(
+        client,
+        "EXPLAIN (FORMAT YAML)",
+        &written(template, schema),
+        values,
+    )
+    .await
+}
+
+/// Returns what `explain` answers of a statement's text with its values, in one string.
+async fn explained(
+    client: &Client,
+    explain: &str,
+    text: &str,
+    values: &[(&(dyn ToSql + Sync), Type)],
+) -> String {
+    let rows = client
+        .query_typed(&format!("{explain} {text}"), values)
+        .await
+        .unwrap();
     rows.iter().map(|row| row.get::<_, String>(0)).collect()
 }
 
@@ -298,6 +323,112 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
                 "((space = '\\x733130'::bytea) AND (revision = '900'::bigint))",
                 "((space = '\\x733130'::bytea) AND (id = '\\x66313130'::bytea))",
                 "((space = '\\x733130'::bytea) AND (revision = fact.revision))"
+            ]
+        );
+    });
+}
+
+/// Loads a store's schema with 20,000 facts due at 500 in 100 spaces, and 1,000 facts after them,
+/// each due at its own time from 20,001 to 21,000, and takes the statistics of `fact`.
+async fn tied(client: &Client, schema: &str) {
+    for statement in [
+        "INSERT INTO {s}.fact (space, id, written, revision, due)
+         SELECT convert_to('s' || (n % 100), 'UTF8'), convert_to('t' || n, 'UTF8'),
+             '\\x00'::bytea, n, CASE WHEN n <= 20000 THEN 500 ELSE n END
+         FROM generate_series(1, 21000) AS n",
+        "ANALYZE {s}.fact",
+    ] {
+        client
+            .query_typed(&written(statement, schema), &[])
+            .await
+            .unwrap();
+    }
+}
+
+/// What is due in every space reads only its limit's items at a time that 20,000 facts share,
+/// from the start and after an item among them: each one search of `fact_due_list`, the index in
+/// the list's whole order, which reads the index alone and sorts nothing.
+///
+/// Scenario: a store on a real Postgres holding 20,000 facts due at 500 in 100 spaces and 1,000
+/// due after them, its statistics taken; what is due in every space by the time 30,000, at most
+/// 100, from the start and after the item `t1` of `s1` at 500, each run by the server and its plan
+/// read. A plan by `fact_due`, the index on the due time alone, reads every fact due at 500 to
+/// give the first 100 in the list's order.
+///
+/// Expected behavior:
+/// - each is a scan of `fact` by `fact_due_list` alone under its limit, which gives 100 rows;
+/// - its condition is on the due time, and after the item on the item's row value too, with no
+///   filter.
+#[test]
+fn what_is_due_reads_only_its_limit_at_a_time_twenty_thousand_facts_share() {
+    runtime().block_on(async {
+        let client = connected().await;
+        let name = named("due_tied", 0);
+        let _place = made(&client, &name).await;
+        let schema = quoted(&name);
+        tied(&client, &schema).await;
+        let (by, limit, at, space, about) =
+            (30_000_i64, 100_i64, 500_i64, b"s1".to_vec(), b"t1".to_vec());
+        let run = "EXPLAIN (ANALYZE, TIMING OFF, FORMAT YAML)";
+        let from_start = [
+            (&by as &(dyn ToSql + Sync), Type::INT8),
+            (&limit, Type::INT8),
+        ];
+        let after = [
+            (&by as &(dyn ToSql + Sync), Type::INT8),
+            (&limit, Type::INT8),
+            (&at, Type::INT8),
+            (&space, Type::BYTEA),
+            (&about, Type::BYTEA),
+        ];
+        let plans = [
+            nodes(&explained(&client, run, &written(DUE, &schema), &from_start).await),
+            nodes(&explained(&client, run, &written(DUE_AFTER, &schema), &after).await),
+        ];
+        dropped(&client, &schema).await;
+
+        let searched = |plan: &[Node]| -> Vec<(String, String, String, String, String)> {
+            plan.iter()
+                .map(|node| {
+                    (
+                        node.kind.clone(),
+                        node.index.clone(),
+                        node.rows.clone(),
+                        node.condition.clone(),
+                        node.filter.clone(),
+                    )
+                })
+                .collect()
+        };
+        let node = |kind: &str, index: &str, condition: &str| {
+            (
+                kind.to_owned(),
+                index.to_owned(),
+                "100".to_owned(),
+                condition.to_owned(),
+                String::new(),
+            )
+        };
+        assert_eq!(
+            plans.each_ref().map(|plan| searched(plan)),
+            [
+                vec![
+                    node("Limit", "", ""),
+                    node(
+                        "Index Only Scan",
+                        "fact_due_list",
+                        "(due <= '30000'::bigint)"
+                    ),
+                ],
+                vec![
+                    node("Limit", "", ""),
+                    node(
+                        "Index Only Scan",
+                        "fact_due_list",
+                        "((due <= '30000'::bigint) AND (ROW(due, space, id) > ROW('500'::bigint, \
+                         '\\x7331'::bytea, '\\x7431'::bytea)))"
+                    ),
+                ],
             ]
         );
     });
