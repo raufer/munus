@@ -44,7 +44,7 @@ def held_by_bo(w, amount):
 
 
 def left(w, r):
-    return "%s left" % M.left(w, r, "money")
+    return "%s left" % G.shown(M.left(w, r, "money"))
 
 
 def overruns(w):
