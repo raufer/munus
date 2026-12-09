@@ -36,8 +36,8 @@ async fn same_reads<S: Ledger + Courier>(from: &S, into: &S, b: &Space) -> Resul
         let one = read(from, b, by.clone()).await?;
         same_rows(&what, &read(into, b, by).await?, &one)?;
     }
-    let exported = answered("due", from.due(Time(1000), 100).await)?;
-    let imported = answered("due", into.due(Time(1000), 100).await)?;
+    let exported = answered("due", from.due(Time(1000), None, 100).await)?;
+    let imported = answered("due", into.due(Time(1000), None, 100).await)?;
     judge::due("what is due after the import", &imported, &exported)
 }
 

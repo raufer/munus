@@ -10,7 +10,7 @@ use kernel::shape::parties::{Author, Plane};
 use rusqlite::Connection;
 use store::{Beside, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, Recorded, Step};
 
-use super::{DUE, DUE_IN_SPACE, MOVES};
+use super::{DUE, DUE_AFTER, DUE_IN_SPACE, MOVES};
 use crate::cover::tests::{plan, searched};
 use crate::{Clock, Memory, schema};
 
@@ -59,6 +59,8 @@ const fn first() -> Bookmark {
 /// Expected behavior:
 /// - no step of any plan is a scan, and none sorts in a temporary b-tree;
 /// - what falls due in every space is one search of `fact_due` on `due`, the index covering it;
+/// - what falls due after an item is one search of the same index on the due time, the space and
+///   the id together, its key, and on `due`, in the index's own order, with no sort;
 /// - the read by due time is one search of `fact_space_due` on `space` and `due`;
 /// - the move is a search of `fact` by its primary key on `space` and `id`, then a subquery that
 ///   searches `entry` by its primary key on `space` and `revision` for the bookmark it was decided
@@ -73,6 +75,10 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
     };
     let written = [
         (DUE, vec![key("fact", "fact_due", &["due"])]),
+        (
+            DUE_AFTER,
+            vec![key("fact", "fact_due", &["(due,space,id)", "due"])],
+        ),
         (
             DUE_IN_SPACE,
             vec![key("fact", "fact_space_due", &["space", "due"])],
@@ -99,10 +105,13 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         assert_eq!(wasted, Vec::<&String>::new(), "{query}");
         assert_eq!(found, due, "{query}: {steps:?}");
     }
-    let covering = plan(&connection, DUE);
+    let covering = [plan(&connection, DUE), plan(&connection, DUE_AFTER)];
     assert_eq!(
         covering,
-        ["SEARCH fact USING COVERING INDEX fact_due (due<?)"]
+        [
+            ["SEARCH fact USING COVERING INDEX fact_due (due<?)"],
+            ["SEARCH fact USING COVERING INDEX fact_due ((due,space,id)>(?,?,?) AND due<?)"]
+        ]
     );
     let moves = plan(&connection, MOVES);
     assert_eq!(
@@ -187,7 +196,7 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
 
     let refused = answered(store.keep(&s, beat, &f, value(6, Some(20)), first()));
     let kept = answered(store.signal(&s, beat, &f));
-    let listed = answered(store.due(Time(100), 10));
+    let listed = answered(store.due(Time(100), None, 10));
     store
         .connection()
         .execute_batch("DROP TRIGGER held;")
@@ -200,7 +209,7 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
     assert_eq!(
         (
             answered(store.signal(&s, beat, &f)),
-            answered(store.due(Time(100), 10))
+            answered(store.due(Time(100), None, 10))
         ),
         (Ok(Some(value(6, Some(20)))), Ok(due_at(20)))
     );
@@ -234,7 +243,7 @@ fn what_is_due_asked_with_the_largest_limit_a_machine_has_gives_every_item() {
         at: Time(at),
     };
 
-    let listed = answered(store.due(Time(100), usize::MAX));
+    let listed = answered(store.due(Time(100), None, usize::MAX));
 
     assert_eq!(
         listed,

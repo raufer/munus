@@ -37,6 +37,12 @@ impl<S, A> Machine<S, A> {
         }
     }
 
+    /// Returns whether it serves `space`.
+    #[must_use]
+    pub fn serves(&self, space: &Space) -> bool {
+        self.setting.space == *space
+    }
+
     /// Returns the store it writes through.
     #[must_use]
     pub const fn store(&self) -> &S {

@@ -19,14 +19,17 @@ fn staged(what: &'static str, facts: Vec<Timed>, signals: Vec<Beat>, due: &[Item
     }
 }
 
-/// Returns what is due in the plan of moves, with `f1` and `f2` of `a` at the times given.
+/// Returns what is due in the plan of moves, with `f1` and `f2` of `a` at the times given, in the
+/// list's order of due time, space and id.
 fn standing(f1: u64, f2: u64) -> Vec<Item> {
-    vec![
+    let mut due = vec![
         ("a", "f1", f1),
         ("a", "f2", f2),
         ("b", "e1", 70),
         ("b", "f1", 80),
-    ]
+    ];
+    due.sort_by_key(|(space, id, at)| (*at, *space, *id));
+    due
 }
 
 /// Returns the plan of signals that move a fact's due time where the fact has not moved since

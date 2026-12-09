@@ -20,8 +20,9 @@ use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revis
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
+use munus_machine::courier::{self, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
-use store::{Advance, Anchor, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
+use store::{Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 
@@ -167,12 +168,17 @@ impl World {
 
     /// The space's ledger as a follower is fed it, from its start.
     fn fed(&self) -> Vec<Fed> {
+        self.fed_in(&space())
+    }
+
+    /// The entries of the ledger of `space`, as a follower reads them from its start.
+    fn fed_in(&self, space: &Space) -> Vec<Fed> {
         let follower = self.place.open().unwrap();
         let start = Bookmark {
             generation: Generation(0),
             revision: Revision(0),
         };
-        match answered(follower.feed(&space(), start, 1_000)).unwrap() {
+        match answered(follower.feed(space, start, 1_000)).unwrap() {
             Feed::Entries(fed) => fed,
             Feed::TooOld => panic!("the start of a ledger is never too old"),
         }
@@ -188,6 +194,57 @@ impl World {
         self.acts += 1;
         let made = made(who, seat, &format!("act-{}", self.acts), stated);
         answered(self.machine.admit(&principal(who), &made, b"content"))
+    }
+
+    /// Another machine on the same store and anchor, serving the space `name`, whose first
+    /// generation the anchor names, and whose owner is `owner`.
+    pub fn serving(&self, name: &str) -> Machine<Store, Shared> {
+        let other = Space(Name(name.to_owned()));
+        let first = Advance {
+            generations: vec![(other.clone(), Generation(1))],
+            ..Advance::default()
+        };
+        answered(self.anchor.advance(first)).unwrap();
+        let setting = Setting {
+            space: other,
+            owner: principal("owner"),
+            standing: lines(),
+        };
+        let store = Moving::new(Faults::new(self.place.open().unwrap()));
+        Machine::new(store, self.anchor.clone(), setting)
+    }
+
+    /// Makes an act by `who`, as `seat`, under the next id, through `machine`, in its space `name`.
+    pub fn act_in(
+        &mut self,
+        machine: &Machine<Store, Shared>,
+        name: &str,
+        who: &str,
+        seat: Option<Seat>,
+        stated: Stated,
+    ) -> Result<Admission, Failed> {
+        self.acts += 1;
+        let mut made = made(who, seat, &format!("act-{}", self.acts), stated);
+        made.space = Space(Name(name.to_owned()));
+        answered(machine.admit(&principal(who), &made, b"content"))
+    }
+
+    /// The ledger of the space `name`, read back whole by a follower, in revision order.
+    pub fn ledger_in(&self, name: &str) -> Vec<Entry> {
+        (self.fed_in(&Space(Name(name.to_owned()))).iter())
+            .map(|fed| spell::read_entry(&fed.written).unwrap())
+            .collect()
+    }
+
+    /// One call of the courier's loop over the spaces `machines` serve, on the world's store, read
+    /// on from `from` or from the start, at most `limit` spaces.
+    pub fn courier(
+        &self,
+        machines: &[&Machine<Store, Shared>],
+        from: Option<&Due>,
+        limit: usize,
+    ) -> Result<Passes, Failed> {
+        answered(courier::pass(self.machine.store(), machines, from, limit))
     }
 
     /// Passes over the space once, as the courier, through the machine.

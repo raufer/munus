@@ -276,7 +276,12 @@ impl Beside for Nothing {
 }
 
 impl Courier for Nothing {
-    fn due(&self, _: Time, _: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+    fn due(
+        &self,
+        _: Time,
+        _: Option<&Due>,
+        _: usize,
+    ) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
         self.not_built("due")
     }
 }

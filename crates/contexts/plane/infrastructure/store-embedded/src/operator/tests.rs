@@ -495,9 +495,9 @@ fn a_signal_decided_at_a_revision_a_restore_lost_and_the_plane_issued_again_move
     };
 
     answered(store.keep(&space(), beat, &f, kept(50), at(1, 2))).unwrap();
-    let lost = answered(store.due(Time(1000), 10));
+    let lost = answered(store.due(Time(1000), None, 10));
     answered(store.keep(&space(), beat, &f, kept(60), at(2, 2))).unwrap();
-    let issued = answered(store.due(Time(1000), 10));
+    let issued = answered(store.due(Time(1000), None, 10));
 
     assert_eq!(lost, due(100));
     assert_eq!(issued, due(60));
