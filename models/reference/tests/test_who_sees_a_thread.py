@@ -661,6 +661,102 @@ def test_the_ends_on_an_acts_way_follow_the_order_of_the_takes_whichever_hold_is
                                                                    ("end", registration, "expired")])
 
 
+def a_presence_hold_older_than_its_seats_registration(term=None, first="quin"):
+    """`desk`'s lease is broken by presence, with no silence, with two places, and held for `term` where given, a
+    standby role (§3.2); `bot`, a role whose seats are its keys, holds for a term of 50, with two places. `first`, quin
+    unless given, takes `bot/q`, and as it `desk/front`; pia sends `desk/front` a task, and a selection of `desk/front`
+    and `agent/rae` under the line `one`. At 60, that registration run out, quin takes `bot/q`, until 110, after the
+    hold; nobody else attends `bot/q`. Returns the space at 115, when quin's registration has run out, with it, the
+    hold and the facts by name."""
+    desk = dict(by_presence=True, places=2, **({"term": term} if term else {}))
+    w = S.rule(space(**desk), "owner", "role", "bot", scope="key", eligible="any", term=50, places=2)
+    w, _ = S.take(w, first, "bot", "q")
+    w, hold = S.take(w, first, "desk", "front", as_seat=BOT)
+    w, t = S.send(w, "pia", PIA, FRONT, "for the desk")
+    w, s = S.send(w, "pia", PIA, [FRONT, RAE], "either of you", line={"n": 1})
+    later, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    return S.tick(later, 55), registration, hold, dict(task=t, selection=s, message=w.tasks[t]["message"])
+
+
+@pytest.mark.parametrize("act", list(TAKEN_AGAIN_ACTS))
+def test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_once_its_seats_registration_ends(act):
+    """Step 4 brings the holds an act names until none is left to end: a registration's end that leaves its seat
+    unattended lapses a hold of that seat whose lease presence breaks, in the same step, though the hold was taken
+    first and was brought while the registration stood.
+
+    Scenario: as `a_presence_hold_older_than_its_seats_registration`. At 115, as `bot/q`, quin makes one act (§3.2:
+    such a lease's silence runs from the last end of a registration of its seat, and here it has none; §8.1, step 4;
+    §8.2: level-triggered). What varies is the act: an `assign` of the task, a message to rae about the task, the
+    selection or the message that opened the task, an answer of the selection, a take of the task, an answer of it or
+    a completion report on it.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, then of the hold of `desk/front`, `lapsed`, and nothing
+      else.
+    """
+    w, registration, hold, made = a_presence_hold_older_than_its_seats_registration()
+    assert told(TAKEN_AGAIN_ACTS[act], w, made) == ("not_holder", [("end", registration, "expired"),
+                                                                   ("end", hold, "lapsed")])
+
+
+PRESENCE_WORLDS = {
+    "a standby role": dict(term=1000),
+    "a hold another principal took": dict(first="rae"),
+}
+
+
+@pytest.mark.parametrize("world", list(PRESENCE_WORLDS))
+@pytest.mark.parametrize("act", ["a message about the task", "a take of the task", "an answer of the task",
+                                 "a completion report of the task"])
+def test_a_hold_whose_lease_presence_breaks_lapses_on_an_acts_way_whatever_its_term_and_whoever_took_it(act, world):
+    """As the test before: the hold lapses once the registration ends on the act's way, whether its role also holds
+    for a term not yet run out, or another principal took the hold as the seat before quin's registration.
+
+    Scenario: as `a_presence_hold_older_than_its_seats_registration`, with `desk` held for a term of 1000, or with rae
+    taking `bot/q` at 0, and as it `desk/front`, before quin's registration at 60. At 115, as `bot/q`, quin makes one
+    act (§3.2; §8.1, step 4; §8.2). What vary are the act, a message to rae about the task, a take of it, an answer of
+    it or a completion report on it, and the space.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, then of the hold of `desk/front`, `lapsed`, and nothing
+      else.
+    """
+    w, registration, hold, made = a_presence_hold_older_than_its_seats_registration(**PRESENCE_WORLDS[world])
+    assert told(TAKEN_AGAIN_ACTS[act], w, made) == ("not_holder", [("end", registration, "expired"),
+                                                                   ("end", hold, "lapsed")])
+
+
+@pytest.mark.parametrize("act", ["a message about the selection", "an answer of the selection"])
+def test_the_holds_a_registrations_end_lapses_on_an_acts_way_end_in_the_order_of_their_takes(act):
+    """The ends that one end makes due on an act's way are recorded in the order of the takes that began them, as
+    every end of step 4 is, after the end that made them due.
+
+    Scenario: as `a_presence_hold_older_than_its_seats_registration`, with pia's selection sent to `desk/front` and
+    `desk/back`, and quin, as `bot/q`, taking `desk/front` and then `desk/back` at 0, before its registration of 60. At
+    115, as `bot/q`, quin sends rae a message about the selection, or answers it (§3.2; §8.1, step 4; §8.2: within one
+    kind, the order of the revisions that made the facts). What varies is the act.
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each records the end of quin's registration, `expired`, then of its hold of `desk/front`, `lapsed`, then of its
+      hold of `desk/back`, `lapsed`, and nothing else.
+    """
+    back = ("desk", "back")
+    w = S.rule(space(by_presence=True, places=2), "owner", "role", "bot", scope="key", eligible="any", term=50,
+               places=2)
+    w, _ = S.take(w, "quin", "bot", "q")
+    w, front_hold = S.take(w, "quin", "desk", "front", as_seat=BOT)
+    w, back_hold = S.take(w, "quin", "desk", "back", as_seat=BOT)
+    w, s = S.send(w, "pia", PIA, [FRONT, back], "either of you", line={"n": 1})
+    w, registration = S.take(S.tick(w, 60), "quin", "bot", "q")
+    w = S.tick(w, 55)
+    assert told(TAKEN_AGAIN_ACTS[act], w, dict(selection=s)) == ("not_holder", [("end", registration, "expired"),
+                                                                                ("end", front_hold, "lapsed"),
+                                                                                ("end", back_hold, "lapsed")])
+
+
 @pytest.mark.parametrize("about", ["task", "selection", "message"])
 def test_a_message_to_a_role_not_declared_records_first_the_end_of_a_hold_its_sight_rests_on(about):
     """The holds that sight of a thread rests on are step 4's, and step 4 comes before the lookups: a message about a
