@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Step 1 of the courier's pass (§8.2): the ends of holds by lease or term, each returning what
 //! was in hand to its seat, in the order of the takes that began them, until none is left, each
-//! the same entry as an act records of the same end on its way (§8.1, step 4); and who attends a
-//! seat, which such an end may leave unattended (§3.2).
+//! the same entry as an act records of the same end on its way (§8.1, step 4); who attends a seat,
+//! which such an end may leave unattended (§3.2); and a send in the capacity of a binding, whose
+//! chain's ends come by the same path.
 
 use std::collections::BTreeMap;
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::react::React;
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, Question, decide, kind};
-use munus_kernel::shape::ledger::{Entry, Fact, Id, Time};
+use munus_kernel::shape::ledger::{Digest, Entry, Fact, Id, Time};
+use munus_kernel::shape::parties::{Capacity, Credential};
 use munus_kernel::shape::seats::{Breaks, Hold, Holder, Lease, Places, Region, Seat};
 use munus_kernel::shape::task::Changed;
 
@@ -190,12 +192,13 @@ fn but_its_place(entry: &Entry) -> Entry {
     }
 }
 
-/// A space whose owner declared `agent` under a term of 50 and `review`, of two places, under a
-/// lease that presence breaks, with no silence. bo registered `agent/bo` at 0 and, as it, bound
-/// each of `points` of `review` in turn; where `deadline` is given, bo sent `review/<first>`
-/// `task-1` with that deadline and took it as `agent/bo`, under the first binding. Returns the
-/// space at 0, bo's registration and the bindings, in the order of their takes.
-fn bound(points: &[&str], deadline: Option<u64>) -> (World, Id, Vec<Id>) {
+/// A space whose owner declared `agent` under a term of 50 and `review`, of two places, held for
+/// `term` where it is given, and otherwise under a lease that presence breaks, with no silence. bo
+/// registered `agent/bo` at 0 and, as it, bound each of `points` of `review` in turn; where
+/// `deadline` is given, bo sent `review/<first>` `task-1` with that deadline and took it as
+/// `agent/bo`, under the first binding. Returns the space at 0, bo's registration and the
+/// bindings, in the order of their takes.
+fn bound(term: Option<u64>, points: &[&str], deadline: Option<u64>) -> (World, Id, Vec<Id>) {
     let mut world = World::default();
     let mut agent = declaration();
     agent.term = Some(Time(50));
@@ -205,7 +208,8 @@ fn bound(points: &[&str], deadline: Option<u64>) -> (World, Id, Vec<Id>) {
         lower: 1,
         upper: Some(2),
     });
-    review.lease = Some(Lease {
+    review.term = term.map(Time);
+    review.lease = term.is_none().then_some(Lease {
         silence: Time(0),
         breaks: Breaks::Presence,
     });
@@ -239,8 +243,12 @@ fn bound(points: &[&str], deadline: Option<u64>) -> (World, Id, Vec<Id>) {
 /// As `bound`; then at 60, his registration run out, bo registers `agent/bo` again, until 110,
 /// after the bindings, and nobody else attends `agent/bo`. Returns the space at 115, that
 /// registration and the bindings.
-fn registered_after(points: &[&str], deadline: Option<u64>) -> (World, Id, Vec<Id>) {
-    let (mut world, _, bindings) = bound(points, deadline);
+fn registered_after(
+    term: Option<u64>,
+    points: &[&str],
+    deadline: Option<u64>,
+) -> (World, Id, Vec<Id>) {
+    let (mut world, _, bindings) = bound(term, points, deadline);
     world.now = Time(60);
     world.must("bo", None, Stated::Take(Taking::Seat(taken("agent", "bo"))));
     let registered = registration(&world, "bo");
@@ -285,7 +293,7 @@ fn held(world: &World, at: &Seat) -> Id {
 /// - the second pass records nothing.
 #[test]
 fn a_hold_a_registration_s_end_lapses_ends_at_the_same_pass_and_returns_its_task_first() {
-    let (mut world, registered, bindings) = registered_after(&["space"], Some(112));
+    let (mut world, registered, bindings) = registered_after(None, &["space"], Some(112));
     let before = world.state.entries.len();
 
     world.react().expect("a pass built");
@@ -321,7 +329,7 @@ fn a_hold_a_registration_s_end_lapses_ends_at_the_same_pass_and_returns_its_task
 ///   115, and nothing else.
 #[test]
 fn every_hold_a_registration_s_end_lapses_ends_at_the_same_pass_in_the_order_of_their_takes() {
-    let (mut world, registered, bindings) = registered_after(&["space", "back"], None);
+    let (mut world, registered, bindings) = registered_after(None, &["space", "back"], None);
     let before = world.state.entries.len();
 
     world.react().expect("a pass built");
@@ -350,7 +358,7 @@ fn every_hold_a_registration_s_end_lapses_ends_at_the_same_pass_in_the_order_of_
 ///   `lapsed` due at 60, and nothing else.
 #[test]
 fn a_seat_s_hold_of_the_seat_that_holds_a_binding_keeps_it_from_lapsing_no_more() {
-    let (mut world, registered, bindings) = bound(&["space"], None);
+    let (mut world, registered, bindings) = bound(None, &["space"], None);
     let Some(Fact::Hold(Hold::Live(mut by_a_seat))) = world.state.facts.get(&registered).cloned()
     else {
         panic!("bo's live registration");
@@ -417,4 +425,57 @@ fn a_hold_answered_twice_among_what_falls_due_ends_once() {
         })
         .collect();
     assert_eq!(ended, [end("lapsed", 10, 15, &bo)]);
+}
+
+/// A send in the capacity of a binding brings the ends of its chain by the path every act's step 4
+/// takes, in the order of the takes that began them, until none is left: a binding taken before
+/// its seat's registration ends first where it ran out first, and after it where the
+/// registration's end lapses it.
+///
+/// Scenario: as `registered_after`, bo's one binding of `review/space`, `review` held for a term
+/// of 100, or under its lease that presence breaks. At 115, as `agent/bo`, bo sends `review/space`
+/// `x` in the capacity of that binding (§2: a chain of holds, each link live; §3.2; §8.1, step 4:
+/// "in the order of the takes that began them", until none is left). What varies is `review`.
+///
+/// Expected behavior:
+/// - each is refused `not_holder`;
+/// - under the term, it records the `end` of the binding, `expired` due at 100, then of bo's
+///   registration, `expired` due at 110, and nothing else;
+/// - under the lease, the `end` of bo's registration, `expired` due at 110, then of the binding,
+///   `lapsed` due at 115, and nothing else.
+#[test]
+fn a_send_in_a_binding_s_capacity_brings_its_chain_s_ends_in_the_order_of_their_takes() {
+    for term in [Some(100), None] {
+        let (mut world, registered, bindings) = registered_after(term, &["space"], None);
+        let binding = bindings[0].clone();
+        let before = world.state.entries.len();
+        world.acts += 1;
+        let made = Made {
+            credential: Credential("bo".to_owned()),
+            space: space(),
+            seat: Some(seat("agent", "bo")),
+            capacity: Some(Capacity::Hold(binding.clone())),
+            id: Id(format!("act-{}", world.acts)),
+            digest: Digest(format!("act-{}'s", world.acts)),
+            stated: Stated::Send(send(&seat("review", "space"), Vec::new())),
+        };
+
+        let came = world.decided(&made);
+
+        let expected = match term {
+            Some(_) => [
+                end("expired", 100, 115, &binding),
+                end("expired", 110, 115, &registered),
+            ],
+            None => [
+                end("expired", 110, 115, &registered),
+                end("lapsed", 115, 115, &binding),
+            ],
+        };
+        assert!(
+            matches!(&came, Ok(Err(refusal)) if refusal.code == name("not_holder")),
+            "{came:?}"
+        );
+        assert_eq!(ends(&world, before), expected, "a term of {term:?}");
+    }
 }
