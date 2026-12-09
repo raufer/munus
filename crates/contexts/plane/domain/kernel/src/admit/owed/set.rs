@@ -22,11 +22,11 @@ use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
-/// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
-/// falls due on its registration, the set, what waits on it and the revision; and once the set is
-/// known to hold copies, the copies of its root.
+/// an addition to an ask or an answer of one: its author's, as `owner::sender_reads` names them; the
+/// set, what waits on it and the revision; and once the set is known to hold copies, the copies of
+/// its root.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    due::chained(made, principal, round);
+    super::owner::sender_reads(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
@@ -128,6 +128,9 @@ pub fn named<'a, 'r: 'a>(
 /// open ended `canceled` at the close by the plane after it, its ending served to the set's tally,
 /// and the set's `ending` served to its sender.
 ///
+/// One made as no seat never comes here: `Admit` sends it to `owner::cancel`, the scope's owner's
+/// rule.
+///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
@@ -183,4 +186,18 @@ pub fn cancel(
         round,
     )?;
     Ok(fallen.carried(closes.after(entry)))
+}
+
+/// Returns the principal that sent the set `id`, open or closed, of copies or an ask's.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the set is not known; [`Stop::NotBuilt`] for a set that does not exist.
+pub(super) fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
+    let Some(found) = round.need::<kind::Set>(id.clone())? else {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a set that does not exist",
+        )));
+    };
+    Ok(Some(owing::sender(found).1))
 }
