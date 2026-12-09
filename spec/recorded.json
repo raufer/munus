@@ -8360,6 +8360,56 @@
   }
  },
  {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_act_as_no_seat_on_a_task_at_a_seat_it_does_not_hold_is_refused_as_a_strangers",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_act_as_no_seat_on_a_task_at_a_seat_it_does_not_hold_is_refused_as_a_strangers": 24
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_looks_up_the_set_and_its_members_before_whose_the_ask_is",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_looks_up_the_set_and_its_members_before_whose_the_ask_is": 18
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_to_an_ask_another_made_is_refused_not_owed_open_or_closed",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_another_made_is_refused_not_owed_open_or_closed": 14
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers.1": 12,
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers.2": 11
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_as_no_seat_naming_no_fact_is_refused_not_custodian",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_as_no_seat_naming_no_fact_is_refused_not_custodian": 10
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_as_no_seat_of_a_task_at_its_own_agents_seat_is_that_seats",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_as_no_seat_of_a_task_at_its_own_agents_seat_is_that_seats": 11
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_of_an_ask_as_no_seat_is_refused_not_custodian_whoever_asked",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_of_an_ask_as_no_seat_is_refused_not_custodian_whoever_asked": 18
+  }
+ },
+ {
   "test": "tests/test_turns.py::test_a_new_start_cannot_attend_the_turn_of_the_runtime_it_replaced_and_that_turn_counts_as_a_crash",
   "status": "recorded",
   "vectors": {

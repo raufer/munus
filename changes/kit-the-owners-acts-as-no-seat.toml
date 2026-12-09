@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["kit"]
+text = "The conformance kit holds eight vectors more, for the scope's owner acting as no seat: its acts on a task as the holder of the task's seat, its answer of an ask, and its addition to one, each refused as the reference model refuses it or admitted as the asker's (§1.1, §4.5, §4.7, §8.1)."
