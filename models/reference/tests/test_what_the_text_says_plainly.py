@@ -256,7 +256,7 @@ def test_nobodys_approval_passes_an_act_gated_on_a_set_or_a_plan_and_a_bare_gate
     w, p = T.plan_send(w, "ana", ANA, [BO], "planned")
     assert code(R.approve, w, "owner", w.plans[(ANA, p["plan"])]["gid"]) == "no_power"
     w, h = T.send(w, "ana", ANA, BO, "needs a witness", gate="review")
-    assert code(R.approve, w, "di", h) == "no_power"
+    assert code(R.approve, w, "di", h, ("agent", "di")) == "no_power"
     assert S.witness(w, "owner", None, h).gated[h]["state"] == "passed"
 
 

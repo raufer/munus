@@ -56,7 +56,7 @@ def _():
     return outcome(lambda: S.revoke(w, "owner", b))
 
 
-@case("the scope's owner's `cancel` of a task", "§4.5")
+@case("the scope's owner's `cancel` of a task another principal sent", "§4.5")
 def _():
     w, t = S.send(space(), "ana", ANA, BO, "x")
     return outcome(lambda: S.cancel(w, "owner", t))
