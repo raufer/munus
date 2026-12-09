@@ -57,11 +57,10 @@ pub fn checks(
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
     let owner = round.need::<kind::Owner>(crate::shape::rules::Scope::Space(made.space.clone()))?;
-    let at = *round.need::<kind::Revision>(())?;
-    let fallen = due::registered(chain.as_ref(), at, now, round)?;
-    if due::unattended(chain.as_ref(), &fallen) {
-        return Ok(fallen.carried(refused("not_holder", None)));
-    }
+    let (at, fallen) = match due::survived(chain.as_ref(), now, round)? {
+        Ok(survived) => survived,
+        Err(not_holder) => return Ok(not_holder),
+    };
     // Step 4 reaches the author's registrations alone: past here one survives, and the verdict
     // carries the ends of the others, its entry after them.
     if owner.as_ref() != Some(principal) && role.declarer != *principal {

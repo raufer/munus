@@ -68,11 +68,10 @@ pub fn checks(
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-    let at = *round.need::<kind::Revision>(())?;
-    let fallen = due::registered(attends.as_ref(), at, now, round)?;
-    if due::unattended(attends.as_ref(), &fallen) {
-        return Ok(fallen.carried(refused("not_holder", None)));
-    }
+    let (at, fallen) = match due::survived(attends.as_ref(), now, round)? {
+        Ok(survived) => survived,
+        Err(not_holder) => return Ok(not_holder),
+    };
     let owns = owner.as_ref() == Some(principal);
     let stepped = fallen.after(at);
     let verdict = match rule {

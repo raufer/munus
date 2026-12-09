@@ -11,6 +11,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::admit::entry::refused;
 use crate::parties::acting;
 use crate::saying::custody::returned;
 use crate::saying::task;
@@ -281,16 +282,30 @@ pub fn registered(
     crate::admit::task::covered::brought(&lives, Fallen::default(), at, now, round)
 }
 
-/// Returns whether what fell due ended every registration by which an act's author attended the
-/// seat it is made as, where `attends` names them: it attends the seat no longer, and the act is
-/// refused `not_holder` with those ends (§2; §8.1, step 4).
-#[must_use]
-pub fn unattended(attends: Option<&(&Seat, Vec<Live>)>, fallen: &Fallen) -> bool {
-    attends.is_some_and(|(_, registrations)| {
+/// Returns the revision an act's answers are read at and what fell due by `now` on every
+/// registration by which its author attends the seat it is made as, where `attends` names them,
+/// as [`registered`] brings them; or the act's refusal `not_holder`, carrying those ends, where
+/// none of them survives, and its author attends the seat no longer (§2; §8.1, step 4).
+///
+/// # Errors
+///
+/// As [`registered`].
+pub fn survived(
+    attends: Option<&(&Seat, Vec<Live>)>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Result<(Bookmark, Fallen), Verdict>, Stop> {
+    let at = *round.need::<kind::Revision>(())?;
+    let fallen = registered(attends, at, now, round)?;
+    let unattended = attends.is_some_and(|(_, registrations)| {
         registrations
             .iter()
             .all(|registration| fallen.ended(&registration.id))
-    })
+    });
+    if unattended {
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    }
+    Ok(Ok((at, fallen)))
 }
 
 /// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live

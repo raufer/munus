@@ -60,11 +60,10 @@ pub fn checks(
         Ok(authored) => authored,
         Err(refusal) => return Ok(refusal),
     };
-    let at = *round.need::<kind::Revision>(())?;
-    let fallen = due::registered(attends.as_ref(), at, now, round)?;
-    if due::unattended(attends.as_ref(), &fallen) {
-        return Ok(fallen.carried(refused("not_holder", None)));
-    }
+    let (at, fallen) = match due::survived(attends.as_ref(), now, round)? {
+        Ok(survived) => survived,
+        Err(not_holder) => return Ok(not_holder),
+    };
     let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
         return Ok(fallen.carried(refused("no_power", None)));
     };
