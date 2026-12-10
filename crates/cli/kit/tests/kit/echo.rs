@@ -50,8 +50,8 @@ fn the_echo_loop_holds_through_a_driver_that_stands_the_limit_for_a_pair() {
 /// Scenario: the driver in memory that refuses the twenty-first exchange, naming `rate`.
 ///
 /// Expected behavior:
-/// - the run breaks at the reply past the line: message 21 was refused by `rate` where a
-///   refusal by `limit for a pair` was due.
+/// - the run breaks at the reply past the line: a refusal by `rate` came where a refusal of
+///   message 21 by `limit for a pair` was due.
 #[test]
 fn a_refusal_that_names_another_line_breaks_the_echo_loop() {
     let Came::Broke { step, what } = ran(Flaw::MisnamesTheLine) else {
@@ -59,10 +59,10 @@ fn a_refusal_that_names_another_line_breaks_the_echo_loop() {
     };
 
     assert_eq!(step, "a reply past the line");
-    assert!(what.starts_with("message 21 came to Refused("), "{what}");
+    assert!(what.starts_with("Refused("), "{what}");
     assert!(what.contains("Some(\"rate\")"), "{what}");
     assert!(
-        what.ends_with("where a refusal by `limit for a pair` was due"),
+        what.ends_with("came where a refusal of message 21 by `limit for a pair` was due"),
         "{what}"
     );
 }
@@ -72,7 +72,7 @@ fn a_refusal_that_names_another_line_breaks_the_echo_loop() {
 /// Scenario: the driver in memory that stands no limit for a pair.
 ///
 /// Expected behavior:
-/// - the run breaks at the reply past the line: message 21 was done where a refusal was due.
+/// - the run breaks at the reply past the line: message 21 was done where its refusal was due.
 #[test]
 fn a_loop_no_line_cuts_off_breaks_the_echo_loop() {
     let Came::Broke { step, what } = ran(Flaw::NoLine) else {
@@ -80,5 +80,9 @@ fn a_loop_no_line_cuts_off_breaks_the_echo_loop() {
     };
 
     assert_eq!(step, "a reply past the line");
-    assert!(what.starts_with("message 21 came to Done("), "{what}");
+    assert!(what.starts_with("Done("), "{what}");
+    assert!(
+        what.ends_with("where a refusal of message 21 by `limit for a pair` was due"),
+        "{what}"
+    );
 }

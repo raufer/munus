@@ -7,7 +7,7 @@ mod echo;
 mod expiry;
 mod retry;
 
-use crate::driver::{Answer, Driver, Fault};
+use crate::driver::{Answer, Driver, Fault, Refusal};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -89,6 +89,31 @@ pub fn done<T: core::fmt::Debug>(step: &'static str, answer: Answer<T>) -> Resul
             step,
             what: format!("{other:?} where it was due to be done"),
         }),
+    }
+}
+
+/// Holds that a call was refused, and that `due` accepts its refusal; else what the run came to at
+/// `step`: not built where the driver cannot make it, and broke where anything else came, saying
+/// what came where `wanted` was due.
+///
+/// # Errors
+///
+/// [`Came::NotBuilt`] or [`Came::Broke`], where the call was not refused as `due` accepts.
+pub fn refused<T: core::fmt::Debug>(
+    step: &'static str,
+    answer: Answer<T>,
+    due: impl FnOnce(&Refusal) -> bool,
+    wanted: &str,
+) -> Result<(), Came> {
+    match answer {
+        Answer::Refused(refusal) if due(&refusal) => Ok(()),
+        Answer::NotBuilt(what) => Err(Came::NotBuilt { step, what }),
+        came @ (Answer::Done(_) | Answer::Refused(_) | Answer::Unsure | Answer::Failed(_)) => {
+            Err(Came::Broke {
+                step,
+                what: format!("{came:?} came where {wanted} was due"),
+            })
+        }
     }
 }
 

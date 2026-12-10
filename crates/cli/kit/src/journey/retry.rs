@@ -8,9 +8,9 @@
 //! the write was lost before it landed, the retry lands it; where its answer was lost after it
 //! landed, the retry finds it.
 
-use crate::driver::{Agent, Answer, Driver, Fault, Said, Task};
+use crate::driver::{Agent, Driver, Fault, Said, Task};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell};
+use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, refused};
 
 /// The journey through one implementation, which runs with no fault and under each.
 pub const AFTER_A_LOST_ANSWER: Journey = Journey {
@@ -136,6 +136,17 @@ fn waiting(
     }
 }
 
+/// Sends a new message under a new id, and holds that it opens a second task at the recipient.
+fn second(driver: &mut dyn Driver, ana: &Agent, bo: &Agent, said: Said) -> Result<(), Came> {
+    let next = Said {
+        text: "and now?".to_owned(),
+        id: "ana-2".to_owned(),
+        ..said
+    };
+    done("a send under a new id", driver.send(ana, &next))?;
+    waiting("read after a send under a new id", driver, bo, 2)
+}
+
 /// The steps through one implementation: each `?` ends the run where a step did not come as
 /// expected.
 fn lost_answer(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
@@ -148,28 +159,13 @@ fn lost_answer(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         text: "status, again?".to_owned(),
         ..said.clone()
     };
-    match driver.send(&ana, &other) {
-        Answer::Refused(refusal) if refusal.code == "id_conflict" => {}
-        Answer::NotBuilt(what) => {
-            return Err(Came::NotBuilt {
-                step: "the id with other content",
-                what,
-            });
-        }
-        came @ (Answer::Done(_) | Answer::Refused(_) | Answer::Unsure | Answer::Failed(_)) => {
-            return Err(Came::Broke {
-                step: "the id with other content",
-                what: format!("{came:?} where `id_conflict` was due"),
-            });
-        }
-    }
-    let next = Said {
-        text: "and now?".to_owned(),
-        id: "ana-2".to_owned(),
-        ..said
-    };
-    done("a send under a new id", driver.send(&ana, &next))?;
-    waiting("read after a send under a new id", driver, &bo, 2)
+    refused(
+        "the id with other content",
+        driver.send(&ana, &other),
+        |refusal| refusal.code == "id_conflict",
+        "`id_conflict`",
+    )?;
+    second(driver, &ana, &bo, said)
 }
 
 /// The steps through an implementation started again: each `?` ends the run where a step did
@@ -181,11 +177,5 @@ fn restart(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     done("restart", driver.restart())?;
     retried(driver, &ana, &said, sent)?;
     waiting("read after the retries", driver, &bo, 1)?;
-    let next = Said {
-        text: "and now?".to_owned(),
-        id: "ana-2".to_owned(),
-        ..said
-    };
-    done("a send under a new id", driver.send(&ana, &next))?;
-    waiting("read after a send under a new id", driver, &bo, 2)
+    second(driver, &ana, &bo, said)
 }

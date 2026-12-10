@@ -4,9 +4,9 @@
 //! exchanges a day between two parties, cuts the loop off: the first twenty messages land, and
 //! each side's next is refused, naming that line. The plane tells each side by its own refusal.
 
-use crate::driver::{Agent, Answer, Driver, Said};
+use crate::driver::{Agent, Driver, Said};
 use crate::invariant::Invariant;
-use crate::journey::{Came, Journey, Under, done};
+use crate::journey::{Came, Journey, Under, done, refused};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -60,23 +60,13 @@ fn steps(driver: &mut dyn Driver) -> Result<(), Came> {
     }
     for n in LANDED + 1..=LANDED + 2 {
         let (from, said) = reply(n, &ana, &bo);
-        match driver.send(from, &said) {
-            Answer::Refused(refusal) if refusal.rule.as_deref() == Some(LINE) => {}
-            Answer::NotBuilt(what) => {
-                return Err(Came::NotBuilt {
-                    step: "a reply past the line",
-                    what,
-                });
-            }
-            came @ (Answer::Done(_) | Answer::Refused(_) | Answer::Unsure | Answer::Failed(_)) => {
-                return Err(Came::Broke {
-                    step: "a reply past the line",
-                    what: format!(
-                        "message {n} came to {came:?} where a refusal by `{LINE}` was due"
-                    ),
-                });
-            }
-        }
+        let wanted = format!("a refusal of message {n} by `{LINE}`");
+        refused(
+            "a reply past the line",
+            driver.send(from, &said),
+            |refusal| refusal.rule.as_deref() == Some(LINE),
+            &wanted,
+        )?;
     }
     Ok(())
 }
