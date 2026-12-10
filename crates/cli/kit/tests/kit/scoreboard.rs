@@ -52,8 +52,8 @@ fn board(runs: Vec<Run>) -> Scoreboard {
 /// Scenario: a scoreboard of no run, with floors of 7 and 5 of 10 vectors.
 ///
 /// Expected behavior:
-/// - the line says each tier is not yet counted, and the first rung's twelve invariants are
-///   broken by none and not yet counted, all twelve;
+/// - the line says how many journeys are written, that each tier is not yet counted, and that
+///   the first rung's twelve invariants are broken by none and not yet counted, all twelve;
 /// - the JSON says the same: each tier and each tier's shown invariants `not yet counted`, no
 ///   run, no invariant broken, twelve not yet counted, and the floors as given.
 #[test]
@@ -63,7 +63,10 @@ fn with_no_run_what_was_not_counted_is_written_so_and_never_as_zero() {
 
     assert_eq!(
         board.text(),
-        "munus kit · journeys written 1 · in process: not yet counted · through a running munus: not yet counted · the first rung's invariants 12: broke 0, not yet counted 12 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n"
+        format!(
+            "munus kit · journeys written {} · in process: not yet counted · through a running munus: not yet counted · the first rung's invariants 12: broke 0, not yet counted 12 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n",
+            JOURNEYS.len()
+        )
     );
     assert_eq!(json["in_process"], json!("not yet counted"));
     assert_eq!(json["through_a_running_munus"], json!("not yet counted"));
@@ -110,7 +113,10 @@ fn held_runs_show_their_journey_s_invariants_in_their_tier() {
 
     assert_eq!(
         board.text(),
-        "munus kit · journeys written 1 · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n"
+        format!(
+            "munus kit · journeys written {} · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n",
+            JOURNEYS.len()
+        )
     );
     let keys: Vec<&str> = json
         .as_object()
