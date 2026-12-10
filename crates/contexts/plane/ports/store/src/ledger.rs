@@ -3,7 +3,7 @@
 //! as it was read; the read of one group of a measure over a window; the reads of what a step
 //! carries beside its entries and facts, what was served to a seat's head, the last work under a
 //! hold and how many holds began at a region; the read of one group of a measure over live facts;
-//! the store's time; and the one conditional commit,
+//! the read of the turns by one of their keys; the store's time; and the one conditional commit,
 //! the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
@@ -13,10 +13,12 @@
 //! step's own form; it writes everything or nothing, and answers only once what it wrote is
 //! durable (§9, clause 2).
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
+use kernel::shape::ledger::{
+    Bookmark, Generation, Grouped, Id, Measure, Name, Signal, Space, Time, Window,
+};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::seats::{Region, Seat, Worked};
-use kernel::shape::turn::Served;
+use kernel::shape::turn::{Fetched, Served};
 
 use crate::{Era, Error};
 
@@ -145,6 +147,27 @@ pub trait Ledger {
         std::future::ready(Err(Error::NotBuilt))
     }
 
+    /// Reads the space's turns by one of their three keys, and says the era and the space's head
+    /// it was read at (§4.6): the turn under its own key; every turn that fetched a task, by the
+    /// revision at which each first fetched it and then by their keys; or every turn of a
+    /// registration that is open as it was last kept, by their keys. A turn is kept as a step or a
+    /// pull gives it, with what it is found by, and the store decides nothing of it ([`Turn`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when the incarnation read by is not below 2^63; [`Error::Unavailable`]
+    /// when the store does not answer; [`Error::Unreadable`] when what it holds does not read back;
+    /// [`Error::NotBuilt`] when the store has not built the call, which is what a store answers
+    /// that does not build it.
+    fn turns(
+        &self,
+        space: &Space,
+        by: TurnBy,
+    ) -> impl Future<Output = Result<Turns, Error>> + Send {
+        let _ = (space, by);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
     /// Returns the store's time, which never runs back: the database's clock, or the one
     /// host's (§1.1).
     ///
@@ -165,14 +188,16 @@ pub trait Ledger {
     /// the hold's last move, after the step's own facts are written; and, for each region a fact
     /// of the step is keyed at that the fact was never keyed at before, one more for that
     /// region: the store counts the facts it is told cover a region, and that only a hold does is
-    /// its caller's to hold. Where the head moved it says so, and checks no signal; where only a signal
+    /// its caller's to hold; and each turn it carries, in place of the one before under its key.
+    /// Where the head moved it says so, and checks no signal; where only a signal
     /// changed it names each that did, in the order the step names them. A signal of which no
     /// value was ever kept has changed. Either way it writes nothing.
     ///
     /// # Errors
     ///
     /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era not
-    /// below 2^63, its work's time or due time and the time a fact began to count among them, or a fact of it covers an interval whose first or last point is not, before
+    /// below 2^63, its work's time or due time, the time a fact began to count, and a turn's
+    /// incarnation or a revision it fetched at among them, or a fact of it covers an interval whose first or last point is not, before
     /// any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
@@ -258,6 +283,49 @@ pub struct Step {
     /// next falls due with it (§3.2). It changes no fact: the store moves the hold's due time by
     /// it, and nothing of what was written of the hold.
     pub worked: Option<Worked>,
+    /// Each turn the step opens, moves or ends, at its new value (§10): a turn is no fact.
+    pub turns: Vec<Turn>,
+}
+
+/// Names one of the three keys a turn is read by (§4.6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TurnBy {
+    /// Its own key: the registration that pulled it, that registration's incarnation, and its
+    /// name.
+    Key(Id, Generation, Name),
+    /// A task it fetched: the turns that showed the task.
+    Fetched(Id),
+    /// The registration that pulled it: its turns open as they were last kept.
+    Open(Id),
+}
+
+/// Holds a turn as a step or a pull gives it, with what it is found by (§4.6, §10). A turn is no
+/// fact: it takes no revision of its own, and what it is found by is its caller's to state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    /// The registration that pulled it.
+    pub registration: Id,
+    /// That registration's incarnation.
+    pub incarnation: Generation,
+    /// Its name.
+    pub name: Name,
+    /// Whether it is open as written: ended by nothing yet.
+    pub open: bool,
+    /// Each task it fetched, with the revision the pull that fetched it saw.
+    pub fetched: Vec<Fetched>,
+    /// The bytes the plane wrote of it.
+    pub written: Vec<u8>,
+}
+
+/// Holds the turns one read found, with the era and the head it was read at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turns {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// Each turn found, once, in the read's order.
+    pub turns: Vec<Turn>,
 }
 
 /// Holds what was served to one seat's head, with the era and the head it was read at.

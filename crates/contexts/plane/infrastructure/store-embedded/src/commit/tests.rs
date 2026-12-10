@@ -80,6 +80,7 @@ fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
             fact: Id("f".to_owned()),
         }],
         worked: None,
+        turns: Vec::new(),
     }
 }
 

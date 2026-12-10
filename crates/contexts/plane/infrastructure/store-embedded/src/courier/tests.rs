@@ -143,6 +143,7 @@ fn made(facts: Vec<Fact>) -> Step {
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
     }
 }
 

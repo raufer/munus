@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The wrapper that injects faults at the port's edge: it holds a store, and makes its next
-//! commit fail at a named point, before the commit or after it and before its answer.
+//! commit or pull's keep fail at a named point, before it or after it and before its answer: a
+//! pull's keep is the one call beside the commit that may or may not have kept what it was given.
 //!
 //! Both points answer [`Error::Unavailable`], which the port gives where "the step may or may
-//! not have landed": before the commit, the store never sees the step; before the answer, the
-//! store commits it and its answer is lost. A point is armed for the next commit alone. Every
+//! not have landed": before the call, the store never sees it; before the answer, the store
+//! takes it and its answer is lost. A point is armed for the next of the two calls alone. Every
 //! other call of every group passes through, so a wrapped store has exactly the groups of the
 //! store it holds. A call the port gives a default does not stop this crate's build when it is
 //! added, so the wrapper names every call of the port, defaulted or not, and a test of its own
@@ -18,10 +19,11 @@ use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Begun, Beside, By, Capability, Commit, Counted, Courier, Due, Era, Error, Feed, Followers,
-    Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Work,
+    Kept, Ledger, Operator, Pulled, Read, SeatHead, Sink, Step, Store, Summed, Supply, Turn,
+    TurnBy, Turns, Work,
 };
 
-/// Names where the wrapper injects a fault into a commit.
+/// Names where the wrapper injects a fault into a commit or a pull's keep.
 ///
 /// # Examples
 ///
@@ -32,19 +34,18 @@ use store::{
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Point {
-    /// Before the commit: the store never sees the step, and nothing lands.
+    /// Before the call: the store never sees it, and nothing lands or is kept.
     BeforeTheCommit,
-    /// After the commit and before its answer: the store commits the step, and its answer is
-    /// lost.
+    /// After the call and before its answer: the store takes it, and its answer is lost.
     BeforeTheAnswer,
 }
 
-/// Holds a store, and injects a fault into its next commit at the point armed.
+/// Holds a store, and injects a fault into its next commit or pull's keep at the point armed.
 #[derive(Debug)]
 pub struct Faults<S> {
     /// The store every call reaches.
     store: S,
-    /// The point armed for the next commit, or none.
+    /// The point armed for the next commit or pull's keep, or none.
     armed: Mutex<Option<Point>>,
 }
 
@@ -57,7 +58,7 @@ impl<S> Faults<S> {
         }
     }
 
-    /// Arms a point for the next commit alone, in place of one armed before.
+    /// Arms a point for the next commit or pull's keep alone, in place of one armed before.
     pub fn arm(&self, point: Point) {
         *self.armed.lock().unwrap_or_else(PoisonError::into_inner) = Some(point);
     }
@@ -120,6 +121,14 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
     }
     // jscpd:ignore-end
 
+    fn turns(
+        &self,
+        space: &Space,
+        by: TurnBy,
+    ) -> impl Future<Output = Result<Turns, Error>> + Send {
+        self.store.turns(space, by)
+    }
+
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.store.time()
     }
@@ -141,7 +150,7 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
     }
 }
 
-impl<S: Beside> Beside for Faults<S> {
+impl<S: Beside + Sync> Beside for Faults<S> {
     fn keep(
         &self,
         space: &Space,
@@ -151,6 +160,27 @@ impl<S: Beside> Beside for Faults<S> {
         decided: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         self.store.keep(space, signal, about, kept, decided)
+    }
+
+    fn pull(
+        &self,
+        space: &Space,
+        turn: Turn,
+        read: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+        let armed = self.take();
+        async move {
+            match armed {
+                Some(Point::BeforeTheCommit) => Err(Error::Unavailable),
+                Some(Point::BeforeTheAnswer) => {
+                    // As a commit's: the turn may be kept, and the puller is told only that it
+                    // may or may not have been.
+                    let _lost = self.store.pull(space, turn, read).await;
+                    Err(Error::Unavailable)
+                }
+                None => self.store.pull(space, turn, read).await,
+            }
+        }
     }
 
     fn signal(

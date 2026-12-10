@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the embedded store keeps beside the ledger, which takes no revision: a signal's last
-//! value, a refusal's count and the last time the plane could admit anything (§1.3; §9, clause
-//! 7).
+//! value, a pull's turn, which `turns` keeps, a refusal's count and the last time the plane could
+//! admit anything (§1.3; §9, clause 7).
 //!
 //! A keep is one `BEGIN IMMEDIATE` transaction: the value takes the place of the one before
 //! whatever its time, and, where it states a due time, the fact it names has its due time moved to
-//! it as `courier::MOVES` allows. Each other call is one statement, in a transaction of its own: a
+//! it as `courier::MOVES` allows. A pull's keep is `turns`' own transaction. Each other call is one
+//! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
 //! that writers at once lose none and count none twice. Each number named is held below 2^63
 //! before any statement.
@@ -14,12 +15,12 @@ use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
-use store::{Beside, Error, Kept};
+use store::{Beside, Error, Kept, Pulled, Turn};
 
 use crate::courier::MOVES;
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
-use crate::{Clock, Embedded};
+use crate::{Clock, Embedded, turns};
 
 #[expect(
     clippy::unused_async_trait_impl,
@@ -67,6 +68,10 @@ impl<C: Clock> Beside for Embedded<C> {
                 .map_err(fault)?;
         }
         keeping.commit().map_err(fault)
+    }
+
+    async fn pull(&self, space: &Space, turn: Turn, read: Option<&[u8]>) -> Result<Pulled, Error> {
+        turns::pull(&mut self.connection(), space, &turn, read)
     }
 
     async fn signal(

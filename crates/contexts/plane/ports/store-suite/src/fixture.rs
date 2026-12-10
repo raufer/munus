@@ -136,6 +136,7 @@ pub(crate) fn step(
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
     }
 }
 

@@ -69,6 +69,14 @@ const fn drained(kind: Kind) -> Option<&'static str> {
             "SELECT space, fact, measure, grouped, once, since FROM counted
              ORDER BY space, fact, measure, grouped, once"
         }
+        Kind::Turn => {
+            "SELECT space, registration, incarnation, name, open, written FROM turn
+             ORDER BY space, registration, incarnation, name"
+        }
+        Kind::Fetched => {
+            "SELECT space, registration, incarnation, name, task, revision FROM turn_fetched
+             ORDER BY space, registration, incarnation, name, place"
+        }
         Kind::Lacks => return None,
     })
 }
@@ -118,8 +126,20 @@ const fn filled(kind: Kind) -> Option<&'static str> {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         }
         Kind::Begun => "INSERT INTO begun (space, region, fact) VALUES (?1, ?2, ?3)",
+        Kind::Turn => {
+            "INSERT INTO turn (space, registration, incarnation, name, open, written)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+        }
+        Kind::Fetched => FETCHED,
     })
 }
+
+/// Writes a task a turn fetched, at the next place of the turn's list: an export holds each
+/// turn's tasks in their order.
+const FETCHED: &str = "INSERT INTO turn_fetched
+         (space, registration, incarnation, name, task, revision, place)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, count(*) FROM turn_fetched
+     WHERE space = ?1 AND registration = ?2 AND incarnation = ?3 AND name = ?4";
 
 /// Writes a count of refusals, keeping the larger where the store already counts it: a refusal's
 /// count never goes back, as the plane's counts of ids do not (§9, clause 3).
@@ -249,7 +269,9 @@ fn covered(record: &Record) -> Result<(String, String, Cover), Error> {
         | Kind::Worked
         | Kind::Begun
         | Kind::Lacks
-        | Kind::Counted => return Err(Error::Unreadable),
+        | Kind::Counted
+        | Kind::Turn
+        | Kind::Fetched => return Err(Error::Unreadable),
     };
     Ok((space, fact, cover))
 }

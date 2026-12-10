@@ -25,8 +25,8 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 
 | Group | Trait | Calls |
 |---|---|---|
-| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `served`, what a seat's head was served; `begun`, how many facts were ever keyed at a region; `worked`, the last work under a hold; `counted`, one group of a measure over live facts; `time`, the store's time; `commit`, the one conditional commit |
-| what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
+| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `served`, what a seat's head was served; `begun`, how many facts were ever keyed at a region; `worked`, the last work under a hold; `counted`, one group of a measure over live facts; `turns`, the turns by one of their three keys; `time`, the store's time; `commit`, the one conditional commit |
+| what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `pull`, a pull's turn kept over the turn it read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
 | the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
 | the operator | `Operator` | `backup`, `restore`, `export`, `import` |
@@ -40,6 +40,8 @@ No call holds a transaction open after it returns. A store also says, through `S
 `counted` gives how many ids count in one group of a measure over live facts (§1.4): each fact's last step states each group it counts in, the id it counts once there, and since when; a read counts each id once, leaves out what one fact counts where it is told to, and, where it is given a window, counts only what began to count where the window holds it, read at the time read, as the reference model holds it (`kernel::ledger::measure::within`), what began after that time included. Which facts count, in what and since when, the store is told and never decides, and it ends nothing by itself: what a fact counted stands until the fact's next step. The store on Postgres does not build it, and refuses as `not_built` a step whose fact counts in a group, and an import that holds a count.
 
 A read by overlap of regions answers each fact one of whose regions overlaps the region asked, one seat, the seats under a prefix by whole segments, the numbered points of a type in an interval, or every seat of a role, as the kernel's `seats::region::overlaps` says; an interval that holds no seat overlaps nothing.
+
+`turns` gives the turns a step or a pull kept (§4.6), each with what it is found by: by its own key, the registration that pulled it, that registration's incarnation and its name; by a task it fetched, the turns that fetched it, by the revision each pull saw and then by their keys; or by a registration, its turns open as they were last kept. It says the era and the space's head it was read at. A step keeps each turn it carries in place of the one before under its key. `pull` keeps a pull's turn in the same way, taking no revision, only where the turn under its key is still the one its decider read, or there is none where it read none, and says whether it kept it: a pull decided on a turn that a step or another pull has moved since writes nothing. A turn is what the plane keeps of a pull, and no signal's value is kept beside it. The store on Postgres builds neither, and refuses as `not_built` a step that carries a turn and an import that holds one.
 
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
@@ -60,6 +62,7 @@ What takes no revision crosses the operator's calls so:
 | | a backup and a restore | an export and an import |
 |---|---|---|
 | a signal's last value | put back as the backup holds it | taken as the export holds it |
+| a turn, with the tasks it fetched | put back as the backup holds it | taken as the export holds it |
 | the last time the plane could admit | put back as the backup holds it | taken as the export holds it |
 | a follower's saved cursor | put back as the backup holds it | taken as the export holds it |
 | a count of refusals | never goes back: the larger of the store's and the backup's | never goes back: the larger of the store's and the export's |
@@ -74,11 +77,11 @@ A copy taken beside a writer is at one revision on every store, but the storage 
 
 A backup is the store's own, and comes back only into a store of the same kind. On the embedded store it is a database file of SQLite with the store's schema. A restore refuses as unreadable bytes that are not SQLite's, whose length is not the one their header states, that fail SQLite's own check, whose schema's version is another than the store's, or whose schema is not the store's own. A byte changed inside a value is not found by these checks; the hash chain over the entries finds it there. On Postgres it is an export's records under the opening `munus postgres backup` and a line feed, at format 1, read in one snapshot, so that only the port's restore begins an era, and a restore refuses any other bytes as unreadable; it turns the entries' trigger off inside its own transaction, which only the role that owns the store's tables may do, and with any other role it answers that the store is unavailable.
 
-An export is one format for every store, number 3, which may change until the first release:
+An export is one format for every store, number 4, which may change until the first release:
 
 - it opens with `munus export` and a line feed, then the format's number;
 - a number is 8 bytes, big-endian, below 2^63; an amount is 8 bytes of a signed integer; a text or bytes is its length as a number, then its bytes; a number that may be none is a byte 0, or a byte 1 and the number;
-- then its records, each a byte for its kind and its fields, the kinds in this order, from 1: the store's time; each space's head; each entry with its content; each fact with its last step's revision and its due time; each party a fact names; each seat, prefix, interval and every seat of a role a fact covers, a kind each; each amount a step appended; each seat's head; each signal's last value; each count of refusals; each last time the plane could admit; each follower's saved cursor; each item served to a seat's head, at its place on the head; each last work under a hold; each fact ever keyed at a region, by the region's exact kept form; each kind of record the store does not keep; what each fact counts in;
+- then its records, each a byte for its kind and its fields, the kinds in this order, from 1: the store's time; each space's head; each entry with its content; each fact with its last step's revision and its due time; each party a fact names; each seat, prefix, interval and every seat of a role a fact covers, a kind each; each amount a step appended; each seat's head; each signal's last value; each count of refusals; each last time the plane could admit; each follower's saved cursor; each item served to a seat's head, at its place on the head; each last work under a hold; each fact ever keyed at a region, by the region's exact kept form; each kind of record the store does not keep; what each fact counts in; each turn, with 1 where it is open as written; each task a turn fetched, in the turn's order;
 - a key is kept in the form the embedded store writes it;
 - it ends with a byte 255, the count of records before it, and the 64-bit FNV-1a hash of every byte before the hash.
 
@@ -112,9 +115,10 @@ A step carries:
 - each fact it made or moved, with the keys it is found by and what it counts in;
 - what it adds to each measure, in the order a read sums it;
 - what it serves to each seat's head, in order;
-- the work under a hold it is, where it is one, which changes no fact.
+- the work under a hold it is, where it is one, which changes no fact;
+- each turn it opens, moves or ends, which is no fact.
 
-A step that lands keeps each item it serves after those served before to the same seat's head; keeps its work in place of the last under that hold, which, where the space holds the hold as a fact, makes the hold's due time the work's, removing it where the work states none, and counts as the hold's last move, after the step's own facts are written; and counts each fact of it once at each region it is keyed at that it was never keyed at before.
+A step that lands keeps each item it serves after those served before to the same seat's head; keeps its work in place of the last under that hold, which, where the space holds the hold as a fact, makes the hold's due time the work's, removing it where the work states none, and counts as the hold's last move, after the step's own facts are written; counts each fact of it once at each region it is keyed at that it was never keyed at before; and keeps each turn in place of the one before under its key.
 
 A generation, a revision, a time, an era, and the first and last point of an interval of seats are below 2^63. A call that names a greater one is refused whole under `too_large` and does nothing; it is not unavailable, and a retry is refused again. A commit checks this before anything else, so a step that is too large and of a stale era, or on a moved head, is refused as `too_large`.
 

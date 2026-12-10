@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a store keeps beside the ledger, which takes no revision and is not in the hash chain
-//! (§9, clause 7): a signal's last value (§1.3), a count of refusals, and the last time the
-//! plane could admit anything for a space (§5).
+//! (§9, clause 7): a signal's last value (§1.3), a pull's turn (§4.6), a count of refusals, and
+//! the last time the plane could admit anything for a space (§5).
 //!
 //! A signal's value carries the next time the kernel decided its thing falls due, so that a
 //! heartbeat moves its registration's due time without a call of its own. It only moves a due
@@ -13,7 +13,7 @@ use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 
-use crate::Error;
+use crate::{Error, Turn};
 
 /// Names what a store keeps beside the ledger, which takes no revision.
 pub trait Beside {
@@ -42,6 +42,29 @@ pub trait Beside {
         kept: Kept,
         decided: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    /// Keeps a pull's turn at its new value, in place of the one before under its key, only where
+    /// the turn under that key is still the one `read` holds the bytes of, or there is none where
+    /// `read` is none: a pull takes no revision, so what it rests on is the turn it read, which a
+    /// step, an `attend`'s among them, or another pull may have moved since (§1.3, §4.6). The turn
+    /// is the pull's value, and no signal's value is kept beside it. It says whether the turn was
+    /// kept; one moved since is not written.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when the turn's incarnation or a revision it fetched at is not below
+    /// 2^63; [`Error::Unavailable`] when the store does not answer, in which case the turn may or
+    /// may not have been kept; [`Error::NotBuilt`] when the store has not built the call, which is
+    /// what a store answers that does not build it.
+    fn pull(
+        &self,
+        space: &Space,
+        turn: Turn,
+        read: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+        let _ = (space, turn, read);
+        std::future::ready(Err(Error::NotBuilt))
+    }
 
     /// Returns a signal's last value, for what it names, or none where none was kept.
     ///
@@ -106,4 +129,13 @@ pub struct Kept {
     /// When what it names next falls due, as the kernel decided, or none: the whole next due
     /// time decided there, which moves the fact's own as [`Beside::keep`] says.
     pub due: Option<Time>,
+}
+
+/// Says what a pull's keep of its turn did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pulled {
+    /// The turn was kept.
+    Kept,
+    /// The turn under its key was not the one read: nothing was written.
+    Moved,
 }

@@ -90,6 +90,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             measures: Vec::new(),
             heads: Vec::new(),
             worked: None,
+            turns: Vec::new(),
         })
     }
 

@@ -11,8 +11,8 @@
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
 //! the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
 //! step adds to each measure, what it serves to each seat's head, the work under a hold it is,
-//! which moves the hold's due time, the regions its facts are first keyed at, and last the space's
-//! head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
+//! which moves the hold's due time, the regions its facts are first keyed at, its turns (`turns`),
+//! and last the space's head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
 //! step's form but the id recorded are the port's `kept::form`, which every store shares.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
@@ -29,6 +29,7 @@ use store::{Commit, Era, Error, Moved, Recorded, Step};
 use crate::cover::{Cover, Covering};
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
+use crate::turns;
 
 /// The rows of each region of each fact of a step, in the order of the facts.
 type Regions = Vec<Vec<Cover>>;
@@ -157,8 +158,8 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
 }
 
 /// Writes what a step holds but the head: its entries and their content, its facts with their
-/// rows, what it adds to each measure, what it serves, the work it is and the regions its facts
-/// are first keyed at.
+/// rows, what it adds to each measure, what it serves, the work it is, the regions its facts are
+/// first keyed at, and its turns.
 fn write(
     commit: &Transaction<'_>,
     step: &Step,
@@ -198,7 +199,8 @@ fn write(
     counted(commit, step)?;
     served(commit, step)?;
     worked(commit, step, revision)?;
-    begun(commit, step)
+    begun(commit, step)?;
+    turns::write(commit, &step.space, &step.turns)
 }
 
 /// Writes what each fact of the step counts in, in place of what it counted in before.
