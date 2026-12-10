@@ -105,6 +105,14 @@ pub(crate) async fn found<L: Ledger>(
     Ok(read)
 }
 
+/// Holds that the fact `h` of a space, written `h`, falls due by `by` and not by the time before
+/// it, as the read by due time finds it.
+pub(crate) async fn due_by<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> {
+    found(store, s, By::Due(Time(by)), &[("h", b"h")]).await?;
+    found(store, s, By::Due(Time(by - 1)), &[]).await?;
+    Ok(())
+}
+
 /// Holds that a read finds exactly these rows, at the head given.
 pub(crate) async fn found_at<L: Ledger>(
     store: &L,

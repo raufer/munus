@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The wrapper that injects faults: a fault at each of its two points, armed for one commit or
-//! pull's keep, and every other call passed through to the store it holds.
+//! keep, and every other call passed through to the store it holds.
 
 use std::sync::PoisonError;
 
@@ -361,6 +361,49 @@ fn a_point_armed_faults_the_keep_of_a_pull_s_turn_as_it_faults_a_commit() {
         (Err(Error::Unavailable), Err(Error::NotBuilt))
     );
     assert_eq!(asked(&calls), ["commit", "pull", "pull"]);
+}
+
+/// A point armed faults the keep of a signal's last value as it faults a commit, a keep over the
+/// value read as a plain keep, and the next of the calls alone.
+///
+/// Scenario: a store that has built nothing, behind the wrapper: with the point before the call
+/// armed, asked to keep a heartbeat's last value and then to commit; then with the point before
+/// the answer armed, asked to keep a heartbeat's last value over none twice (§1.3).
+///
+/// Expected behavior:
+/// - the first keep answers `Unavailable` and the store never sees it, and the commit after it
+///   reaches the store, which answers its `NotBuilt`;
+/// - the keep over none after the point before the answer reaches the store and answers
+///   `Unavailable` in place of its `NotBuilt`, and the next reaches it and answers its `NotBuilt`;
+/// - the store was asked to commit once and to keep over a value read twice, in that order.
+#[test]
+fn a_point_armed_faults_the_keep_of_a_signal_s_value_as_it_faults_a_commit() {
+    let (faults, calls) = wrapped(&[]);
+    let about = Id("h1".to_owned());
+    let kept = || Kept {
+        at: Time(5),
+        value: b"5".to_vec(),
+        due: Some(Time(95)),
+    };
+    let over =
+        || ready(faults.keep_over(&space(), (Signal::Heartbeat, &about), kept(), empty(), None));
+
+    faults.arm(Point::BeforeTheCommit);
+    let before = ready(faults.keep(&space(), Signal::Heartbeat, &about, kept(), empty()));
+    let committed = ready(faults.commit(step()));
+    faults.arm(Point::BeforeTheAnswer);
+    let lost = over();
+    let after = over();
+
+    assert_eq!(
+        (before, committed),
+        (Err(Error::Unavailable), Err(Error::NotBuilt))
+    );
+    assert_eq!(
+        (lost, after),
+        (Err(Error::Unavailable), Err(Error::NotBuilt))
+    );
+    assert_eq!(asked(&calls), ["commit", "keep_over", "keep_over"]);
 }
 
 /// The wrapper passes the read of the turns through to its store, though the port gives that call

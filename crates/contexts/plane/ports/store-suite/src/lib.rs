@@ -34,9 +34,9 @@
 //! breaks its clause after [`Factory::patience`] looks; a call of the store that never returns
 //! hangs the clause that makes it, so a store's tests run the suite under a limit of time.
 //!
-//! [`Faults`] wraps a store and injects a fault at one of two points of its next commit or pull's
-//! keep, a [`Point`]: before it, or after it and before its answer. Every other call passes
-//! through.
+//! [`Faults`] wraps a store and injects a fault at one of two points of its next commit or keep, a
+//! pull's turn or a signal's last value, a [`Point`]: before it, or after it and before its
+//! answer. Every other call passes through.
 //! [`kills`] holds durability through a child process that each store's tests start and end,
 //! by [`kills::Ends`].
 //!

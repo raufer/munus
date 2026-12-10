@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's pass through the machine (§8.2): what the kernel's `React` records of what has
-//! fallen due, committed as one step; nothing, where nothing has; nothing, where it stops; a pass
-//! whose head moved before its commit, decided again; and a hold whose role an amendment changed,
-//! due by the role as amended.
+//! fallen due, committed as one step; nothing, where nothing has; the ends of holds before the
+//! ends of tasks; a pass whose head moved before its commit, decided again; and a hold whose role
+//! an amendment changed, due by the role as amended.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,31 +96,45 @@ fn a_pass_with_nothing_due_is_quiet_and_writes_nothing() {
     assert_eq!(world.ledger(), before);
 }
 
-/// A pass whose hold's end has come stops as not built, and writes nothing: the machine does not
-/// answer which tasks a hold's end returns.
+/// Each entry's id and what it applied, for the plane's entries of a pass.
+fn applied(due: &[kernel::shape::ledger::Entry]) -> Vec<(String, Outcome)> {
+    (due.iter())
+        .map(|entry| (entry.id.0.clone(), entry.outcome))
+        .collect()
+}
+
+/// A pass ends the holds whose term has come before the task whose deadline has, as one step, each
+/// at its own due time.
 ///
 /// Scenario: the owner declared `agent` with a term of 3; bo and ana each took a seat, and ana
 /// sent bo `status?` with a deadline of 5, all at 0; the courier passes at 6, when both holds and
-/// the task have fallen due (§3.2; §8.2, steps 1 and 4).
+/// the task have fallen due; no task was in hand under either hold (§3.2; §8.2, steps 1 and 4).
 ///
 /// Expected behavior:
-/// - the pass stops as not built, naming `Sourced` once for each hold, and the ledger reads as
-///   before it.
+/// - the pass lands, and the ledger holds what it was and then the pass's three entries: the
+///   plane's `end` of bo's hold and of ana's, each due at 3, in the order of their takes, and then
+///   of `task-1`, due at 5.
 #[test]
-fn a_pass_whose_hold_has_ended_stops_as_not_built_and_writes_nothing() {
+fn a_pass_ends_the_holds_whose_term_has_come_before_the_task_whose_deadline_has() {
     let world = sent("termed", declare_for(Some(3)));
     let before = world.ledger();
     world.at(6);
 
     let came = world.react();
 
+    let Ok(Pass::Landed { reacted, .. }) = came else {
+        panic!("not landed: {came:?}");
+    };
+    assert_eq!(world.ledger(), [before, reacted.due.clone()].concat());
+    let at = |due| Outcome::Applied { due: Time(due) };
     assert_eq!(
-        came,
-        Err(Failed::NotBuilt(
-            "the machine answers no question `Sourced`, `Sourced`".to_owned()
-        ))
+        applied(&reacted.due),
+        [
+            ("end:hold-1:1".to_owned(), at(3)),
+            ("end:hold-2:1".to_owned(), at(3)),
+            ("end:task-1/expired:1:1".to_owned(), at(5)),
+        ]
     );
-    assert_eq!(world.ledger(), before);
 }
 
 /// The owner's declaration of the role `agent`, each hold of which lapses after `silence` seconds
@@ -145,9 +159,9 @@ fn leased(silence: u64) -> Stated {
 ///
 /// Expected behavior:
 /// - the amendment lands;
-/// - the pass meets the registration's end, which the machine does not commit, and stops as not
-///   built, naming `Sourced`, where a pass that read the old due time would be quiet;
-/// - the ledger reads as before the pass.
+/// - the pass lands the registration's end, the plane's one entry, due at 5 by the amended lease,
+///   where a pass that read the old due time would be quiet;
+/// - the ledger reads as before the pass, and then that entry.
 #[test]
 fn a_hold_whose_role_s_lease_an_amendment_shortened_falls_due_by_the_amended_lease() {
     let mut world = World::new("amended", lines());
@@ -168,13 +182,14 @@ fn a_hold_whose_role_s_lease_an_amendment_shortened_falls_due_by_the_amended_lea
         matches!(amended, Ok(Admission::Landed { .. })),
         "{amended:?}"
     );
+    let Ok(Pass::Landed { reacted, .. }) = came else {
+        panic!("not landed: {came:?}");
+    };
     assert_eq!(
-        came,
-        Err(Failed::NotBuilt(
-            "the machine answers no question `Sourced`".to_owned()
-        ))
+        applied(&reacted.due),
+        [("end:hold-1:1".to_owned(), Outcome::Applied { due: Time(5) })]
     );
-    assert_eq!(world.ledger(), before);
+    assert_eq!(world.ledger(), [before, reacted.due].concat());
 }
 
 /// A pass whose head an act moved between its reads and its commit decides again at the head the

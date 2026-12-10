@@ -4,8 +4,10 @@
 //! admit anything (§1.3; §9, clause 7).
 //!
 //! A keep is one `BEGIN IMMEDIATE` transaction: the value takes the place of the one before
-//! whatever its time, or, kept over a value read, only where that value still stands, and, where it states a due time, the fact it names has its due time moved to
-//! it as `courier::MOVES` allows. A pull's keep is `turns`' own transaction. Each other call is one
+//! whatever its time, or, kept over a value read, only where that value still stands and, where it
+//! states a due time, the fact it names has not moved since it was decided (`courier::MOVED`); and,
+//! where it states a due time, the fact it names has its due time moved to it as `courier::MOVES`
+//! allows. A pull's keep is `turns`' own transaction. Each other call is one
 //! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
 //! that writers at once lose none and count none twice. Each number named is held below 2^63
@@ -17,7 +19,7 @@ use kernel::shape::parties::Author;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use store::{Beside, Error, Keep, Kept, Turn};
 
-use crate::courier::MOVES;
+use crate::courier::{MOVED, MOVES};
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
 use crate::{Clock, Embedded, turns};
@@ -150,7 +152,8 @@ enum Over<'a> {
 
 /// Keeps a signal's last value in one `BEGIN IMMEDIATE` transaction, in place of the one before,
 /// and moves the due time of what it names as `courier::MOVES` allows; over a value read, only
-/// where that value still stands.
+/// where that value still stands and, where the value states a due time, the fact it names has not
+/// moved since it was decided.
 fn kept_over(
     connection: &mut Connection,
     (space, signal, about): (&Space, Signal, &Id),
@@ -175,6 +178,18 @@ fn kept_over(
             .map_err(fault)?;
         if standing.as_deref() != read {
             return Ok(Keep::Moved);
+        }
+        if due.is_some() {
+            let moved: i64 = keeping
+                .query_row(
+                    MOVED,
+                    params![keys::space(space), about.0, generation, revision],
+                    |row| row.get(0),
+                )
+                .map_err(fault)?;
+            if moved > 0 {
+                return Ok(Keep::Moved);
+            }
         }
     }
     keeping

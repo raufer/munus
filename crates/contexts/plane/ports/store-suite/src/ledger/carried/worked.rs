@@ -5,7 +5,7 @@ use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use store::{Beside, By, Era, Kept, Keys, Ledger, Step, Work};
 
 use super::{Clause, work, worked_at};
-use crate::calls::{commit, found, opened};
+use crate::calls::{commit, due_by, found, opened};
 use crate::factory::answered;
 use crate::fixture::{EMPTY, at, author, entry, fact, space, step};
 use crate::{Broken, Factory, Ran, judge};
@@ -43,14 +43,6 @@ async fn beat<B: Beside>(store: &B, s: &Space, decided: Bookmark, due: u64) -> R
             .keep(s, Signal::Heartbeat, &Id("h".to_owned()), kept, decided)
             .await,
     )
-}
-
-/// Holds that the hold `h` falls due by `by` and not by the time before it, as the read by due
-/// time finds it; `what` says when.
-async fn due_at<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> {
-    found(store, s, By::Due(Time(by)), &[("h", b"h")]).await?;
-    found(store, s, By::Due(Time(by - 1)), &[]).await?;
-    Ok(())
 }
 
 /// Holds that the last work under a hold of a space reads as given.
@@ -110,11 +102,11 @@ where
                 at: time.map(Time),
             };
             work_is(&store, (&a, "h"), &read(at(1, 2), Some(5))).await?;
-            due_at(&store, &a, 50).await?;
+            due_by(&store, &a, 50).await?;
             beat(&store, &a, at(1, 1), 300).await?;
-            due_at(&store, &a, 50).await?;
+            due_by(&store, &a, 50).await?;
             beat(&store, &a, at(1, 2), 30).await?;
-            due_at(&store, &a, 30).await?;
+            due_by(&store, &a, 30).await?;
 
             let third = working(&a, era, at(1, 2), "three", Some(work("h", 7, None)));
             judge::landed(&commit(&store, third).await, at(1, 3))?;
@@ -132,14 +124,14 @@ where
             let mut both = working(&a, era, at(1, 4), "both", Some(work("h", 8, Some(60))));
             both.facts = vec![fact("h", b"h", keyed(Some(200)))];
             judge::landed(&commit(&store, both).await, at(1, 5))?;
-            due_at(&store, &a, 60).await?;
+            due_by(&store, &a, 60).await?;
 
             let b = space("b");
             let beside = working(&b, era, EMPTY, "b", Some(work("h", 13, None)));
             judge::landed(&commit(&store, beside).await, at(1, 1))?;
             work_is(&store, (&a, "h"), &read(at(1, 5), Some(8))).await?;
             work_is(&store, (&a, "never"), &read(at(1, 5), None)).await?;
-            due_at(&store, &a, 60).await?;
+            due_by(&store, &a, 60).await?;
             work_is(&store, (&b, "h"), &read(at(1, 1), Some(13))).await?;
             Ok(Ran::Held)
         }
