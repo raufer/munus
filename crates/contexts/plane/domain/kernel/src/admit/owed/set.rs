@@ -21,12 +21,13 @@ use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
 
-/// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
-/// an addition to an ask or an answer of one: its author's, as `owner::sender_reads` names them; the
-/// set, what waits on it and the revision; and once the set is known to hold copies, the copies of
-/// its root.
+/// Names every read an act made as a seat that names the set `id` needs once its id is looked up, a
+/// cancel of it, an addition to an ask or an answer of one: the chain at the seat it is made as, its
+/// role and what falls due on its registration; the set, what waits on it and the revision; and
+/// once the set is known to hold copies, the copies of its root, else what sight of the ask rests
+/// on. One made as no seat is `owner::reads`'s.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    super::owner::sender_reads(made, principal, round);
+    due::chained(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
@@ -128,7 +129,7 @@ pub fn named<'a, 'r: 'a>(
 /// open ended `canceled` at the close by the plane after it, its ending served to the set's tally,
 /// and the set's `ending` served to its sender.
 ///
-/// One made as no seat never comes here: `Admit` sends it to `owner::cancel`, the scope's owner's
+/// One made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's
 /// rule.
 ///
 /// # Errors

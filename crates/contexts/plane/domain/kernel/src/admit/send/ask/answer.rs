@@ -42,6 +42,9 @@ pub fn reads(made: &Made, answer: &Answer, principal: &Principal, round: &mut Ro
 /// the member seat, naming the set, its principal's latest answer, and the set's close where it
 /// meets the line.
 ///
+/// One made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's
+/// rule.
+///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
