@@ -29,7 +29,7 @@ use kernel::shape::task;
 use kernel::shape::turn::Item;
 use kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
 use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
-use store::{Advance, Anchor, MemoryAnchor};
+use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::{Faults, Point};
 
@@ -43,12 +43,58 @@ impl Clock for Hands {
     }
 }
 
-/// The space the driver opened: the machine, the place that keeps its store, and the clock.
+/// The anchor in memory that every machine the driver starts shares, so that one started again
+/// finds the counts of made ids and the generations the last one left.
+#[derive(Clone, Debug, Default)]
+struct Shared(Arc<MemoryAnchor>);
+
+impl Anchor for Shared {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        self.0.read()
+    }
+
+    fn advance(
+        &self,
+        to: Advance,
+    ) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        self.0.advance(to)
+    }
+
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        self.0.record(checkpoint)
+    }
+}
+
+/// The space the driver opened: the machine, the place that keeps its store, the anchor, and the
+/// clock.
 struct Opened {
-    machine: Machine<Faults<Embedded<Hands>>, MemoryAnchor>,
-    /// The store in memory, kept while the machine's handle on it stands.
-    _place: Memory<Hands>,
+    machine: Machine<Faults<Embedded<Hands>>, Shared>,
+    /// The store in memory, kept while a machine's handle on it stands, and across a restart.
+    place: Memory<Hands>,
+    anchor: Shared,
     hands: Hands,
+}
+
+impl Opened {
+    /// A machine over a new handle on the store, behind a wrapper with no fault armed, sharing
+    /// the anchor.
+    fn machine(
+        place: &Memory<Hands>,
+        anchor: &Shared,
+    ) -> Result<Machine<Faults<Embedded<Hands>>, Shared>, String> {
+        let store = place
+            .open()
+            .map_err(|error| format!("the store: {error:?}"))?;
+        let setting = Setting {
+            space: space(),
+            owner: principal(OWNER),
+            standing: lines(),
+        };
+        Ok(Machine::new(Faults::new(store), anchor.clone(), setting))
+    }
 }
 
 /// The kit's driver in process.
@@ -102,7 +148,7 @@ impl InProcess {
     }
 
     /// Reads `thing` as `agent`, at its own seat, through the machine.
-    fn read(&self, agent: &Agent, thing: Thing) -> Result<Seen, Answer<Vec<Ending>>> {
+    fn read<T>(&self, agent: &Agent, thing: Thing) -> Result<Seen, Answer<T>> {
         let opened = self.opened()?;
         let read = Read {
             reader: Reader {
@@ -129,7 +175,7 @@ impl Driver for InProcess {
             Ok(place) => place,
             Err(error) => return Answer::Failed(format!("the store: {error:?}")),
         };
-        let anchor = MemoryAnchor::default();
+        let anchor = Shared::default();
         let first = Advance {
             generations: vec![(space(), Generation(1))],
             ..Advance::default()
@@ -137,18 +183,14 @@ impl Driver for InProcess {
         if let Err(error) = answered(anchor.advance(first)) {
             return Answer::Failed(format!("the anchor: {error:?}"));
         }
-        let store = match place.open() {
-            Ok(store) => Faults::new(store),
-            Err(error) => return Answer::Failed(format!("the store: {error:?}")),
-        };
-        let setting = Setting {
-            space: space(),
-            owner: principal(OWNER),
-            standing: lines(),
+        let machine = match Opened::machine(&place, &anchor) {
+            Ok(machine) => machine,
+            Err(what) => return Answer::Failed(what),
         };
         self.opened = Some(Opened {
-            machine: Machine::new(store, anchor, setting),
-            _place: place,
+            machine,
+            place,
+            anchor,
             hands,
         });
         let id = self.next();
@@ -245,6 +287,36 @@ impl Driver for InProcess {
             }) => Answer::Done(vec![ending(closed.ending); served]),
             Ok(seen) => Answer::Failed(format!("a task served as ended read as {seen:?}")),
             Err(answer) => answer,
+        }
+    }
+
+    fn waiting(&mut self, agent: &Agent) -> Answer<usize> {
+        match self.read(agent, Thing::Seat(seat(&agent.0))) {
+            Ok(Seen::Seat {
+                unattended, gated, ..
+            }) => usize::try_from(unattended.saturating_add(gated)).map_or_else(
+                |_| {
+                    Answer::Failed(format!(
+                        "a seat read as {unattended} unattended and {gated} gated"
+                    ))
+                },
+                Answer::Done,
+            ),
+            Ok(seen) => Answer::Failed(format!("a seat read as {seen:?}")),
+            Err(answer) => answer,
+        }
+    }
+
+    fn restart(&mut self) -> Answer<()> {
+        let Some(opened) = self.opened.as_mut() else {
+            return Answer::Failed("the driver has opened no space".to_owned());
+        };
+        match Opened::machine(&opened.place, &opened.anchor) {
+            Ok(machine) => {
+                opened.machine = machine;
+                Answer::Done(())
+            }
+            Err(what) => Answer::Failed(what),
         }
     }
 

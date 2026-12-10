@@ -87,6 +87,7 @@ fn in_process(test: &str) -> Vec<scoreboard::Run> {
 fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     let came: Vec<(&str, Under, Came)> = in_process("holds")
         .into_iter()
+        .filter(|run| run.journey.word == "expiry-to-an-absent-sender")
         .map(|run| (run.journey.word, run.under, run.came))
         .collect();
 
@@ -98,6 +99,79 @@ fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
             Under::Fault(kit::Fault::FailTheNextCommit),
         ]
         .map(|under| ("expiry-to-an-absent-sender", under, Came::Held))
+    );
+}
+
+/// What each run of the journey named `word` came to in process, under each thing it runs
+/// under, through a fresh driver whose store is named for `test`.
+fn came(test: &str, word: &str) -> Vec<(Under, Came)> {
+    let journey = kit::journey::JOURNEYS
+        .iter()
+        .find(|journey| journey.word == word)
+        .unwrap();
+    journey
+        .under
+        .iter()
+        .map(|under| {
+            let name = format!("{test}-{word}-{}", under.word());
+            (*under, (journey.run)(&mut InProcess::named(&name), *under))
+        })
+        .collect()
+}
+
+/// The two journeys of a retry under an id hold in process: through the same machine, and
+/// through a second machine over the same store.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` sends `bo` a message
+/// under the id `ana-1` and sends it again under that id, twice. Through the same machine the
+/// run is made with no fault, with the send's answer lost after its write landed, and with that
+/// write failed before it landed; it then sends the id with other content, and a new message
+/// under `ana-2`. Through a second machine, started over the same store and anchor after the
+/// send's answer was lost or its write failed, the run is made under each fault, and ends with
+/// the new message under `ana-2`.
+///
+/// Expected behavior:
+/// - each run holds: each retry is answered with one task, the same each time, where the send
+///   named it, the same; one task waits at `bo`; through the same machine, the id with other
+///   content is refused `id_conflict`; and after the new message, two wait.
+#[test]
+fn the_retry_journeys_hold_in_process_through_one_machine_and_through_a_second() {
+    let lost = came("retry", "retry-after-a-lost-answer");
+    let restarted = came("retry", "retry-after-a-restart");
+
+    assert_eq!(
+        lost,
+        [
+            Under::Nothing,
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| (under, Came::Held))
+    );
+    assert_eq!(
+        restarted,
+        [
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| (under, Came::Held))
+    );
+}
+
+/// The echo loop is cut off in process by the limit for a pair, which each side's refusal names.
+///
+/// Scenario: through the machine over the embedded store in memory, at the default lines,
+/// `ana` and `bo` each send the other a new message in turn, a minute apart, and go on past
+/// the twentieth.
+///
+/// Expected behavior:
+/// - the run holds: the first twenty messages land, and the twenty-first, `ana`'s, and the
+///   twenty-second, `bo`'s, are each refused by `limit for a pair`.
+#[test]
+fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
+    assert_eq!(
+        came("echo", "an-echo-loop-cut-off"),
+        [(Under::Nothing, Came::Held)]
     );
 }
 

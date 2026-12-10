@@ -3,9 +3,11 @@
 //! through a driver, under nothing or under each fault it is written for, and mapped to the
 //! invariants it holds. [`JOURNEYS`] lists every journey written.
 
+mod echo;
 mod expiry;
+mod retry;
 
-use crate::driver::{Answer, Driver, Fault};
+use crate::driver::{Answer, Driver, Fault, Refusal};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -66,7 +68,12 @@ pub enum Came {
 }
 
 /// Every journey written, in the kit's order.
-pub const JOURNEYS: &[Journey] = &[expiry::JOURNEY];
+pub const JOURNEYS: &[Journey] = &[
+    expiry::JOURNEY,
+    retry::AFTER_A_LOST_ANSWER,
+    retry::AFTER_A_RESTART,
+    echo::JOURNEY,
+];
 
 /// Returns what a call that must be done gave; else what the run came to at `step`: not built
 /// where the driver cannot make it, and broke where the implementation did not do it.
@@ -84,3 +91,54 @@ pub fn done<T: core::fmt::Debug>(step: &'static str, answer: Answer<T>) -> Resul
         }),
     }
 }
+
+/// Holds that a call was refused, and that `due` accepts its refusal; else what the run came to at
+/// `step`: not built where the driver cannot make it, and broke where anything else came, saying
+/// what came where `wanted` was due.
+///
+/// # Errors
+///
+/// [`Came::NotBuilt`] or [`Came::Broke`], where the call was not refused as `due` accepts.
+pub fn refused<T: core::fmt::Debug>(
+    step: &'static str,
+    answer: Answer<T>,
+    due: impl FnOnce(&Refusal) -> bool,
+    wanted: &str,
+) -> Result<(), Came> {
+    match answer {
+        Answer::Refused(refusal) if due(&refusal) => Ok(()),
+        Answer::NotBuilt(what) => Err(Came::NotBuilt { step, what }),
+        came @ (Answer::Done(_) | Answer::Refused(_) | Answer::Unsure | Answer::Failed(_)) => {
+            Err(Came::Broke {
+                step,
+                what: format!("{came:?} came where {wanted} was due"),
+            })
+        }
+    }
+}
+
+/// Holds that a call made under an armed fault met it: its answer is unsure. A call that was
+/// answered met no fault, so the run is not built under it, and `why` says what the journey read
+/// of it.
+///
+/// # Errors
+///
+/// [`Came::NotBuilt`] where the call was answered, with `why`; else as [`done`] says.
+pub fn fell<T: core::fmt::Debug>(
+    step: &'static str,
+    answer: Answer<T>,
+    why: impl FnOnce() -> Result<String, Came>,
+) -> Result<(), Came> {
+    match answer {
+        Answer::Unsure => Ok(()),
+        Answer::Done(_) => Err(Came::NotBuilt { step, what: why()? }),
+        other @ (Answer::Refused(_) | Answer::Failed(_) | Answer::NotBuilt(_)) => {
+            done(step, other).map(|_| ())
+        }
+    }
+}
+
+/// What a journey says of a write it made under an armed fault that was answered: the fault
+/// never fell on it, or the implementation answered over it. Which of the two only the driver
+/// could tell.
+pub const ANSWERED_OVER: &str = "the write was answered: the fault armed never fell on it, or the implementation answered over it";

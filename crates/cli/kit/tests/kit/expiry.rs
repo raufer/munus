@@ -2,7 +2,7 @@
 //! The journey `expiry-to-an-absent-sender` through the driver in memory: it holds where the
 //! driver does what the kit expects, and comes to what each flaw makes of it.
 
-use munus_kit::journey::{Came, JOURNEYS, Journey, Under};
+use munus_kit::journey::{ANSWERED_OVER, Came, JOURNEYS, Journey, Under};
 use munus_kit::{Fault, Invariant};
 
 use crate::ideal::{Flaw, Ideal};
@@ -115,7 +115,8 @@ fn a_driver_that_answers_from_memory_breaks_the_journey_where_a_write_failed() {
     );
 }
 
-/// A fault armed that never falls leaves the run under it not built, never held.
+/// A fault armed that never falls leaves the run under it not built, never held, and says that
+/// the pass was answered and recorded the ending.
 ///
 /// Scenario: the driver in memory that accepts a fault and never injects it; each run under
 /// each condition.
@@ -123,26 +124,41 @@ fn a_driver_that_answers_from_memory_breaks_the_journey_where_a_write_failed() {
 /// Expected behavior:
 /// - with no fault, the run holds;
 /// - under each fault, the run is not built at the courier's pass under the fault, which says
-///   that the fault did not fall.
+///   that the write was answered: the fault never fell on it, or the implementation answered
+///   over it.
 #[test]
 fn a_fault_that_never_falls_leaves_the_run_under_it_not_built() {
     let came = ran(Flaw::DropsTheFault);
+    let not_built = || Came::NotBuilt {
+        step: "the courier's pass under the fault",
+        what: ANSWERED_OVER.to_owned(),
+    };
 
-    assert_eq!(
-        came.each_ref().map(at),
-        [
-            ("held", ""),
-            ("not built", "the courier's pass under the fault"),
-            ("not built", "the courier's pass under the fault"),
-        ]
-    );
-    assert_eq!(
-        came[1],
-        Came::NotBuilt {
-            step: "the courier's pass under the fault",
-            what: "the fault armed did not fall: the pass was answered".to_owned(),
-        }
-    );
+    assert_eq!(came, [Came::Held, not_built(), not_built()]);
+}
+
+/// A pass that has nothing due writes nothing for a fault to meet: the run under it is not
+/// built, and says so; with no fault, the missing ending breaks it.
+///
+/// Scenario: the driver in memory under which nothing ever falls due; each run under each
+/// condition.
+///
+/// Expected behavior:
+/// - with no fault, the run breaks at the read after the pass, where no ending was served;
+/// - under each fault, the run is not built at the courier's pass under the fault, which says
+///   that the pass recorded no ending, so nothing fell due for the fault to meet.
+#[test]
+fn a_pass_with_nothing_due_leaves_the_run_under_a_fault_not_built_and_says_why() {
+    let came = ran(Flaw::NeverDue);
+    let not_built = || Came::NotBuilt {
+        step: "the courier's pass under the fault",
+        what:
+            "the pass was answered and recorded no ending: nothing fell due for the fault to meet"
+                .to_owned(),
+    };
+
+    assert_eq!(at(&came[0]), ("broke", "read after the pass"));
+    assert_eq!(came[1..], [not_built(), not_built()]);
 }
 
 /// A driver that cannot make a step leaves the run not built at that step, in its words.
