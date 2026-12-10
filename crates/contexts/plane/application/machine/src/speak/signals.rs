@@ -32,7 +32,7 @@ use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::shape::ask::{self, kind};
 use kernel::shape::envelope::Kind;
-use kernel::shape::ledger::{Id, Name, Signalled as Kept};
+use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space};
 use kernel::shape::parties::{Author, Credential, Principal};
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, Ledger};
@@ -78,50 +78,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// says stops; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
-        let credential = Credential(principal.as_str().to_owned());
-        let space = &self.setting.space;
-        if let Signal::Pull(pull) = signal {
-            let seat = made_as(space, &pull.made_as)?;
-            let pull = Pull {
-                credential,
-                at: match &pull.at {
-                    Some(at) => forms::seat(space, at)?,
-                    None => seat.clone(),
-                },
-                seat,
-                turn: Name(pull.turn.as_str().to_owned()),
-                fetch: (pull.tasks.iter())
-                    .map(|task| Id(task.as_str().to_owned()))
-                    .collect(),
+        let hearing = hearing(&self.setting.space, principal, signal)?;
+        let mut messages = Messages::new();
+        for _ in 0..AGAIN {
+            let heard = match &hearing {
+                Hearing::Pull(pull) => self.pulled(&acting, pull, &mut messages).await,
+                Hearing::Cursor(show, seat) => self.shown_through(&acting, show, seat).await,
             };
-            let mut messages = Messages::new();
-            for _ in 0..AGAIN {
-                match self.pulled(&acting, &pull, &mut messages).await {
-                    Err(Halt::Moved) => {}
-                    Err(Halt::Failed(failed)) => return Err(failed),
-                    Ok(heard) => return Ok(heard),
-                }
+            match heard {
+                Ok(heard) => return Ok(heard),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
             }
-            return Err(unsettled());
         }
-        if let Signal::Cursor(cursor) = signal {
-            let seat = made_as(space, &cursor.made_as)?;
-            let show = Show {
-                credential,
-                task: Id(cursor.task.as_str().to_owned()),
-            };
-            for _ in 0..AGAIN {
-                match self.shown_through(&acting, &show, &seat).await {
-                    Err(Halt::Moved) => {}
-                    Err(Halt::Failed(failed)) => return Err(failed),
-                    Ok(heard) => return Ok(heard),
-                }
-            }
-            return Err(unsettled());
-        }
-        Err(Failed::NotBuilt(format!(
-            "the machine hears a pull or a cursor from the wire, and no other signal: {signal:?}"
-        )))
+        Err(unsettled())
     }
 
     /// Hears a pull once: decided, the message of each task it shows read into `messages` where it
@@ -222,6 +192,49 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
+/// A signal the wire carried, as the kernel's.
+enum Hearing {
+    /// A pull.
+    Pull(Pull),
+    /// A cursor, and the seat it is made as, which the kernel's does not name.
+    Cursor(Show, Seat),
+}
+
+/// Returns the kernel's signal that `signal`, as the wire carries it, made by the principal named
+/// `principal` in `space`, is.
+///
+/// # Errors
+///
+/// Not built, for a signal this version does not know, and a seat not written `<role>/<key>`.
+fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, Failed> {
+    let credential = Credential(principal.as_str().to_owned());
+    if let Signal::Pull(pull) = signal {
+        let seat = made_as(space, &pull.made_as)?;
+        return Ok(Hearing::Pull(Pull {
+            credential,
+            at: match &pull.at {
+                Some(at) => forms::seat(space, at)?,
+                None => seat.clone(),
+            },
+            seat,
+            turn: Name(pull.turn.as_str().to_owned()),
+            fetch: (pull.tasks.iter())
+                .map(|task| Id(task.as_str().to_owned()))
+                .collect(),
+        }));
+    }
+    if let Signal::Cursor(cursor) = signal {
+        let show = Show {
+            credential,
+            task: Id(cursor.task.as_str().to_owned()),
+        };
+        return Ok(Hearing::Cursor(show, made_as(space, &cursor.made_as)?));
+    }
+    Err(Failed::NotBuilt(format!(
+        "the machine hears a pull or a cursor from the wire, and no other signal: {signal:?}"
+    )))
+}
+
 /// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store
 /// keeps with the act that made it: the content the act carried, as the JSON library wrote it,
 /// read back by the wire's reader of a content; none where its reader reads it below the grade of
@@ -244,7 +257,7 @@ fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
 }
 
 /// Returns the seat a signal is made as, written `<role>/<key>`.
-fn made_as(space: &kernel::shape::ledger::Space, seat: &AgentSeat) -> Result<Seat, Failed> {
+fn made_as(space: &Space, seat: &AgentSeat) -> Result<Seat, Failed> {
     forms::seat(space, &seat.seat)
 }
 
