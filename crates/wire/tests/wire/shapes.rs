@@ -100,15 +100,18 @@ fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// Scenario: the entries that every language reads as valid, one a line: a
 /// reaction of the plane, due when it was applied; a principal's send that was
 /// admitted, with its content's digest; a gated send under a capacity, at the
-/// largest generation and revision of 64 bits; and one whose author, act,
-/// outcome and fact's kind are each a member this version does not know (§1.1).
+/// largest generation and revision of 64 bits; the owner's `rule`, made with
+/// no seat; one whose author, act, outcome and fact's kind are each a member
+/// this version does not know; and a reaction whose author is an object of a
+/// key this version does not know (§1.1).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the authors are, in order, the plane, a principal, a principal with a
-///   capacity, and a kind of author this version does not know;
-/// - the outcomes are, in order, `applied`, `admitted`, `gated` and the text
-///   `a_later_outcome`;
+/// - the authors are, in order, the plane, a principal at a seat, one with a
+///   capacity, the scope's owner, and a kind of author this version does not
+///   know, by its text and then by its key, kept with its value;
+/// - the outcomes are, in order, `applied`, `admitted`, `gated`, `admitted`,
+///   the text `a_later_outcome` and `applied`;
 /// - a generation and a revision of 18446744073709551615 are read as that
 ///   number;
 /// - the lines hold a content's digest, a time it was due, and a fact of a kind
@@ -122,18 +125,39 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
             Author::Plane => "plane",
             Author::Party { capacity, .. } if capacity.is_some() => "party in a capacity",
             Author::Party { .. } => "party",
-            Author::Unknown(_) => "unknown",
+            Author::Owner { .. } => "owner",
+            Author::Unknown(_, None) => "unknown text",
+            Author::Unknown(..) => "unknown key",
             _ => "an author that this test does not name",
         })
         .collect();
     assert_eq!(
         authors,
-        ["plane", "party", "party in a capacity", "unknown"]
+        [
+            "plane",
+            "party",
+            "party in a capacity",
+            "owner",
+            "unknown text",
+            "unknown key"
+        ]
     );
+    assert!(matches!(
+        entries.last().map(|entry| &entry.author),
+        Some(Author::Unknown(key, Some(value)))
+            if key.as_str() == "a_later_author" && value["for"] == "agent/ana"
+    ));
     let outcomes: Vec<String> = entries.iter().map(|entry| spelt(&entry.outcome)).collect();
     assert_eq!(
         outcomes,
-        ["applied", "admitted", "gated", "a_later_outcome"]
+        [
+            "applied",
+            "admitted",
+            "gated",
+            "admitted",
+            "a_later_outcome",
+            "applied"
+        ]
     );
     assert!(
         entries
@@ -233,16 +257,17 @@ fn every_valid_field_is_written_back_byte_for_byte_and_each_type_is_there() {
 ///
 /// Scenario: for each of the four shapes, its lines that carry a field that a
 /// later version added, each with the line that this version writes back:
-/// two acts, an entry, a receipt and a field. What varies is the shape.
+/// two acts, two entries, one of them with a field added inside its author, a
+/// receipt and a field. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each line differs from its line written back, is read, and is written back
 ///   as that line, which is itself written back byte for byte, as many for each
-///   shape as it holds: 2, 1, 1 and 1.
+///   shape as it holds: 2, 2, 1 and 1.
 #[test]
 fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added() {
     assert_eq!(newer_written_back::<Act>(ACT_NEWER), Ok(2));
-    assert_eq!(newer_written_back::<Entry>(ENTRY_NEWER), Ok(1));
+    assert_eq!(newer_written_back::<Entry>(ENTRY_NEWER), Ok(2));
     assert_eq!(newer_written_back::<Receipt>(RECEIPT_NEWER), Ok(1));
     assert_eq!(newer_written_back::<Field>(FIELD_NEWER), Ok(1));
 }
@@ -256,16 +281,18 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// in a content, a digest that is not SHA-256's in lower case, a member spelt
 /// in capitals, an optional field given as `null`, and an act that does not
 /// say what it is made as, or says it in a form that is neither a seat nor the
-/// owner, the plane's among them. What varies is the shape.
+/// owner, the plane's among them; and an entry whose author is a principal's
+/// fields bare, as version 1 wrote it, the owner with no principal, or an
+/// object of two keys. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 20, 11, 5 and 4.
+///   are its `rust`, as many for each shape as it holds: 20, 14, 5 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
     assert_eq!(refused::<Act>(ACT_INVALID), Ok(20));
-    assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(11));
+    assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(14));
     assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(5));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
 }

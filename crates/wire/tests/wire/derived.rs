@@ -17,7 +17,7 @@ pub const NAMES: [(&str, u32); 7] = [
     ("output", 1),
     ("description", 1),
     ("act", 2),
-    ("entry", 1),
+    ("entry", 2),
     ("receipt", 1),
     ("field", 1),
     ("problem", 1),

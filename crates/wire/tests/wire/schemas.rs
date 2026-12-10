@@ -24,7 +24,7 @@ const COMMITTED: [(&str, &str); 7] = [
         include_str!("../../schemas/description.v1.json"),
     ),
     ("act.v2.json", include_str!("../../schemas/act.v2.json")),
-    ("entry.v1.json", include_str!("../../schemas/entry.v1.json")),
+    ("entry.v2.json", include_str!("../../schemas/entry.v2.json")),
     (
         "receipt.v1.json",
         include_str!("../../schemas/receipt.v1.json"),
@@ -49,7 +49,7 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 ///
 /// Expected behavior:
 /// - the committed schemas are the files of the published shapes, one each and
-///   in order, each of major version 1 but the act's, of 2;
+///   in order, each of major version 1 but the act's and the entry's, of 2;
 /// - each of the crate's seven constants is the committed text of its shape,
 ///   in that order.
 #[test]
@@ -66,7 +66,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             "output.v1.json",
             "description.v1.json",
             "act.v2.json",
-            "entry.v1.json",
+            "entry.v2.json",
             "receipt.v1.json",
             "field.v1.json",
             "problem.v1.json",

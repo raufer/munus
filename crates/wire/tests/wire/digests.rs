@@ -300,7 +300,7 @@ fn an_entry_and_a_receipt_of_an_act_carry_its_id_and_its_digests() {
         serde_json::to_value(&entry).unwrap(),
         json!({
             "generation": "1", "revision": "4", "time": "30",
-            "author": { "principal": "bo", "seat": "agent/bo" },
+            "author": { "party": { "principal": "bo", "seat": "agent/bo" } },
             "act": "send", "declared": ["agent/cy"], "id": "a1",
             "digest": act.digest().unwrap().as_str(),
             "content_digest": act.content.as_ref().unwrap().digest().unwrap().as_str(),

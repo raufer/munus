@@ -113,7 +113,10 @@ pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.jso
 /// ```
 pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 
-/// The committed JSON Schema of an entry of the ledger, version 1, as its file holds it.
+/// The committed JSON Schema of an entry of the ledger, version 2, as its file holds it.
+///
+/// Version 2 put a principal's author under the one key `party`, beside the
+/// scope's owner's under `owner`, which an older reader cannot read.
 ///
 /// # Examples
 ///
@@ -122,7 +125,7 @@ pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 /// assert_eq!(schema["title"], "Entry");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
-pub const ENTRY_SCHEMA: &str = include_str!("../schemas/entry.v1.json");
+pub const ENTRY_SCHEMA: &str = include_str!("../schemas/entry.v2.json");
 
 /// The committed JSON Schema of a receipt, version 1, as its file holds it.
 ///
