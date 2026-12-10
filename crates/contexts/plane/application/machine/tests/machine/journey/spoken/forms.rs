@@ -39,21 +39,23 @@ fn expected(by: &str, seat: Option<Seat>, line: &str, stated: Stated) -> Made {
     }
 }
 
+/// What an act the wire carries comes to when it is read.
+type Came = Result<Made, Failed>;
+
 /// Reads each line of `forms` as its act's maker, the owner where it is made as `"owner"` and bo
-/// otherwise, and asserts it is read as the kernel's act that states what it pairs it with.
-fn each_read_as(forms: Vec<(&str, Stated)>) {
-    for (line, stated) in forms {
-        let (by, seat) = if line.contains(r#""as":"owner""#) {
-            ("owner", None)
-        } else {
-            ("bo", Some(agent("bo")))
-        };
-        assert_eq!(
-            read(by, line),
-            Ok(expected(by, seat, line, stated)),
-            "{line}"
-        );
-    }
+/// otherwise; returns what each is read as, beside the kernel's act that states what it is paired
+/// with, made as bo's seat or as no seat for the owner's, under the line's id and digest.
+fn read_and_expected(forms: Vec<(&str, Stated)>) -> (Vec<Came>, Vec<Came>) {
+    (forms.into_iter())
+        .map(|(line, stated)| {
+            let (by, seat) = if line.contains(r#""as":"owner""#) {
+                ("owner", None)
+            } else {
+                ("bo", Some(agent("bo")))
+            };
+            (read(by, line), Ok(expected(by, seat, line, stated)))
+        })
+        .unzip()
 }
 
 /// The seat of the role `lock` at `point`.
@@ -192,7 +194,9 @@ fn each_form_of_a_rule_a_take_and_a_send_is_read_as_the_kernel_states_it() {
         ),
     ];
 
-    each_read_as(forms);
+    let (read, expected) = read_and_expected(forms);
+
+    assert_eq!(read, expected);
 }
 
 /// Each form of an act on a task or a hold the journeys state is read as the kernel states it.
@@ -260,7 +264,9 @@ fn each_form_of_an_act_on_a_task_or_a_hold_is_read_as_the_kernel_states_it() {
         ),
     ];
 
-    each_read_as(forms);
+    let (read, expected) = read_and_expected(forms);
+
+    assert_eq!(read, expected);
 }
 
 /// An act the machine does not read from the wire stops as not built, in its own words, and writes

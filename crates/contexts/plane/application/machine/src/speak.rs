@@ -189,18 +189,18 @@ const fn opens(stated: &Stated) -> Option<FactKind> {
             Some(FactKind::Task)
         }
         Stated::Take(Taking::Seat(_)) => Some(FactKind::Hold),
-        Stated::Rule(_)
-        | Stated::Ask(_)
-        | Stated::Report(_)
+        Stated::Amend(_)
         | Stated::Answer(_)
-        | Stated::Refuse(_)
-        | Stated::Cancel(_)
-        | Stated::Amend(_)
-        | Stated::Attend(_)
-        | Stated::Witness(_)
+        | Stated::Ask(_)
         | Stated::Assign(_)
+        | Stated::Attend(_)
+        | Stated::Cancel(_)
+        | Stated::Refuse(_)
         | Stated::Release(_)
-        | Stated::Revoke(_) => None,
+        | Stated::Report(_)
+        | Stated::Revoke(_)
+        | Stated::Rule(_)
+        | Stated::Witness(_) => None,
     }
 }
 
