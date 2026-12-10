@@ -13,13 +13,13 @@ use kernel::admit::beat::Beat;
 use kernel::project::{Seen, Thing};
 use kernel::seats::beat::Heartbeat;
 use kernel::shape::ask::Heard;
-use kernel::shape::ledger::{Fact, Id, Outcome, Signal, Signalled, Time};
+use kernel::shape::ledger::{Bookmark, Fact, Id, Outcome, Signal, Signalled, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::{Breaks, Hold, Lease};
 use kernel::shape::task::Task;
 use munus_machine::{Admission, Failed, Pass, spell};
-use store::{Beside, By, Courier, Error, Ledger};
+use store::{Beside, By, Courier, Error, Keep, Ledger};
 use store_suite::Point as Lost;
 
 use crate::moving::Point;
@@ -408,4 +408,101 @@ fn two_heartbeats_at_once_never_move_a_registration_s_time_back() {
     assert_eq!(last_beat(&world, &bo), Some(70));
     assert_eq!(due(&world), [(bo.0.clone(), 160)]);
     assert_eq!(world.ledger(), before);
+}
+
+/// What keeps, through another handle on the same store, the heartbeat of `bo` naming `hold` as
+/// the machine keeps one decided at 89 at the head `decided`: due at 179, over none kept.
+fn late_beat(world: &World, hold: &Id, decided: Bookmark) -> impl FnOnce() + Send + 'static {
+    let (another, hold) = (world.another(), hold.clone());
+    move || {
+        let kept = store::Kept {
+            at: Time(89),
+            value: spell::beat(Time(89)),
+            due: Some(Time(89 + SILENCE)),
+        };
+        let came = answered(another.store().keep_over(
+            &space(),
+            (Signal::Heartbeat, &hold),
+            kept,
+            decided,
+            None,
+        ));
+        assert_eq!(came, Ok(Keep::Kept));
+    }
+}
+
+/// The bookmark of the last entry of the space's ledger.
+fn head(world: &World) -> Bookmark {
+    let last = world.ledger().pop().unwrap();
+    Bookmark {
+        generation: last.generation,
+        revision: last.revision,
+    }
+}
+
+/// A courier's pass rests on the heartbeat it read: one kept between its reads and its commit
+/// sends it back to decide again, and the registration it would have lapsed stays.
+///
+/// Holds `addresses-stay-with-their-holder`.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence and `bo` registers at 0; at 95 the courier
+/// passes, its reads finding `bo`'s registration due at 90 and no heartbeat; between its reads and
+/// its commit, a heartbeat of `bo`'s decided at 89 is kept on the same store, as one made before
+/// the pass began whose keep came late (§1.3, §3.2; §8.2, step 1).
+///
+/// Expected behavior:
+/// - the pass, decided again, is quiet;
+/// - the registration is live, the last heartbeat kept is the one at 89, and the due list holds the
+///   registration at 179, its one item;
+/// - the ledger reads as it did after the take.
+#[test]
+fn a_pass_raced_by_a_heartbeat_is_decided_again_and_lapses_nothing() {
+    let (world, registrations) = registered("raced pass", &["bo"]);
+    let bo = &registrations[0];
+    let before = world.ledger();
+    world
+        .machine
+        .store()
+        .arm(Point::Commit, late_beat(&world, bo, head(&world)));
+
+    world.at(95);
+    let pass = world.react();
+
+    assert_eq!(pass, Ok(Pass::Quiet));
+    assert!(matches!(hold(&world, bo), Hold::Live(_)));
+    assert_eq!(last_beat(&world, bo), Some(89));
+    assert_eq!(due(&world), [(bo.0.clone(), 179)]);
+    assert_eq!(world.ledger(), before);
+}
+
+/// An act rests on the heartbeat its step read: one kept between its reads and its commit sends it
+/// back to decide again, and its author's registration, which it would have found lapsed, stays.
+///
+/// Holds `ended-holds-are-powerless`, which holds only of a hold that has ended.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence; `bo` and `ana` register at 0, and `ana`
+/// sends `status?` to `agent/bo`, then heartbeats at 60; at 95 `bo` takes the task, its reads
+/// finding his registration due at 90 and no heartbeat; between its reads and its commit, a
+/// heartbeat of `bo`'s decided at 89 is kept on the same store (§3.2; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the take, decided again, lands, and records no end of `bo`'s registration;
+/// - the last heartbeat kept is the one at 89.
+#[test]
+fn an_act_raced_by_its_author_s_heartbeat_is_decided_again_and_lands() {
+    let (mut world, registrations) = registered("raced act", &["bo", "ana"]);
+    let (bo, ana) = (&registrations[0], &registrations[1]);
+    landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "status?")));
+    world.at(60);
+    kept(beat(&world, "ana", ana));
+    world
+        .machine
+        .store()
+        .arm(Point::Commit, late_beat(&world, bo, head(&world)));
+
+    world.at(95);
+    let verdict = landed(world.act("bo", Some(agent("bo")), take("task-1")));
+
+    assert!(verdict.due.is_empty(), "{:?}", verdict.due);
+    assert_eq!(last_beat(&world, bo), Some(89));
 }
