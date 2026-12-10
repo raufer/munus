@@ -232,6 +232,7 @@ fn defaulted<L: Ledger>(ledger: &L) -> Vec<Option<Error>> {
         ready(ledger.begun(&space(), &Region::Seat(seat.clone()))).err(),
         ready(ledger.worked(&space(), &Id("h1".to_owned()))).err(),
         ready(ledger.counted(&space(), (&measure, &group), None, Time(0), None)).err(),
+        ready(ledger.content(&space(), empty())).err(),
     ]
 }
 
@@ -301,17 +302,17 @@ fn the_group_of_a_step_is_handed_alone() {
 ///
 /// Scenario: a type that implements `Ledger` with its read, its time and its commit alone is
 /// asked each call the port gives a default: one group of a measure over a window, what was
-/// served to a seat's head, how many holds began at a region, the last work under a hold, and one group of a measure over live
-/// facts.
+/// served to a seat's head, how many holds began at a region, the last work under a hold, one group of a measure over live
+/// facts, and the content kept with an entry.
 ///
 /// Expected behavior:
-/// - each of the five answers `NotBuilt`.
+/// - each of the six answers `NotBuilt`.
 #[test]
 fn each_call_of_a_step_that_the_port_gives_a_default_answers_not_built_where_a_store_does_not_build_it()
  {
     let answers = defaulted(&OnlyLedger);
 
-    assert_eq!(answers, vec![Some(Error::NotBuilt); 5]);
+    assert_eq!(answers, vec![Some(Error::NotBuilt); 6]);
 }
 
 /// The group of what takes no revision is handed alone.

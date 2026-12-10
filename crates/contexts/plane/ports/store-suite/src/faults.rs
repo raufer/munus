@@ -19,9 +19,9 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Capability, Commit, Counted, Courier, Due, Era, Error, Feed, Followers,
-    Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Turn, TurnBy,
-    Turns, Work,
+    Begun, Beside, By, Capability, Commit, Content, Counted, Courier, Due, Era, Error, Feed,
+    Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply,
+    Turn, TurnBy, Turns, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit or a keep.
@@ -128,6 +128,14 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
         by: TurnBy,
     ) -> impl Future<Output = Result<Turns, Error>> + Send {
         self.store.turns(space, by)
+    }
+
+    fn content(
+        &self,
+        space: &Space,
+        at: Bookmark,
+    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        self.store.content(space, at)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
