@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An act as the wire carries it (`wire::Act`), read as the kernel's (`Made`), admitted, and
+//! answered in the wire's words: a receipt (`wire::Receipt`) where it landed or was a retry under
+//! its id, and a refusal (`wire::Refusal`) with the guard that refused where the plane refused it.
+//! It is the one place where the kernel's words meet the wire's, apart from `spell`, which writes
+//! what the store holds and is never the wire's; so a driving adapter names no kernel type.
+//!
+//! What an act is made as, its `as`, is the kernel's closed choice (§2, §1.1): a seat, which the
+//! act is made as; or `owner`, no seat. A take of a seat made as the seat it takes is a
+//! registration in its taker's own name, which the kernel makes as no seat and records under the
+//! seat taken (`Made::key`); a take of a seat made as another seat is made as that seat, and one
+//! made as the owner stops, a registration saying the seat it takes. What each act states is read
+//! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
+//! not read from the wire, a form of one it reads that it does not, and an act that names a
+//! capacity or states a generation stop as not built, writing nothing; so does a refusal whose code
+//! the wire's registry does not hold, after it was counted.
+
+mod forms;
+
+use kernel::acts::{Made, Stated, Taking};
+use kernel::shape::ledger::{Digest, Id, Outcome, Space};
+use kernel::shape::machine::{self, Referred};
+use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::seats::Seat;
+use store::{Anchor, Beside, Ledger};
+use wire::{Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text};
+
+use crate::machine::{Admission, Failed, Machine};
+
+/// What the machine answers an act the wire carried, in the wire's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Acted {
+    /// The act landed, or was a retry under its id of an act recorded with the same digest, which
+    /// is answered as it was recorded: its receipt.
+    Receipt(Receipt),
+    /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
+    /// refused, by its name in §6.7, where one did.
+    Refused {
+        /// The refusal.
+        refusal: Refusal,
+        /// The guard that refused, where one did.
+        rule: Option<Text>,
+    },
+}
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Admits the act `act` as the wire carries it, made by the principal named `principal`, in
+    /// the space the machine serves: read as the kernel's act ([`made`]), admitted
+    /// ([`Machine::admit`]) with its content's bytes as the JSON library writes them, and answered
+    /// in the wire's words.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, where the machine does not read the act from the wire, as
+    /// [`made`] says, or the plane refused it with a code the wire's registry does not hold; and
+    /// whatever [`Machine::admit`] fails with.
+    pub async fn act(&self, principal: &Text, act: &Act) -> Result<Acted, Failed> {
+        let made = made(&self.setting.space, principal, act)?;
+        let content = match &act.content {
+            Some(content) => serde_json::to_vec(content)
+                .map_err(|error| Failed::Fault(format!("an act's content: {error}")))?,
+            None => Vec::new(),
+        };
+        let acting = Principal(kernel::shape::ledger::Name(principal.as_str().to_owned()));
+        let admission = self.admit(&acting, &made, &content).await?;
+        acted(act, &made, admission)
+    }
+}
+
+/// Returns the kernel's act that `act`, as the wire carries it, made by the principal named
+/// `principal` in `space`, is: what it is made as, its id and its digest, the wire's, and what it
+/// states.
+///
+/// # Errors
+///
+/// Not built, naming what the machine reads, for an act this version does not know, one the
+/// machine does not read from the wire, a form of one it reads that it does not, a seat not written
+/// `<role>/<key>`, a take of a seat made as the owner, and an act that names a capacity or states
+/// the generation it read.
+pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
+    if act.capacity.is_some() {
+        return Err(Failed::NotBuilt(
+            "the machine reads no act from the wire that names a capacity".to_owned(),
+        ));
+    }
+    if act.generation.is_some() {
+        return Err(Failed::NotBuilt(
+            "the machine reads no act from the wire that states the generation it read".to_owned(),
+        ));
+    }
+    let stated = forms::stated(space, act)?;
+    let seat = made_as(space, &act.made_as, &stated)?;
+    let digest = act
+        .digest()
+        .map_err(|error| Failed::NotBuilt(error.to_string()))?;
+    Ok(Made {
+        credential: Credential(principal.as_str().to_owned()),
+        space: space.clone(),
+        seat,
+        capacity: None,
+        id: Id(act.id.as_str().to_owned()),
+        digest: Digest(digest.as_str().to_owned()),
+        stated,
+    })
+}
+
+/// Returns the seat an act that states `stated` is made as, from its `as`: the seat it names, but
+/// none for a registration, a take of the seat it is made as; none for the owner, but a take of a
+/// seat, which stops.
+fn made_as(space: &Space, made_as: &MadeAs, stated: &Stated) -> Result<Option<Seat>, Failed> {
+    let taken = if let Stated::Take(Taking::Seat(take)) = stated {
+        Some(&take.seat)
+    } else {
+        None
+    };
+    if let MadeAs::Seat(text) = made_as {
+        let seat = forms::seat(space, text)?;
+        return Ok((taken != Some(&seat)).then_some(seat));
+    }
+    if *made_as == MadeAs::Owner {
+        return match taken {
+            Some(_) => Err(Failed::NotBuilt(
+                "a take of a seat is made as the seat it takes, `{\"seat\":\"<role>/<key>\"}`, never as `owner`"
+                    .to_owned(),
+            )),
+            None => Ok(None),
+        };
+    }
+    Err(Failed::NotBuilt(format!(
+        "the machine reads an act made as a seat or as `owner`, and no other: {made_as:?}"
+    )))
+}
+
+/// Returns what the machine answers `act`, read as `made`, that came to `admission`.
+fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> {
+    match admission {
+        Admission::Landed { verdict, .. } | Admission::Retried { verdict } => {
+            receipt(act, made, verdict.receipt.as_ref()).map(Acted::Receipt)
+        }
+        Admission::Refused { verdict, .. } => match verdict.act {
+            Err(refusal) => refused(&refusal),
+            Ok(entry) => Err(Failed::Fault(format!(
+                "a refused act whose verdict carries its entry `{}`",
+                entry.id.0
+            ))),
+        },
+    }
+}
+
+/// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
+/// and its digest, the outcome recorded with what it opened, and each fact it opened or holds, of
+/// the kind its act opens.
+fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
+    let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
+    let Some(answered) = answered else {
+        return Ok(receipt);
+    };
+    let Some(kind) = opens(&made.stated) else {
+        return Err(Failed::Fault(
+            "the kernel answered a receipt for an act that opens and holds nothing".to_owned(),
+        ));
+    };
+    let ids = match &answered.refers {
+        Referred::One(id) => std::slice::from_ref(id),
+        Referred::Several(ids) => ids.as_slice(),
+    };
+    for id in ids {
+        let fact = Text::new(&id.0)
+            .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", id.0)))?;
+        receipt.opened.push(Fact::new(kind, fact));
+    }
+    receipt.outcome = answered.outcome.map(|outcome| {
+        Open::Known(match outcome {
+            Outcome::Admitted => ActOutcome::Admitted,
+            Outcome::Gated => ActOutcome::Gated,
+            Outcome::Applied { due: _ } => ActOutcome::Applied,
+        })
+    });
+    Ok(receipt)
+}
+
+/// Returns the kind of what an act that states `stated` opens or holds, which its receipt refers
+/// to: a send's tasks, or its set where it states a line; the hold a take of a seat begins; the
+/// task a take of one takes; none for any other act (§13).
+const fn opens(stated: &Stated) -> Option<FactKind> {
+    match stated {
+        Stated::Send(send) if send.set.is_some() => Some(FactKind::Set),
+        Stated::Send(_) | Stated::Take(Taking::Task(_) | Taking::Amendment(_)) => {
+            Some(FactKind::Task)
+        }
+        Stated::Take(Taking::Seat(_)) => Some(FactKind::Hold),
+        Stated::Amend(_)
+        | Stated::Answer(_)
+        | Stated::Ask(_)
+        | Stated::Assign(_)
+        | Stated::Attend(_)
+        | Stated::Cancel(_)
+        | Stated::Refuse(_)
+        | Stated::Release(_)
+        | Stated::Report(_)
+        | Stated::Revoke(_)
+        | Stated::Rule(_)
+        | Stated::Witness(_) => None,
+    }
+}
+
+/// A code of the kernel's refusals, with the wire's refusal of the reason it names.
+type Reasoned = (&'static str, fn() -> Refusal);
+
+/// Each code of the kernel's refusals that the wire's registry holds, with the refusal it makes.
+const REASONS: [Reasoned; 3] = [
+    ("id_conflict", Refusal::id_conflict),
+    ("pair", Refusal::pair),
+    ("turn_ended", Refusal::turn_ended),
+];
+
+/// Returns the wire's answer to an act the kernel refused with `refusal`: the refusal of the
+/// reason the kernel's code names, and the guard that refused, where one did.
+fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
+    let code = refusal.code.0.as_str();
+    let Some((_, made)) = REASONS.iter().find(|(known, _)| *known == code) else {
+        return Err(Failed::NotBuilt(format!(
+            "the plane refused the act `{code}`, a code the wire's registry does not hold"
+        )));
+    };
+    let rule = match &refusal.rule {
+        Some(rule) => Some(
+            Text::new(&rule.0)
+                .map_err(|error| Failed::Fault(format!("a refusal's rule: {error}")))?,
+        ),
+        None => None,
+    };
+    Ok(Acted::Refused {
+        refusal: made(),
+        rule,
+    })
+}
