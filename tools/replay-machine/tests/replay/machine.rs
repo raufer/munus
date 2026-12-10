@@ -153,7 +153,11 @@ impl Driver for MachineDriver {
         let acting = Principal(Name(made.credential.0.clone()));
         let content = serde_json::to_vec(input).map_err(|error| Fault(error.to_string()))?;
         let verdict = match answered(space.machine.admit(&acting, &made, &content)) {
-            Ok(Admission::Landed { verdict, .. } | Admission::Refused { verdict, .. }) => *verdict,
+            Ok(
+                Admission::Landed { verdict, .. }
+                | Admission::Retried { verdict }
+                | Admission::Refused { verdict, .. },
+            ) => *verdict,
             Err(failed) => return stopped(&words(input), failed),
         };
         let observed = observe::observation(&verdict)?;
