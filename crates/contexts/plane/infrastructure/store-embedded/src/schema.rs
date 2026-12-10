@@ -10,7 +10,7 @@
 //! |---|---|
 //! | `era` | the store's era, in one row: every read gives it, and a commit checks it first |
 //! | `head` | each space's head, with the time of its last entry |
-//! | `entry` | each entry: its keys and what the plane wrote of it; the index on the space, the id and the author is the record of an id, and serves the read by id; an entry is never updated or removed |
+//! | `entry` | each entry: its keys and what the plane wrote of it; the index on the space, the id and the author, the author kept with the entry's place among its act's entries, is the record of an act's id, and serves the read by id; an entry is never updated or removed |
 //! | `content` | each entry's content, kept apart |
 //! | `fact` | each fact's present state |
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |

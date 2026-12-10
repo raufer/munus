@@ -8,7 +8,7 @@
 //! the signals are checked: no entry, then each entry next, then no time behind, here, and last no
 //! id recorded, which a store asks of what it holds and of the step itself, by [`twice`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::shape::ledger::{Bookmark, Generation, Revision, Time, Window};
 
@@ -163,6 +163,24 @@ pub fn follows(before: Bookmark, at: Bookmark) -> bool {
     let next = before.revision.0.checked_add(1) == Some(at.revision.0);
     (at.generation == before.generation && next)
         || (at.generation > before.generation && at.revision > before.revision)
+}
+
+/// Returns each entry's place among the entries a step holds under its author and id, from 0, in
+/// the step's order: the entries of one step under one author and id are one act's (§9, clause 3).
+#[must_use]
+pub fn places(entries: &[Recorded]) -> Vec<usize> {
+    let mut seen: BTreeMap<(String, &str), usize> = BTreeMap::new();
+    entries
+        .iter()
+        .map(|entry| {
+            let held = seen
+                .entry((keys::author(&entry.author), entry.id.0.as_str()))
+                .or_default();
+            let place = *held;
+            *held = place.saturating_add(1);
+            place
+        })
+        .collect()
 }
 
 /// Says whether an author holds one id twice among a step's entries (§9, clause 3).

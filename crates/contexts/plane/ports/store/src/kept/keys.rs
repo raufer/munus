@@ -43,6 +43,18 @@ pub fn author(author: &Author) -> String {
     }
 }
 
+/// Returns the form an entry's author is kept in beside its id, with the entry's place among the
+/// entries of its act that its step holds, from 0 (§9, clause 3): the author's form alone at the
+/// first, as an act of one entry has always been kept, and the place after it at each later one,
+/// which no author's form ends with. So an author and id is held once for each place of one act.
+#[must_use]
+pub fn entry_author(author: &Author, place: usize) -> String {
+    match place {
+        0 => self::author(author),
+        later => format!("{}{later}", self::author(author)),
+    }
+}
+
 /// Returns the form a party is kept in.
 #[must_use]
 pub fn party(party: &Party) -> String {
