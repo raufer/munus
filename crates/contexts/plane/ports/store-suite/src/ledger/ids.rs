@@ -214,9 +214,11 @@ where
 ///
 /// A step makes `task-1`, as a first send opens it, and another moves it. A step that makes
 /// `task-1` again, as a send does after the count of made ids went back, is refused `made_twice`:
-/// the head stays, `task-1` reads as it was moved, and the step's entry is not recorded. The same
-/// step on an older head is told the head moved, and under an id its author already holds is
-/// refused `id_recorded`, since both are checked before it. It lands in another space, and a step
+/// the head stays, `task-1` reads as it was moved, and the step's entry is not recorded. So is a
+/// step that makes `task-2` anew and then `task-1` again, the fact the space holds second, and
+/// nothing of it is written, `task-2` included. The step that makes `task-1` again, on an older
+/// head, is told the head moved, and under an id its author already holds is refused
+/// `id_recorded`, since both are checked before it. It lands in another space, and a step
 /// that moves `task-1` in the first lands after it.
 ///
 /// # Errors
@@ -243,6 +245,15 @@ where
             judge::landed(&commit(&store, moved).await, at(1, 2))?;
             let twice = one(&s, at(1, 2), &ana, "ana-2", again(b"made again"));
             judge::refused(&commit(&store, twice).await, Error::MadeTwice)?;
+            let fresh = made("task-2", b"made anew", Keys::default());
+            let held_second = step(
+                &s,
+                era,
+                at(1, 2),
+                vec![entry(at(1, 3), 1, &ana, "ana-2", b"ana-2")],
+                vec![fresh, again(b"made again")],
+            );
+            judge::refused(&commit(&store, held_second).await, Error::MadeTwice)?;
             let behind = one(&s, at(1, 1), &ana, "ana-2", again(b"made again"));
             judge::moved_head(&commit(&store, behind).await, at(1, 2))?;
             let recorded = one(&s, at(1, 2), &bo, "bo-1", again(b"made again"));
@@ -250,6 +261,7 @@ where
             let stands: [(&str, &[u8]); 1] = [("task-1", b"moved")];
             found_at(&store, &s, By::Fact(id("task-1")), &stands, at(1, 2)).await?;
             unwritten(&store, &s, &["ana-2"]).await?;
+            found(&store, &s, By::Fact(id("task-2")), &[]).await?;
             let elsewhere = one(&b, EMPTY, &ana, "ana-2", again(b"elsewhere"));
             judge::landed(&commit(&store, elsewhere).await, at(1, 1))?;
             let there: [(&str, &[u8]); 1] = [("task-1", b"elsewhere")];
