@@ -298,6 +298,54 @@ impl Refusal {
     pub fn internal_error() -> Self {
         Self::new(Reason::InternalError, &[])
     }
+
+    /// Returns the plane's refusal of an act made under an id that another act of its author is recorded under; it declares no key.
+    ///
+    /// A retry of the act recorded, the same act under the same id, is
+    /// answered as it was recorded, and never refused so (§8.1, step 2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::id_conflict().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn id_conflict() -> Self {
+        Self::new(Reason::IdConflict, &[])
+    }
+
+    /// Returns the plane's refusal of a message past the limit for a pair; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `limit for a pair`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::pair().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn pair() -> Self {
+        Self::new(Reason::Pair, &[])
+    }
+
+    /// Returns the plane's refusal of an act or a pull that names a turn that has ended; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::turn_ended().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn turn_ended() -> Self {
+        Self::new(Reason::TurnEnded, &[])
+    }
 }
 
 #[cfg(test)]

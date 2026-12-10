@@ -1,6 +1,7 @@
-{"id":"a1","act":"attend","seat":"agent/bo","declared":[]}
-{"id":"a1","act":"send","seat":"agent/bo","declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please."}
-{"id":"a2","act":"send","seat":"agent/bo","capacity":{"seat":"lock/r"},"generation":"3","declared":["agent/cy",["turn","u"]],"content":{"price":"4000","items":[{"sku":"steel","count":9007199254740991}],"note":"€ 2"}}
-{"id":"a3","act":"witness","seat":"agent/di","capacity":{"grant":"g1"},"declared":["safe","sha256:0000000000000000000000000000000000000000000000000000000000000000",["belief","1"]]}
-{"id":"a4","act":"take","seat":"agent/bo","capacity":{"delegation":{"from":"agent/ana"}},"declared":["lock/r"]}
-{"id":"a5","act":"a_later_act","seat":"agent/bo","declared":[],"content":null}
+{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[]}
+{"id":"o1","act":"rule","as":"owner","declared":["agent"]}
+{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please."}
+{"id":"a2","act":"send","as":{"seat":"agent/bo"},"capacity":{"seat":"lock/r"},"generation":"3","declared":["agent/cy",["turn","u"]],"content":{"price":"4000","items":[{"sku":"steel","count":9007199254740991}],"note":"€ 2"}}
+{"id":"a3","act":"witness","as":{"seat":"agent/di"},"capacity":{"grant":"g1"},"declared":["safe","sha256:0000000000000000000000000000000000000000000000000000000000000000",["belief","1"]]}
+{"id":"a4","act":"take","as":{"seat":"agent/bo"},"capacity":{"delegation":{"from":"agent/ana"}},"declared":["lock/r"]}
+{"id":"a5","act":"a_later_act","as":{"seat":"agent/bo"},"declared":[],"content":null}

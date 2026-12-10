@@ -283,6 +283,39 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: id_conflict
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: pair
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: turn_ended
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
         Code:
           oneOf:
             -
@@ -360,6 +393,18 @@ result:
               type: string
               const: internal_error
               description: The program met a fault of its own, and what was asked may or may not have been done.
+            -
+              type: string
+              const: id_conflict
+              description: Another act of the author is recorded under the act's id.
+            -
+              type: string
+              const: pair
+              description: A message would pass the limit on exchanges between two parties.
+            -
+              type: string
+              const: turn_ended
+              description: The act or the pull named a turn that has ended.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -572,6 +617,45 @@ result:
                 properties:
                   code:
                     const: generic
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: id_conflict
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: pair
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: turn_ended
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
                   details:
                     required: none
         CodeEntry:

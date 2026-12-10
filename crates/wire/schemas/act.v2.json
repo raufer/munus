@@ -10,10 +10,9 @@
       "$ref": "#/$defs/OpenActName",
       "description": "The act: one word of §7's closed set."
     },
-    "seat": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The agent's seat it is made as (§2)."
+    "as": {
+      "$ref": "#/$defs/MadeAs",
+      "description": "What it is made as: an agent's seat, or no seat, for the scope's owner (§2, §1.1)."
     },
     "capacity": {
       "$ref": "#/$defs/Capacity",
@@ -37,7 +36,7 @@
   "required": [
     "id",
     "act",
-    "seat",
+    "as",
     "declared"
   ],
   "description": "An act, as its author's client sends it (§7, §8.1).",
@@ -245,6 +244,28 @@
         }
       ],
       "description": "The word of an act, or of a reaction of the plane, as an entry names it (§1.1, `act`)."
+    },
+    "MadeAs": {
+      "description": "What an act is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "string",
+          "const": "owner"
+        }
+      ]
     },
     "Capacity": {
       "description": "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
