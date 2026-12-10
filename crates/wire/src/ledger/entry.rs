@@ -94,7 +94,7 @@ pub struct Entry {
     pub revision: Natural,
     /// The ledger's time, in seconds (§1.1).
     pub time: Natural,
-    /// The principal, the seat it acted as and the capacity it named; or the plane (§1.1).
+    /// A principal, the seat it acted as and the capacity it named; the scope's owner, acting with no seat; or the plane (§1.1).
     pub author: Author,
     /// The act, as one word of §7's closed set, or of §8.2's closed sum for a reaction (§1.1).
     pub act: Open<ActName>,
@@ -126,7 +126,7 @@ struct EntryLine {
     revision: Natural,
     /// The ledger's time, in seconds (§1.1).
     time: Natural,
-    /// The principal, the seat it acted as and the capacity it named; or the plane (§1.1).
+    /// A principal, the seat it acted as and the capacity it named; the scope's owner, acting with no seat; or the plane (§1.1).
     author: Author,
     /// The act, as one word of §7's closed set, or of §8.2's closed sum for a reaction (§1.1).
     act: Open<ActName>,

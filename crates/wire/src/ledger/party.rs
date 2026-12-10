@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use std::fmt;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::de::value::MapAccessDeserializer;
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -232,11 +231,14 @@ impl JsonSchema for Capacity {
     }
 }
 
-/// Who made an entry (§1.1, `author`): a principal, the seat it acted as and the capacity it named; or the plane, for a reaction of the plane.
+/// Who made an entry (§1.1, `author`): a principal at the agent's seat it acted as, with the capacity it named; the scope's owner, acting with no seat; or the plane, for a reaction of the plane.
 ///
-/// On the wire the plane is the text `plane`, and a principal's act an
-/// object. A later version may add another kind of author, spelt as a
-/// [`Name`]: this one keeps its text, as an [`Unknown<Author>`].
+/// On the wire a principal at a seat is an object of the one key `party`,
+/// whose value holds the principal, the seat and the capacity; the owner an
+/// object of the one key `owner`, whose value holds the principal; and the
+/// plane the text `plane`. A later version may add another kind of author, as
+/// an object of one key or as a text spelt as a [`Name`]: this one keeps it, as
+/// an [`Unknown<Author>`], with the value under its key where it came as one.
 ///
 /// # Examples
 ///
@@ -244,8 +246,11 @@ impl JsonSchema for Capacity {
 /// use munus_wire::{Author, Text};
 ///
 /// assert_eq!(serde_json::to_string(&Author::Plane)?, r#""plane""#);
-/// let party: Author = serde_json::from_str(r#"{"principal":"bo","seat":"agent/bo"}"#)?;
+/// let party: Author = serde_json::from_str(r#"{"party":{"principal":"bo","seat":"agent/bo"}}"#)?;
 /// assert_eq!(party, Author::Party { principal: Text::new("bo")?, seat: Text::new("agent/bo")?, capacity: None });
+/// let owner = Author::Owner { principal: Text::new("owner")? };
+/// assert_eq!(serde_json::to_string(&owner)?, r#"{"owner":{"principal":"owner"}}"#);
+/// assert!(serde_json::from_str::<Author>(r#"{"principal":"bo","seat":"agent/bo"}"#).is_err());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -262,16 +267,27 @@ pub enum Author {
         /// The capacity it named, where it named one.
         capacity: Option<Capacity>,
     },
-    /// A kind of author that this version does not know, by its text.
-    Unknown(Unknown<Self>),
+    /// The scope's owner, a principal named when the space is made, acting with no seat (§1.1).
+    Owner {
+        /// The principal, by its opaque name.
+        principal: Text,
+    },
+    /// A kind of author that this version does not know: its text, or its key with the value under it.
+    Unknown(Unknown<Self>, Option<Value>),
 }
 
 impl Author {
     /// The text of the plane.
     pub const PLANE: &'static str = "plane";
+    /// The key of a principal at a seat.
+    pub const PARTY: &'static str = "party";
+    /// The key of the scope's owner.
+    pub const OWNER: &'static str = "owner";
+    /// Every key that this version knows.
+    pub const KEYS: [&'static str; 2] = [Self::PARTY, Self::OWNER];
 }
 
-/// A principal's act, as it travels.
+/// A principal at a seat, as it travels under `party`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "Party")]
 struct Party {
@@ -289,6 +305,14 @@ struct Party {
     capacity: Option<Capacity>,
 }
 
+/// The scope's owner, as it travels under `owner`.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Owner")]
+struct Owner {
+    /// The principal, by its opaque name.
+    principal: Text,
+}
+
 impl Serialize for Author {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
@@ -297,13 +321,30 @@ impl Serialize for Author {
                 principal,
                 seat,
                 capacity,
-            } => Party {
-                principal: principal.clone(),
-                seat: seat.clone(),
-                capacity: capacity.clone(),
+            } => {
+                let party = Party {
+                    principal: principal.clone(),
+                    seat: seat.clone(),
+                    capacity: capacity.clone(),
+                };
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry(Self::PARTY, &party)?;
+                map.end()
             }
-            .serialize(serializer),
-            Self::Unknown(text) => text.serialize(serializer),
+            Self::Owner { principal } => {
+                let owner = Owner {
+                    principal: principal.clone(),
+                };
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry(Self::OWNER, &owner)?;
+                map.end()
+            }
+            Self::Unknown(text, None) => text.serialize(serializer),
+            Self::Unknown(key, Some(value)) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry(key, value)?;
+                map.end()
+            }
         }
     }
 }
@@ -314,14 +355,14 @@ impl<'de> Deserialize<'de> for Author {
     }
 }
 
-/// Reads an author: the text `plane`, the text of a kind this version does not know, or a principal's object.
+/// Reads an author: the text `plane`, the text of a kind this version does not know, or an object of one key.
 struct Authors;
 
 impl<'de> Visitor<'de> for Authors {
     type Value = Author;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("an author, which is the text \"plane\" or a JSON object")
+        formatter.write_str("an author, which is the text \"plane\" or a JSON object of one key")
     }
 
     fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Author, E> {
@@ -329,17 +370,31 @@ impl<'de> Visitor<'de> for Authors {
             Ok(Author::Plane)
         } else {
             Unknown::read(text.to_owned())
-                .map(Author::Unknown)
+                .map(|text| Author::Unknown(text, None))
                 .map_err(E::custom)
         }
     }
 
     fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<Author, A::Error> {
-        let party = Party::deserialize(MapAccessDeserializer::new(access))?;
-        Ok(Author::Party {
-            principal: party.principal,
-            seat: party.seat,
-            capacity: party.capacity,
+        let one = "an author holds one key, `party` or `owner`";
+        crate::open::one_key(access, one, |key, access| {
+            Ok(match key.as_str() {
+                Author::PARTY => {
+                    let party: Party = access.next_value()?;
+                    Author::Party {
+                        principal: party.principal,
+                        seat: party.seat,
+                        capacity: party.capacity,
+                    }
+                }
+                Author::OWNER => Author::Owner {
+                    principal: access.next_value::<Owner>()?.principal,
+                },
+                _ => {
+                    let name = Unknown::read(key).map_err(A::Error::custom)?;
+                    Author::Unknown(name, Some(access.next_value()?))
+                }
+            })
         })
     }
 }
@@ -350,13 +405,19 @@ impl JsonSchema for Author {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let keyed = crate::open::keyed_schema(
+            "A principal at a seat, under `party`, or the scope's owner, under `owner`: an object of one key.",
+            vec![
+                (Self::PARTY, generator.subschema_for::<Party>()),
+                (Self::OWNER, generator.subschema_for::<Owner>()),
+            ],
+            &Self::KEYS,
+        );
         json_schema!({
-            "description": "Who made an entry: the text `plane`, or a principal, the seat it acted as and the capacity it named.",
+            "description": "Who made an entry: the text `plane`; or an object of one key, `party`, a principal, the seat it acted as and the capacity it named, or `owner`, the scope's owner by its principal.",
             "anyOf": [
-                { "oneOf": [
-                    { "type": "string", "const": Self::PLANE },
-                    generator.subschema_for::<Party>()
-                ] },
+                { "type": "string", "const": Self::PLANE },
+                keyed,
                 { "type": "string", "pattern": Name::PATTERN }
             ]
         })

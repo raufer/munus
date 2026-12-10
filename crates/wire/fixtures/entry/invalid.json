@@ -1,28 +1,28 @@
 [
   {
-    "example": "{\"generation\":\"1\",\"revision\":12,\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":12,\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A revision travels as a string, never as a JSON number.",
     "rust": "expected a whole number written as a string, not the number `12`"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A digest's hexadecimal digits are lower-case.",
     "rust": "a text is not a digest, which is `sha256:` and 64 lower-case hexadecimal digits"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha1:0000000000000000000000000000000000000000\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha1:0000000000000000000000000000000000000000\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A digest is SHA-256's, and says so.",
     "rust": "a text is not a digest, which is `sha256:` and 64 lower-case hexadecimal digits"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:000000000000000000000000000000000000000000000000000000000000000\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:000000000000000000000000000000000000000000000000000000000000000\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A content's digest holds 64 digits.",
     "rust": "a text is not a digest, which is `sha256:` and 64 lower-case hexadecimal digits"
   },
   {
     "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":5,\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
-    "because": "An author is the text plane or an object, never a number.",
-    "rust": "expected an author, which is the text \"plane\" or a JSON object, not the number `5`"
+    "because": "An author is the text plane or an object of one key, never a number.",
+    "rust": "expected an author, which is the text \"plane\" or a JSON object of one key, not the number `5`"
   },
   {
     "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":\"Plane\",\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
@@ -30,28 +30,43 @@
     "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A principal's act names the seat it acted as.",
     "rust": "missing field `seat`"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"Admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"Admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "An outcome is spelt as a member's name is, in lower case.",
     "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"task\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"task\"}]}",
     "because": "A fact that an entry names carries its id.",
     "rust": "missing field `fact`"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}],\"due\":null}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}],\"due\":null}",
     "because": "A due time, where it is present, is never null.",
     "rust": "expected a whole number written as a string, not `null`"
   },
   {
-    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[9007199254740992],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[9007199254740992],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A whole number past 2^53 - 1 in what an entry states travels as a string.",
     "rust": "the number `9007199254740992` is a whole number past ±9007199254740991, which travels as a string"
+  },
+  {
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "because": "An author of version 1, a principal's fields bare, is refused: a principal at a seat is under the one key party.",
+    "rust": "an author holds one key, `party` or `owner`"
+  },
+  {
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"owner\":{}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "because": "The scope's owner names its principal.",
+    "rust": "missing field `principal`"
+  },
+  {
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"},\"owner\":{\"principal\":\"owner\"}},\"act\":\"send\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"message\",\"fact\":\"m1\"},{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "because": "An author is an object of one key, never two.",
+    "rust": "an author holds one key, `party` or `owner`"
   }
 ]
