@@ -5,13 +5,15 @@
 //! the one kept, which the machine does not move back. Each journey's test names the invariants it
 //! holds, in the kit's words.
 
+use kernel::acts::Stated;
 use kernel::admit::pull::Fetch;
 use kernel::project::{Seen, Thing};
+use kernel::saying::parent::Said;
 use kernel::saying::turn::Pull;
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Decider, Heard, Round, Stop, kind};
 use kernel::shape::envelope::Declared;
-use kernel::shape::ledger::{Digest, Entry, Generation, Name, Outcome, Revision, Signal, Time};
+use kernel::shape::ledger::{Digest, Entry, Generation, Id, Name, Outcome, Revision, Signal, Time};
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Credential, Plane};
 use kernel::shape::turn::{Fetched, Head, Turn};
@@ -287,4 +289,65 @@ fn a_send_as_a_seat_with_two_turns_open_stops_as_not_built() {
         ))
     );
     assert_eq!(world.ledger(), before);
+}
+
+/// A send as a seat whose registration has a turn open there names it or is refused, takes the
+/// task the turn fetched as its parent, and once the turn's hour has passed says nothing of it and
+/// has no parent.
+///
+/// Holds `loops-are-cut-off`, by the parent a send takes from its turn, which the guard on hops
+/// counts.
+///
+/// Scenario: `ana` sends to `agent/bo`, and `bo` takes the task and pulls it into the turn `work`;
+/// `bo` sends to `agent/ana` saying nothing of his turn, then naming `work`; the clock passes the
+/// turn's hour, with no `attend`, and `bo` sends again saying nothing (§10).
+///
+/// Expected behavior:
+/// - the send that says nothing while `work` is open is refused `turn_unnamed`;
+/// - the send that names `work` lands, its task's parent the task `work` fetched;
+/// - past the hour the turn is open no longer, and the send that says nothing lands with no
+///   parent.
+#[test]
+fn a_send_takes_its_parent_from_the_turn_open_at_its_seat_and_none_past_its_hour() {
+    let (mut world, _) = sent("a send under a turn");
+    landed(world.act("bo", Some(agent("bo")), take("task-1")));
+    pulled(world.pull("bo", agent("bo"), "work", &["task-1"]));
+    let under = |turn: Option<&str>, content: &str| {
+        let mut said = send(agent("ana"), content);
+        if let Stated::Send(stated) = &mut said {
+            stated.turn = turn.map(|name| Said::Turn(Name(name.to_owned())));
+        }
+        said
+    };
+
+    let unnamed = world.act("bo", Some(agent("bo")), under(None, "done?"));
+    let named = landed(world.act("bo", Some(agent("bo")), under(Some("work"), "done?")));
+    world.at(3_600);
+    let later = landed(world.act("bo", Some(agent("bo")), under(None, "later?")));
+
+    let code = match unnamed {
+        Ok(munus_machine::Admission::Refused { verdict, .. }) => {
+            verdict.act.err().map(|refused| refused.code.0)
+        }
+        other => panic!("the send was not refused: {other:?}"),
+    };
+    assert_eq!(code, Some("turn_unnamed".to_owned()));
+    assert_eq!((parent(&named), parent(&later)), (Some(id("task-1")), None));
+}
+
+/// The parent of the task a send's verdict opened, as its envelope's source names it (§10).
+fn parent(verdict: &kernel::shape::ask::Verdict) -> Option<Id> {
+    use kernel::shape::ledger::Fact;
+    use kernel::shape::task::Task;
+    verdict.facts.iter().find_map(|fact| match fact {
+        Fact::Task(Task::Waiting(task)) => Some(task.envelope.source.parent.clone()),
+        Fact::Task(Task::Gated(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_))
+        | Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
+    })?
 }

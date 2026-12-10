@@ -258,3 +258,29 @@ fn a_task_taken_and_never_shown_expires_at_its_deadline_and_its_sender_is_told()
     );
     assert_eq!(head(&world), [to_ana(Item::Ending, "task-1")]);
 }
+
+/// A turn that runs out its hour with no `attend` counts as one showing in a row, and a pull made
+/// again in it counts nothing more.
+///
+/// Holds `shown-before-done`.
+///
+/// Scenario: `ana` sends to `agent/bo`, and `bo` takes the task; `bo` pulls it into the turn
+/// `work`, and pulls it again in the same turn; the clock passes the turn's hour, an hour from its
+/// first pull, with no `attend` (§4.5, §4.6).
+///
+/// Expected behavior:
+/// - while the turn is open the task reads 0 showings in a row: an open turn counts nothing;
+/// - once the hour has passed it reads 1: the turn ended unfinished, and it fetched the task once.
+#[test]
+fn a_turn_that_runs_out_its_hour_unattended_counts_one_showing() {
+    let (mut world, _) = sent("an hour unattended");
+    landed(world.act("bo", Some(agent("bo")), take("task-1")));
+    pulled(world.pull("bo", agent("bo"), "work", &["task-1"]));
+    pulled(world.pull("bo", agent("bo"), "work", &["task-1"]));
+
+    let (_, _, while_open) = read_task(&world, "bo");
+    world.at(3_600);
+    let (_, _, after_the_hour) = read_task(&world, "bo");
+
+    assert_eq!((while_open, after_the_hour), (0, 1));
+}
