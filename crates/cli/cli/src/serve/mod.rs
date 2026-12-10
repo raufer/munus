@@ -30,10 +30,10 @@ pub use event::{Event, Failure, Ready, Why};
 use serde_json::{Map, Value, json};
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;
-use wire::{Effect, Leaf, LeafError, Outcome, Path, Reason, Refusal, Text};
+use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::ARGUMENT;
-use crate::command::{Ran, SHARED_REASONS};
+use crate::command::Ran;
 use crate::{Command, Error, Tree};
 
 /// The leaf's path.
@@ -74,18 +74,9 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::UnknownOption, "munus serve --host 0.0.0.0"),
         (Reason::InvalidValue, "munus serve --port 65536"),
         (Reason::InvalidUsage, "munus serve --space dev --space eng"),
-    ];
-    leaf.errors = refusing
-        .iter()
-        .map(|(reason, _)| *reason)
-        .chain(SHARED_REASONS)
-        .map(LeafError::from)
-        .collect();
-    let mut command = Command::new(leaf, resolve, run);
-    for (reason, line) in refusing {
-        command = command.refusing(reason, Text::new(line)?);
-    }
-    Ok(command)
+    ]
+    .map(|(reason, line)| (reason, line.to_owned()));
+    Command::listing(leaf, resolve, run, &refusing)
 }
 
 /// Returns the schema of the leaf's options: each optional, with its default.
@@ -142,7 +133,10 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 
 /// Reads the start from `args`, with its token made, or kept where it is stored, and gives it as the result.
 fn run(_: &Tree, args: Map<String, Value>) -> Ran {
-    let serve = Serve::read(&args, Token::stored)?;
+    let serve = Serve::read(&args, |storage| match storage {
+        Storage::Memory => Token::made(),
+        Storage::Directory(directory) => Token::kept(directory),
+    })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
 }

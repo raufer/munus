@@ -17,10 +17,7 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 [lints]
 workspace = true
 
-# `getrandom` draws a development token's 128 bits from the system, with no
-# feature: the program runs where the system gives them.
 [dependencies]
-getrandom = { version = "0.3.4", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 wire.workspace = true
 

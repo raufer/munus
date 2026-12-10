@@ -35,12 +35,14 @@ mod nearest;
 mod render;
 pub mod serve;
 mod shell;
+mod tree;
 mod words;
 mod write;
 
 pub use answer::{Answered, Clock, SystemClock, answer};
-pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree, tree};
+pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree};
 pub use error::Error;
 pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use line::{HELP, HUMAN, Read, read};
+pub use tree::tree;
 pub use write::{Streams, log, main, print, run};

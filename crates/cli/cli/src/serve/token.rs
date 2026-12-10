@@ -11,10 +11,9 @@
 
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
-use super::Storage;
 use crate::Error;
 
 /// The file of the data directory that keeps the token.
@@ -25,6 +24,10 @@ const PREFIX: &str = "dev_";
 
 /// How many random bytes a token carries: 128 bits.
 const BYTES: usize = 16;
+
+/// The system's device of random bytes, which Linux and macOS draw from their own generator, the
+/// one their kernels seed.
+const RANDOM: &str = "/dev/urandom";
 
 /// The mode of the token's file: its owner reads and writes it, and no one else.
 #[cfg(unix)]
@@ -88,28 +91,18 @@ impl Token {
         Self(text)
     }
 
-    /// Returns a token made of 128 bits that the system draws at random.
+    /// Returns a token made of 128 bits that the system draws at random, read from its
+    /// device of random bytes.
     ///
     /// # Errors
     ///
     /// [`Error::Random`] when the system gives no random bytes.
     pub fn made() -> Result<Self, Error> {
         let mut bytes = [0; BYTES];
-        getrandom::fill(&mut bytes).map_err(|_| Error::Random)?;
+        File::open(RANDOM)
+            .and_then(|mut device| device.read_exact(&mut bytes))
+            .map_err(|_| Error::Random)?;
         Ok(Self::spelt(bytes))
-    }
-
-    /// Returns the token for a start that keeps what it serves in `storage`: one made for
-    /// it in memory, the one kept in a directory.
-    ///
-    /// # Errors
-    ///
-    /// What [`Token::made`] and [`Token::kept`] give.
-    pub fn stored(storage: &Storage) -> Result<Self, Error> {
-        match storage {
-            Storage::Memory => Self::made(),
-            Storage::Directory(directory) => Self::kept(directory),
-        }
     }
 
     /// Returns the token kept in `directory`, making the directory and the token, and keeping
