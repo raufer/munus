@@ -9,7 +9,8 @@
 //! what it records (§8.2); [`courier::pass`] is the courier's loop, one pass over each space the
 //! store's due list names, read on past each space it passed; [`Machine::signal`] converses with a
 //! signal's decider, keeps what it heard beside the ledger and commits what followed on its way
-//! (§1.3), a pull's turn among them (§4.6); [`Machine::read`] converses with `Project` and commits nothing (§8.3).
+//! (§1.3), a pull's turn and a heartbeat's time among them (§3.2, §4.6); [`Machine::read`]
+//! converses with `Project` and commits nothing (§8.3).
 //! A question it has not built stops the act as not built, and writes nothing. [`spell`] holds how
 //! it spells what the store holds, an entry and a fact, as bytes.
 

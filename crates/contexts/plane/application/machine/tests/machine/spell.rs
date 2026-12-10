@@ -238,7 +238,7 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
 }
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
-/// turn and a cursor's position.
+/// turn, a cursor's position and a heartbeat's time.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -251,10 +251,31 @@ fn spelled() -> Vec<String> {
     written.extend(entries().iter().map(spell::entry));
     written.extend(turns().iter().map(|turn| spell::turn(turn).written));
     written.push(spell::position(Head(3)));
+    written.push(spell::beat(Time(60)));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .collect()
+}
+
+/// A heartbeat's time reads back whole from its bytes, and bytes of another value hold no heartbeat.
+///
+/// Scenario: a heartbeat that came at 60 (§1.3); and a cursor's position 3 on a seat's head, read
+/// as a heartbeat.
+///
+/// Expected behavior:
+/// - the heartbeat reads back as 60;
+/// - the position's bytes read as no heartbeat.
+#[test]
+fn a_heartbeat_s_time_reads_back_whole() {
+    let read = spell::read_beat(&spell::beat(Time(60)));
+    let other = spell::read_beat(&spell::position(Head(3)));
+
+    assert_eq!(read, Ok(Time(60)));
+    assert_eq!(
+        other,
+        Err(Unread("bytes that hold no heartbeat".to_owned()))
+    );
 }
 
 /// Spelling 1 writes each value in the bytes it is pinned to, field by field in the order the

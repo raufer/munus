@@ -16,7 +16,8 @@
 //! A turn is no fact: it is spelled apart ([`turn`]), with what the store finds it by, its key,
 //! whether it is open and what it fetched, each read off it by the kernel's own functions. A cursor
 //! shown through is a signal's value, kept under a key made from its registration and its seat
-//! ([`cursor`]), which holds a blank as a role's does.
+//! ([`cursor`]), which holds a blank as a role's does. A heartbeat's value is the time it came
+//! ([`beat`]), kept under its hold's id.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
@@ -25,7 +26,7 @@
 mod spelling;
 
 use kernel::saying::{task, turn as turned};
-use kernel::shape::ledger::{Entry, Fact, Id, Name};
+use kernel::shape::ledger::{Entry, Fact, Id, Name, Time};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Hold, Seat};
 use kernel::shape::turn::{Head, Turn};
@@ -180,6 +181,27 @@ pub fn read_position(bytes: &[u8]) -> Result<Head, Unread> {
         .get("cursor")
         .ok_or_else(|| Unread("bytes that hold no cursor".to_owned()))?;
     Spelling::get(position)
+}
+
+/// Returns the bytes of a heartbeat's value, the time it came, in the spelling [`SPELLING`]: what a
+/// keep over the heartbeat read compares, so that two heartbeats that came at two times are two
+/// values.
+#[must_use]
+pub fn beat(at: Time) -> Vec<u8> {
+    written("heartbeat", at.put())
+}
+
+/// Reads a heartbeat's time back from the bytes [`beat`] wrote.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no heartbeat in the spelling [`SPELLING`].
+pub fn read_beat(bytes: &[u8]) -> Result<Time, Unread> {
+    let object = object(bytes)?;
+    let at = object
+        .get("heartbeat")
+        .ok_or_else(|| Unread("bytes that hold no heartbeat".to_owned()))?;
+    Spelling::get(at)
 }
 
 /// Returns the key a role named `name` is found under: its name after `role `, which holds a

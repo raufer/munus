@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine's tests: the journey through it on the embedded store, each way an act can go
-//! besides landing, a retry under an act's id, the courier's pass and its loop over the spaces, and the bytes it spells of an entry and of a fact, read back.
+//! besides landing, a retry under an act's id, the courier's pass and its loop over the spaces, a
+//! heartbeat and its silence, and the bytes it spells of an entry and of a fact, read back.
 
 #[cfg(test)]
 mod admit;
@@ -8,6 +9,8 @@ mod admit;
 mod again;
 #[cfg(test)]
 mod courier;
+#[cfg(test)]
+mod heartbeat;
 #[cfg(test)]
 mod journey;
 #[cfg(test)]
