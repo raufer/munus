@@ -26,7 +26,9 @@ use crate::Name;
 /// open on the wire this way are [`Reason`](crate::Reason), [`Effect`](crate::Effect) and the kernel's words'
 /// [`ActName`](crate::ActName), [`ActOutcome`](crate::ActOutcome),
 /// [`FactKind`](crate::FactKind), [`WakeDecision`](crate::WakeDecision),
-/// [`FieldType`](crate::FieldType) and [`Strength`](crate::Strength).
+/// [`FieldType`](crate::FieldType), [`Strength`](crate::Strength),
+/// [`Position`](crate::Position), [`Ending`](crate::Ending),
+/// [`Detail`](crate::Detail) and [`Item`](crate::Item).
 ///
 /// # Examples
 ///
@@ -270,3 +272,85 @@ pub(crate) fn keyed_schema(
         ]
     })
 }
+
+/// Writes, reads and describes a sum that travels as an object of one key,
+/// which names its member: `$sum` holds a member for each key, one of its
+/// constants, carrying a value of the type given, and `Unknown`, which keeps a
+/// key that this version does not know with its value as it came. `$reader`
+/// names the reader it makes, `$what` what the reader expects, `$one` what the
+/// object holds, and `$description` the schema's first sentence.
+macro_rules! keyed_sum {
+    (
+        $sum:ident, $reader:ident, $what:literal, $one:literal, $description:literal,
+        [$($member:ident($carried:ty) = $key:ident),+ $(,)?]
+    ) => {
+        impl serde::Serialize for $sum {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                use serde::ser::SerializeMap as _;
+                let mut map = serializer.serialize_map(Some(1))?;
+                match self {
+                    $(Self::$member(value) => map.serialize_entry(Self::$key, value)?,)+
+                    Self::Unknown(key, value) => map.serialize_entry(key, value)?,
+                }
+                map.end()
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $sum {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let reader = crate::expect::Plain::new($reader, &[crate::expect::Kind::Object]);
+                deserializer.deserialize_any(reader)
+            }
+        }
+
+        #[doc = concat!("Reads ", $what, ".")]
+        struct $reader;
+
+        impl<'de> serde::de::Visitor<'de> for $reader {
+            type Value = $sum;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str($what)
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, access: A) -> Result<$sum, A::Error> {
+                crate::open::one_key(access, $one, |key, access| {
+                    Ok(match key.as_str() {
+                        $($sum::$key => $sum::$member(access.next_value()?),)+
+                        _ => {
+                            let name = crate::Unknown::read(key)
+                                .map_err(<A::Error as serde::de::Error>::custom)?;
+                            $sum::Unknown(name, access.next_value()?)
+                        }
+                    })
+                })
+            }
+        }
+
+        impl schemars::JsonSchema for $sum {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed(stringify!($sum))
+            }
+
+            fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                let members = vec![$(($sum::$key, generator.subschema_for::<$carried>()),)+];
+                crate::open::keyed_schema($description, members, &$sum::KEYS)
+            }
+        }
+    };
+}
+
+pub(crate) use keyed_sum;
+
+/// Reads each sum named as an open one: a member, or the text of one that this version does not know.
+macro_rules! read_open {
+    ($($sum:ty),+ $(,)?) => {
+        $(impl<'de> serde::Deserialize<'de> for crate::Open<$sum> {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                crate::open::read(deserializer)
+            }
+        })+
+    };
+}
+
+pub(crate) use read_open;

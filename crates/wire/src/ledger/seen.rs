@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a reader sees: of a task, a seat, or a seat's head.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{Detail, Ending, Item, Natural, Open, Position, Text, Unknown, expect};
+
+/// What a reader sees of what it read (§8.3): a task, a seat or a seat's head, each with the fields of §13's read of it that this version carries.
+///
+/// On the wire it is an object of one key, which names what was read. A
+/// later version may answer another thing, such as a message or a set: this
+/// one keeps a key it does not know, as an [`Unknown<Seen>`], with its value
+/// as it came. What does not exist, or what its reader may not see, is no
+/// `Seen`: it is answered as an id that names nothing.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Natural, SeatSeen, Seen};
+///
+/// let seen: Seen = serde_json::from_str(r#"{"seat":{"unattended":"2","gated":"0"}}"#)?;
+/// assert_eq!(seen, Seen::Seat(SeatSeen::new(Natural::from(2), Natural::from(0))));
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Seen {
+    /// A task (§13, the read `{task}`).
+    Task(TaskSeen),
+    /// A seat (§13, the read `{seat}`).
+    Seat(SeatSeen),
+    /// A seat's head (§13, the read `{head}`).
+    Head(HeadSeen),
+    /// What this version does not know, by its key, with its value as it came.
+    Unknown(Unknown<Self>, Value),
+}
+
+impl Seen {
+    /// The key of a task seen.
+    pub const TASK: &'static str = "task";
+    /// The key of a seat seen.
+    pub const SEAT: &'static str = "seat";
+    /// The key of a seat's head seen.
+    pub const HEAD: &'static str = "head";
+    /// Every key that this version knows.
+    pub const KEYS: [&'static str; 3] = [Self::TASK, Self::SEAT, Self::HEAD];
+}
+
+crate::open::keyed_sum!(
+    Seen,
+    Sights,
+    "what is seen, which is a JSON object of one key",
+    "what is seen holds one key, `task`, `seat` or `head`",
+    "What a reader sees of what it read: an object of one key, `task`, `seat` or `head`.",
+    [
+        Task(TaskSeen) = TASK,
+        Seat(SeatSeen) = SEAT,
+        Head(HeadSeen) = HEAD,
+    ]
+);
+
+/// What a reader sees of a task: its position, how it ended, and whether it is unattended (§4.5; §13, the read `{task}`).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Detail, Ending, Open, Position, TaskSeen};
+///
+/// let line = r#"{"position":"closed","ending":"completed","detail":"answer","unattended":false}"#;
+/// let seen: TaskSeen = serde_json::from_str(line)?;
+/// assert_eq!(seen.ending, Some(Open::Known(Ending::Completed)));
+/// assert_eq!(seen.detail, Some(Open::Known(Detail::Answer)));
+/// assert_eq!(serde_json::to_string(&seen)?, line);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct TaskSeen {
+    /// Its position (§4.5).
+    pub position: Open<Position>,
+    /// How it ended, where it has ended (§4.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Open<Ending>")]
+    pub ending: Option<Open<Ending>>,
+    /// The detail of how it ended, where it has one (§4.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Open<Detail>")]
+    pub detail: Option<Open<Detail>>,
+    /// Whether it is unattended: open, not gated, and not taken on by its seat (§6.7).
+    pub unattended: bool,
+}
+
+/// How a task seen's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "TaskSeen")]
+struct TaskSeenFields {
+    /// Its position.
+    position: Open<Position>,
+    /// How it ended, where it has ended.
+    #[serde(default, deserialize_with = "expect::present")]
+    ending: Option<Open<Ending>>,
+    /// The detail of how it ended, where it has one.
+    #[serde(default, deserialize_with = "expect::present")]
+    detail: Option<Open<Detail>>,
+    /// Whether it is unattended.
+    #[serde(deserialize_with = "expect::truth")]
+    unattended: bool,
+}
+
+expect::own_object!(TaskSeen, fields TaskSeenFields, "a task seen, which is a JSON object");
+
+impl TaskSeen {
+    /// Returns what is seen of an open task at `position` that is not unattended; a caller sets [`TaskSeen::unattended`] where it is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Position, TaskSeen};
+    ///
+    /// let mut seen = TaskSeen::new(Position::Waiting);
+    /// seen.unattended = true;
+    /// assert!(seen.ending.is_none() && seen.detail.is_none());
+    /// assert_eq!(serde_json::to_string(&seen)?, r#"{"position":"waiting","unattended":true}"#);
+    /// # Ok::<(), serde_json::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn new(position: Position) -> Self {
+        Self {
+            position: Open::Known(position),
+            ending: None,
+            detail: None,
+            unattended: false,
+        }
+    }
+}
+
+/// What a reader sees of a seat: its open tasks that are unattended, and those that wait at a cap (§6.7; §13, the read `{seat}`).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Natural, SeatSeen};
+///
+/// let seen = SeatSeen::new(Natural::from(2), Natural::from(1));
+/// assert_eq!(serde_json::to_string(&seen)?, r#"{"unattended":"2","gated":"1"}"#);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct SeatSeen {
+    /// How many of its tasks are unattended.
+    pub unattended: Natural,
+    /// How many of its tasks wait at a cap.
+    pub gated: Natural,
+}
+
+/// How a seat seen's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "SeatSeen")]
+struct SeatSeenFields {
+    /// How many of its tasks are unattended.
+    unattended: Natural,
+    /// How many of its tasks wait at a cap.
+    gated: Natural,
+}
+
+expect::own_object!(SeatSeen, fields SeatSeenFields, "a seat seen, which is a JSON object");
+
+impl SeatSeen {
+    /// Returns what is seen of a seat with `unattended` tasks unattended and `gated` gated.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, SeatSeen};
+    ///
+    /// assert_eq!(SeatSeen::new(Natural::from(3), Natural::from(0)).unattended.get(), 3);
+    /// ```
+    #[must_use]
+    pub const fn new(unattended: Natural, gated: Natural) -> Self {
+        Self { unattended, gated }
+    }
+}
+
+/// What a reader sees of a seat's head: each thing served to the seat, in the order served (§4.6; §13, the read `{head}`).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{HeadSeen, Item, Served, Text};
+///
+/// let seen = HeadSeen::new(vec![Served::new(Item::Task, Text::new("t1")?), Served::new(Item::Ending, Text::new("t1")?)]);
+/// let line = serde_json::to_string(&seen)?;
+/// assert_eq!(line, r#"{"items":[{"word":"task","fact":"t1"},{"word":"ending","fact":"t1"}]}"#);
+/// assert_eq!(serde_json::from_str::<HeadSeen>(&line)?, seen);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct HeadSeen {
+    /// Each thing served, in the order served.
+    pub items: Vec<Served>,
+}
+
+/// How a head seen's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "HeadSeen")]
+struct HeadSeenFields {
+    /// Each thing served, from a list.
+    #[serde(deserialize_with = "expect::list")]
+    items: Vec<Served>,
+}
+
+expect::own_object!(HeadSeen, fields HeadSeenFields, "a head seen, which is a JSON object");
+
+impl HeadSeen {
+    /// Returns what is seen of a head that has been served `items`, in their order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_wire::HeadSeen::new(Vec::new()).items.is_empty());
+    /// ```
+    #[must_use]
+    pub const fn new(items: Vec<Served>) -> Self {
+        Self { items }
+    }
+}
+
+/// One thing served to a seat's head: the word it was served under, and the fact served, by its id (§4.6).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Item, Open, Served, Text};
+///
+/// let served: Served = serde_json::from_str(r#"{"word":"aside","fact":"t1"}"#)?;
+/// assert_eq!(served.word, Open::Known(Item::Aside));
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Served {
+    /// The word it was served under.
+    pub word: Open<Item>,
+    /// The fact served, by its id.
+    pub fact: Text,
+}
+
+/// How a thing served's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "Served")]
+struct ServedFields {
+    /// The word it was served under.
+    word: Open<Item>,
+    /// The fact served.
+    fact: Text,
+}
+
+expect::own_object!(Served, fields ServedFields, "a thing served, which is a JSON object");
+
+impl Served {
+    /// Returns the fact `fact` served under `word`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Item, Served, Text};
+    ///
+    /// assert_eq!(Served::new(Item::Joined, Text::new("m1")?).fact.as_str(), "m1");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn new(word: Item, fact: Text) -> Self {
+        Self {
+            word: Open::Known(word),
+            fact,
+        }
+    }
+}

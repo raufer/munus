@@ -19,6 +19,8 @@ use serde_json::{Map, Value};
 /// A kind of JSON value that a reader takes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
+    /// `true` or `false`.
+    Truth,
     /// A number.
     Number,
     /// A string.
@@ -93,7 +95,8 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for Plain<V> {
     }
 
     fn visit_bool<E: Error>(self, value: bool) -> Result<V::Value, E> {
-        Err(self.refusal(&format!("`{value}`")))
+        self.taking(Kind::Truth, || format!("`{value}`"))?
+            .visit_bool(value)
     }
 
     fn visit_i64<E: Error>(self, value: i64) -> Result<V::Value, E> {
@@ -168,6 +171,26 @@ impl Visitor<'_> for Spelling {
 
     fn visit_string<E: Error>(self, text: String) -> Result<String, E> {
         Ok(text)
+    }
+}
+
+/// Reads `true` or `false`.
+pub(crate) fn truth<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    deserializer.deserialize_any(Plain::new(Truth, &[Kind::Truth]))
+}
+
+/// Reads `true` or `false`.
+struct Truth;
+
+impl Visitor<'_> for Truth {
+    type Value = bool;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("`true` or `false`")
+    }
+
+    fn visit_bool<E: Error>(self, value: bool) -> Result<bool, E> {
+        Ok(value)
     }
 }
 
