@@ -3,11 +3,15 @@
 //!
 //! The kernel decides; the store keeps; the machine asks the one and writes to the other. A
 //! [`Machine`] serves one space, given as a value ([`Setting`]): its owner and the lines of §6.7
-//! that stand in it. [`Machine::admit`] converses with the kernel's `Admit` over the store's
+//! that stand in it, at their defaults where the space is as the machine makes one
+//! ([`Setting::new`]), whose first generation [`Machine::make`] gives the anchor.
+//! [`Machine::admit`] converses with the kernel's `Admit` over the store's
 //! reads, all at one head, and commits its verdict as one step, or counts its refusal
 //! (§8.1); [`Machine::react`] converses with `React` the same way, as the courier, and commits
-//! what it records (§8.2); [`courier::pass`] is the courier's loop, one pass over each space the
-//! store's due list names, read on past each space it passed; [`Machine::signal`] converses with a
+//! what it records (§8.2); [`courier::pass`] is one call of the courier's loop, one pass over each
+//! space the store's due list names, read on past each space it passed, and [`courier::run`] the
+//! loop itself, at each nudge of any space, at the earliest due time and at least every
+//! [`follow::EVERY`]; [`Machine::signal`] converses with a
 //! signal's decider, keeps what it heard beside the ledger and commits what followed on its way
 //! (§1.3), a pull's turn and a heartbeat's time among them (§3.2, §4.6); [`Machine::read`]
 //! converses with `Project` and commits nothing (§8.3); [`Machine::wait`] holds such a read open

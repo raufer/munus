@@ -22,7 +22,6 @@ use kernel::seats::take::Take;
 use kernel::shape::ask::Heard;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
-use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
 use kernel::shape::turn::Turn;
 use munus_machine::courier::{self, Passes};
@@ -94,14 +93,10 @@ pub struct World {
 
 impl World {
     /// A space named `work`, kept in memory under `name`, whose owner is `owner`, in which each
-    /// line of `standing` stands; the anchor names its first generation.
+    /// line of `standing` stands; the machine made it, so the anchor names its first generation.
     pub fn new(name: &str, standing: Vec<Standing>) -> Self {
         let world = Self::unanchored(name, standing);
-        let first = Advance {
-            generations: vec![(space(), Generation(1))],
-            ..Advance::default()
-        };
-        answered(world.anchor.advance(first)).unwrap();
+        answered(world.machine.make()).unwrap();
         world
     }
 
@@ -144,6 +139,17 @@ impl World {
             ..Advance::default()
         };
         answered(anchor.advance(first)).unwrap();
+        let setting = Setting {
+            space: space(),
+            owner: principal("owner"),
+            standing: lines(),
+        };
+        Machine::new(self.place.open().unwrap(), anchor, setting)
+    }
+
+    /// Another machine on the same store, serving the same space, over `anchor`: a restart whose
+    /// anchor is another.
+    pub fn over(&self, anchor: Shared) -> Machine<Embedded<Hands>, Shared> {
         let setting = Setting {
             space: space(),
             owner: principal("owner"),
@@ -241,22 +247,18 @@ impl World {
         answered(self.machine.admit(&principal(who), &made, b"content"))
     }
 
-    /// Another machine on the same store and anchor, serving the space `name`, whose first
-    /// generation the anchor names, and whose owner is `owner`.
+    /// Another machine on the same store and anchor, serving the space `name`, which it made,
+    /// so the anchor names its first generation, and whose owner is `owner`.
     pub fn serving(&self, name: &str) -> Machine<Store, Shared> {
-        let other = Space(Name(name.to_owned()));
-        let first = Advance {
-            generations: vec![(other.clone(), Generation(1))],
-            ..Advance::default()
-        };
-        answered(self.anchor.advance(first)).unwrap();
         let setting = Setting {
-            space: other,
+            space: Space(Name(name.to_owned())),
             owner: principal("owner"),
             standing: lines(),
         };
         let store = Moving::new(Faults::new(self.place.open().unwrap()));
-        Machine::new(store, self.anchor.clone(), setting)
+        let machine = Machine::new(store, self.anchor.clone(), setting);
+        answered(machine.make()).unwrap();
+        machine
     }
 
     /// Makes an act by `who`, as `seat`, under the next id, through `machine`, in its space `name`.
@@ -372,15 +374,12 @@ pub fn answered<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-/// The lines of the journey's space: `repeats`, whose window is a day, the one line of the kit's
-/// defaults that a send meets and that its way through the machine reads.
+/// The lines of the journey's space: `repeats` at its default, a window of a day, the one line
+/// of the machine's defaults (`Standing::defaults`) that its way through the machine reads.
 pub fn lines() -> Vec<Standing> {
-    vec![Standing {
-        guard: name("repeats"),
-        line: Line {
-            bound: Bound::Length(Time(DAY)),
-        },
-    }]
+    (Standing::defaults().into_iter())
+        .filter(|standing| standing.guard == name("repeats"))
+        .collect()
 }
 
 /// A name.
