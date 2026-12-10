@@ -104,7 +104,7 @@ fn the_scope_s_owner_acting_as_no_seat_on_a_task_it_sent_stops_as_not_built() {
 
 /// A space where `sender` made each of `said` as its agent's seat; the owner takes `agent/owner`
 /// first, where it is the sender.
-fn spoken(sender: &str, said: Vec<Stated>) -> World {
+pub(super) fn spoken(sender: &str, said: Vec<Stated>) -> World {
     let at = seat("agent", sender);
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
     if sender == "owner" {
@@ -139,7 +139,7 @@ fn roots(sender: &str) -> Vec<(World, Canceling)> {
 
 /// The ask of bo, expecting ana and bo, under the line `all`: it opens `set-1`, and its message
 /// `message-1` opens no task.
-fn ask() -> Stated {
+pub(super) fn ask() -> Stated {
     let expected = crate::send::ask::members(&["ana", "bo"]);
     crate::send::ask::stated(crate::send::ask::asking(
         &seat("agent", "bo"),
@@ -168,7 +168,7 @@ fn untasked(sender: &str) -> Vec<(World, Canceling)> {
 }
 
 /// The id `text`.
-fn id(text: &str) -> Id {
+pub(super) fn id(text: &str) -> Id {
     Id(text.to_owned())
 }
 
@@ -419,8 +419,8 @@ fn the_scope_s_owner_cancelling_as_no_seat_in_a_capacity_stops_as_not_built() {
 }
 
 /// A cancel made as no seat names the scope's owner in its third round, ahead of what it names, and
-/// is decided once that round is answered, whatever it names: a task, a message or a set (the
-/// kernel's two halves; §1.1, §8.1).
+/// what the owner's rule reads of it and nothing more, and is decided once that round is answered,
+/// whatever it names: a task, a message or a set (the kernel's two halves; §1.1, §8.1).
 ///
 /// Scenario: ana sends `x` to bo, opening `task-1`; in two spaces more cy sends `x` to
 /// `review/space` in two copies, with no line and under the line `one`. In each, the owner, as no
@@ -428,9 +428,8 @@ fn the_scope_s_owner_cancelling_as_no_seat_in_a_capacity_stops_as_not_built() {
 ///
 /// Expected behavior:
 /// - each asks the principal, then the entry under its id;
-/// - then the owner, ahead of the task and the revision; of the message, its copies and the
-///   revision; or of the set, what waits on it and the revision;
-/// - and asks no round more.
+/// - then the owner, ahead of the task; of the message and its copies; or of the set;
+/// - and asks no round more: no revision, and nothing that waits on the set.
 #[test]
 fn a_cancel_made_as_no_seat_names_the_scope_s_owner_first_in_its_third_round() {
     let mut cases = vec![(sent(&seat("agent", "bo")), Canceling::Task(one()))];
@@ -444,9 +443,9 @@ fn a_cancel_made_as_no_seat_names_the_scope_s_owner_first_in_its_third_round() {
     assert_eq!(
         rounds,
         [
-            ["Principal", "Entry", "Owner Task Revision"],
-            ["Principal", "Entry", "Owner Message Copies Revision"],
-            ["Principal", "Entry", "Owner Set Waiting Revision"],
+            ["Principal", "Entry", "Owner Task"],
+            ["Principal", "Entry", "Owner Message Copies"],
+            ["Principal", "Entry", "Owner Set"],
         ]
     );
 }

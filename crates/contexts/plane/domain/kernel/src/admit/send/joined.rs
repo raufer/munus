@@ -255,10 +255,10 @@ fn other(
         (None, None) => None,
     };
     let mut fallen = match thread {
-        Some(thread) => seer.rests(attending.registration(), thread, round)?,
+        Some(thread) => seer.rests(&attending.registrations(), thread, round)?,
         None => task::fallen::chained(&attending, at, now, round)?,
     };
-    if fallen.ended(&attending.registration().id) {
+    if task::standing(&attending, &fallen)?.is_none() {
         return Ok(Decided::Verdict(Box::new(
             fallen.carried(refused("not_holder", None)),
         )));

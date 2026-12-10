@@ -194,9 +194,9 @@ fn an_ask_opens_its_set_and_no_task_and_is_served_at_the_seat_it_is_to_alone() {
 /// expecting `agent/cy`, under the line `one` (§8.1; the kernel's two halves).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Revision`, the
-///   `Role` of `agent/bo` and of `agent/cy` (one question of the one role `agent`), `Rules`, and
-///   `Made` and `Made`, then `OpenTurn`.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`,
+///   `Revision`, the `Role` of `agent/bo` and of `agent/cy` (one question of the one role `agent`),
+///   `Rules`, and `Made` and `Made`, then `OpenTurn`.
 #[test]
 fn an_ask_names_its_reads_in_its_first_half() {
     let world = World::new(&AGENTS, &[]);
@@ -216,7 +216,7 @@ fn an_ask_names_its_reads_in_its_first_half() {
         vec![
             "Principal",
             "Entry",
-            "Chain Role Revision Rules Made Made",
+            "Chain Role Holders Revision Rules Made Made",
             "OpenTurn",
         ]
     );

@@ -126,9 +126,9 @@ fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
 /// cy's send of `x` there in two copies (§4.7; the kernel's two halves).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role` of its seat and
-///   of its address, `Rules`, `Measure`, `Holders`, `Revision`, `Made` and `Made`, then the
-///   `Made` of the second copy with `OpenTurn`.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role` of its seat, its
+///   `Holders` and the `Role` of its address, `Rules`, `Measure`, `Holders`, `Revision`, `Made`
+///   and `Made`, then the `Made` of the second copy with `OpenTurn`.
 #[test]
 fn a_send_of_copies_names_the_ids_of_its_copies_in_its_first_half() {
     let world = World::new(&AGENTS, &AGENTS[..2]);
@@ -144,7 +144,7 @@ fn a_send_of_copies_names_the_ids_of_its_copies_in_its_first_half() {
         [
             "Principal",
             "Entry",
-            "Chain Role Role Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Role Rules Measure Holders Revision Made Made",
             "Made OpenTurn"
         ]
     );

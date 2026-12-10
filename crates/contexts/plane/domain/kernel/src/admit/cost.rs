@@ -57,7 +57,7 @@ pub fn checks(
     let seat = attending.seat();
     let at = *round.need::<kind::Revision>(())?;
     let mut fallen = fallen::chained(&attending, at, now, round)?;
-    let lapsed = fallen.ended(&attending.registration().id);
+    let lapsed = task::standing(&attending, &fallen)?.is_none();
     let named = match round.need::<kind::Task>(cost.task.clone())? {
         Some(found) => {
             let found = fallen.task(&cost.task).unwrap_or(found).clone();

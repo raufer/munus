@@ -35,12 +35,12 @@ pub mod owner;
 pub mod root;
 pub mod set;
 
-/// Names every read an act of a task's sender needs once its id is looked up: the scope's owner,
-/// where it is made as no seat; the chain at the seat it is made as, its role and what falls due on
-/// its registration, the task and the revision; and once the task is known, what a copy under a
-/// line needs of its set.
+/// Names every read an act of a task's sender made as a seat needs once its id is looked up: the
+/// chain at the seat it is made as, its role and what falls due on its registration, the task and
+/// the revision; and once the task is known, what a copy under a line needs of its set. One made as
+/// no seat is `owner::reads`'s.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    owner::sender_reads(made, principal, round);
+    due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
     if let Some(Some(found)) = found {
@@ -111,7 +111,7 @@ pub fn attended<'a, 'r: 'a>(
         Ok(rooted) => rooted,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    if rooted.fallen.ended(&rooted.attending.registration().id) {
+    if task::standing(&rooted.attending, &rooted.fallen)?.is_none() {
         return Ok(Err(rooted.fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(rooted))
@@ -129,9 +129,8 @@ struct Owed<'a> {
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act. An amend made as no
-/// seat is decided by `owner::unowed`: only the scope's owner acts so (§1.1); a cancel made as no
-/// seat never comes here, since `Admit` sends it to `owner::cancel`.
+/// finds has had nothing fall due on the way: an end there refuses the act. A cancel or an amend
+/// made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's rule.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -140,9 +139,6 @@ fn owed<'a, 'r: 'a>(
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
-    if made.seat.is_none() {
-        return owner::unowed(made, principal, id, round).map(Err);
-    }
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(Err(refusal)),
@@ -150,7 +146,7 @@ fn owed<'a, 'r: 'a>(
     let at = *round.need::<kind::Revision>(())?;
     let fallen = fallen::chained(&attending, at, now, round)?;
     let seat = attending.seat();
-    let lapsed = fallen.ended(&attending.registration().id);
+    let lapsed = task::standing(&attending, &fallen)?.is_none();
     let found = fallen::named(id, &fallen, round)?;
     let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
     if lapsed {
@@ -387,7 +383,7 @@ pub fn assign(
         ),
         Some(attending) => {
             let fallen = fallen::chained(attending, at, now, round)?;
-            let lapsed = fallen.ended(&attending.registration().id);
+            let lapsed = task::standing(attending, &fallen)?.is_none();
             let author = attending.author(&crate::parties::capacity::InCapacity::Alone);
             (author, fallen, lapsed)
         }
@@ -402,7 +398,7 @@ pub fn assign(
             at,
             now,
         };
-        fallen = seer.rests(attending.registration(), Thread::Task(&found), round)?;
+        fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
         found = fallen::named(id, &fallen, round)?;
     }
     let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;

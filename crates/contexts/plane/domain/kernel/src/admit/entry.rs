@@ -23,9 +23,9 @@ use crate::shape::seats::{Live, Seat};
 use crate::shape::turn::Served;
 
 /// Who makes an act that the scope's owner may make in no seat, and any principal as a seat it
-/// attends: its author and, made as a seat, that seat with the registration by which its author
-/// attends it; or its refusal.
-pub type Authored<'m> = Result<(Author, Option<(&'m Seat, Live)>), Verdict>;
+/// attends: its author and, made as a seat, that seat with every registration by which its author
+/// attends it, in the order of their takes; or its refusal.
+pub type Authored<'m> = Result<(Author, Option<(&'m Seat, Vec<Live>)>), Verdict>;
 
 /// Returns who makes an act that the scope's owner may make in no seat, and any principal as a
 /// seat it attends (§1.1, §2, §12): made as a seat its author does not attend, or in no seat by
@@ -34,8 +34,7 @@ pub type Authored<'m> = Result<(Author, Option<(&'m Seat, Live)>), Verdict>;
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain that is
-/// another principal's; [`Stop::NotBuilt`] for an act made as a seat whose role's seats are no
-/// longer its keys (`acting::made_as`).
+/// another principal's, or not among the seat's holders (`acting::made_as`).
 pub fn by_owner_or_seat<'m>(
     made: &'m Made,
     principal: &Principal,
@@ -45,13 +44,13 @@ pub fn by_owner_or_seat<'m>(
     match &made.seat {
         Some(seat) => {
             let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-            let role = round.need::<kind::Role>(seat.role.clone())?;
-            let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())?
-            else {
+            let holders = round.need::<kind::Holders>(seat.clone())?;
+            let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
                 return Ok(Err(refused("not_holder", None)));
             };
             let author = attending.author(&InCapacity::Alone);
-            Ok(Ok((author, Some((seat, attending.registration().clone())))))
+            let registrations = attending.registrations().into_iter().cloned().collect();
+            Ok(Ok((author, Some((seat, registrations)))))
         }
         None if owner.as_ref() == Some(principal) => {
             Ok(Ok((Author::Owner(principal.clone()), None)))

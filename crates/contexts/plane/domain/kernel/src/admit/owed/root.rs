@@ -12,8 +12,9 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{Rooting, owner, rooting, sent};
+use crate::admit::owed::{Rooting, rooting, sent};
 // jscpd:ignore-end
+use crate::admit::due;
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -23,10 +24,11 @@ use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Canceled, Ending, Task};
 
-/// Names every read a cancel of the root needs once its id is looked up: its author's, as
-/// `owner::sender_reads` names them; the message, the copies it opened and the revision.
+/// Names every read a cancel of the root made as a seat needs once its id is looked up: the chain at
+/// the seat it is made as, its role and what falls due on its registration; the message, the copies
+/// it opened and the revision. One made as no seat is `owner::reads`'s.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    owner::sender_reads(made, principal, round);
+    due::chained(made, principal, round);
     round.read::<kind::Message>(id.clone());
     round.read::<kind::Copies>(id.clone());
     round.read::<kind::Revision>(());
@@ -41,7 +43,7 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// ends `canceled`, served to the sender as an `ending`, with what each ending moves of each
 /// budget and the overruns that follow.
 ///
-/// One made as no seat never comes here: `Admit` sends it to `owner::cancel`, the scope's owner's
+/// One made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's
 /// rule.
 ///
 /// # Errors
@@ -72,7 +74,7 @@ pub fn cancel(
         fallen = after;
         copies.push(copy);
     }
-    if fallen.ended(&attending.registration().id) {
+    if task::standing(&attending, &fallen)?.is_none() {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let Some(first) = copies.first() else {

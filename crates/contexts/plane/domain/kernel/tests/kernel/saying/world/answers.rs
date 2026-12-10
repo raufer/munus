@@ -87,7 +87,7 @@ impl World {
             Question::Holders(at) => {
                 let holders = self
                     .live()
-                    .filter(|live| live.region == Region::Seat(at.clone()))
+                    .filter(|live| munus_kernel::seats::region::covers(&live.region, at))
                     .map(|live| Hold::Live(live.clone()))
                     .collect();
                 known.put::<kind::Holders>(at.clone(), holders);

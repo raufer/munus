@@ -30,6 +30,12 @@ use crate::shape::seats::{Hold, Live, Seat, Worked};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
+/// The words of an act on a task, a set, a message, a turn or a cost admitted after the end of
+/// one registration by which its author attended the seat it acts as, while another survives.
+const OUTLIVED: &str = "an act on a task, a set, a message, a turn or a cost whose author's \
+                        registration of the seat it acts as ended on its way while another that \
+                        covers the seat survives";
+
 pub mod budgets;
 pub mod covered;
 pub mod fallen;
@@ -108,16 +114,17 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 
 /// Makes the checks every act on the task `id` shares, in §8.1's order, and returns what it finds,
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
-/// due on the author's registration and on every hold of the task's seat its seat holds, in the
-/// order of their takes, then on the task (step 4; §8.2), an author whose registration ended on the
-/// way refused `not_holder` with those ends and the task's own; and the hold of the task's seat,
-/// its author's registration or a binding still live, with the work an act under it keeps.
+/// due on the author's registrations and on every hold of the task's seat its seat holds, in the
+/// order of their takes, then on the task (step 4; §8.2), an author none of whose registrations
+/// survives refused `not_holder` with those ends and the task's own; and the hold of the task's
+/// seat, the registration it is made under ([`standing`]) or a binding still live, with the work an
+/// act under it keeps.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act on a
-/// task in a capacity it names, and for a task that does not exist; [`Stop::Fault`] for a seat
-/// whose role is not declared.
+/// task in a capacity it names, for a task that does not exist, and as [`standing`];
+/// [`Stop::Fault`] for a seat whose role is not declared.
 pub fn on<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -133,7 +140,7 @@ pub fn on<'a, 'r: 'a>(
     let at = *round.need::<kind::Revision>(())?;
     let mut fallen = chained(&attending, at, now, round)?;
     let found = named(id, &fallen, round)?;
-    if fallen.ended(&attending.registration().id) {
+    let Some(attending) = standing(&attending, &fallen)? else {
         let seer = Seer {
             principal,
             space: &made.space,
@@ -141,11 +148,11 @@ pub fn on<'a, 'r: 'a>(
             at,
             now,
         };
-        let fallen = seer.rests(attending.registration(), Thread::Task(&found), round)?;
+        let fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
         let found = named(id, &fallen, round)?;
         let (_, fallen) = expire(found, fallen, at, now, round)?;
         return Ok(Err(fallen.carried(refused("not_holder", None))));
-    }
+    };
     let to = task::to(&found).clone();
     let (hold, worked) = if to == *seat {
         let registration = attending.registration();
@@ -186,11 +193,13 @@ pub fn on<'a, 'r: 'a>(
     }))
 }
 
-/// Names the reads of the seat an act is made as: the chain there, in no capacity, and its role.
+/// Names the reads of the seat an act is made as: the chain there, in no capacity, its role and
+/// its holders.
 pub fn seat_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
     if let Some(seat) = &made.seat {
         round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
         round.read::<kind::Role>(seat.role.clone());
+        round.read::<kind::Holders>(seat.clone());
     }
 }
 
@@ -220,14 +229,15 @@ pub fn acting<'a, 'r: 'a>(
     }
 }
 
-/// Returns the author that `principal` is as `seat`, where it attends it (§2; §8.1, step 3). What
-/// falls due on its chain is its caller's to record, where the caller is an act (step 4).
+/// Returns the author that `principal` is as `seat`, where it attends it (§2; §8.1, step 3),
+/// knowing every registration of `principal` that covers the seat. What falls due on them is its
+/// caller's to record, where the caller is an act (step 4), and [`standing`] then says which it
+/// is made under.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain at a seat
-/// whose role is not declared; [`Stop::NotBuilt`] for a seat whose role's seats are no longer its
-/// keys (`acting::made_as`).
+/// whose role is not declared, or not among the seat's holders (`acting::made_as`).
 pub fn attends<'a, 'r: 'a>(
     principal: &'a Principal,
     seat: &'a Seat,
@@ -235,7 +245,8 @@ pub fn attends<'a, 'r: 'a>(
 ) -> Result<Option<Attending<'a>>, Stop> {
     let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
     let role = round.need::<kind::Role>(seat.role.clone())?;
-    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), role.as_ref())? else {
+    let holders = round.need::<kind::Holders>(seat.clone())?;
+    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(None);
     };
     if role.is_none() {
@@ -244,6 +255,27 @@ pub fn attends<'a, 'r: 'a>(
         )));
     }
     Ok(Some(attending))
+}
+
+/// Returns `attending` made under the registration that survives `fallen`, what fell due on an
+/// act's way (§3.1; §8.1, step 4): the one it was made under, where none ended; none where every
+/// registration by which its author attended the seat ended, and the act is refused `not_holder`.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] where one ended and another survives: an act on a task, a set, a message, a
+/// turn or a cost is admitted there after that end, which its decider does not place its entries
+/// after.
+pub fn standing<'a>(
+    attending: &Attending<'a>,
+    fallen: &due::Fallen,
+) -> Result<Option<Attending<'a>>, Stop> {
+    let standing = attending.standing(|id| fallen.ended(id));
+    let ended = |live: &&Live| fallen.ended(&live.id);
+    if standing.is_some() && attending.registrations().iter().any(ended) {
+        return Err(Stop::NotBuilt(NotBuilt(OUTLIVED)));
+    }
+    Ok(standing)
 }
 
 /// Returns the declaration of the role of `seat`.

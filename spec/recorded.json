@@ -2844,6 +2844,27 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other[a message to pia, her registration past its term]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other_a_message_to_pia_her_registration_past_its_term_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other[a take of bench/one, her registration past its term]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other_a_take_of_bench_one_her_registration_past_its_term_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other[a take of bench/one, whose one place pia holds]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other_a_take_of_bench_one_whose_one_place_pia_holds_": 12
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_capacity_with_no_seat[a message to pia-amended to held and back]",
   "status": "recorded",
   "vectors": {
@@ -2946,6 +2967,48 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_take_of_the_amendment_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[bench/one, which desk/front holds-amended to held and back]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_bench_one_which_desk_front_holds-amended_to_held_and_back_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[bench/one, which desk/front holds-amended to held]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_bench_one_which_desk_front_holds-amended_to_held_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[bench/one, which desk/front holds-never amended]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_bench_one_which_desk_front_holds-never_amended_": 11
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[desk/front itself-amended to held and back]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_desk_front_itself-amended_to_held_and_back_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[desk/front itself-amended to held]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_desk_front_itself-amended_to_held_": 12
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat[desk/front itself-never amended]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat_desk_front_itself-never_amended_": 11
   }
  },
  {
@@ -6161,6 +6224,20 @@
   "reason": "a line the format has no word for: 1"
  },
  {
+  "test": "tests/test_seats.py::test_a_take_brings_every_registration_of_its_taker_and_the_holds_of_its_place_together[the region first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_take_brings_every_registration_of_its_taker_and_the_holds_of_its_place_together_the_region_first_": 11
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_a_take_brings_every_registration_of_its_taker_and_the_holds_of_its_place_together[the seat first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_take_brings_every_registration_of_its_taker_and_the_holds_of_its_place_together_the_seat_first_": 11
+  }
+ },
+ {
   "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[answer]",
   "status": "recorded",
   "vectors": {
@@ -6210,10 +6287,143 @@
   }
  },
  {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the region first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_region_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the region first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_region_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the region first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_region_first-the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the seat first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_seat_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the seat first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_seat_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a message to pia-the seat first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_message_to_pia-the_seat_first-the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the region first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_region_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the region first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_region_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the region first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_region_first-the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the seat first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_seat_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the seat first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_seat_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a rule-the seat first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_rule-the_seat_first-the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the region first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_region_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the region first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_region_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the region first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_region_first-the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the seat first-both]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_seat_first-both_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the seat first-neither]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_seat_first-neither_": 10
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives[a take of bench/one-the seat first-the first]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_brings_every_registration_that_covers_its_seat_and_is_made_under_one_that_survives_a_take_of_bench_one-the_seat_first-the_first_": 10
+  }
+ },
+ {
   "test": "tests/test_seats.py::test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first",
   "status": "recorded",
   "vectors": {
    "test_seats__test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first": 16
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_on_a_task_at_a_seat_two_registrations_cover_is_work_under_the_one_of_exactly_that_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_on_a_task_at_a_seat_two_registrations_cover_is_work_under_the_one_of_exactly_that_seat": 12
   }
  },
  {
@@ -8357,6 +8567,56 @@
   "status": "recorded",
   "vectors": {
    "test_synopsis__test_no_rule_reads_a_synopsis_and_the_task_holds_none": 6
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_act_as_no_seat_on_a_task_at_a_seat_it_does_not_hold_is_refused_as_a_strangers",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_act_as_no_seat_on_a_task_at_a_seat_it_does_not_hold_is_refused_as_a_strangers": 24
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_looks_up_the_set_and_its_members_before_whose_the_ask_is",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_looks_up_the_set_and_its_members_before_whose_the_ask_is": 18
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_to_an_ask_another_made_is_refused_not_owed_open_or_closed",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_another_made_is_refused_not_owed_open_or_closed": 14
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers.1": 12,
+   "test_the_owner_as_no_seat__test_the_owners_addition_as_no_seat_to_an_ask_it_made_as_its_agents_seat_is_the_askers.2": 11
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_as_no_seat_naming_no_fact_is_refused_not_custodian",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_as_no_seat_naming_no_fact_is_refused_not_custodian": 10
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_as_no_seat_of_a_task_at_its_own_agents_seat_is_that_seats",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_as_no_seat_of_a_task_at_its_own_agents_seat_is_that_seats": 11
+  }
+ },
+ {
+  "test": "tests/test_the_owner_as_no_seat.py::test_the_owners_answer_of_an_ask_as_no_seat_is_refused_not_custodian_whoever_asked",
+  "status": "recorded",
+  "vectors": {
+   "test_the_owner_as_no_seat__test_the_owners_answer_of_an_ask_as_no_seat_is_refused_not_custodian_whoever_asked": 18
   }
  },
  {

@@ -86,8 +86,8 @@ fn desk() -> World {
 /// answers read at revision 3 (§3.2; §3.3, rule 1; §1.1's table of entry forms).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Owner`, `Role` and
-///   `Revision`;
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Owner`,
+///   `Role` and `Revision`;
 /// - its entry is admitted at revision 4, by ana as `agent/ana`, and states `desk`, `front` and
 ///   `bo`, with no effect;
 /// - the one fact it carries is the offer of `desk/front` to bo, and it carries nothing else, no
@@ -107,6 +107,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
         binding: None,
     };
     answers.put::<kind::Chain>((principal("ana"), ana.clone(), None), Some(chain));
+    answers.put::<kind::Holders>(ana.clone(), vec![Hold::Live(registration("ana", &ana, 1))]);
     answers.put::<kind::Role>(name("agent"), Some(agent()));
     answers.put::<kind::Owner>(scope(), Some(principal("owner")));
     let declared = Declaration {
@@ -124,7 +125,11 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
 
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Role Owner Role Revision"]
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Holders Owner Role Revision"
+        ]
     );
     let entry = Entry {
         generation: at(3).generation,
