@@ -9,7 +9,8 @@ use kernel::shape::seats::{Region, Seat};
 use kernel::shape::turn::Item;
 
 use super::{
-    author, group, item, item_of, natural, number, party, region, role, rule, seat, signal, space,
+    author, entry_author, group, item, item_of, natural, number, party, region, role, rule, seat,
+    signal, space,
 };
 
 /// Returns the space of the given name.
@@ -99,6 +100,37 @@ fn the_scope_s_owner_is_kept_as_its_principal_apart_from_the_same_principal_at_a
     let kept = [author(&owner), author(&at_seat)];
 
     assert_eq!(kept, ["owner(1:p)", "principal(1:p1:a5:agent1:p)"]);
+}
+
+/// An entry's author is kept with its place among its act's entries: alone at the first, as an
+/// author is, and with the place after it at each later one, apart from every author's form.
+///
+/// Scenario: the principal `p` at the seat of `agent` at `p`, kept for entries at the places 0, 1
+/// and 12 among one act's entries; and the plane at place 0 (§9, clause 3).
+///
+/// Expected behavior:
+/// - place 0 is kept as the author is, `principal(1:p1:a5:agent1:p)`, and the plane as `plane()`;
+/// - places 1 and 12 are kept as that form with `1` and `12` after it.
+#[test]
+fn an_entry_s_author_is_kept_with_its_place_among_its_act_s_entries() {
+    let p = principal(at("agent", "p"), None, Vec::new());
+
+    let kept = [
+        entry_author(&p, 0),
+        entry_author(&p, 1),
+        entry_author(&p, 12),
+        entry_author(&Author::Plane(Plane), 0),
+    ];
+
+    assert_eq!(
+        kept,
+        [
+            "principal(1:p1:a5:agent1:p)",
+            "principal(1:p1:a5:agent1:p)1",
+            "principal(1:p1:a5:agent1:p)12",
+            "plane()"
+        ]
+    );
 }
 
 /// Each member of a party is kept as its literal.

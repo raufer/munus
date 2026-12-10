@@ -3,6 +3,7 @@
 //! serves to a seat's head, the work under a hold, the holds begun at a region, and what a fact
 //! counts in. Each read answers not built; a step that serves, carries work or states what a fact
 //! counts in, and an import that holds any of the four, are refused as not built and write nothing.
+//! So is a step that holds one act's several entries under its author and id.
 //! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
 //! backup say that this store keeps none of the four, and a store that does refuses them.
 
@@ -102,6 +103,29 @@ fn a_step_that_serves_or_works_and_an_import_of_an_item_are_refused_as_not_built
         assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
         assert_eq!(landed, Ok(Commit::Landed(head(1))));
         assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+    });
+}
+
+/// A step that holds one act's several entries under its author and id is refused as not built,
+/// and writes nothing: this store keeps an author and id once.
+///
+/// Scenario: on a real Postgres, a step holds two entries of one author under the id `x`, as a
+/// take an act lands on its way and the act's own entry; then a step holds one entry under `x`
+/// (§9, clause 3).
+///
+/// Expected behavior:
+/// - the first is refused `not_built`;
+/// - the second lands at revision 1: the first wrote nothing.
+#[test]
+fn a_step_of_one_act_s_several_entries_under_one_id_is_refused_as_not_built() {
+    runtime().block_on(async {
+        let (_place, store) = opened("one act").await;
+
+        let twice = store.commit(step(0, &["x", "x"])).await;
+        let once = store.commit(step(0, &["x"])).await;
+
+        assert_eq!(twice, Err(Error::NotBuilt));
+        assert_eq!(once, Ok(Commit::Landed(head(1))));
     });
 }
 

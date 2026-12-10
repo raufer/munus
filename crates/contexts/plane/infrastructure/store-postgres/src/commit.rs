@@ -79,7 +79,8 @@ const IDS: &str = "SELECT EXISTS (SELECT 1 FROM {s}.entry
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged. A step that
 /// serves, that carries work under a hold or whose fact counts in a measure is refused as not built, and writes nothing: this
-/// store keeps none of them yet.
+/// store keeps none of them yet. So is a step that holds one act's several entries under one
+/// author and id, which this store keeps once each.
 pub(crate) async fn commit(store: &Postgres, step: &Step) -> Result<Commit, Error> {
     committed(store, step, BEGIN, || ()).await
 }
@@ -96,7 +97,7 @@ pub(crate) async fn committed(
 ) -> Result<Commit, Error> {
     bounded(step)?;
     let counts = step.facts.iter().any(|fact| !fact.keys.counts.is_empty());
-    if step.worked.is_some() || !step.heads.is_empty() || counts {
+    if step.worked.is_some() || !step.heads.is_empty() || counts || form::twice(&step.entries) {
         return Err(Error::NotBuilt);
     }
     let regions = form::regions(step)?;
@@ -369,7 +370,7 @@ fn decided<'a>(step: &'a Step, looked: &Looked) -> Result<Decided<'a>, Error> {
         time: looked.followed,
     };
     let last = form::checked(step, &expected)?;
-    if form::twice(&step.entries) || looked.recorded {
+    if looked.recorded {
         return Err(Error::IdRecorded);
     }
     Ok(Decided::Lands(last))

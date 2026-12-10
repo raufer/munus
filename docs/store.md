@@ -131,9 +131,9 @@ A step is also refused when:
 - it holds no entry;
 - an entry does not follow the one before it: in the same generation at the next revision, or at a later generation and any later revision;
 - an entry takes a time before that of the entry it follows;
-- an entry's author already has an entry under its id.
+- an entry's author already has an entry under its id from an earlier step.
 
-These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, the scope's owner, or the plane, and never the capacity or the chain of holds it named; the owner is an author apart from the same principal at a seat.
+These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, the scope's owner, or the plane, and never the capacity or the chain of holds it named; the owner is an author apart from the same principal at a seat. The entries one step holds under one author and id are one act's, as a take the act lands on its way and the act's own entry are, and each is kept at its place among them, in the step's order: an act is held once, and grows by no later step. A store that has not built an act of several entries refuses such a step as not built.
 
 ## The anchor
 

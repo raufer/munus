@@ -5,14 +5,16 @@
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
+use kernel::shape::act::Act;
 use kernel::shape::ask::Verdict;
 use kernel::shape::ledger::{Entry, Fact, Id};
 use kernel::shape::machine::{Receipt, Referred};
+use kernel::shape::parties::Author;
 use kernel::shape::task::Task;
 use kernel::shape::turn::{Item, Served};
 use munus_machine::{Admission, Failed};
 
-use crate::space::{DAY, World, agent, answer, declare, lines, register, send, take};
+use crate::space::{DAY, World, agent, answer, declare, lines, principal, register, send, take};
 
 /// The verdict of an act that landed; a failure names what it came to.
 fn landed(came: Result<Admission, Failed>) -> Verdict {
@@ -213,4 +215,52 @@ fn a_repeat_is_refused_while_an_earlier_send_waits_unattended_within_a_day() {
         ("repeat".to_owned(), Some("repeats".to_owned()), 2, false)
     );
     assert_eq!(opened(landed(fifth)), Some(Referred::One(id("task-3"))));
+}
+
+/// An answer on a task nobody took lands the take on its way and the answer as one act: both of
+/// its author, under its one id, each at its place, and the ledger holds them in that order.
+///
+/// Scenario: on the embedded store in memory, the owner declares `agent`, `bo` and `ana` each take
+/// a seat of it, and `ana` sends to `agent/bo`; `bo` answers the task without taking it first, so
+/// the answer lands the take (§8.4, rule 3; §9, clause 3; §11, P7: one act for each author and id,
+/// its entries in their order).
+///
+/// Expected behavior:
+/// - the answer lands, its verdict holding the take it landed and then the answer;
+/// - the ledger holds the take and the answer under the answer's id, `act-5`, both `bo`'s at
+///   `agent/bo`, in that order, and then the plane's end of the task.
+#[test]
+fn an_answer_on_a_task_nobody_took_lands_its_take_and_itself_as_one_act() {
+    let mut world = World::new("landing", lines());
+    for (who, stated) in [
+        ("owner", declare()),
+        ("bo", register("bo")),
+        ("ana", register("ana")),
+    ] {
+        landed(world.act(who, None, stated));
+    }
+    landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "status?")));
+
+    let answered = landed(world.act("bo", Some(agent("bo")), answer("task-1")));
+
+    let acts = |entries: Vec<Entry>| -> Vec<(Author, Act)> {
+        (entries.into_iter())
+            .filter(|entry| entry.id == id("act-5"))
+            .map(|entry| (entry.author, entry.act))
+            .collect()
+    };
+    let bo = Author::Principal {
+        principal: principal("bo"),
+        seat: agent("bo"),
+        capacity: None,
+        chain: Vec::new(),
+    };
+    let mine = vec![(bo.clone(), Act::Take), (bo, Act::Answer)];
+    assert_eq!(acts(answered.entries().cloned().collect()), mine);
+    let ledger = world.ledger();
+    assert_eq!(acts(ledger.clone()), mine);
+    assert_eq!(
+        ledger.last().map(|entry| entry.id.clone()),
+        Some(id("end:task-1/completed:1:1"))
+    );
 }
