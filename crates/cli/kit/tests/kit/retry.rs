@@ -188,3 +188,142 @@ fn a_fault_that_never_falls_leaves_each_retry_journey_not_built_at_the_send() {
         not_built()
     );
 }
+
+/// A driver that answers how many tasks wait from the sends it answered breaks each journey
+/// where the answer was lost after the write, at the read after the send.
+///
+/// Scenario: the driver in memory whose `waiting` counts the tasks of the sends it answered, not
+/// what it holds; each journey run under each thing it runs under.
+///
+/// Expected behavior:
+/// - where the answer was lost after the write, each journey breaks at the read after the send:
+///   the driver was answered with no task, and one waits;
+/// - with no fault and where the write failed, what it was told is what it holds, and the runs
+///   hold.
+#[test]
+fn a_count_of_what_waits_from_memory_breaks_each_journey_after_a_lost_answer() {
+    assert_eq!(
+        ran(lost(), Flaw::WaitingFromMemory),
+        [("held", ""), ("broke", "read after the send"), ("held", "")]
+    );
+    assert_eq!(
+        ran(restarted(), Flaw::WaitingFromMemory),
+        [("broke", "read after the send"), ("held", "")]
+    );
+}
+
+/// A driver that answers a send under an id it answered before from that answer breaks the
+/// journey at the id with other content.
+///
+/// Scenario: the driver in memory that answers a send under an id it answered before from that
+/// answer, whatever it holds; each journey run under each thing it runs under.
+///
+/// Expected behavior:
+/// - each run of the journey through one implementation breaks at the id with other content,
+///   which the driver answers with the first task where `id_conflict` was due;
+/// - the journey through a restart, which sends no other content under the id, holds.
+#[test]
+fn a_retry_answered_from_memory_breaks_the_journey_at_the_id_with_other_content() {
+    assert_eq!(
+        ran(lost(), Flaw::RetryFromMemory),
+        [("broke", "the id with other content"); 3]
+    );
+    assert_eq!(ran(restarted(), Flaw::RetryFromMemory), [("held", ""); 2]);
+}
+
+/// A retry answered as recorded that also opens a second task breaks each journey at the read
+/// after the retries.
+///
+/// Scenario: the driver in memory that answers a retry with the act as recorded and also opens a
+/// second task; each journey run under each thing it runs under.
+///
+/// Expected behavior:
+/// - each run breaks at the read after the retries, where more than one task waits.
+#[test]
+fn a_hidden_second_task_breaks_each_journey_at_the_read_after_the_retries() {
+    assert_eq!(
+        ran(lost(), Flaw::HiddenSecondTask),
+        [("broke", "read after the retries"); 3]
+    );
+    assert_eq!(
+        ran(restarted(), Flaw::HiddenSecondTask),
+        [("broke", "read after the retries"); 2]
+    );
+}
+
+/// A restart that starts the count of made task ids again breaks the journey through it at the
+/// read of the earlier send, whichever write was lost.
+///
+/// Scenario: the driver in memory that, started again, counts its task ids from nothing, so that
+/// the next task it makes takes the place of the earlier send's; the journey through a restart,
+/// under each fault.
+///
+/// Expected behavior:
+/// - each run breaks at the read of the earlier send's recipient, where its task no longer waits.
+#[test]
+fn a_restart_that_resets_the_count_of_made_ids_breaks_the_journey_whichever_write_was_lost() {
+    assert_eq!(
+        ran(restarted(), Flaw::ResetsCountsOnRestart),
+        [("broke", "read the earlier send's recipient"); 2]
+    );
+}
+
+/// The id with other content refused under another code than `id_conflict` breaks the journey.
+///
+/// Scenario: the driver in memory that refuses an id sent again with other content as a repeat;
+/// the journey through one implementation, under each condition.
+///
+/// Expected behavior:
+/// - each run breaks at the id with other content, where `id_conflict` was due.
+#[test]
+fn the_id_with_other_content_refused_as_a_repeat_breaks_the_journey() {
+    assert_eq!(
+        ran(lost(), Flaw::RefusesAsRepeat),
+        [("broke", "the id with other content"); 3]
+    );
+}
+
+/// A new send merged into an open task of the same sender breaks each journey at the read after
+/// the send under a new id.
+///
+/// Scenario: the driver in memory that answers a new send to a recipient holding an open task of
+/// the same sender with that task, opening none; each journey run under each thing it runs
+/// under.
+///
+/// Expected behavior:
+/// - each run breaks at the read after the send under a new id, where one task waits where two
+///   were due.
+#[test]
+fn a_new_send_merged_into_an_open_task_breaks_each_journey_after_the_send_under_a_new_id() {
+    assert_eq!(
+        ran(lost(), Flaw::MergesSends),
+        [("broke", "read after a send under a new id"); 3]
+    );
+    assert_eq!(
+        ran(restarted(), Flaw::MergesSends),
+        [("broke", "read after a send under a new id"); 2]
+    );
+}
+
+/// A retry answered with the message its act said, not the task it opened, breaks the journey
+/// where the send's answer was lost at the read of the task the retries name.
+///
+/// Scenario: the driver in memory that answers a retry with the message its act said; the
+/// journey through one implementation under each condition.
+///
+/// Expected behavior:
+/// - with no fault, the run breaks at the retry, which names another than the send did;
+/// - where the answer was lost, both retries name the message, and the run breaks at the read
+///   of what they name, which does not wait as a task;
+/// - where the write failed, the first retry lands the task, and the run breaks at the second.
+#[test]
+fn a_retry_that_names_the_message_breaks_the_journey_at_the_read_of_what_it_names() {
+    assert_eq!(
+        ran(lost(), Flaw::NamesTheMessage),
+        [
+            ("broke", "retry"),
+            ("broke", "read the task the retries name"),
+            ("broke", "retry again")
+        ]
+    );
+}

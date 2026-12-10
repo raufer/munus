@@ -4,7 +4,8 @@
 //! `snapshots/`, held both ways: a journey that stops holding fails, and so does one that newly
 //! holds until the line is written again. The floors the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
-//! any of them is a change to the line. `SNAPSHOTS=overwrite` writes the line again from the
+//! any of them is a change to the line; the first rung's part of the machine's floor is counted
+//! over the vectors of that folder that the first rung's slice holds. `SNAPSHOTS=overwrite` writes the line again from the
 //! runs, on purpose; `verify` never does.
 
 mod driver;
@@ -38,26 +39,42 @@ fn snapshots() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/munus/snapshots")
 }
 
-/// The floors, as their files say: the names each holds, of the vectors in the folder.
+/// The floors, as their files say: the names each holds, of the vectors in the folder; and the
+/// first rung's part of the machine's, over the vectors of the folder in the first rung's slice.
 fn floors() -> Floors {
-    let of = std::fs::read_dir(vectors())
+    let vectors: Vec<(String, String)> = std::fs::read_dir(vectors())
         .unwrap()
-        .filter(|entry| {
-            entry
-                .as_ref()
-                .is_ok_and(|entry| entry.path().extension().is_some_and(|it| it == "jsonl"))
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let name = path
+                .file_name()?
+                .to_str()?
+                .strip_suffix(".jsonl")?
+                .to_owned();
+            Some((name, std::fs::read_to_string(&path).unwrap()))
         })
-        .count();
-    let passed = |path: PathBuf| floor::names(&std::fs::read_to_string(path).unwrap());
+        .collect();
+    let of = vectors.len();
+    let kernel = std::fs::read_to_string(kernel_floor()).unwrap();
+    let machine = std::fs::read_to_string(machine_floor()).unwrap();
+    let passed = floor::listed(&machine);
+    let first_rung = floor::slice(
+        vectors
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_str())),
+        &passed,
+    )
+    .unwrap();
     Floors {
         kernel: Floor {
-            passed: passed(kernel_floor()),
+            passed: floor::names(&kernel),
             of,
         },
         machine: Floor {
-            passed: passed(machine_floor()),
+            passed: passed.len(),
             of,
         },
+        first_rung: Some(first_rung),
     }
 }
 
@@ -82,7 +99,7 @@ fn in_process(test: &str) -> Vec<scoreboard::Run> {
 /// - each of the three runs holds: before the deadline, and after the pass a second before it,
 ///   `ana` is served no ending; after the first pass past it she is served `expired` once where
 ///   its write landed and nothing where it failed; after the next pass she is served `expired`
-///   exactly once.
+///   exactly once, and the ended task no longer reads as one that waits.
 #[test]
 fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     let came: Vec<(&str, Under, Came)> = in_process("holds")
@@ -127,13 +144,16 @@ fn came(test: &str, word: &str) -> Vec<(Under, Came)> {
 /// run is made with no fault, with the send's answer lost after its write landed, and with that
 /// write failed before it landed; it then sends the id with other content, and a new message
 /// under `ana-2`. Through a second machine, started over the same store and anchor after the
-/// send's answer was lost or its write failed, the run is made under each fault, and ends with
-/// the new message under `ana-2`.
+/// send's answer was lost or its write failed, the run is made under each fault, after a send
+/// from `bo` to `ana` that lands first, and ends with the new message under `ana-2` and a read
+/// of `ana`'s address.
 ///
 /// Expected behavior:
-/// - each run holds: each retry is answered with one task, the same each time, where the send
-///   named it, the same; one task waits at `bo`; through the same machine, the id with other
-///   content is refused `id_conflict`; and after the new message, two wait.
+/// - each run holds: one task waits at `bo` after the send where its write landed, and none
+///   where it failed; each retry is answered with one task, the same each time, where the send
+///   named it, the same, and it is a task that waits; one task waits at `bo` after the retries;
+///   through the same machine, the id with other content is refused `id_conflict`; after the new
+///   message, two wait; and through a second machine, `bo`'s earlier task still waits at `ana`.
 #[test]
 fn the_retry_journeys_hold_in_process_through_one_machine_and_through_a_second() {
     let lost = came("retry", "retry-after-a-lost-answer");
@@ -178,8 +198,9 @@ fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
 /// The kit's line, in both forms, is what its two files hold.
 ///
 /// Scenario: every journey run in process, as the test above runs them, folded with the floors
-/// read from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors` into the
-/// scoreboard; `SNAPSHOTS` not set to `overwrite`.
+/// read from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first
+/// rung's part of the machine's counted over the vectors in its slice, into the scoreboard;
+/// `SNAPSHOTS` not set to `overwrite`.
 ///
 /// Expected behavior:
 /// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;

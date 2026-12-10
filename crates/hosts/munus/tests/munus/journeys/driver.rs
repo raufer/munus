@@ -307,6 +307,19 @@ impl Driver for InProcess {
         }
     }
 
+    fn waits(&mut self, sender: &Agent, task: &Task) -> Answer<bool> {
+        match self.read(sender, Thing::Task(Id(task.0.clone()))) {
+            Ok(seen) => Answer::Done(matches!(
+                seen,
+                Seen::Task {
+                    unattended: true,
+                    ..
+                }
+            )),
+            Err(answer) => answer,
+        }
+    }
+
     fn restart(&mut self) -> Answer<()> {
         let Some(opened) = self.opened.as_mut() else {
             return Answer::Failed("the driver has opened no space".to_owned());

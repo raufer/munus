@@ -86,3 +86,25 @@ fn a_loop_no_line_cuts_off_breaks_the_echo_loop() {
         "{what}"
     );
 }
+
+/// A line that refuses one side only breaks the journey at the other side's reply past it.
+///
+/// Scenario: the driver in memory whose limit for a pair refuses only the agent registered
+/// first.
+///
+/// Expected behavior:
+/// - the run breaks at the reply past the line: message 22, the second agent's, was done where
+///   its refusal was due.
+#[test]
+fn a_line_that_refuses_one_side_only_breaks_the_echo_loop() {
+    let Came::Broke { step, what } = ran(Flaw::OneSideOnly) else {
+        panic!("not broken");
+    };
+
+    assert_eq!(step, "a reply past the line");
+    assert!(what.starts_with("Done("), "{what}");
+    assert!(
+        what.ends_with("where a refusal of message 22 by `limit for a pair` was due"),
+        "{what}"
+    );
+}
