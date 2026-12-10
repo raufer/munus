@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What falls due on an act's way on the facts an act on a task names, recorded before it is
-//! decided (§8.1, step 4): its author's registration, then the task, its end at its deadline
+//! decided (§8.1, step 4): its author's registrations, then the task, its end at its deadline
 //! after the ends of holds, as §8.2 orders them (§5), or, for a copy under a line, its set's.
 
 use crate::admit::due::Fallen;
@@ -13,9 +13,9 @@ use crate::shape::ledger::{Bookmark, Fact, Id, Outcome, Time};
 use crate::shape::task::{Ending, Task};
 use crate::time::deadline;
 
-/// Returns what fell due by `now` on the registration by which an act's author attends the seat it
-/// acts as, the first of its chain, by `covered::brought` (§8.1, step 4), its entries taking the
-/// places after `at`.
+/// Returns what fell due by `now` on every registration by which an act's author attends the seat
+/// it acts as, the first of its chain among them, by `covered::brought` in the order of their
+/// takes (§8.1, step 4), its entries taking the places after `at`.
 ///
 /// # Errors
 ///
@@ -36,7 +36,7 @@ pub fn chained(
         )));
     }
     covered::brought(
-        &[attending.registration()],
+        &attending.registrations(),
         Fallen::default(),
         at,
         now,

@@ -19,7 +19,7 @@ use crate::saying::{stamp, task};
 use crate::shape::act::{Gated, Waiting, Waits};
 use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
-use crate::shape::ledger::{Budget, Carried, Fact, Name, Outcome, Time};
+use crate::shape::ledger::{Bookmark, Budget, Carried, Fact, Name, Outcome, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::Author;
 use crate::shape::rules::Clause;
@@ -58,9 +58,10 @@ pub fn reads(rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 }
 
 /// Returns the verdict of `send`, which a rule gates, once every check of its admission passed
-/// (§5, §8.1): its entry, `gated`, stating what it waits for and naming the gated act; the gated
-/// act, waiting from `now` until it expires; each budget above it at its new numbers, and the
-/// budget it gives, held under the gated act's id; and the receipt, the gated act, `gated`.
+/// (§5, §8.1): its entry, `gated`, at the place after `at`, after what fell due on its way,
+/// stating what it waits for and naming the gated act; the gated act, waiting from `now` until it
+/// expires; each budget above it at its new numbers, and the budget it gives, held under the
+/// gated act's id; and the receipt, the gated act, `gated`.
 ///
 /// # Errors
 ///
@@ -69,10 +70,9 @@ pub fn admitted_gated(
     made: &Made,
     send: &Send,
     gating: Gating<'_>,
-    now: Time,
+    (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let at = *round.need::<kind::Revision>(())?;
     let id = round.need::<kind::Made>((Name(GATED.into()), 1))?.clone();
     let mut declared = made.stated.declared();
     declared

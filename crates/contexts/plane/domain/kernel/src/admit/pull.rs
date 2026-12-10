@@ -33,6 +33,7 @@ impl Decider for Fetch {
         };
         let chain = round.read::<kind::Chain>((principal.clone(), pull.seat.clone(), None));
         round.read::<kind::Role>(pull.seat.role.clone());
+        round.read::<kind::Holders>(pull.seat.clone());
         round.read::<kind::Revision>(());
         round.read::<kind::Head>(pull.at.clone());
         if let Some(Some(chain)) = chain {

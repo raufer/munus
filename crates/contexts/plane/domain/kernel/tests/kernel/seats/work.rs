@@ -96,9 +96,9 @@ fn a_send_in_the_capacity_of_a_binding_is_work_under_it_whatever_its_lease() {
 /// step 4).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
-///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn`, `Role` and `Door`,
-///   then `Signal` and `Worked`.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
+///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn`, `Role` and `Door`, then
+///   `Signal` and `Worked`.
 #[test]
 fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
     let mut world = lending();
@@ -126,7 +126,7 @@ fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
         [
             "Principal",
             "Entry",
-            "Chain Role Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Measure Holders Revision Made Made",
             "OpenTurn Role Door",
             "Signal Worked"
         ]

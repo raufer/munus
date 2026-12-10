@@ -386,9 +386,9 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_refused_not_holder()
 /// the kernel's two halves; an ask opens no task).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Set`, `Waiting` and
-///   `Revision`; then what its sight of the ask reads (§8.3): the ask's message and the holds
-///   `agent/cy` holds, every seat of the ask read at once; and no `Copies` in any round.
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Set`,
+///   `Waiting` and `Revision`; then what its sight of the ask reads (§8.3): the ask's message and
+///   the holds `agent/cy` holds, every seat of the ask read at once; and no `Copies` in any round.
 #[test]
 fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
     let mut world = asked(ClosingRule::One);
@@ -401,7 +401,7 @@ fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
         vec![
             "Principal",
             "Entry",
-            "Chain Role Set Waiting Revision",
+            "Chain Role Holders Set Waiting Revision",
             "Message Held"
         ]
     );

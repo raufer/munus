@@ -3,7 +3,6 @@
 //! reads the capacity it names needs, what falls due on its chain, the work it is under the binding
 //! it names, and the refusal of a capacity that is no live hold of its seat.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
@@ -40,8 +39,8 @@ pub fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
     }
 }
 
-/// Returns what fell due on the send's chain (§8.1, step 4): on its registration of the seat it is
-/// made as and on the binding it names as its capacity, in the order of the takes that began them,
+/// Returns what fell due on the send's chain (§8.1, step 4): on every registration of the seat it
+/// is made as and on the binding it names as its capacity, in the order of the takes that began them,
 /// until none is left, by `covered::brought`, as every act's step 4 brings its holds; each end
 /// returns to its seat each task it was the source of custody for.
 ///
@@ -64,7 +63,7 @@ pub fn due(
             "a chain at a seat whose role is not declared",
         )));
     }
-    let mut lives: Vec<&Live> = vec![acting.registration()];
+    let mut lives: Vec<&Live> = acting.registrations();
     if let Some(InCapacity::Held {
         named: _,
         binding,

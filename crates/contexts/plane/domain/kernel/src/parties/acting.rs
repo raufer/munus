@@ -3,36 +3,46 @@
 //! and never in its own name.
 //!
 //! It attends a seat while it holds a live registration of that seat, or of a region of its role
-//! that covers it. The one question `kind::Chain` answers that registration, so an author is made
-//! only from it: an [`Attending`] cannot stand for a seat its principal does not attend. A principal
-//! registers only an agent's seat (§3.1), so the seat it attends is an agent's while its role's
-//! seats are its keys; an act is made as one through [`made_as`], which stops where the role was
-//! amended since to one whose seats parties hold.
+//! that covers it. The one question `kind::Chain` answers one such registration, so an author is
+//! made only from it: an [`Attending`] cannot stand for a seat its principal does not attend. An
+//! act, made through [`made_as`], learns from the seat's holders every registration of its
+//! principal that covers the seat, which its step 4 brings up to date together, and is made under
+//! the one §3.1 names among those that survive (§8.1, step 4). A principal registers only an
+//! agent's seat (§3.1), so the seat it attends is an agent's while its role's seats are its keys;
+//! an act admitted as one whose role was amended since to one whose seats parties hold stops at
+//! its entry ([`written`]).
 
 use alloc::vec::Vec;
 
 use crate::parties::capacity::InCapacity;
 use crate::seats::region;
 use crate::shape::ask::{Fault, NotBuilt, Stop};
+use crate::shape::ledger::{Generation, Id, Revision};
 use crate::shape::parties::{Author, Chain, Principal};
-use crate::shape::seats::{Holder, Live, Role, Seat};
+use crate::shape::seats::{Hold, Holder, Live, Role, Seat};
 
 /// The words of an act made as a seat whose role's seats are no longer its keys.
 const UNKEYED: &str = "an act made as a seat whose role's seats are no longer its keys, which the \
                        model writes in that seat's capacity, with no seat (§1.1, §2)";
 
 /// An author that attends the seat it acts as, by a live registration of it (§2): its principal,
-/// that seat, and the chain of holds found there. Only [`attending`] makes one.
+/// that seat, the chain of holds found there, and the registration it is made under. Only
+/// [`attending`] and [`made_as`] make one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Attending<'a> {
     principal: &'a Principal,
     seat: &'a Seat,
     chain: &'a Chain,
+    /// Every live hold that covers the seat, as `kind::Holders` answers them, where an act asked;
+    /// none for a reader, which knows the chain's registration alone.
+    holders: Option<&'a [Hold]>,
+    registration: &'a Live,
 }
 
 /// Returns the author that `principal` is as `seat`, by the chain the one question found there;
 /// none where it holds no live registration of the seat, and the act is refused `not_holder`
-/// (§2, §8.1, step 3). A reader, which writes no author, asks this; an act asks [`made_as`].
+/// (§2, §8.1, step 3). A reader, which writes no author and brings nothing up to date, asks this;
+/// an act asks [`made_as`].
 ///
 /// # Errors
 ///
@@ -59,31 +69,57 @@ pub fn attending<'a>(
         principal,
         seat,
         chain,
+        holders: None,
+        registration: &chain.registration,
     }))
 }
 
 /// Returns the author of an act that `principal` makes as `seat`, by the chain the one question
-/// found there, as [`attending`] does; `role` is the seat's role, where it is declared. Where its
-/// seats are no longer its keys, amended since its principal registered the seat, the act stops:
-/// a change to a role revokes nobody (§3.3), so its principal still attends the seat, and the
-/// model writes such an act in that seat's capacity with no seat, the seat acted as being an
-/// agent's (§1.1, §2), which an [`Author`] here cannot say.
+/// found there, as [`attending`] does, and every registration of `principal` among `holders`, the
+/// seat's live holds, that covers the seat: its step 4 brings them all ([`Attending::registrations`]),
+/// and it is made under the one of exactly that seat, else the one taken first (§3.1), among those
+/// that survive ([`Attending::standing`]).
 ///
 /// # Errors
 ///
-/// As [`attending`]; and [`Stop::NotBuilt`] for a seat it attends whose role's seats are no longer
-/// its keys.
+/// As [`attending`]; and [`Stop::Fault`] for a chain whose registration is not among the seat's
+/// holders, a fault of whoever answered.
 pub fn made_as<'a>(
     principal: &'a Principal,
     seat: &'a Seat,
     found: Option<&'a Chain>,
-    role: Option<&Role>,
+    holders: &'a [Hold],
 ) -> Result<Option<Attending<'a>>, Stop> {
-    let attending = attending(principal, seat, found)?;
-    if attending.is_some() && role.is_some_and(|role| !role.keys) {
+    let Some(attending) = attending(principal, seat, found)? else {
+        return Ok(None);
+    };
+    let made = Attending {
+        holders: Some(holders),
+        ..attending
+    };
+    let chained = &attending.registration.id;
+    if !made.registrations().iter().any(|live| live.id == *chained) {
+        return Err(Stop::Fault(Fault(
+            "a chain whose registration is not among the holders of its seat",
+        )));
+    }
+    Ok(made.standing(|_| false))
+}
+
+/// Stops an entry written as a seat whose role, `role` as it stands, no longer has its keys: a
+/// change to a role revokes nobody (§3.3), so its principal still attends the seat and the act is
+/// decided as any other, its refusals among it; but the model writes an admitted one in that
+/// seat's capacity with no seat, the seat acted as being an agent's (§1.1, §2), which an [`Author`]
+/// here cannot say.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a seat whose role's seats are no longer its keys.
+pub fn written(role: Option<&Role>) -> Result<(), Stop> {
+    if role.is_some_and(|role| !role.keys) {
         return Err(Stop::NotBuilt(NotBuilt(UNKEYED)));
     }
-    Ok(attending)
+    Ok(())
 }
 
 impl<'a> Attending<'a> {
@@ -105,10 +141,39 @@ impl<'a> Attending<'a> {
         self.chain
     }
 
-    /// Returns the registration by which it attends the seat.
+    /// Returns the registration by which it attends the seat, the one it is made under.
     #[must_use]
     pub const fn registration(&self) -> &'a Live {
-        &self.chain.registration
+        self.registration
+    }
+
+    /// Returns every live registration of its principal that covers the seat, in the order of the
+    /// takes that began them, as an act's step 4 brings them (§8.1, step 4; §8.2): for a reader,
+    /// the chain's alone.
+    #[must_use]
+    pub fn registrations(&self) -> Vec<&'a Live> {
+        match self.holders {
+            Some(holders) => registrations(self.principal, self.seat, holders),
+            None => alloc::vec![self.registration],
+        }
+    }
+
+    /// Returns it made under the registration that survives what fell due on its way, of those
+    /// that `ended` does not name: the one of exactly the seat, else the one taken first (§3.1);
+    /// none where none survives, and its principal no longer attends the seat.
+    #[must_use]
+    pub fn standing(&self, ended: impl Fn(&Id) -> bool) -> Option<Self> {
+        let lives = self.registrations();
+        let mut standing = lives.into_iter().filter(|live| !ended(&live.id));
+        let first = standing.next()?;
+        let registration = core::iter::once(first)
+            .chain(standing)
+            .find(|live| region::exactly(&live.region, self.seat))
+            .unwrap_or(first);
+        Some(Self {
+            registration,
+            ..*self
+        })
     }
 
     /// Returns the author an entry records (§1.1): the principal, the seat it acted as and the
@@ -123,4 +188,28 @@ impl<'a> Attending<'a> {
             chain: Vec::new(),
         }
     }
+}
+
+/// Returns every live registration of `principal` among `holders`, the live holds of `seat`, that
+/// covers that seat, in the order of the takes that began them (§2; §8.1, step 4).
+#[must_use]
+pub fn registrations<'r>(principal: &Principal, seat: &Seat, holders: &'r [Hold]) -> Vec<&'r Live> {
+    let holder = Holder::Principal(principal.clone());
+    let mut lives: Vec<&'r Live> = holders
+        .iter()
+        .filter_map(|hold| match hold {
+            Hold::Live(live) => Some(live),
+            Hold::Ended(_) => None,
+        })
+        .filter(|live| live.holder == holder && region::covers(&live.region, seat))
+        .collect();
+    lives.sort_by_key(|live| taken(live));
+    lives
+}
+
+/// The place of the take that began `live`, the one order in which holds are brought up to date
+/// (§8.1, step 4; §8.2): its token's generation, then the take's revision, as admission orders
+/// every hold it brings.
+const fn taken(live: &Live) -> (Generation, Revision) {
+    (live.token.generation, live.taken)
 }

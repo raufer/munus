@@ -69,6 +69,7 @@ fn ending(hold: Option<Hold>, role: Role) -> Answers {
             binding: None,
         }),
     );
+    world.put::<kind::Holders>(ana.clone(), vec![Hold::Live(registration("ana", &ana, 3))]);
     world.put::<kind::Chain>((principal("bo"), ana, None), None);
     world.put::<kind::Chain>((principal("bo"), seat("agent", "bo"), None), None);
     world.put::<kind::Owner>(scope(), Some(principal("owner")));

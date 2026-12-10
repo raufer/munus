@@ -35,6 +35,7 @@ impl Decider for Sight {
             holding::reads(principal, &seat, round);
         }
         round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
+        round.read::<kind::Holders>(seat.clone());
         round.read::<kind::Head>(seat);
     }
 
