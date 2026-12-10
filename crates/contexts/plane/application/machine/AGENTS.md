@@ -18,6 +18,7 @@ The crate `machine`, the plane's first of `application`: it imports `kernel` and
 - **A step rests on each turn and cursor its conversation read, by the bytes read,** so that a pull or a cursor that lands between an act's reads and its commit moves the step and it is decided again, and no write of a turn's own calls is lost. Held by `tests/machine/raced.rs`.
 - **A refusal is counted under the act's author as the kernel names it (`Made::author`),** the seat a take takes where it is made as none, never under an author the machine chooses. Held by `tests/machine/admit.rs`.
 - **A retry under an act's id is a read: it writes and counts nothing,** the kernel having found the act under its key (`Made::key`), so that a client whose answer was lost, or whose send raced its own, is told the one act. Held by `tests/machine/retry.rs`.
+- **A wait is a read held open through `Project` that writes and keeps nothing** (§1.3), woken by its space's follower at each landed step and every `follow::EVERY`, so that an ending reaches it within one interval and a stranger learns nothing (`src/wait.rs`). Held by `tests/machine/wait.rs`.
 - **The machine answers an act only once the store answers its commit,** which a store does only once the step is durable (§8.1, step 6); a commit whose answer is lost is answered unsure. A store with no failover gives no more than that.
 - **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`, which reads back each spelled kind in each case.
 - **One value has one spelling, and spelling 1 does not change under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against `tests/machine/spell/spelling-1.txt`.
@@ -36,8 +37,9 @@ Owns:
 - **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
 - **passes**: what one call of the courier's loop over the spaces came to (`courier::Passes`): each space's pass, and the item it stopped at, where it stopped short of the list's end.
 - **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.
+- **nudge**: a landed step's word, through the host's seam, to its space's follower (`follow::Nudge`); never the text's `wake`.
 
-Reads from below: entry, fact, id, keys, verdict, reacted, heard, question, head, era, anchor, step, turn, pull, cursor, as the kernel and the store's port name them.
+Reads from below: entry, fact, id, keys, verdict, reacted, heard, question, head, era, anchor, step, turn, pull, cursor, feed, as the kernel and the store's port name them.
 
 ## Commands
 

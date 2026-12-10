@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Following a space's ledger as it is committed, for the waits held on it in this process
+//! ([`Machine::wait`]); and the one seam by which a host nudges what follows and keeps its time,
+//! [`Nudge`], so that the machine holds no runtime.
+//!
+//! The machine nudges its space once for each step it lands, after the store answers the commit.
+//! [`follow`] is the loop of the space's one follower: it waits for a nudge, or for the
+//! time it gives, which is at most [`EVERY`] after it began to wait, or a wait's deadline if that
+//! comes first; then it reads the space's feed on from the last entry it read through
+//! ([`store::Followers::feed`]), and wakes only the waits on a fact that an entry names among its
+//! effects, and those whose deadline has come. So a lost nudge, or a step another process
+//! landed, is found by the next read at the interval, and a wait is late by at most one interval.
+//!
+//! The follower keeps its place in memory alone and saves none: it starts at the space's head, at
+//! its first read and after a failure or a feed whose place is too old, as after a restore, and it
+//! then wakes every wait it holds, each to read once again.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use kernel::shape::ledger::{Id, Space, Time};
+use store::{Anchor, Beside, By, Feed, Followers, Ledger};
+
+use crate::machine::{Failed, Machine, Nudger};
+use crate::spell;
+
+/// The longest a follower waits without reading its feed: the bound of the periodic read that
+/// finds what a lost nudge would have told, in the store's seconds. A host may end each wait
+/// sooner, by a jitter of its own, and never later.
+pub const EVERY: Time = Time(10);
+
+/// The most entries one read of the feed asks for.
+const PAGE: usize = 64;
+
+/// The seam by which a host nudges the follower of a space and keeps its time, so that the
+/// machine holds no runtime: the host implements it, and the tests a fake with a clock they move.
+/// A machine is given it by [`Machine::nudging`], and [`follow`] the same seam.
+pub trait Nudge {
+    /// Nudges the follower of `space`: the machine landed a step there. It returns at once; a
+    /// nudge given while no follower waits is kept for the next wait of that space.
+    fn nudge(&self, space: &Space);
+
+    /// Returns once the follower of `space` has been nudged since the last return for it, or once
+    /// the store's time has reached `by`, whichever comes first; it may return sooner, never later.
+    fn nudged(&self, space: &Space, by: Time) -> impl Future<Output = ()> + Send;
+}
+
+impl<S, A> Machine<S, A> {
+    /// Returns the same machine, which nudges its space through `nudge` for each step it lands,
+    /// so that [`follow`] over the same seam wakes the waits on it.
+    #[must_use]
+    pub fn nudging<N: Nudge + Send + Sync + 'static>(mut self, nudge: N) -> Self {
+        self.nudger = Nudger(Some(Arc::new(move |space: &Space| nudge.nudge(space))));
+        self
+    }
+}
+
+/// Follows the ledger of the space `machine` serves, for the waits held on it, for as long as its
+/// caller polls it: at each nudge of `nudge`, and at least every [`EVERY`], it wakes the waits
+/// whose deadline has come and reads the feed on, waking each wait on a fact an entry names. It
+/// writes nothing.
+///
+/// # Errors
+///
+/// It returns only where a call of the store fails, or an entry of the feed does not read back or
+/// is not after the one read before it, with that failure; its place is then forgotten, so that a
+/// call again starts at the head and wakes every wait held.
+pub async fn follow<S: Ledger + Beside + Followers, A: Anchor, N: Nudge>(
+    machine: &Machine<S, A>,
+    nudge: &N,
+) -> Failed {
+    loop {
+        if let Err(failed) = machine.followed(nudge).await {
+            machine.follower.forget();
+            return failed;
+        }
+    }
+}
+
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
+    /// Waits once for a nudge or the time, then wakes the waits whose deadline has come, and
+    /// reads the feed on.
+    async fn followed(&self, nudge: &impl Nudge) -> Result<(), Failed> {
+        let now = self.store.time().await.map_err(Failed::Store)?;
+        let by = self.follower.by(Time(now.0.saturating_add(EVERY.0)));
+        nudge.nudged(&self.setting.space, by).await;
+        let now = self.store.time().await.map_err(Failed::Store)?;
+        self.follower.reached(now);
+        self.read_on().await
+    }
+
+    /// Reads the space's feed on from the last entry read through, page by page, waking the
+    /// waits on each fact an entry names; or starts at the head where it has read nothing or its
+    /// place is too old.
+    async fn read_on(&self) -> Result<(), Failed> {
+        let space = &self.setting.space;
+        let Some(mut through) = self.follower.through() else {
+            return self.at_the_head().await;
+        };
+        loop {
+            let fed = match self.store.feed(space, through, PAGE).await {
+                Ok(Feed::Entries(fed)) => fed,
+                Ok(Feed::TooOld) => return self.at_the_head().await,
+                Err(error) => return Err(Failed::Store(error)),
+            };
+            for one in &fed {
+                if one.at <= through {
+                    return Err(Failed::Fault(format!(
+                        "the feed gave the entry at {} of generation {} after {} of {}, which is \
+                         not after it",
+                        one.at.revision.0,
+                        one.at.generation.0,
+                        through.revision.0,
+                        through.generation.0
+                    )));
+                }
+                let entry =
+                    spell::read_entry(&one.written).map_err(|unread| Failed::Fault(unread.0))?;
+                let named: Vec<&Id> = entry.effects.iter().map(|effect| &effect.fact).collect();
+                self.follower.named(&named);
+                through = one.at;
+                self.follower.read_through(through);
+            }
+            if fed.len() < PAGE {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Starts at the space's head, as its read of no fact says it, and wakes every wait held.
+    async fn at_the_head(&self) -> Result<(), Failed> {
+        let read = (self.store)
+            .read(&self.setting.space, By::Fact(Id(String::new())))
+            .await
+            .map_err(Failed::Store)?;
+        self.follower.started(read.head);
+        Ok(())
+    }
+}

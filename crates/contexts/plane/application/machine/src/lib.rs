@@ -9,7 +9,10 @@
 //! what it records (§8.2); [`courier::pass`] is the courier's loop, one pass over each space the
 //! store's due list names, read on past each space it passed; [`Machine::signal`] converses with a
 //! signal's decider, keeps what it heard beside the ledger and commits what followed on its way
-//! (§1.3), a pull's turn among them (§4.6); [`Machine::read`] converses with `Project` and commits nothing (§8.3).
+//! (§1.3), a pull's turn among them (§4.6); [`Machine::read`] converses with `Project` and commits nothing (§8.3);
+//! [`Machine::wait`] holds such a read open until what it names has ended or its deadline passes,
+//! and [`follow::follow`] wakes the waits as the space's ledger is committed, at each nudge of the
+//! host's seam, [`follow::Nudge`], and at least every [`follow::EVERY`].
 //! A question it has not built stops the act as not built, and writes nothing. [`spell`] holds how
 //! it spells what the store holds, an entry and a fact, as bytes.
 
@@ -17,10 +20,13 @@ mod admit;
 mod answer;
 mod converse;
 pub mod courier;
+pub mod follow;
 mod machine;
 mod project;
 mod react;
 mod signal;
 pub mod spell;
+pub mod wait;
 
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
+pub use wait::Waited;

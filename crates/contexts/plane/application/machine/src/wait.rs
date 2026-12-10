@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A wait (§1.3): a read held open through the kernel's `Project` (§8.3), until what it names has
+//! ended or its deadline passes. It writes nothing, keeps nothing and takes no revision; whether
+//! the waiter may see the thing, whether it has ended and how, are each the projection's.
+//!
+//! A wait reads the thing at the head, is held by the space's follower, and reads it again, so
+//! that no ending lands unseen between its first read and its hold; then it reads again only when
+//! the follower wakes it: an entry named what it waits on, its deadline came, or the follower
+//! started again. What it names:
+//! - a task, which has ended once it reads `closed`;
+//! - a set, once it has closed;
+//! - a message, which has no ending of its own (§4.1): `wait` names it and acts on every copy
+//!   (§4.7), so it has ended once each task it opened that the waiter sees has, and one that opened
+//!   none has nothing to wait on. Under a line the root is its set, which the machine spells none
+//!   of, so no such message lands.
+//!
+//! A waiter the projection shows nothing of the thing, a stranger or a reader whose sight of it is
+//! not built, is answered at once as for an id that names nothing, so that neither the answer nor
+//! its time says whether the thing exists.
+
+use kernel::project::{Project, Read, Seen, Thing};
+use kernel::saying::task::Position;
+use kernel::saying::{set, task};
+use kernel::shape::{
+    ask::kind,
+    ledger::{Bookmark, Id, Time},
+    parties::Principal,
+};
+use store::{Anchor, Beside, Ledger};
+
+use crate::converse::{AGAIN, Conversed, Halt};
+use crate::machine::{Failed, Machine};
+
+/// A wait's length where its caller states none, in the store's seconds.
+pub const DEFAULT: Time = Time(60);
+
+/// The longest a wait is held, in the store's seconds: a longer one is held this long.
+pub const CEILING: Time = Time(300);
+
+/// What a wait answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Waited {
+    /// What it names has ended: what the waiter sees of it, read at one head. A task or a set
+    /// itself; for a message, each task it opened that the waiter sees, in the order its send
+    /// opened them.
+    Ended(Vec<Seen>),
+    /// Its deadline passed first: what the waiter sees of it as it stands, as `Ended` says. Its
+    /// caller waits again.
+    NotEnded(Vec<Seen>),
+    /// The waiter sees nothing of it: no fact has the id, or the projection shows the waiter none;
+    /// one answer for both.
+    Nothing,
+}
+
+/// What one look at the thing saw, at one head.
+enum Look {
+    /// Nothing the waiter sees.
+    Nothing,
+    /// It has ended.
+    Ended(Vec<Seen>),
+    /// It has not ended, and the facts whose entries may end it.
+    Open(Vec<Seen>, Vec<Id>),
+}
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Waits as `acting` until what `read` names has ended, or `length` has passed, at most
+    /// [`CEILING`] and [`DEFAULT`] where none is given, by the store's time; it writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, where `read` names no message, task or set, or the store reads at
+    /// another era than the anchor's; a fault, where a read's answers do not fit together, or the
+    /// head moves under 16 looks in a row; and the store's error, where a call fails. A call that
+    /// is dropped is let go by the follower.
+    pub async fn wait(
+        &self,
+        acting: &Principal,
+        read: &Read,
+        length: Option<Time>,
+    ) -> Result<Waited, Failed> {
+        let (on, began) = match self.look(acting, read).await? {
+            (Look::Open(_, on), now) => (on, now),
+            (Look::Ended(seen), _) => return Ok(Waited::Ended(seen)),
+            (Look::Nothing, _) => return Ok(Waited::Nothing),
+        };
+        let length = length.unwrap_or(DEFAULT).min(CEILING);
+        let deadline = Time(began.0.saturating_add(length.0));
+        let mut listening = self.follower.listen(on, deadline);
+        loop {
+            match self.look(acting, read).await? {
+                (Look::Open(seen, _), now) if now >= deadline => {
+                    return Ok(Waited::NotEnded(seen));
+                }
+                (Look::Open(..), _) => {}
+                (Look::Ended(seen), _) => return Ok(Waited::Ended(seen)),
+                (Look::Nothing, _) => return Ok(Waited::Nothing),
+            }
+            (&mut listening).await;
+        }
+    }
+
+    /// Looks at what `read` names once, at one head read at the store's time, and says that time.
+    async fn look(&self, acting: &Principal, read: &Read) -> Result<(Look, Time), Failed> {
+        for _ in 0..AGAIN {
+            let now = self.store.time().await.map_err(Failed::Store)?;
+            match self.looked(acting, read, now).await {
+                Ok(look) => return Ok((look, now)),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
+            }
+        }
+        Err(Failed::Fault(format!(
+            "the space's head moved under {AGAIN} looks in a row"
+        )))
+    }
+
+    /// What one look at `now` sees of what `read` names.
+    async fn looked(&self, acting: &Principal, read: &Read, now: Time) -> Result<Look, Halt> {
+        if let Thing::Hold(_)
+        | Thing::Seat(_)
+        | Thing::Head(_)
+        | Thing::Budget(..)
+        | Thing::Turn(..)
+        | Thing::Gated(_) = &read.of
+        {
+            return Err(Halt::Failed(Failed::NotBuilt(
+                "a wait names a message, a task or a set (§1.3)".to_owned(),
+            )));
+        }
+        let Some((seen, at)) = self.seen(acting, read, now).await? else {
+            return Ok(Look::Nothing);
+        };
+        Ok(match (&read.of, seen) {
+            (Thing::Task(id), seen @ Seen::Task { .. }) | (Thing::Set(id), seen @ Seen::Set(_)) => {
+                if ended(&seen) {
+                    Look::Ended(vec![seen])
+                } else {
+                    Look::Open(vec![seen], vec![id.clone()])
+                }
+            }
+            (Thing::Message(id), Seen::Message(_)) => {
+                self.copies_seen(acting, read, (id, at), now).await?
+            }
+            (_, other) => return Err(unlike(&read.of, &other)),
+        })
+    }
+
+    /// What the projection shows `acting` of what `read` names at `now`, with the head it read
+    /// at; none where it shows nothing: no fact has the id, or it stopped at a check of who reads.
+    async fn seen(
+        &self,
+        acting: &Principal,
+        read: &Read,
+        now: Time,
+    ) -> Result<Option<(Seen, Bookmark)>, Halt> {
+        Ok(match self.converse::<Project>(read, acting, now).await? {
+            Conversed::Gave {
+                output: Seen::Nothing,
+                ..
+            }
+            | Conversed::Stopped(_) => None,
+            Conversed::Gave { output, asking, .. } => {
+                let (_, head) = asking
+                    .pinned
+                    .ok_or_else(|| Halt::fault("a read pinned no head".to_owned()))?;
+                Some((output, head))
+            }
+        })
+    }
+
+    /// What a look sees of the message `id`, which the projection showed at `at`: each task it
+    /// opened, read through the projection as `read`'s reader at that same head.
+    async fn copies_seen(
+        &self,
+        acting: &Principal,
+        read: &Read,
+        (id, at): (&Id, Bookmark),
+        now: Time,
+    ) -> Result<Look, Halt> {
+        let copies = self.opened(acting, id, at, now).await?;
+        let mut seen = Vec::new();
+        let mut open = Vec::new();
+        for copy in copies {
+            let of = Read {
+                reader: read.reader.clone(),
+                of: Thing::Task(copy.clone()),
+            };
+            match self.seen(acting, &of, now).await? {
+                Some((_, other)) if other != at => return Err(Halt::Moved),
+                Some((found @ Seen::Task { .. }, _)) => {
+                    if !ended(&found) {
+                        open.push(copy);
+                    }
+                    seen.push(found);
+                }
+                Some((other, _)) => return Err(unlike(&of.of, &other)),
+                None => {}
+            }
+        }
+        Ok(if open.is_empty() {
+            Look::Ended(seen)
+        } else {
+            Look::Open(seen, open)
+        })
+    }
+
+    /// The tasks the message `id` opened, in its send's order, as the machine answers the
+    /// kernel's question of its copies, read at `at`.
+    async fn opened(
+        &self,
+        acting: &Principal,
+        id: &Id,
+        at: Bookmark,
+        now: Time,
+    ) -> Result<Vec<Id>, Halt> {
+        let mut asking = self.asking(acting, now).await?;
+        let mut known = kernel::shape::ask::Answers::default();
+        self.copies(&mut asking, id, &mut known).await?;
+        if asking.pinned.is_some_and(|(_, head)| head != at) {
+            return Err(Halt::Moved);
+        }
+        Ok((known.get::<kind::Copies>(id).into_iter().flatten())
+            .map(|copy| task::id(copy).clone())
+            .collect())
+    }
+}
+
+/// Returns whether what the projection showed has ended: a task closed, or a set closed.
+fn ended(seen: &Seen) -> bool {
+    match seen {
+        Seen::Task { position, .. } => *position == Position::Closed,
+        Seen::Set(found) => !set::open(found),
+        Seen::Nothing
+        | Seen::Hold { .. }
+        | Seen::Seat { .. }
+        | Seen::Head(_)
+        | Seen::Message(_)
+        | Seen::Budget(_)
+        | Seen::Turn { .. }
+        | Seen::Gated(_) => false,
+    }
+}
+
+/// The fault of a read of `what` that showed `seen`, of another kind.
+fn unlike(what: &Thing, seen: &Seen) -> Halt {
+    Halt::fault(format!("a read of {what:?} showed {seen:?}"))
+}

@@ -11,18 +11,20 @@
 //!
 //! Its due list can be made to read from its start whatever item it is asked after, a store that
 //! does not read on; and it answers at most [`PAGES`] pages of it, then unavailable, so that a loop
-//! that reads the list without end fails its test, never hangs it.
+//! that reads the list without end fails its test, never hangs it. It counts the reads made at a
+//! head, and passes the feed through to a follower, which saves no cursor.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
-    Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
+    Feed, Followers, Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Turn, TurnBy,
+    Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -69,6 +71,8 @@ pub struct Moving<S> {
     from_the_start: AtomicBool,
     /// The pages of the due list asked for.
     pages: AtomicUsize,
+    /// The reads made at a head.
+    reads: AtomicUsize,
 }
 
 impl<S> Moving<S> {
@@ -80,7 +84,13 @@ impl<S> Moving<S> {
             facts: Mutex::new(Vec::new()),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
         }
+    }
+
+    /// Returns how many reads at a head it has passed through.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
     }
 
     /// Makes the due list read from its start whatever item it is asked after, from now on.
@@ -107,6 +117,9 @@ impl<S> Moving<S> {
 
     /// Runs the writer where the call is the one its point names.
     fn reach(&self, call: Call) {
+        if let Call::Read = call {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+        }
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
             (Some((Point::Commit, _, _)), Call::Commit)
@@ -292,6 +305,36 @@ impl<S: Beside> Beside for Moving<S> {
 
 /// What is armed to run once before the next advance of the anchor.
 type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+impl<S: Followers + Sync> Followers for Moving<S> {
+    fn feed(
+        &self,
+        space: &Space,
+        after: Bookmark,
+        limit: usize,
+    ) -> impl Future<Output = Result<Feed, Error>> + Send {
+        self.store.feed(space, after, limit)
+    }
+
+    /// Saves nothing: the machine's follower keeps its place in memory alone.
+    fn save(
+        &self,
+        _follower: &Name,
+        _space: &Space,
+        _at: Bookmark,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Reads nothing: the machine's follower saves no cursor.
+    fn cursor(
+        &self,
+        _follower: &Name,
+        _space: &Space,
+    ) -> impl Future<Output = Result<Option<Bookmark>, Error>> + Send {
+        std::future::ready(Err(Error::NotBuilt))
+    }
+}
 
 /// An anchor in memory that two machines share, which lets another writer in before the next
 /// advance where one is armed.
