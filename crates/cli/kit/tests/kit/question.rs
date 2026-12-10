@@ -12,23 +12,21 @@ fn question() -> &'static Journey {
     journey("a-question-shown-and-answered")
 }
 
-/// The journey holds four invariants, and runs under nothing and each fault.
+/// The journey holds three invariants, and runs under nothing and each fault.
 ///
 /// Scenario: the journey as the kit lists it.
 ///
 /// Expected behavior:
-/// - it holds `shown-before-done`, `endings-reach-the-sender`, `nothing-lost` and
-///   `one-act-per-id`;
+/// - it holds `shown-before-done`, `endings-reach-the-sender` and `nothing-lost`;
 /// - it runs under nothing, under the answer lost and under the write failed, in that order.
 #[test]
-fn the_question_journey_holds_four_invariants_under_nothing_and_each_fault() {
+fn the_question_journey_holds_three_invariants_under_nothing_and_each_fault() {
     assert_eq!(
         question().holds,
         [
             Invariant::ShownBeforeDone,
             Invariant::EndingsReachTheSender,
             Invariant::NothingLost,
-            Invariant::OneActPerId,
         ]
     );
     assert_eq!(
@@ -115,22 +113,22 @@ fn a_pull_answered_from_what_it_names_never_meets_the_fault() {
     );
 }
 
-/// An answer made again under its id and taken for a new act breaks the run whose answer was
-/// lost after its write.
+/// An answer made again under its id and refused breaks the run whose answer was lost after its
+/// write.
 ///
-/// Scenario: the driver in memory that takes an answer made again under its id for a new act,
-/// which it refuses on a task that has ended; the journey run under each condition.
+/// Scenario: the driver in memory that refuses an answer made again under its id whose first
+/// landed, as on a task that has ended; the journey run under each condition.
 ///
 /// Expected behavior:
 /// - with no fault, the answer is made once, and the run holds;
 /// - with the answer's answer lost, the answer landed and the task ended, and the answer made
 ///   again is refused: the run breaks there;
-/// - with the answer's write failed, nothing landed, the answer made again lands, and the run
-///   holds.
+/// - with the answer's write failed, nothing landed, the answer made again is the first to land,
+///   and the run holds.
 #[test]
-fn an_answer_made_again_taken_for_a_new_act_breaks_the_run_with_the_lost_answer() {
+fn an_answer_made_again_and_refused_breaks_the_run_with_the_lost_answer() {
     assert_eq!(
-        ran(question(), Flaw::AnswerRetriedAsNew),
+        ran(question(), Flaw::RefusesAnAnswerMadeAgain),
         [("held", ""), ("broke", "answer again"), ("held", "")]
     );
 }

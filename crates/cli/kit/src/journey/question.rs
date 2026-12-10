@@ -7,9 +7,12 @@
 //! Under a fault, the fault is armed for the pull's keep, and armed again for the answer's
 //! commit, and the runtime makes each again. A pull made again finds the turn its lost keep kept,
 //! or keeps it now, and the turn has fetched the task once either way. An answer made again under
-//! its id is the one act: where its answer was lost after the write, the sender has been served
-//! the ending already, and where the write failed, nothing has ended until the answer is made
-//! again. Only the implementation can answer the read in between.
+//! its id is answered as done: where its answer was lost after the write, the sender has been
+//! served the ending already, and where the write failed, nothing has ended until it is made
+//! again; either way the sender is served the ending once. Only the implementation can answer the
+//! read in between. A second answer to a task that has ended is recorded as late and serves the
+//! sender nothing, so no read here tells an answer made again under its id from one made under a
+//! new id: the journey holds no invariant of ids.
 
 use crate::driver::{Agent, Completion, Driver, Ending, Fault, Said, Task};
 use crate::invariant::Invariant;
@@ -18,12 +21,11 @@ use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, served, sh
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-question-shown-and-answered",
-    says: "A sender asks a recipient with a fifteen-minute deadline; the recipient's runtime takes the task and pulls it into a turn, which shows it once; nothing has ended while it is shown; the recipient answers, and the sender is served the ending, completed by the answer, once. Under a fault, the pull's keep and then the answer's commit meet it, and each is made again.",
+    says: "A sender asks a recipient with a fifteen-minute deadline; the recipient's runtime takes the task and pulls it into a turn, which shows it once; nothing has ended while it is shown; the recipient answers, and the sender is served the ending, completed by the answer, once. Under a fault, the pull's keep and then the answer's commit meet it, and each is made again, the answer under its id.",
     holds: &[
         Invariant::ShownBeforeDone,
         Invariant::EndingsReachTheSender,
         Invariant::NothingLost,
-        Invariant::OneActPerId,
     ],
     under: &[
         Under::Nothing,

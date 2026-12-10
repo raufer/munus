@@ -100,9 +100,9 @@ pub enum Flaw {
     CursorKeepsNothing,
     /// Its attend completes each task its turn fetched, whether or not a cursor showed it.
     AttendWithoutCursor,
-    /// It takes an answer made again under its id for a new act, which it refuses on a task that
-    /// has ended.
-    AnswerRetriedAsNew,
+    /// It refuses an answer made again under its id whose first landed, as on a task that has
+    /// ended.
+    RefusesAnAnswerMadeAgain,
 }
 
 /// The limit for a pair at its default.

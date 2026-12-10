@@ -136,7 +136,7 @@ impl Ideal {
     /// Answers `task` as `agent` under `id`: the one act where that id answered it before; else
     /// the answer completes the open task, refused where it has ended.
     pub(super) fn answer_task(&mut self, agent: &Agent, task: &Task, id: &str) -> Answer<()> {
-        let retried = self.flaw != Flaw::AnswerRetriedAsNew;
+        let retried = self.flaw != Flaw::RefusesAnAnswerMadeAgain;
         let Some(kept) =
             (self.tasks.iter_mut()).find(|kept| kept.task == *task && kept.to == *agent)
         else {
