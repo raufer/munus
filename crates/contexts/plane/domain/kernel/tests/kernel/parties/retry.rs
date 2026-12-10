@@ -254,28 +254,7 @@ fn an_act_that_lands_a_take_is_retried_as_the_act() {
 /// - the new send records the end of her hold on its way, which was due all along.
 #[test]
 fn a_retry_records_nothing_of_what_is_due() {
-    let mut world = World::new(&AGENTS, &[]);
-    let temp = Declaration {
-        term: Some(Time(5)),
-        ..declaration()
-    };
-    world.must(
-        "owner",
-        None,
-        Stated::Rule(Rule::Role {
-            name: name("temp"),
-            declaration: temp,
-        }),
-    );
-    let hold = Take {
-        seat: seat("temp", "ana"),
-        incarnation: None,
-    };
-    world.must("ana", None, Stated::Take(Taking::Seat(hold)));
-    let as_temp = |id: &str| Made {
-        seat: Some(seat("temp", "ana")),
-        ..sent(id, id)
-    };
+    let mut world = termed();
     landed(world.decided(&as_temp("s1")));
     world.now = Time(10);
     let before = world.state.entries.len();
@@ -289,6 +268,80 @@ fn a_retry_records_nothing_of_what_is_due() {
         .iter()
         .any(|entry| entry.act != Act::Send);
     assert!(ended, "{:?}", &world.state.entries[before..]);
+}
+
+/// A space where the owner declares `temp`, whose holds end 5 seconds after their take, and `ana`
+/// takes `temp/ana`, beside the agents of [`World::new`].
+fn termed() -> World {
+    let mut world = World::new(&AGENTS, &[]);
+    let temp = Declaration {
+        term: Some(Time(5)),
+        ..declaration()
+    };
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("temp"),
+            declaration: temp,
+        }),
+    );
+    world.must(
+        "ana",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("temp", "ana"),
+            incarnation: None,
+        })),
+    );
+    world
+}
+
+/// `ana`'s send to `agent/bo` as `temp/ana` under the id `id`, whose digest is the id.
+fn as_temp(id: &str) -> Made {
+    Made {
+        seat: Some(seat("temp", "ana")),
+        ..sent(id, id)
+    }
+}
+
+/// A refused act binds nothing: what fell due on its way is recorded as the plane's, and its id is
+/// decided again once the act can be admitted.
+///
+/// Scenario: in [`termed`]'s space, at 10 seconds `ana`'s hold of `temp/ana` has come to its term,
+/// and she sends as `temp/ana` under `s1`, which records the hold's end on its way; she then takes
+/// `temp/ana` again and sends as it under `s1`, with the same digest (§8.1, steps 2 and 4; §9,
+/// clause 3: only an admitted or a gated act is remembered).
+///
+/// Expected behavior:
+/// - the first is refused `not_holder`, and the end of her hold is recorded on its way, under the
+///   plane's own key;
+/// - the second is admitted as an act of its own, not a retry, and opens a task.
+#[test]
+fn a_refused_act_binds_nothing_and_its_id_is_decided_again() {
+    let mut world = termed();
+    world.now = Time(10);
+    let before = world.state.entries.len();
+
+    let first = refused(world.decided(&as_temp("s1")));
+    let fell = world.state.entries[before..].to_vec();
+    world.must(
+        "ana",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("temp", "ana"),
+            incarnation: None,
+        })),
+    );
+    let again = landed(world.decided(&as_temp("s1")));
+
+    assert_eq!((first.code, fell.is_empty()), (name("not_holder"), false));
+    assert!(
+        fell.iter().all(|entry| recorded_under(entry).is_none()),
+        "{fell:?}"
+    );
+    assert!(!again.retried);
+    assert!(again.receipt.is_some());
 }
 
 /// A table world in which `ana` is her credential's principal and `recorded` is the one entry under
