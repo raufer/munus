@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite's own tests, with no store: every clause fails against a store that has built
 //! nothing, a store that lacks a capability is not run on the clauses that need it, the wrapper
-//! faults a commit or a pull's keep at its two points and passes every other call, and a run says what held, what was not
-//! run and what broke. That a clause holds on a right store is shown by each store's own tests;
+//! faults a commit or a keep at its two points and passes every other call, and a run says what
+//! held, what was not run and what broke. That a clause holds on a right store is shown by each store's own tests;
 //! the anchor's clauses hold here on the anchor in memory, which the port ships.
 
 #[cfg(test)]

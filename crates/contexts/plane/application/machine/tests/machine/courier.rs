@@ -6,28 +6,56 @@
 //! as a fault; and a pass whose commit's answer is lost, or whose head another writer moved,
 //! which records nothing twice. The clock is the test's own.
 
+use kernel::acts::rule::Rule;
 use kernel::acts::{Stated, Taking};
+use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Name, Space, Time};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Eligible, Match, Seat};
 use munus_machine::courier::{Passed, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass};
 use store::Due;
 use store_suite::Point as Lost;
 
 use crate::moving::{Point, Shared};
-use crate::space::{Store, World, agent, answered, declare, declare_for, lines, send};
+use crate::space::{Store, World, agent, answered, declare, lines, send};
 
 /// The second space's name.
 const PLAY: &str = "play";
 
 /// The seat of the role `agent` at `point` in the space `play`.
 fn played(point: &str) -> Seat {
+    in_play("agent", point)
+}
+
+/// The seat of the role `role` at `point` in the space `play`.
+fn in_play(role: &str, point: &str) -> Seat {
     Seat {
         space: Space(Name(PLAY.to_owned())),
-        role: Name("agent".to_owned()),
+        role: Name(role.to_owned()),
         point: Name(point.to_owned()),
     }
+}
+
+/// The owner's declaration of the role `edit`, whose seats are paths each hold covers by a
+/// prefix, any principal eligible, each hold of which ends after a term of 3: a hold of more
+/// seats than one, whose end the machine does not commit, since it reads no tasks in hand under
+/// such a hold.
+fn claim() -> Stated {
+    Stated::Rule(Rule::Role {
+        name: Name("edit".to_owned()),
+        declaration: Declaration {
+            keys: None,
+            eligible: Some(Eligible::Any),
+            places: None,
+            carries: Vec::new(),
+            lease: None,
+            term: Some(Time(3)),
+            delay: None,
+            matching: Some(Match::Prefix),
+            keepalive: None,
+        },
+    })
 }
 
 /// `send` with a deadline of `deadline`.
@@ -38,20 +66,25 @@ fn by(mut stated: Stated, deadline: u64) -> Stated {
     stated
 }
 
+/// What `play` holds beside its task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Play {
+    /// Nothing more.
+    Plain,
+    /// The owner's [`claim`], and a prefix of it that bo and ana each took as their agent's seat,
+    /// `a` and `b`, which end at 3.
+    Stuck,
+}
+
 /// Two spaces on one store, `work` and `play`, in each of which the owner declared `agent`, bo and
 /// ana each took its seat, and ana sent bo `status?`: in `work` with a deadline of 5, and in
-/// `play` with a deadline of 8, its role's holds ending after `term` where one is given; all at 0.
-fn two(name: &str, term: Option<u64>) -> (World, Machine<Store, Shared>) {
-    two_at(name, term, 5, 8)
+/// `play` with a deadline of 8, `play` holding what `stuck` says beside; all at 0.
+fn two(name: &str, stuck: Play) -> (World, Machine<Store, Shared>) {
+    two_at(name, stuck, 5, 8)
 }
 
 /// The two spaces of [`two`], `work`'s task due at `work_by` and `play`'s at `play_by`.
-fn two_at(
-    name: &str,
-    term: Option<u64>,
-    work_by: u64,
-    play_by: u64,
-) -> (World, Machine<Store, Shared>) {
+fn two_at(name: &str, stuck: Play, work_by: u64, play_by: u64) -> (World, Machine<Store, Shared>) {
     let mut world = World::new(name, lines());
     let play = world.serving(PLAY);
     for (who, seat, stated) in [
@@ -69,8 +102,8 @@ fn two_at(
             Ok(Admission::Landed { .. })
         ));
     }
-    for (who, seat, stated) in [
-        ("owner", None, declare_for(term)),
+    let mut acts = vec![
+        ("owner", None, declare()),
         ("bo", None, take(played("bo"))),
         ("ana", None, take(played("ana"))),
         (
@@ -78,7 +111,15 @@ fn two_at(
             Some(played("ana")),
             by(send(played("bo"), "status?"), play_by),
         ),
-    ] {
+    ];
+    if stuck == Play::Stuck {
+        acts.extend([
+            ("owner", None, claim()),
+            ("bo", Some(played("bo")), take(in_play("edit", "a"))),
+            ("ana", Some(played("ana")), take(in_play("edit", "b"))),
+        ]);
+    }
+    for (who, seat, stated) in acts {
         let came = world.act_in(&play, PLAY, who, seat, stated);
         assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
     }
@@ -112,7 +153,8 @@ fn stopped(passes: &Passes) -> Option<(String, u64)> {
     (passes.more.as_ref()).map(|item| (item.space.0.0.clone(), item.at.0))
 }
 
-/// How a pass told of `play`'s holds' ends, which the machine does not commit.
+/// How a pass told of the ends of `play`'s holds of a prefix, which the machine does not commit:
+/// it leaves the question of the tasks in hand under each unanswered.
 const NOT_BUILT: &str = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
 
 /// The pair of `space` and `came`, owned.
@@ -132,7 +174,7 @@ fn pair(space: &str, came: &str) -> (String, String) {
 /// - the second pass names no space, and neither ledger changes.
 #[test]
 fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
-    let (world, play) = two("passes", None);
+    let (world, play) = two("passes", Play::Plain);
     let (work_before, play_before) = (world.ledger(), world.ledger_in(PLAY));
     world.at(10);
 
@@ -156,8 +198,9 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
 /// A space whose pass meets what the machine has not built stops alone: the other space's pass
 /// lands, and the stopped space writes nothing, now or at the next pass.
 ///
-/// Scenario: as above, but `play`'s holds end after a term of 3, an end the machine does not
-/// commit (it answers no `Sourced`); the loop passes at 10, and again at once (§8.2).
+/// Scenario: as above, but bo and ana each hold a prefix of `edit` in `play`, whose term ends it
+/// at 3, an end the machine does not commit (it reads no tasks in hand under a hold of more seats
+/// than one); the loop passes at 10, and again at once (§8.2).
 ///
 /// Expected behavior:
 /// - the first pass stops `play`, named first as its holds fell due first, and lands `work`;
@@ -165,7 +208,7 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
 /// - `play`'s ledger never changes.
 #[test]
 fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
-    let (world, play) = two("loop-stopped", Some(3));
+    let (world, play) = two("loop-stopped", Play::Stuck);
     let play_before = world.ledger_in(PLAY);
     world.at(10);
 
@@ -192,7 +235,7 @@ fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
 /// - the third names no space, and says it read the list to its end.
 #[test]
 fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
-    let (world, play) = two("loop-limited", None);
+    let (world, play) = two("loop-limited", Play::Plain);
     world.at(10);
 
     let mut from: Option<Due> = None;
@@ -217,16 +260,17 @@ fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
 /// page, never holds back the space after it: one call passes it once, reads on past it, and
 /// passes the other.
 ///
-/// Scenario: as in the first test, but `play`'s two holds end after a term of 3, an end the
-/// machine does not commit, so that the list holds `play`'s two holds at 3, `work`'s task at 5
-/// and `play`'s at 8; the loop is called at 10 at most two spaces (§8.2).
+/// Scenario: as in the first test, but bo and ana each hold a prefix of `edit` in `play`, whose
+/// term ends it at 3, an end the machine does not commit, so that the list holds `play`'s two
+/// holds of a prefix at 3, `work`'s task at 5 and `play`'s at 8; the loop is called at 10 at most
+/// two spaces (§8.2).
 ///
 /// Expected behavior:
 /// - `play` stops, and `work` lands, in the one call;
 /// - the call stops at its limit at `work`'s task, due at 5.
 #[test]
 fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
-    let (world, play) = two("crowded", Some(3));
+    let (world, play) = two("crowded", Play::Stuck);
     world.at(10);
 
     let passes = (world.courier(&[&world.machine, &play], None, 2)).unwrap();
@@ -251,7 +295,7 @@ fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
 /// - the third passes `play` again, at its task due at 8, and stops there.
 #[test]
 fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() {
-    let (world, play) = two("turns", Some(3));
+    let (world, play) = two("turns", Play::Stuck);
     world.at(10);
 
     let mut from: Option<Due> = None;
@@ -284,7 +328,7 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
 ///   task on the second page.
 #[test]
 fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
-    let (world, play) = two_at("pages", Some(3), 9, 8);
+    let (world, play) = two_at("pages", Play::Stuck, 9, 8);
     world.at(10);
 
     let came = world.courier(&[&world.machine, &play], None, 2);
@@ -308,7 +352,7 @@ fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
 ///   answering.
 #[test]
 fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
-    let (world, play) = two("unmoved", Some(3));
+    let (world, play) = two("unmoved", Play::Stuck);
     world.at(10);
     world.machine.store().reads_from_the_start();
 
@@ -317,7 +361,7 @@ fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
     assert_eq!(
         came,
         Err(Failed::Fault(
-            "the store's due list gave `hold-1` of `play` at 3 after `hold-2` of `play` at 3, \
+            "the store's due list gave `hold-3` of `play` at 3 after `hold-4` of `play` at 3, \
              which is not after it in the list's order"
                 .to_owned()
         ))
@@ -336,7 +380,7 @@ fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
 /// - the call says it read the list to its end.
 #[test]
 fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end() {
-    let (world, play) = two("ended", Some(3));
+    let (world, play) = two("ended", Play::Stuck);
     world.at(7);
 
     let passes = (world.courier(&[&world.machine, &play], None, 2)).unwrap();
@@ -359,7 +403,7 @@ fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end()
 /// - `work`'s ledger holds the `end` of `task-1` once.
 #[test]
 fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
-    let (world, play) = two("lost", None);
+    let (world, play) = two("lost", Play::Plain);
     world.machine.store().inner().arm(Lost::BeforeTheAnswer);
     world.at(10);
 
@@ -388,7 +432,7 @@ fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
 /// - `work`'s ledger holds the `end` of `task-1` once, the other writer's.
 #[test]
 fn a_pass_another_writer_beat_decides_again_and_records_nothing_twice() {
-    let (world, play) = two("raced", None);
+    let (world, play) = two("raced", Play::Plain);
     let other = world.another();
     world.machine.store().arm(Point::Commit, move || {
         assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
@@ -413,7 +457,7 @@ fn a_pass_another_writer_beat_decides_again_and_records_nothing_twice() {
 /// - `work` lands, and `play` is told as a fault that names it, its ledger unchanged.
 #[test]
 fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
-    let (world, _) = two("unserved", None);
+    let (world, _) = two("unserved", Play::Plain);
     let play_before = world.ledger_in(PLAY);
     world.at(10);
 
@@ -438,7 +482,7 @@ fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
 /// - `work`'s ledger holds cy's take and then the `end` of `task-1`.
 #[test]
 fn a_pass_whose_head_an_act_moved_decides_again_and_lands() {
-    let (world, play) = two("loop-moved", None);
+    let (world, play) = two("loop-moved", Play::Plain);
     let other = world.another();
     world.machine.store().arm(Point::Commit, move || {
         let made = crate::space::made("cy", None, "act-cy", take(agent("cy")));

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The wrapper that injects faults at the port's edge: it holds a store, and makes its next
-//! commit or pull's keep fail at a named point, before it or after it and before its answer: a
-//! pull's keep is the one call beside the commit that may or may not have kept what it was given.
+//! commit or keep fail at a named point, before it or after it and before its answer: the keeps
+//! beside the ledger, of a pull's turn and of a signal's last value, plain or over the value read,
+//! are the calls beside the commit that may or may not have kept what they were given.
 //!
 //! Both points answer [`Error::Unavailable`], which the port gives where "the step may or may
 //! not have landed": before the call, the store never sees it; before the answer, the store
-//! takes it and its answer is lost. A point is armed for the next of the two calls alone. Every
+//! takes it and its answer is lost. A point is armed for the next of those calls alone. Every
 //! other call of every group passes through, so a wrapped store has exactly the groups of the
 //! store it holds. A call the port gives a default does not stop this crate's build when it is
 //! added, so the wrapper names every call of the port, defaulted or not, and a test of its own
@@ -23,7 +24,7 @@ use store::{
     Turns, Work,
 };
 
-/// Names where the wrapper injects a fault into a commit or a pull's keep.
+/// Names where the wrapper injects a fault into a commit or a keep.
 ///
 /// # Examples
 ///
@@ -40,12 +41,12 @@ pub enum Point {
     BeforeTheAnswer,
 }
 
-/// Holds a store, and injects a fault into its next commit or pull's keep at the point armed.
+/// Holds a store, and injects a fault into its next commit or keep at the point armed.
 #[derive(Debug)]
 pub struct Faults<S> {
     /// The store every call reaches.
     store: S,
-    /// The point armed for the next commit or pull's keep, or none.
+    /// The point armed for the next commit or keep, or none.
     armed: Mutex<Option<Point>>,
 }
 
@@ -58,7 +59,7 @@ impl<S> Faults<S> {
         }
     }
 
-    /// Arms a point for the next commit or pull's keep alone, in place of one armed before.
+    /// Arms a point for the next commit or keep alone, in place of one armed before.
     pub fn arm(&self, point: Point) {
         *self.armed.lock().unwrap_or_else(PoisonError::into_inner) = Some(point);
     }
@@ -150,6 +151,24 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
     }
 }
 
+/// Makes the keep of a signal's value that `call` makes as the point `armed` says: before the
+/// call, not at all, and unavailable; before its answer, made, and unavailable in place of what it
+/// answered, as a commit's: the value may be kept, and its signaller is told only that it may or
+/// may not have been; with none armed, made.
+async fn at<T, F: Future<Output = Result<T, Error>>>(
+    armed: Option<Point>,
+    call: impl FnOnce() -> F,
+) -> Result<T, Error> {
+    match armed {
+        Some(Point::BeforeTheCommit) => Err(Error::Unavailable),
+        Some(Point::BeforeTheAnswer) => {
+            let _lost = call().await;
+            Err(Error::Unavailable)
+        }
+        None => call().await,
+    }
+}
+
 impl<S: Beside + Sync> Beside for Faults<S> {
     fn keep(
         &self,
@@ -159,7 +178,9 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         kept: Kept,
         decided: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        self.store.keep(space, signal, about, kept, decided)
+        at(self.take(), move || {
+            self.store.keep(space, signal, about, kept, decided)
+        })
     }
 
     fn pull(
@@ -183,7 +204,7 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         }
     }
 
-    // jscpd:ignore-start: a wrapper names each call as the port states it, and passes it through
+    // jscpd:ignore-start: a wrapper names each call as the port states it
     fn keep_over(
         &self,
         space: &Space,
@@ -192,8 +213,10 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         decided: Bookmark,
         read: Option<&[u8]>,
     ) -> impl Future<Output = Result<Keep, Error>> + Send {
-        self.store
-            .keep_over(space, (signal, about), kept, decided, read)
+        at(self.take(), move || {
+            self.store
+                .keep_over(space, (signal, about), kept, decided, read)
+        })
     }
     // jscpd:ignore-end
 

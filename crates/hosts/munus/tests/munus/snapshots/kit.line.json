@@ -85,15 +85,15 @@
     ]
   },
   "machine_floor": {
-    "passed": 120,
+    "passed": 125,
     "of": 2901,
     "first_rung": {
       "vectors": {
-        "passed": 91,
+        "passed": 95,
         "of": 730
       },
       "scenarios": {
-        "passed": 77,
+        "passed": 81,
         "of": 403
       }
     }

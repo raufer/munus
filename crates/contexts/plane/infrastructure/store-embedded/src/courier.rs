@@ -22,6 +22,17 @@ use crate::fault::fault;
 use crate::keys::{self, natural, number};
 use crate::{Clock, Embedded};
 
+/// Whether the fact a signal names has moved since the bookmark its decider read at: the space
+/// holds it, and its last move is after that bookmark in the order of bookmarks, or the entry of
+/// its last move cannot be found, or the bookmark names no entry the space holds, its generation
+/// and its revision both: a count of one where so, else none. It is where [`MOVES`] would move
+/// nothing for a fact that stands.
+pub(crate) const MOVED: &str = "SELECT count(*) FROM fact WHERE space = ?1 AND id = ?2
+     AND NOT COALESCE(((SELECT generation FROM entry
+             WHERE entry.space = ?1 AND entry.revision = fact.revision), revision) <= (?3, ?4)
+         AND EXISTS (SELECT 1 FROM entry WHERE entry.space = ?1 AND entry.revision = ?4
+             AND entry.generation = ?3), 0)";
+
 /// What falls due by a time in every space, in the order of due time, space and id, at most a
 /// limit.
 pub(crate) const DUE: &str =
