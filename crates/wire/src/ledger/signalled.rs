@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Natural, Text, Unknown, expect};
+use crate::{Content, Natural, Text, Unknown, expect};
 
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds.
 ///
@@ -164,20 +164,27 @@ impl Shown {
     }
 }
 
-/// What a reader sees of a message: the seat it was said as, and its kind (§4.1; §13, the read `{message}`).
+/// What a reader sees of a message: the seat it was said as, its kind, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`).
 ///
-/// Its content is not here: the plane never interprets it, and keeps it
-/// apart from what it reads (§1.2). A later version may add it, and a time to
-/// reply by, as fields an older reader ignores.
+/// What it says is its `text`: the content its act carried, as the act
+/// carried it, which the plane never interprets (§1.2). It is there only for a
+/// reader that reads the message at the grade of content, its stakeholders by
+/// default, the receiver and the sender (§8.1, step 3). A later version may add
+/// a time to reply by, as a field an older reader ignores.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{MessageSeen, Text};
+/// use munus_wire::{Content, MessageSeen, Text};
+/// use serde_json::json;
 ///
 /// let mut seen = MessageSeen::new(Text::new("agent/ana")?);
 /// seen.kind = Some(Text::new("post")?);
-/// assert_eq!(serde_json::to_string(&seen)?, r#"{"author":"agent/ana","kind":"post"}"#);
+/// seen.text = Some(Content::new(json!("A quote, please.")));
+/// assert_eq!(
+///     serde_json::to_string(&seen)?,
+///     r#"{"author":"agent/ana","kind":"post","text":"A quote, please."}"#
+/// );
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -189,6 +196,10 @@ pub struct MessageSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
     pub kind: Option<Text>,
+    /// What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Content")]
+    pub text: Option<Content>,
 }
 
 /// How a message seen's fields are read.
@@ -200,24 +211,32 @@ struct MessageSeenFields {
     /// Its kind, where it has one.
     #[serde(default, deserialize_with = "expect::present")]
     kind: Option<Text>,
+    /// What it says, where its reader reads it at the grade of content.
+    #[serde(default, deserialize_with = "expect::present")]
+    text: Option<Content>,
 }
 
 expect::own_object!(MessageSeen, fields MessageSeenFields, "a message seen, which is a JSON object");
 
 impl MessageSeen {
-    /// Returns what is seen of a message said as `author`, of no kind.
+    /// Returns what is seen of a message said as `author`, of no kind, with nothing of what it says.
     ///
     /// # Examples
     ///
     /// ```
     /// use munus_wire::{MessageSeen, Text};
     ///
-    /// assert!(MessageSeen::new(Text::new("agent/ana")?).kind.is_none());
+    /// let seen = MessageSeen::new(Text::new("agent/ana")?);
+    /// assert!(seen.kind.is_none() && seen.text.is_none());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
     pub const fn new(author: Text) -> Self {
-        Self { author, kind: None }
+        Self {
+            author,
+            kind: None,
+            text: None,
+        }
     }
 }
 

@@ -19,18 +19,23 @@ written_by_the_library!(Signalled);
 /// Scenario: what every language reads as valid of what a signal is answered
 /// with, one a line: a pull that shows one task, whose message is a `post`; a
 /// pull that shows two, in the head's order, one message of no kind; a pull
-/// that shows nothing new; a cursor that leaves the position 4; a cursor where
-/// munus holds no position; and a heartbeat's answer, which this version does
-/// not know (§1.3, §4.6).
+/// that shows one task whose message says a text, and one whose message says
+/// an object, a whole number past 2^53 in it as a string; a pull that shows
+/// nothing new; a cursor that leaves the position 4; a cursor where munus holds
+/// no position; and a heartbeat's answer, which this version does not know
+/// (§1.3, §4.6, §8.3).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the answers are, in order, three pulls', two cursors' and the key
+/// - the answers are, in order, five pulls', two cursors' and the key
 ///   `heartbeat`, kept with its value;
-/// - the pulls show, in order, `t1`; `t3` and `t1`; and nothing, each in the
-///   turn `u1`;
-/// - the shown messages are said as `agent/ana`, `agent/ana` and `agent/cy`,
-///   of the kinds `post`, none and `quote_request`;
+/// - the pulls show, in order, `t1`; `t3` and `t1`; `t1`; `t2`; and nothing,
+///   each in the turn `u1`;
+/// - the shown messages are said as `agent/ana`, `agent/ana`, `agent/cy`,
+///   `agent/ana` and `agent/cy`, of the kinds `post`, none, `quote_request`,
+///   `post` and none;
+/// - the first three say nothing, the fourth the text `A quote, please.`, and
+///   the fifth its object as it came;
 /// - the cursors keep the position 4 and none.
 #[test]
 fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
@@ -46,7 +51,16 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         .collect();
     assert_eq!(
         keys,
-        ["pull", "pull", "pull", "cursor", "cursor", "heartbeat"]
+        [
+            "pull",
+            "pull",
+            "pull",
+            "pull",
+            "pull",
+            "cursor",
+            "cursor",
+            "heartbeat"
+        ]
     );
     let pulls: Vec<_> = answers
         .iter()
@@ -58,12 +72,21 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         })
         .collect();
     let turns: Vec<&str> = pulls.iter().map(|kept| kept.turn.as_str()).collect();
-    assert_eq!(turns, ["u1", "u1", "u1"]);
+    assert_eq!(turns, ["u1", "u1", "u1", "u1", "u1"]);
     let shown: Vec<Vec<&str>> = pulls
         .iter()
         .map(|kept| kept.shown.iter().map(|shown| shown.task.as_str()).collect())
         .collect();
-    assert_eq!(shown, [vec!["t1"], vec!["t3", "t1"], Vec::new()]);
+    assert_eq!(
+        shown,
+        [
+            vec!["t1"],
+            vec!["t3", "t1"],
+            vec!["t1"],
+            vec!["t2"],
+            Vec::new()
+        ]
+    );
     let messages: Vec<(&str, &str)> = pulls
         .iter()
         .flat_map(|kept| &kept.shown)
@@ -77,7 +100,25 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         [
             ("agent/ana", "post"),
             ("agent/ana", ""),
-            ("agent/cy", "quote_request")
+            ("agent/cy", "quote_request"),
+            ("agent/ana", "post"),
+            ("agent/cy", "")
+        ]
+    );
+    let said: Vec<Option<&serde_json::Value>> = pulls
+        .iter()
+        .flat_map(|kept| &kept.shown)
+        .map(|shown| shown.message.text.as_ref().map(munus_wire::Content::value))
+        .collect();
+    let object = json!({"lines": ["a", "b"], "count": "9007199254740992", "weight": 1.5});
+    assert_eq!(
+        said,
+        [
+            None,
+            None,
+            None,
+            Some(&json!("A quote, please.")),
+            Some(&object)
         ]
     );
     let kept: Vec<Option<u64>> = answers
@@ -95,24 +136,25 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 /// Every answer of a signal that a later version wrote is written back without what it added, and every invalid one is refused in the words its example states.
 ///
 /// Scenario: two answers that carry fields a later version added, a message's
-/// text and time to reply by among them, each with the line that this version
-/// writes back; and the answers that every language must refuse, each with
+/// time to reply by among them, each with the line that this version writes
+/// back, which keeps the message's text; and the answers that every language must refuse, each with
 /// `because` and `rust`: among them an object of no key or of two, the text
 /// `nothing`, a pull's answer without its turn or its list, a task shown
-/// without its id or its message, a message without its author, and a position
-/// given as a JSON number or as `null`.
+/// without its id or its message, a message without its author, a position
+/// given as a JSON number or as `null`, and a message's text that holds a whole
+/// number past 2^53 as a JSON number.
 ///
 /// Expected behavior:
 /// - each of the two newer lines differs from its line written back, is read,
 ///   and is written back as that line, which is itself written back byte for
 ///   byte;
-/// - each of the 12 invalid examples has a `because` that ends with a full
+/// - each of the 13 invalid examples has a `because` that ends with a full
 ///   stop, and is refused, the reader's words, without the place in the line,
 ///   being its `rust`.
 #[test]
 fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
     assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(2));
-    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(12));
+    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(13));
 }
 
 /// A read is made as a seat or as the scope's owner, as an act is, and a signal as an agent's seat alone.
