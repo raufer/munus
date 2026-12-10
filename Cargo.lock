@@ -1212,6 +1212,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-client"
+version = "0.1.0"
+dependencies = [
+ "hyper",
+ "hyper-util",
+ "munus-wire",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "munus-kernel"
 version = "0.0.1"
 
