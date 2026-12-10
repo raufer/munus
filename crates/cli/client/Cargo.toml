@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-client"
+description = "The client of munus: it speaks the wire over HTTP to a munus server, an act, a signal, a read or a wait at a time."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+# A call is one HTTP/1.1 exchange on a connection of its own, made by hyper's
+# client over a tokio stream (`hyper-util`'s `tokio` gives the stream to
+# hyper), on a runtime of one thread that the call starts and ends: tokio's
+# `rt`, with `net` for the connection and `time` for the call's time and the
+# pause between attempts. serde reads an answer into the call's shape.
+[dependencies]
+hyper = { version = "1.12.0", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "time"] }
+wire.workspace = true

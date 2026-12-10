@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A call tried again: an act under its id, the same bytes each attempt, until an answer, a
+//! refusal or the deadline; an act left unsure, which hands back its id and its literal retry; and
+//! a wait, held until what it names ends, and dropped.
+
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use munus_client::{Class, Transport};
+use wire::Waited;
+
+use crate::given::{PAIR, WAITED, act, client, read, receipt, shape, space, transient, written};
+use crate::scripted::{Scripted, Step};
+
+/// An act that gets no answer hands back its id and its literal retry, which sends it again byte for byte.
+///
+/// Scenario: a scripted server that closes the first connection without answering and answers
+/// the second with the act's receipt; a client that makes one attempt sends the act `a1`, then
+/// sends again the retry its failure handed back (§9, clause 3).
+///
+/// Expected behavior:
+/// - the act fails dropped, and hands back the space `dev`, the id `a1` and the act as it was
+///   sent;
+/// - the retry is answered with the receipt;
+/// - the server heard the same bytes twice, on the route of acts.
+#[test]
+fn an_act_that_gets_no_answer_hands_back_its_id_and_its_literal_retry() {
+    let server = Scripted::start(vec![Step::Drop, Step::Answer(200, written(&receipt()))]);
+    let client = client(server.address()).attempts(NonZeroU32::MIN);
+
+    let failure = client.act(&space(), &act()).unwrap_err();
+    let retry = failure.retry().unwrap();
+    let again = client.again(retry);
+
+    let (first, second) = (server.heard(), server.heard());
+    assert_eq!(failure.class(), &Class::Transport(Transport::Dropped));
+    assert_eq!(
+        (retry.space().as_str(), retry.id().as_str(), retry.body()),
+        ("dev", "a1", written(&act()).as_str())
+    );
+    assert_eq!(again, Ok(receipt()));
+    assert_eq!(
+        (first.line.as_str(), first.body.as_str()),
+        ("POST /v1/spaces/dev/acts HTTP/1.1", retry.body())
+    );
+    assert_eq!(second, first);
+}
+
+/// An act whose answer is lost is tried again under its id, with the same bytes, and answered.
+///
+/// Scenario: a scripted server that closes the first connection without answering, then answers
+/// 503 with a problem whose code is `transient`, then answers with the act's receipt; the client
+/// sends the act `a1` once, tried again as by default.
+///
+/// Expected behavior:
+/// - the act is answered with its receipt;
+/// - the server heard three requests, each with the same line, headers and bytes.
+#[test]
+fn an_act_whose_answer_is_lost_is_tried_again_under_its_id_with_the_same_bytes() {
+    let server = Scripted::start(vec![
+        Step::Drop,
+        Step::Answer(503, transient()),
+        Step::Answer(200, written(&receipt())),
+    ]);
+
+    let answered = client(server.address()).act(&space(), &act());
+
+    let heard = [server.heard(), server.heard(), server.heard()];
+    assert_eq!(answered, Ok(receipt()));
+    assert_eq!(heard[1], heard[0]);
+    assert_eq!(heard[2], heard[0]);
+}
+
+/// A refusal is never tried again.
+///
+/// Scenario: a scripted server that answers 409 with the problem of the limit for a pair, and
+/// would answer a second request with the act's receipt; the client sends the act `a1` once,
+/// tried again as by default.
+///
+/// Expected behavior:
+/// - the act is refused with that problem;
+/// - the server heard one request.
+#[test]
+fn a_refusal_is_never_tried_again() {
+    let server = Scripted::start(vec![
+        Step::Answer(409, PAIR.to_owned()),
+        Step::Answer(200, written(&receipt())),
+    ]);
+
+    let failure = client(server.address()).act(&space(), &act()).unwrap_err();
+
+    assert_eq!(failure.class(), &Class::Refused(Box::new(shape(PAIR))));
+    assert_eq!(server.rest().len(), 1);
+}
+
+/// The deadline cuts a call that is still being tried, and an act cut so hands back its retry.
+///
+/// Scenario: a scripted server that closes the first connection without answering, then never
+/// answers; a client with 10 s for an answer and a deadline of 100 ms sends the act `a1`.
+///
+/// Expected behavior:
+/// - the act fails late, cut by the deadline during its second attempt, long before that
+///   attempt's own 10 s;
+/// - it hands back its retry, the id `a1`;
+/// - the server heard two requests.
+#[test]
+fn the_deadline_cuts_a_call_that_is_still_being_tried() {
+    let server = Scripted::start(vec![Step::Drop, Step::Silent]);
+    let client = client(server.address())
+        .answer_within(Duration::from_secs(10))
+        .deadline(Duration::from_millis(100));
+
+    let failure = client.act(&space(), &act()).unwrap_err();
+
+    assert_eq!(failure.class(), &Class::Transport(Transport::Late));
+    assert_eq!(failure.retry().map(|retry| retry.id().as_str()), Some("a1"));
+    assert_eq!(server.rest().len(), 2);
+}
+
+/// The failure that stood when the deadline passed between two attempts is the call's.
+///
+/// Scenario: a scripted server that answers every request 503 with a problem whose code is
+/// `transient`; a client that pauses up to an hour between attempts, with a deadline of 100 ms,
+/// sends the act `a1`, so that the deadline passes while the client pauses.
+///
+/// Expected behavior:
+/// - the act is refused with that problem, the failure that stood, and not cut late;
+/// - it hands back its retry, the id `a1`: a server that cannot finish may have recorded it.
+#[test]
+fn the_failure_that_stood_when_the_deadline_passed_between_two_attempts_is_the_call_s() {
+    let server = Scripted::start(vec![Step::Answer(503, transient())]);
+    let hour = Duration::from_secs(3600);
+    let client = client(server.address())
+        .backoff(hour, hour)
+        .deadline(Duration::from_millis(100));
+
+    let failure = client.act(&space(), &act()).unwrap_err();
+
+    assert_eq!(
+        failure.class(),
+        &Class::Refused(Box::new(shape(&transient())))
+    );
+    assert_eq!(failure.retry().map(|retry| retry.id().as_str()), Some("a1"));
+}
+
+/// A wait is held past an ordinary call's time, and answered once what it names has ended.
+///
+/// Scenario: a scripted server that holds its answer to the first request until the test lets it
+/// go, and never answers the second; a client with 50 ms for an answer waits one second on the
+/// task `t1`. Once the server has heard the wait, the client reads on another connection, which
+/// is late after 50 ms; then the test lets the wait's answer go, a task that has ended.
+///
+/// Expected behavior:
+/// - the server heard the wait on `POST /v1/spaces/dev/waits?seconds=1`;
+/// - the read, made after the wait, failed late while the wait was still held;
+/// - the wait is answered with the task that has ended.
+#[test]
+fn a_wait_is_held_past_an_ordinary_call_s_time_and_answered_once_what_it_names_has_ended() {
+    let server = Scripted::start(vec![Step::Held(200, WAITED.to_owned()), Step::Silent]);
+    let client = client(server.address())
+        .attempts(NonZeroU32::MIN)
+        .answer_within(Duration::from_millis(50));
+    let waiting = client.clone();
+    let wait = std::thread::spawn(move || waiting.wait(&space(), &read(), 1));
+
+    let held = server.heard();
+    let ordinary = client.read(&space(), &read()).unwrap_err();
+    server.release();
+    let waited = wait.join().unwrap();
+
+    assert_eq!(held.line, "POST /v1/spaces/dev/waits?seconds=1 HTTP/1.1");
+    assert_eq!(ordinary.class(), &Class::Transport(Transport::Late));
+    assert_eq!(waited, Ok(shape::<Waited>(WAITED)));
+}
+
+/// A wait the transport drops fails dropped with no retry, and is made again as it was.
+///
+/// Scenario: a scripted server that closes the first two connections without answering, then
+/// answers with a task that has ended; a client that makes one attempt waits on the task `t1`,
+/// then a client tried again as by default waits on it.
+///
+/// Expected behavior:
+/// - the first wait fails dropped, and hands back no retry: a wait writes nothing;
+/// - the second is answered with the task that has ended, on its second attempt;
+/// - the server heard the same request three times.
+#[test]
+fn a_wait_the_transport_drops_fails_dropped_and_is_made_again_as_it_was() {
+    let server = Scripted::start(vec![
+        Step::Drop,
+        Step::Drop,
+        Step::Answer(200, WAITED.to_owned()),
+    ]);
+    let once = client(server.address()).attempts(NonZeroU32::MIN);
+
+    let dropped = once.wait(&space(), &read(), 1).unwrap_err();
+    let waited = client(server.address()).wait(&space(), &read(), 1);
+
+    let heard = [server.heard(), server.heard(), server.heard()];
+    assert_eq!(dropped.class(), &Class::Transport(Transport::Dropped));
+    assert_eq!(dropped.retry(), None);
+    assert_eq!(waited, Ok(shape::<Waited>(WAITED)));
+    assert_eq!(heard[1], heard[0]);
+    assert_eq!(heard[2], heard[0]);
+}

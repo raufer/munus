@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The client: what it states in every call, how it times and tries a call again, and its four calls and the retry of an act.
+//!
+//! The four calls are `POST`s under `/v1/spaces/<space>/`, one for each route
+//! of the API's version 1: `acts`, `signals`, `reads` and `waits`, whose length
+//! in seconds is the route's parameter `seconds`. Each blocks, on a runtime of
+//! one thread that it starts and ends, as both its callers do: a leaf of the
+//! command tree and the kit's driver. So no call is made from inside an
+//! asynchronous runtime.
+
+use std::net::SocketAddr;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use hyper::header::HeaderValue;
+use serde::de::DeserializeOwned;
+use wire::{Act, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Waited};
+
+use crate::attempt::{self, Stated};
+use crate::failure::{Class, Failure, Retry, Transport, Unsendable};
+use crate::retries::{self, Retries};
+
+/// A client of one munus server: the token and the principal it calls with, the session's own seat, and how it times and tries a call again.
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::net::SocketAddr;
+/// use munus_client::Client;
+/// use wire::{AgentSeat, Read, Text, Thing};
+///
+/// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+/// let client = Client::new(server, "dev_0123", &Text::new("ana")?)?
+///     .seated(AgentSeat::new(Text::new("agent/ana")?));
+/// let made_as = client.made_as(None).unwrap();
+/// let seen = client.read(&Text::new("dev")?, &Read::new(made_as, Thing::Task(Text::new("t1")?)))?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct Client {
+    stated: Stated,
+    seat: Option<AgentSeat>,
+    retries: Retries,
+}
+
+impl Client {
+    /// Returns a client of the server at `server` that calls with the development token `token`, as `principal`; seated nowhere, and timed and tried again as [`Client::attempts`], [`Client::backoff`], [`Client::deadline`] and [`Client::answer_within`] say by default.
+    ///
+    /// # Errors
+    ///
+    /// [`Unsendable`] when the token or the principal holds a character that a
+    /// header cannot carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::{Client, Unsendable};
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// assert!(Client::new(server, "dev_0123", &Text::new("ana")?).is_ok());
+    /// assert_eq!(Client::new(server, "dev_0123", &Text::new("ana\nbo")?).unwrap_err(), Unsendable::Principal);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn new(server: SocketAddr, token: &str, principal: &Text) -> Result<Self, Unsendable> {
+        let mut authorization =
+            HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unsendable::Token)?;
+        authorization.set_sensitive(true);
+        let principal =
+            HeaderValue::try_from(principal.as_str()).map_err(|_| Unsendable::Principal)?;
+        Ok(Self {
+            stated: Stated {
+                server,
+                authorization,
+                principal,
+            },
+            seat: None,
+            retries: Retries::DEFAULT,
+        })
+    }
+
+    /// Returns the client seated at the session's own seat, which a call is made as where its caller states nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::Client;
+    /// use wire::{AgentSeat, MadeAs, Text};
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let client = Client::new(server, "dev_0123", &Text::new("ana")?)?
+    ///     .seated(AgentSeat::new(Text::new("agent/ana")?));
+    /// assert_eq!(client.made_as(None), Some(MadeAs::Seat(Text::new("agent/ana")?)));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn seated(self, seat: AgentSeat) -> Self {
+        Self {
+            seat: Some(seat),
+            ..self
+        }
+    }
+
+    /// Returns the client making at most `attempts` attempts of a call, 1 turning retries off; by default, as many as its deadline allows.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::num::NonZeroU32;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let once = Client::new(server, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn attempts(mut self, attempts: NonZeroU32) -> Self {
+        self.retries.attempts = attempts;
+        self
+    }
+
+    /// Returns the client pausing at most `first` after a call's first attempt, twice as long after each next, and never more than `most`; by default 100 ms and 2 s.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::time::Duration;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let quick = Client::new(server, "dev_0123", &Text::new("ana")?)?
+    ///     .backoff(Duration::from_millis(1), Duration::from_millis(4));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn backoff(mut self, first: Duration, most: Duration) -> Self {
+        self.retries.first = first;
+        self.retries.most = most;
+        self
+    }
+
+    /// Returns the client cutting a call `deadline` after its first attempt, and a wait its seconds later still; by default 30 s.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::time::Duration;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let brief = Client::new(server, "dev_0123", &Text::new("ana")?)?.deadline(Duration::from_secs(5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn deadline(mut self, deadline: Duration) -> Self {
+        self.retries.deadline = deadline;
+        self
+    }
+
+    /// Returns the client waiting `time` for an attempt's whole answer, and a wait's its seconds longer; by default 10 s.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::time::Duration;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let brisk = Client::new(server, "dev_0123", &Text::new("ana")?)?.answer_within(Duration::from_secs(1));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn answer_within(mut self, time: Duration) -> Self {
+        self.retries.answer = time;
+        self
+    }
+
+    /// Returns what an act or a read is made as: what its caller states, else the session's own seat, and nothing where neither is given, never the owner unasked.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::Client;
+    /// use wire::{AgentSeat, MadeAs, Text};
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let client = Client::new(server, "dev_0123", &Text::new("ana")?)?;
+    /// assert_eq!(client.made_as(None), None);
+    /// let seated = client.seated(AgentSeat::new(Text::new("agent/ana")?));
+    /// assert_eq!(seated.made_as(Some(MadeAs::Owner)), Some(MadeAs::Owner));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn made_as(&self, stated: Option<MadeAs>) -> Option<MadeAs> {
+        stated.or_else(|| {
+            self.seat
+                .as_ref()
+                .map(|seated| MadeAs::Seat(seated.seat.clone()))
+        })
+    }
+
+    /// Returns what a signal is made as: the seat its caller states, else the session's own, and nothing where neither is given.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::Client;
+    /// use wire::{AgentSeat, Text};
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let ana = AgentSeat::new(Text::new("agent/ana")?);
+    /// let client = Client::new(server, "dev_0123", &Text::new("ana")?)?.seated(ana.clone());
+    /// assert_eq!(client.signalled_as(None), Some(ana));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn signalled_as(&self, stated: Option<AgentSeat>) -> Option<AgentSeat> {
+        stated.or_else(|| self.seat.clone())
+    }
+
+    /// Returns the receipt of `act`, sent to the space `space` and tried again under its id until it is answered.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of its [`Class`]; one that leaves the act unsure carries
+    /// its [`Retry`], which [`Client::again`] sends.
+    pub fn act(&self, space: &Text, act: &Act) -> Result<Receipt, Failure> {
+        let body = serde_json::to_string(act)
+            .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
+        self.again(&Retry::new(space.clone(), act.id.clone(), body))
+    }
+
+    /// Returns the receipt of the act that `retry` holds, sent again byte for byte: the receipt of the act as it was recorded, where it was.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] as [`Client::act`] gives one, carrying the same retry
+    /// where the act is still unsure.
+    pub fn again(&self, retry: &Retry) -> Result<Receipt, Failure> {
+        self.call(&route(retry.space(), "acts"), retry.body(), Duration::ZERO)
+            .map_err(|class| Failure::of_act(class, retry))
+    }
+
+    /// Returns what munus kept of `signal`, a pull or a cursor, sent to the space `space`.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of its [`Class`], which carries no retry: a signal is made again as it was.
+    pub fn signal(&self, space: &Text, signal: &Signal) -> Result<Signalled, Failure> {
+        self.sent(&route(space, "signals"), signal, Duration::ZERO)
+    }
+
+    /// Returns what `read` sees, in the space `space`.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of its [`Class`], which carries no retry: a read writes nothing, and is made again as it was.
+    pub fn read(&self, space: &Text, read: &Read) -> Result<Seen, Failure> {
+        self.sent(&route(space, "reads"), read, Duration::ZERO)
+    }
+
+    /// Returns what a wait of `seconds` on what `read` names answers, in the space `space`: the server holds the call until that has ended or the seconds have passed.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of its [`Class`], which carries no retry: a wait writes nothing, and is made again as it was.
+    pub fn wait(&self, space: &Text, read: &Read, seconds: u16) -> Result<Waited, Failure> {
+        let path = format!("{}?seconds={seconds}", route(space, "waits"));
+        self.sent(&path, read, Duration::from_secs(u64::from(seconds)))
+    }
+
+    /// Returns the answer to `shape`, written as JSON and sent to `path`, held `held` by the server.
+    fn sent<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        shape: &impl serde::Serialize,
+        held: Duration,
+    ) -> Result<T, Failure> {
+        let body = serde_json::to_string(shape)
+            .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
+        self.call(path, &body, held).map_err(Failure::of)
+    }
+
+    /// Returns the answer to `body` sent to `path`, tried as the client's retries say, on a runtime of one thread that lives as long as the call.
+    fn call<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &str,
+        held: Duration,
+    ) -> Result<T, Class> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .map_err(|_| Class::Transport(Transport::Unsent))?;
+        let stated = &self.stated;
+        runtime.block_on(retries::tried(&self.retries, held, move || async move {
+            let request = stated.request(path, body.to_owned())?;
+            let (status, answer) = attempt::exchange(stated.server, request).await?;
+            attempt::answered(status, &answer)
+        }))
+    }
+}
+
+/// Returns the path of the route `name` of the space `space`, the space written so that any text is one segment of it.
+fn route(space: &Text, name: &str) -> String {
+    format!("/v1/spaces/{}/{name}", segment(space.as_str()))
+}
+
+/// Returns `text` as one segment of a path: each byte but a letter, a digit, `-`, `.`, `_` and `~` written `%` and two hexadecimal digits (RFC 3986, section 2.1).
+fn segment(text: &str) -> String {
+    let mut segment = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            segment.push(char::from(byte));
+        } else {
+            segment.push('%');
+            for half in [byte >> 4, byte & 0x0F] {
+                if let Some(digit) = char::from_digit(u32::from(half), 16) {
+                    segment.push(digit.to_ascii_uppercase());
+                }
+            }
+        }
+    }
+    segment
+}

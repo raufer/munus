@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A scripted server: a loopback listener that answers the requests it hears, in the order their
+//! connections come, each with the next step of its script, and tells the test what it heard. It
+//! holds no machine: every answer is a fixed value of the wire, written as JSON.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// How long a test waits to hear a request before it fails.
+const HEARING: Duration = Duration::from_secs(3);
+
+/// What the server does with one request it heard.
+#[derive(Clone, Debug)]
+pub enum Step {
+    /// Answers with the status and the body.
+    Answer(u16, String),
+    /// Closes the connection without answering.
+    Drop,
+    /// Answers with the status and the body once the test releases it.
+    Held(u16, String),
+    /// Never answers, and keeps the connection until the client closes it.
+    Silent,
+}
+
+/// One request as the server heard it: its first line, its headers with their names in lower case, and its body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    /// The request's line, as `POST /v1/spaces/dev/acts HTTP/1.1`.
+    pub line: String,
+    /// Each header, its name in lower case, in the order it came.
+    pub headers: Vec<(String, String)>,
+    /// The body, whole.
+    pub body: String,
+}
+
+/// A scripted server on a port of the loopback address.
+pub struct Scripted {
+    address: SocketAddr,
+    heard: Receiver<Heard>,
+    release: Sender<()>,
+}
+
+impl Scripted {
+    /// Starts a server that answers its requests with `script`'s steps in order, the last for every request past the script's end.
+    pub fn start(script: Vec<Step>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (tell, heard) = channel();
+        let (release, released) = channel();
+        let released = Arc::new(Mutex::new(released));
+        std::thread::spawn(move || {
+            for (at, stream) in listener.incoming().enumerate() {
+                let step = script.get(at).or(script.last()).unwrap().clone();
+                let (tell, released) = (tell.clone(), Arc::clone(&released));
+                std::thread::spawn(move || serve(stream.unwrap(), &step, &tell, &released));
+            }
+        });
+        Self {
+            address,
+            heard,
+            release,
+        }
+    }
+
+    /// The address it listens on.
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// The next request it heard, waiting for it.
+    pub fn heard(&self) -> Heard {
+        self.heard.recv_timeout(HEARING).unwrap()
+    }
+
+    /// Every request it heard and the test has not taken yet.
+    pub fn rest(&self) -> Vec<Heard> {
+        self.heard.try_iter().collect()
+    }
+
+    /// Lets one held answer go.
+    pub fn release(&self) {
+        self.release.send(()).unwrap();
+    }
+}
+
+/// An address on the loopback at which nothing listens.
+pub fn nobody() -> SocketAddr {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+}
+
+/// Reads one request from `stream`, tells it, and does what `step` says.
+fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<Receiver<()>>) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let heard = read(&mut reader);
+    tell.send(heard).unwrap();
+    let mut stream = stream;
+    match step {
+        Step::Answer(status, body) => answer(&mut stream, *status, body),
+        Step::Drop => stream.shutdown(Shutdown::Both).unwrap(),
+        Step::Held(status, body) => {
+            released.lock().unwrap().recv().unwrap();
+            answer(&mut stream, *status, body);
+        }
+        Step::Silent => {
+            let mut rest = Vec::new();
+            let _closed = reader.read_to_end(&mut rest);
+        }
+    }
+}
+
+/// Reads one request: its line, its headers, and the body its `content-length` gives.
+fn read(reader: &mut BufReader<TcpStream>) -> Heard {
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let mut headers = Vec::new();
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header).unwrap();
+        let header = header.trim_end();
+        if header.is_empty() {
+            break;
+        }
+        let (name, value) = header.split_once(':').unwrap();
+        headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+    }
+    let length = headers
+        .iter()
+        .find(|(name, _)| name == "content-length")
+        .map_or(0, |(_, value)| value.parse().unwrap());
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    Heard {
+        line: line.trim_end().to_owned(),
+        headers,
+        body: String::from_utf8(body).unwrap(),
+    }
+}
+
+/// Writes an answer of `status` carrying `body`, and closes the connection.
+fn answer(stream: &mut TcpStream, status: u16, body: &str) {
+    let kind = if (400..600).contains(&status) {
+        "application/problem+json"
+    } else {
+        "application/json"
+    };
+    let head = format!(
+        "HTTP/1.1 {status} Scripted\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nmunus-mode: development\r\nconnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(body.as_bytes()).unwrap();
+    stream.flush().unwrap();
+}
