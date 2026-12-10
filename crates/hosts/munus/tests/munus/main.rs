@@ -2,8 +2,9 @@
 //! The program as a reader meets it: each line's standard output, standard
 //! error and exit class, in both forms, against the snapshots kept beside
 //! this file, one file for each stream and one, `.exit`, for the exit class;
-//! and what holds of the process for every line: its exit status, the
-//! readable form, colour, a closed pipe and a hostile line's time. The
+//! what `serve` prints (`serve`); and what holds of the process for every
+//! line: its exit status, the readable form, colour, a closed pipe and a
+//! hostile line's time. The
 //! census, in `cli`'s tests, holds each leaf to the contract through the
 //! outermost writer, and leaves these to the host.
 //!
@@ -14,6 +15,8 @@
 
 #[cfg(test)]
 mod journeys;
+#[cfg(test)]
+mod serve;
 
 use std::io::Read as _;
 use std::path::PathBuf;
@@ -59,6 +62,15 @@ fn cases() -> Vec<Case> {
             &[],
         ),
         ("long-word", words(&["describe", &"a".repeat(HOSTILE)]), &[]),
+        ("serve-leaf", words(&["serve", "--help"]), &[]),
+        ("serve-widen", words(&["serve", "--host", "0.0.0.0"]), &[]),
+        ("serve-port", words(&["serve", "--port", "65536"]), &[]),
+        ("serve-clock", words(&["serve", "--clock", "fast"]), &[]),
+        (
+            "serve-twice",
+            words(&["serve", "--space", "dev", "--space", "eng"]),
+            &[],
+        ),
     ]
 }
 
@@ -107,12 +119,13 @@ fn files(output: &Output) -> [(&'static str, Vec<u8>); 3] {
 /// Every case prints what its snapshots hold, in both forms.
 ///
 /// Scenario: the built program, with no variable but those a case sets and `SNAPSHOTS` not
-/// set to `overwrite`, and a table of thirteen cases, each a line: the tree; a leaf's help;
+/// set to `overwrite`, and a table of eighteen cases, each a line: the tree; a leaf's help;
 /// a word; a reason; a code; lines refused `unknown_name`, `unknown_command`,
 /// `unknown_option`, `invalid_usage` and `invalid_value`; `describe grant` under
-/// `MUNUS_OUTPUT=loud`; a name that holds the controls of a terminal; and a word of 100,000
-/// characters. What varies is the case, and the form: JSON, or the readable form asked for
-/// with `--human`.
+/// `MUNUS_OUTPUT=loud`; a name that holds the controls of a terminal; a word of 100,000
+/// characters; and `serve`'s help and four starts it refuses: an address asked for with
+/// `--host 0.0.0.0`, the port 65536, the clock `fast`, and a second `--space`. What varies
+/// is the case, and the form: JSON, or the readable form asked for with `--human`.
 ///
 /// Expected behavior:
 /// - the standard output, the standard error and the exit class of every case, in each form,

@@ -32,6 +32,10 @@ pub enum Error {
     Ended,
     /// A stream could not be written.
     Write,
+    /// The system gave no random bytes for a development token.
+    Random,
+    /// A development token could not be kept in its directory, or read from it.
+    Kept,
 }
 
 impl fmt::Display for Error {
@@ -48,6 +52,12 @@ impl fmt::Display for Error {
                 formatter.write_str("a leaf's thread ended without giving what it ran to")
             }
             Self::Write => formatter.write_str("a stream could not be written"),
+            Self::Random => {
+                formatter.write_str("the system gave no random bytes for a development token")
+            }
+            Self::Kept => formatter.write_str(
+                "a development token could not be kept in its directory, or read from it",
+            ),
         }
     }
 }

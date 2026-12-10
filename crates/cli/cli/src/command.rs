@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 use wire::{Leaf, NextAction, Outcome, Reason, Refusal, Text};
 
-use crate::{Error, describe};
+use crate::{Error, describe, serve};
 
 /// The reasons that every leaf lists and that no line of a leaf's own
 /// provokes: a fault of the program, the time limit, and a setting the
@@ -173,7 +173,7 @@ impl Command {
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(paths, ["describe"]);
+/// assert_eq!(paths, ["describe", "serve"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -189,7 +189,7 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 1);
+    /// assert_eq!(again.commands().len(), 2);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
@@ -258,5 +258,5 @@ impl Tree {
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 pub fn tree() -> Result<Tree, Error> {
-    Ok(Tree::new(vec![describe::command()?]))
+    Ok(Tree::new(vec![describe::command()?, serve::command()?]))
 }
