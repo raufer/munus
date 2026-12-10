@@ -309,25 +309,29 @@ impl Refusal {
     /// Another act under the id is told the act recorded under it, as a retry
     /// would see it (§9, clause 3): `recorded` is the id of the fact that act
     /// opened or holds, such as the task a send opened or the hold a take
-    /// began, which its receipt named. The key is one the reason does not
-    /// declare, which every reader accepts.
+    /// began, which its receipt named; and none where it opened and holds
+    /// nothing, as an `answer` does, which the details say as `null`, so that
+    /// it is told apart from a refusal that does not say. The key is one the
+    /// reason does not declare, which every reader accepts.
     ///
     /// # Examples
     ///
     /// ```
     /// use munus_wire::{Code, Refusal, Text};
     ///
-    /// let refusal = Refusal::id_conflict(&Text::new("task-1")?);
+    /// let refusal = Refusal::id_conflict(Some(&Text::new("task-1")?));
     /// assert_eq!(refusal.code(), Code::Refused);
     /// assert_eq!(refusal.details()["recorded"], "task-1");
+    /// assert!(Refusal::id_conflict(None).details()["recorded"].is_null());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn id_conflict(recorded: &Text) -> Self {
+    pub fn id_conflict(recorded: Option<&Text>) -> Self {
         let mut refusal = Self::new(Reason::IdConflict, &[]);
-        refusal
-            .details
-            .insert("recorded".to_owned(), Value::from(recorded.as_str()));
+        refusal.details.insert(
+            "recorded".to_owned(),
+            Value::from(recorded.map(Text::as_str)),
+        );
         refusal
     }
 
@@ -379,7 +383,7 @@ impl Refusal {
         Self::new(Reason::Repeat, &[])
     }
 
-    /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, or does not hold the hold it names; it declares no key.
+    /// Returns the plane's refusal of an act whose principal does not hold what the act needs: the seat it is made as, the hold it names, or the seat of the task it would take; it declares no key.
     ///
     /// # Examples
     ///

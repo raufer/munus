@@ -66,7 +66,7 @@ pub enum Reason {
     TurnEnded,
     /// A message would repeat one from the same seat to the same address that is still unattended.
     Repeat,
-    /// The act's principal does not attend the seat it is made as, or does not hold the hold it names.
+    /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold it names is another's, or has ended; or the task it would take is at a seat it does not hold.
     NotHolder,
 }
 
@@ -311,7 +311,7 @@ mod tests {
             Reason::TimedOut => Refusal::timed_out(),
             Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
             Reason::InternalError => Refusal::internal_error(),
-            Reason::IdConflict => Refusal::id_conflict(&text("t")),
+            Reason::IdConflict => Refusal::id_conflict(Some(&text("t"))),
             Reason::Pair => Refusal::pair(),
             Reason::TurnEnded => Refusal::turn_ended(),
             Reason::Repeat => Refusal::repeat(),

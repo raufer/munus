@@ -205,7 +205,7 @@ impl Problem {
     /// ```
     /// use munus_wire::{Code, Problem, Refusal, Text};
     ///
-    /// let problem = Problem::new(Refusal::id_conflict(&Text::new("task-1")?), 409, None)?;
+    /// let problem = Problem::new(Refusal::id_conflict(Some(&Text::new("task-1")?)), 409, None)?;
     /// assert_eq!(problem.refusal().code(), Code::Refused);
     /// assert_eq!(problem.refusal().details()["recorded"], "task-1");
     /// # Ok::<(), munus_wire::Error>(())

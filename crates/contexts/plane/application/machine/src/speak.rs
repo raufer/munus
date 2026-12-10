@@ -232,7 +232,7 @@ const REASONS: [Reasoned; 5] = [
 fn conflict(values: &Values) -> Result<Refusal, Failed> {
     match values {
         Values::Recorded(id) => Text::new(&id.0)
-            .map(|recorded| Refusal::id_conflict(&recorded))
+            .map(|recorded| Refusal::id_conflict(Some(&recorded)))
             .map_err(|error| Failed::Fault(format!("a recorded fact's id `{}`: {error}", id.0))),
         Values::None | Values::Nearest(_) | Values::Left(_) | Values::Holders(_) => {
             Err(Failed::Fault(

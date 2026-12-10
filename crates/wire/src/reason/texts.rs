@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each reason says, in the plane's own words: its message, its usual causes and its fix, one
-//! text of each for a reason. A fix never repeats its message.
+//! text of each for a reason. A fix never repeats its message, and is safe to follow in every case
+//! its reason covers, since who follows it may not know which of them it met.
 
 use super::Reason;
 
@@ -27,7 +28,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "A message would repeat one from the same seat to the same address that is still unattended."
         }
         Reason::NotHolder => {
-            "The act's principal does not attend the seat it is made as, or does not hold the hold it names."
+            "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold it names is another's, or has ended; or the task it would take is at a seat it does not hold."
         }
     }
 }
@@ -75,7 +76,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default."
         }
         Reason::NotHolder => {
-            "The registration by which the principal attended the seat ended, by its release, its term or its lease, or was never taken; a principal other than the scope's owner made the act as `owner`, or the owner made as `owner` an act that only a seat makes, such as a `send`; or the hold the act names is another's, or has ended."
+            "A registration ended, by its release, its term or its lease, or never began; an act was made as another's seat, or as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; a `release` named a hold already released, or another's; or a `take` named a task that was sent to another seat."
         }
     }
 }
@@ -123,7 +124,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
         }
         Reason::NotHolder => {
-            "Take the seat the act is made as, then make the act again; or make it as a seat that the principal attends, naming a hold of its own."
+            "Before taking anything, read the principal's own seat, as that seat. If the read shows it, the principal attends it: never take it again, which would end its open turn; act as that seat, and leave alone a task sent to another seat, and a hold that is another's or has ended. If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then start from what waits there."
         }
     }
 }

@@ -10,7 +10,7 @@
 //! |---|---|---|
 //! | `rule` | the role it declares | `eligible`, which is `any`, and `scope`, which is `key`, each where it states one |
 //! | `take` | the seat it takes; or none | none; or `task` |
-//! | `send` | the seat it is to | `deadline` and `turn`, each where it states one |
+//! | `send`, which carries its content | the seat it is to | `deadline` and `turn`, each where it states one |
 //! | `answer` | none | `task` |
 //! | `attend` | the turn it ends | none |
 //! | `cancel` | none | `task` |
@@ -60,7 +60,7 @@ const READ: [Reading; 9] = [
     ),
     (
         ActName::Send,
-        "the seat it is to, then `deadline` and `turn`, each where it states one",
+        "the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content",
         send,
     ),
     (ActName::Answer, "the pair `task` alone", answer),
@@ -299,7 +299,8 @@ fn take(said: &Said<'_>) -> Result<Stated, Failed> {
     }
 }
 
-/// Reads a `send` to one seat: its content's digest, the deadline and the turn it states.
+/// Reads a `send` to one seat: the digest of its content, which it carries, the deadline and the
+/// turn it states.
 fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     let [to] = said.shaped(1..=1, &["deadline", "turn"])? else {
         return Err(said.unread());

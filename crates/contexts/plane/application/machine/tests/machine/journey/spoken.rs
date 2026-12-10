@@ -3,8 +3,10 @@
 //! carries it, lands as the kernel's act it reads as does, and is answered in the wire's words;
 //! what an act is made as, each form an act states, and what stops as not built, in
 //! `spoken/forms.rs`; the refusals, carrying their reason and their rule, and a retry under an
-//! id, in `spoken/refused.rs`.
+//! id, in `spoken/refused.rs`; and a fix followed as an agent follows it, in
+//! `spoken/followed.rs`.
 
+mod followed;
 mod forms;
 mod refused;
 

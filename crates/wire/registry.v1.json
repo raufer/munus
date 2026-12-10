@@ -162,9 +162,9 @@
     {
       "name": "not_holder",
       "code": "refused",
-      "message": "The act's principal does not attend the seat it is made as, or does not hold the hold it names.",
-      "causes": "The registration by which the principal attended the seat ended, by its release, its term or its lease, or was never taken; a principal other than the scope's owner made the act as `owner`, or the owner made as `owner` an act that only a seat makes, such as a `send`; or the hold the act names is another's, or has ended.",
-      "fix": "Take the seat the act is made as, then make the act again; or make it as a seat that the principal attends, naming a hold of its own.",
+      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold it names is another's, or has ended; or the task it would take is at a seat it does not hold.",
+      "causes": "A registration ended, by its release, its term or its lease, or never began; an act was made as another's seat, or as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; a `release` named a hold already released, or another's; or a `take` named a task that was sent to another seat.",
+      "fix": "Before taking anything, read the principal's own seat, as that seat. If the read shows it, the principal attends it: never take it again, which would end its open turn; act as that seat, and leave alone a task sent to another seat, and a hold that is another's or has ended. If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then start from what waits there.",
       "details": {}
     }
   ]

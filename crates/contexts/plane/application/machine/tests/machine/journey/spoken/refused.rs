@@ -117,7 +117,7 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
     assert_eq!(
         conflict,
         Ok(Acted::Refused {
-            refusal: Refusal::id_conflict(&Text::new("task-1").unwrap()),
+            refusal: Refusal::id_conflict(Some(&Text::new("task-1").unwrap())),
             rule: None,
         })
     );

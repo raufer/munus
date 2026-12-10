@@ -129,3 +129,36 @@ fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_n
         }
     }
 }
+
+/// Each act that names a task, and never a hold, has an example that names a hold in its place.
+///
+/// Scenario: the forms that every language reads. A `take`, an `answer`, a `cancel`, a `report` and
+/// a `refuse` each name a task as the pair `task`; a `release` names a task or a hold.
+///
+/// Expected behavior:
+/// - the acts whose examples name a task and never a hold are those five;
+/// - each has an example of a form the plane does not read whose pair `hold` is there and whose
+///   pair `task` is not.
+#[test]
+fn each_act_that_names_a_task_alone_has_an_example_that_names_a_hold_in_its_place() {
+    let forms: Vec<ActForm> = serde_json::from_str(ACT_FORMS).unwrap();
+    let mut of_a_task = Vec::new();
+
+    for form in &forms {
+        let names = |line: &str, kind: &str| {
+            let act: Act = serde_json::from_str(line).unwrap();
+            act.declared
+                .iter()
+                .filter_map(held)
+                .any(|name| name == kind)
+        };
+        let valid = |kind: &str| form.valid.iter().any(|line| names(line, kind));
+        if valid("task") && !valid("hold") {
+            of_a_task.push(form.act.as_str());
+            let swapped = (form.invalid.iter())
+                .any(|unread| names(&unread.example, "hold") && !names(&unread.example, "task"));
+            assert!(swapped, "{}", form.act);
+        }
+    }
+    assert_eq!(of_a_task, ["take", "answer", "cancel", "report", "refuse"]);
+}

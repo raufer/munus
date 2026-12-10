@@ -37,7 +37,7 @@
   },
   {
     "act": "send",
-    "form": "the seat it is to, then `deadline` and `turn`, each where it states one",
+    "form": "the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content",
     "valid": [
       "{\"id\":\"s1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"],\"content\":\"status?\"}",
       "{\"id\":\"s2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"status?\"}",
@@ -68,6 +68,10 @@
       {
         "example": "{\"id\":\"a2\",\"act\":\"answer\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"task-1\"],\"content\":\"ready\"}",
         "because": "A fact is named as the pair of its kind and its id, never by its id alone."
+      },
+      {
+        "example": "{\"id\":\"a3\",\"act\":\"answer\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]],\"content\":\"ready\"}",
+        "because": "An answer names the task it answers, and no hold."
       }
     ]
   },
@@ -94,6 +98,10 @@
       {
         "example": "{\"id\":\"c2\",\"act\":\"cancel\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"],[\"task\",\"task-2\"]]}",
         "because": "A name is given once."
+      },
+      {
+        "example": "{\"id\":\"c3\",\"act\":\"cancel\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]]}",
+        "because": "A cancel names a task, and no hold: a hold ends by a `release`."
       }
     ]
   },
@@ -122,6 +130,10 @@
       {
         "example": "{\"id\":\"p3\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"kind\",\"completion\"],[\"task\",\"task-1\"]]}",
         "because": "Its kind `completion` is a value, not a pair."
+      },
+      {
+        "example": "{\"id\":\"p4\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"completion\",[\"hold\",\"hold-1\"]]}",
+        "because": "A report names the task it is on, and no hold."
       }
     ]
   },
@@ -136,6 +148,10 @@
       {
         "example": "{\"id\":\"f3\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"declined\",[\"task\",\"task-1\"]]}",
         "because": "Its reason is the pair `reason`, not a value."
+      },
+      {
+        "example": "{\"id\":\"f4\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"],[\"reason\",\"declined\"]]}",
+        "because": "A refuse names the task it declines, and no hold."
       }
     ]
   }
