@@ -12,9 +12,10 @@ use crate::{Open, Seen, Unknown, expect};
 /// What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.
 ///
 /// A wait names a task, a message or a set, and is held until it has
-/// ended. What is seen is the task or the set itself; for a message, each
-/// task it opened that the waiter sees, in the order its send opened them,
-/// since a message has no ending of its own (§4.1, §4.7). On the wire it is
+/// ended. What is seen is the task itself; for a message, each task it
+/// opened that the waiter sees, in the order its send opened them, since a
+/// message has no ending of its own (§4.1, §4.7). What is seen of a set is
+/// a later version's: [`Seen`] has no word for it here. On the wire it is
 /// an object of two keys: `waited`, the answer's name, and `seen`. A waiter
 /// that sees nothing of what it names, as for an id that names nothing, sees
 /// an empty list. A later version may add an answer: this one keeps one it
@@ -95,10 +96,11 @@ enum WaitedName {
 
 crate::open::read_open!(WaitedName);
 
-/// What a wait answers, as it travels: read here, then checked.
+/// What a wait answers, as it travels: read here, then checked. Its schema is the published one, so it carries [`Waited`]'s description.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(
     rename = "Waited",
+    description = "What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.",
     extend(
         "if" = { "properties": { "waited": { "const": "nothing" } }, "required": ["waited"] },
         "then" = { "properties": { "seen": { "maxItems": 0 } } }
@@ -107,7 +109,7 @@ crate::open::read_open!(WaitedName);
 struct WaitedLine {
     /// The answer: `ended`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
     waited: Open<WaitedName>,
-    /// What the waiter sees, in order: the task or the set; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`.
+    /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`.
     #[serde(deserialize_with = "expect::list")]
     seen: Vec<Seen>,
 }

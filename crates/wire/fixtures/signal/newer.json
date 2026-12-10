@@ -1,6 +1,6 @@
 [
   {
-    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"],\"at\":\"desk/r\"}}",
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"],\"limit\":\"3\"}}",
     "written_back": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]}}"
   },
   {
