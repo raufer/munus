@@ -108,24 +108,24 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
     /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
     /// hold of one seat they are among the facts that name that seat, each kept where its custody
-    /// names the hold. A hold of more seats than one stops as not built, since no index finds the
-    /// seats it covers; an id that names no hold has nothing in hand under it.
+    /// names the hold; an id that names no hold has nothing in hand under it. For a hold of more
+    /// seats than one, which no index finds the tasks of, the question is left unanswered, and says
+    /// so: an act that does not need it is decided as it would be without it, and one that does
+    /// stops as not built, naming it.
     pub(super) async fn sourced(
         &self,
         asking: &mut Asking<'_>,
         id: &Id,
         known: &mut Answers,
-    ) -> Result<(), Halt> {
+    ) -> Result<bool, Halt> {
         let Some(hold) = self.fact(asking, id).await?.and_then(as_hold) else {
             known.put::<kind::Sourced>(id.clone(), Vec::new());
-            return Ok(());
+            return Ok(true);
         };
         let seat = match read::held(&hold).1 {
             Region::Seat(seat) => seat.clone(),
             Region::Prefix { .. } | Region::Interval { .. } | Region::All { .. } => {
-                return Err(Halt::Failed(Failed::NotBuilt(
-                    "the machine reads the tasks in hand under a hold of one seat alone".to_owned(),
-                )));
+                return Ok(false);
             }
         };
         let facts = self.facts(asking, By::Party(Party::Seat(seat))).await?;
@@ -136,7 +136,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         in_hand.sort_by(|one, other| task::id(one).cmp(task::id(other)));
         known.put::<kind::Sourced>(id.clone(), in_hand);
-        Ok(())
+        Ok(true)
     }
 
     /// The holds among the facts a read of the space by `by` finds, in the order it finds them.

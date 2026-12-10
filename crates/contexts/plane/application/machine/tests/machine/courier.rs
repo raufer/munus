@@ -153,9 +153,9 @@ fn stopped(passes: &Passes) -> Option<(String, u64)> {
     (passes.more.as_ref()).map(|item| (item.space.0.0.clone(), item.at.0))
 }
 
-/// How a pass told of the ends of `play`'s holds of a prefix, which the machine does not commit.
-const NOT_BUILT: &str =
-    r#"NotBuilt("the machine reads the tasks in hand under a hold of one seat alone")"#;
+/// How a pass told of the ends of `play`'s holds of a prefix, which the machine does not commit:
+/// it leaves the question of the tasks in hand under each unanswered.
+const NOT_BUILT: &str = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
 
 /// The pair of `space` and `came`, owned.
 fn pair(space: &str, came: &str) -> (String, String) {
