@@ -103,6 +103,11 @@ pub enum Flaw {
     /// It refuses an answer made again under its id whose first landed, as on a task that has
     /// ended.
     RefusesAnAnswerMadeAgain,
+    /// Its answer never meets a fault armed for it: the write lands and is answered as done, and
+    /// the fault falls on nothing.
+    AnswersOverTheFault,
+    /// A cursor ends its task, completed by attention, before any attend.
+    CursorIsDone,
 }
 
 /// The limit for a pair at its default.
