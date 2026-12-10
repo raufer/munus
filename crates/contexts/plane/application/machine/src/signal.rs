@@ -14,8 +14,16 @@
 //! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
 //! that two cursors at once never move it back; the furthest a registration reported is the
 //! kernel's fold's, which the machine does not compute, so a cursor behind the one kept stops as
-//! not built. A heartbeat stops as not built: the machine keeps none yet. A refusal is answered
-//! and not counted: the kernel names no author of a signal.
+//! not built. What it keeps of a heartbeat is when it came, spelled (`spell::beat`), and when the
+//! hold it names next falls due with it, the kernel's whole next due time, under the hold's id at
+//! the place in the order its decider read the hold at, over the heartbeat it found kept, as a
+//! cursor is. The store keeps it only where no step moved the hold since that place, so a heartbeat
+//! made again after its answer was lost is the one renewal, and one decided before a step that
+//! moved its hold, work under it or its end, is decided again: it renews from the store's time, or
+//! keeps nothing of a hold that has ended, and is never answered as kept beside it. Two heartbeats
+//! at once never move the hold's time back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
+//! from the store's time, which never runs back. A refusal is answered and not counted: the kernel
+//! names no author of a signal.
 
 use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard, kind};
@@ -38,8 +46,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
-    /// the machine has not built, or keeps what the machine does not keep yet, a heartbeat or a
-    /// cursor behind the one kept; a fault, where its answers do not fit together, or what it rests on moves under 16
+    /// the machine has not built, or keeps what the machine does not keep yet, a cursor behind the
+    /// one kept; a fault, where its answers do not fit together, or what it rests on moves under 16
     /// decisions in a row; the store's error, where a call fails; and unsure, where a keep or a
     /// commit was made and not answered.
     pub async fn signal<D: Decider<Output = Heard>>(
@@ -82,7 +90,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
-    /// turn its decider was answered under that key, or a cursor's position.
+    /// turn its decider was answered under that key, a heartbeat's time, or a cursor's position.
     async fn keep(
         &self,
         heard: &Heard,
@@ -98,8 +106,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 turn: pulled,
                 kept: _,
             } => pulled,
-            Signalled::Heartbeat { hold: _, kept: _ } => {
-                return Err(not_built("the machine keeps no heartbeat"));
+            Signalled::Heartbeat { hold, kept } => {
+                return self.keep_beat(asking, hold, *kept).await;
             }
             Signalled::Cursor {
                 registration,
@@ -121,6 +129,34 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .pull(&self.setting.space, spell::turn(pulled), read.as_deref())
             .await;
         moved(kept)
+    }
+
+    /// Keeps a heartbeat about the hold `hold`: when it came, and when the hold next falls due with
+    /// it, at the place in the order the conversation read the hold at, over the heartbeat it found
+    /// kept (§1.3, §3.2). One behind the heartbeat kept, kept over one another heartbeat moved, or
+    /// kept over a hold a step moved since, is decided again.
+    async fn keep_beat(
+        &self,
+        asking: &mut Asking<'_>,
+        hold: &Id,
+        kept: kernel::shape::ledger::Kept,
+    ) -> Result<(), Halt> {
+        let space = &self.setting.space;
+        let standing = self.store.signal(space, Signal::Heartbeat, hold).await?;
+        if standing
+            .as_ref()
+            .is_some_and(|standing| standing.at > kept.at)
+        {
+            return Err(Halt::Moved);
+        }
+        let value = spell::beat(kept.at);
+        self.keep_over(
+            asking,
+            (Signal::Heartbeat, hold),
+            (kept, value),
+            standing.as_ref(),
+        )
+        .await
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the
@@ -150,15 +186,35 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 ));
             }
         }
+        let value = spell::position(position);
+        self.keep_over(
+            asking,
+            (Signal::Cursor, &about),
+            (kept, value),
+            standing.as_ref(),
+        )
+        .await
+    }
+
+    /// Keeps what the plane kept of a signal about `about`, its bytes `value`, at the place in the
+    /// order the conversation read at, over the value `standing` it found kept; one kept over a
+    /// value another moved since is decided again.
+    async fn keep_over(
+        &self,
+        asking: &mut Asking<'_>,
+        (signal, about): (Signal, &Id),
+        (kept, value): (kernel::shape::ledger::Kept, Vec<u8>),
+        standing: Option<&store::Kept>,
+    ) -> Result<(), Halt> {
         let (_, decided) = self.pinned(asking).await?;
         let value = store::Kept {
             at: kept.at,
-            value: spell::position(position),
+            value,
             due: kept.due,
         };
-        let read = standing.as_ref().map(|standing| standing.value.as_slice());
+        let read = standing.map(|standing| standing.value.as_slice());
         let kept = (self.store)
-            .keep_over(space, (Signal::Cursor, &about), value, decided, read)
+            .keep_over(&self.setting.space, (signal, about), value, decided, read)
             .await;
         moved(kept)
     }

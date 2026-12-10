@@ -350,23 +350,20 @@ fn a_refused_act_commits_nothing_of_what_fell_due_on_what_it_acts_on() {
     assert_eq!(world.ledger(), before);
 }
 
-/// A refused act whose author's own hold ended on its way stops, writing nothing, rather than
-/// commit its refusal without that end: a refused act commits what fell due on its author's own
-/// facts (§1.1, §8.1 "Whose before what", step 4), and each such fact is the end of a hold, or a
-/// task that end returns, but every end of a hold asks which tasks are held under it, a question
-/// the machine does not answer yet. Until it does, no refusal through the machine has an own fact
-/// to commit, and this test holds that it stops where it would have one.
+/// A refused act whose author's own hold ended on its way commits that end with its refusal: a
+/// refused act commits what fell due on its author's own facts (§1.1, §8.1 "Whose before what",
+/// step 4), the end of a hold and the tasks that end returns, and is counted.
 ///
 /// Scenario: the owner declares `agent` with holds that end 100 after their take; `bo` and `ana`
 /// each take a seat of it at 0; `ana` sends `status?` to `agent/bo`; at 101, when `bo`'s hold has
-/// ended, `bo` takes the task.
+/// ended and no task is in hand under it, `bo` takes the task.
 ///
 /// Expected behavior:
-/// - the take stops as not built, at the question of the tasks held under the hold;
-/// - the ledger is as it was before the take.
+/// - the take is refused `not_holder`, counted once, at the head after what fell due on its way;
+/// - the ledger is as it was before the take, and then the plane's `end` of `bo`'s hold alone,
+///   due at 100.
 #[test]
-fn a_refused_act_whose_authors_own_hold_ended_on_its_way_stops_where_the_machine_cannot_read_its_end()
- {
+fn a_refused_act_whose_authors_own_hold_ended_on_its_way_commits_that_end_with_its_refusal() {
     let mut world = World::new("own-end", lines());
     for (who, stated) in [
         ("owner", declare_for(Some(100))),
@@ -387,13 +384,31 @@ fn a_refused_act_whose_authors_own_hold_ended_on_its_way_stops_where_the_machine
 
     let came = world.act("bo", Some(agent("bo")), take("task-1"));
 
+    let Ok(Admission::Refused {
+        verdict,
+        at: Some(_),
+        counted: 1,
+    }) = came
+    else {
+        panic!("not refused with what fell due: {came:?}");
+    };
+    let code = verdict
+        .act
+        .as_ref()
+        .err()
+        .map(|refused| refused.code.0.clone());
+    assert_eq!(code, Some("not_holder".to_owned()));
+    let ended: Vec<_> = (verdict.due.iter())
+        .map(|entry| (entry.id.0.clone(), entry.outcome))
+        .collect();
     assert_eq!(
-        came,
-        Err(Failed::NotBuilt(
-            "the machine answers no question `Sourced`".to_owned()
-        ))
+        ended,
+        [(
+            "end:hold-1:1".to_owned(),
+            kernel::shape::ledger::Outcome::Applied { due: Time(100) }
+        )]
     );
-    assert_eq!(world.ledger(), before);
+    assert_eq!(world.ledger(), [before, verdict.due].concat());
 }
 
 /// A refusal is counted under the act's author as the kernel names it, never under one the

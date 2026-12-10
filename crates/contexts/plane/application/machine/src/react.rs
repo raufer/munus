@@ -13,7 +13,7 @@ use kernel::react::React;
 use kernel::shape::ask::{Answers, Reacted};
 use store::{Anchor, Beside, Ledger, Step};
 
-use crate::admit::step::{not_built, recorded};
+use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
 use crate::machine::{Failed, Machine, Pass};
 
@@ -98,6 +98,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map(|entry| recorded(entry, &[]))
             .collect();
         step.heads.clone_from(&reacted.heads);
+        step.values = rests(known);
         Ok(step)
     }
 }

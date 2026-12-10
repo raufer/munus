@@ -69,8 +69,12 @@ pub trait Beside {
     /// Keeps a signal's last value as [`Beside::keep`] does, only where the value kept for that
     /// signal and what it names is still the one whose bytes `read` holds, or there is none where
     /// `read` is none: a value that rests on the one before, as the furthest of a cursor does, is
-    /// never kept over another that came between its read and its keep. It says whether the value
-    /// was kept; over one moved since, nothing is written.
+    /// never kept over another that came between its read and its keep. And where the value states
+    /// a due time, only where the fact it names, where the space holds one, has not moved after
+    /// `decided` and `decided` names an entry the space holds: a value decided on a fact that a step
+    /// has moved since, as a heartbeat on a hold whose end has since been recorded, rests on what is
+    /// gone. It says whether the value was kept; where what stood was not what was read, or the
+    /// fact moved since, nothing is written.
     ///
     /// # Errors
     ///

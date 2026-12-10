@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A store that lets another writer in at a point armed: before the next commit, before the next
-//! sum, before the next keep over what was read (a pull's turn or a cursor's position), or before
-//! a read after some reads (a read by an
-//! index, of a seat's head, of the holds begun, of a hold's work, of a count, or of the turns), it
-//! runs what is armed (another machine's act on the same store), and
+//! sum, before the next keep over what was read (a pull's turn, a cursor's position or a
+//! heartbeat's time), before the next read of a signal's last value, or before a read after some
+//! reads (a read by an index, of a seat's head, of the holds begun, of a hold's work, of a count,
+//! or of the turns), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
@@ -38,6 +38,8 @@ pub enum Point {
     Sum,
     /// Before the next keep over what was read: a pull's turn, or a cursor's position.
     Keep,
+    /// Before the next read of a signal's last value.
+    Signal,
 }
 
 /// A call the wrapper is reached by: a read, a sum or a commit.
@@ -51,6 +53,8 @@ enum Call {
     Commit,
     /// A keep over what was read: a pull's turn, or a cursor's position.
     Keep,
+    /// A read of a signal's last value.
+    Signal,
 }
 
 /// What runs at the point armed.
@@ -124,15 +128,20 @@ impl<S> Moving<S> {
         let due = match (armed.as_mut(), call) {
             (Some((Point::Commit, _, _)), Call::Commit)
             | (Some((Point::Sum, _, _)), Call::Sum)
-            | (Some((Point::Keep, _, _)), Call::Keep) => true,
+            | (Some((Point::Keep, _, _)), Call::Keep)
+            | (Some((Point::Signal, _, _)), Call::Signal) => true,
             (Some((Point::Read(after), _, made)), Call::Read) => {
                 *made += 1;
                 *made > *after
             }
-            (Some((Point::Commit, _, _)), Call::Read | Call::Sum | Call::Keep)
-            | (Some((Point::Read(_), _, _)), Call::Commit | Call::Sum | Call::Keep)
-            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit | Call::Keep)
-            | (Some((Point::Keep, _, _)), Call::Read | Call::Sum | Call::Commit)
+            (Some((Point::Commit, _, _)), Call::Read | Call::Sum | Call::Keep | Call::Signal)
+            | (
+                Some((Point::Read(_), _, _)),
+                Call::Commit | Call::Sum | Call::Keep | Call::Signal,
+            )
+            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit | Call::Keep | Call::Signal)
+            | (Some((Point::Keep, _, _)), Call::Read | Call::Sum | Call::Commit | Call::Signal)
+            | (Some((Point::Signal, _, _)), Call::Read | Call::Sum | Call::Commit | Call::Keep)
             | (None, _) => false,
         };
         if due && let Some((_, writer, _)) = armed.take() {
@@ -278,6 +287,7 @@ impl<S: Beside> Beside for Moving<S> {
         signal: Signal,
         about: &Id,
     ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send {
+        self.reach(Call::Signal);
         self.store.signal(space, signal, about)
     }
 

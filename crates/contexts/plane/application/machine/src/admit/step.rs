@@ -6,7 +6,7 @@
 //! to each measure; what it serves; the work it is; the turns it opens, moves
 //! or ends, each spelled with what the store finds it by and over the turn read under its key; and
 //! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
-//! the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
+//! and each heartbeat the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
 //! the ids the conversation handed, and the space's highest revision issued past the step's last
 //! (§1.1; §9, clause 3).
 
@@ -73,7 +73,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .map(|read| spell::turn(read).written),
             })
             .collect();
-        step.values = shown(known);
+        step.values = rests(known);
         Ok(step)
     }
 
@@ -256,17 +256,26 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// Each cursor shown through that the conversation read, as the value the step rests on: the
-/// bytes of the position kept, or none where none was, so that a cursor kept between the reads
-/// and the commit moves the step and it is decided again.
-fn shown(known: &Answers) -> Vec<ValueOver> {
-    (known.cursor.iter())
-        .map(|((registration, seat), (_, through))| ValueOver {
-            signal: Signal::Cursor,
-            about: spell::cursor(registration, seat),
-            read: through.map(|cursor| spell::position(cursor.position)),
-        })
-        .collect()
+/// Each signal's last value the conversation read, as the values a step rests on, by their bytes,
+/// or none where none was kept: each cursor shown through, the bytes of its position; and each
+/// heartbeat about a hold, the bytes of the time it came, as `spell::beat` writes every heartbeat
+/// the machine keeps. So a cursor or a heartbeat kept between the reads and the commit moves the
+/// step, and it is decided again: a pass never lapses a hold that a heartbeat kept meanwhile
+/// renewed.
+pub(crate) fn rests(known: &Answers) -> Vec<ValueOver> {
+    let cursors = (known.cursor.iter()).map(|((registration, seat), (_, through))| ValueOver {
+        signal: Signal::Cursor,
+        about: spell::cursor(registration, seat),
+        read: through.map(|cursor| spell::position(cursor.position)),
+    });
+    let beats = (known.signal.iter())
+        .filter(|((signal, _), _)| *signal == Signal::Heartbeat)
+        .map(|((signal, about), at)| ValueOver {
+            signal: *signal,
+            about: about.clone(),
+            read: at.map(spell::beat),
+        });
+    cursors.chain(beats).collect()
 }
 
 /// What a fact's keys read besides it, owned.
