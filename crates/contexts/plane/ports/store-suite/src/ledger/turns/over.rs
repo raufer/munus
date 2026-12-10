@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what rests on what was read beside the ledger: a step's turn, written only over
-//! the turn it read; and a signal's last value, kept over the value read and rested on by its bytes.
+//! the turn it read; a signal's last value, kept over the value read and rested on by its bytes;
+//! and one that states a due time, kept only where the fact it names has not moved since.
 
-use kernel::shape::ledger::{Generation, Id, Name, Signal};
-use store::{Beside, Keep, Kept, Ledger, Turns, ValueOver};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Signal, Space, Time};
+use store::{Beside, By, Era, Keep, Kept, Keys, Ledger, Step, Turns, ValueOver};
 
 use super::kept::turning;
 use super::{Clause, ended, key, pulled, read, turn, written_over};
-use crate::calls::{commit, opened};
+use crate::calls::{commit, found, opened};
 use crate::factory::answered;
-use crate::fixture::{EMPTY, at};
+use crate::fixture::{EMPTY, at, author, entry, fact, step};
 use crate::{Broken, Factory, Ran, judge};
 
 /// A keep over a value read: the bytes kept, the bytes read, and what is due of it.
@@ -163,6 +164,145 @@ where
             let last = store.signal(&a, Signal::Cursor, &c).await;
             let last = answered("signal", last)?.map(|kept| kept.value);
             judge::equal("`c`'s last value", &last, &Some(b"2".to_vec()))?;
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Returns a step of one entry on a head that writes the fact `h`, due at `due`.
+fn holding(s: &Space, era: Era, on: Bookmark, name: &str, due: u64) -> Step {
+    let next = at(1, on.revision.0 + 1);
+    let keys = Keys {
+        due: Some(Time(due)),
+        ..Keys::default()
+    };
+    step(
+        s,
+        era,
+        on,
+        vec![entry(next, 1, &author("p"), name, name.as_bytes())],
+        vec![fact("h", b"h", keys)],
+    )
+}
+
+/// Holds that the fact `h` of a space falls due by `by` and not by the time before it.
+async fn due_by<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> {
+    found(store, s, By::Due(Time(by)), &[("h", b"h")]).await?;
+    found(store, s, By::Due(Time(by - 1)), &[]).await?;
+    Ok(())
+}
+
+/// Holds that a signal's last value kept over the value read, where it states a due time, is kept
+/// only where the fact it names has not moved after the place it was decided at, and then moves
+/// that fact's due time; where it moved, nothing is written, the value nor the due time (§1.3,
+/// §3.2).
+///
+/// In the space `a`, a step writes the fact `h`, due at 100, at (1, 1). A heartbeat about `h`
+/// decided there, due at 150, is kept over none, and `h` falls due by 150. A second step moves `h`
+/// to 200 at (1, 2). A heartbeat decided at (1, 1), due at 300, kept over the first, finds `h`
+/// moved and writes nothing: the first is still kept, and `h` falls due by 200. One decided at
+/// (1, 2), due at 250, is kept, and `h` falls due by 250. Progress about `h` decided at (1, 1),
+/// stating no due time, is kept over none, since it says nothing of when `h` falls due; and a
+/// heartbeat about `ghost`, which no fact is, stating 5, is kept over none and moves nothing.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside,
+{
+    let clause = Clause::AValueThatStatesADueTimeIsKeptOnlyWhereItsFactHasNotMoved;
+    clause.judged(
+        async {
+            let (_place, store, a, era) = opened(factory).await?;
+            let (h, ghost) = (Id("h".to_owned()), Id("ghost".to_owned()));
+            let beat = |when: u64, due: Option<u64>| Kept {
+                at: Time(when),
+                value: when.to_string().into_bytes(),
+                due: due.map(Time),
+            };
+            judge::landed(
+                &commit(&store, holding(&a, era, EMPTY, "one", 100)).await,
+                at(1, 1),
+            )?;
+            let first = store
+                .keep_over(
+                    &a,
+                    (Signal::Heartbeat, &h),
+                    beat(10, Some(150)),
+                    at(1, 1),
+                    None,
+                )
+                .await;
+            judge::equal(
+                "the first heartbeat",
+                &answered("keep_over", first)?,
+                &Keep::Kept,
+            )?;
+            due_by(&store, &a, 150).await?;
+            judge::landed(
+                &commit(&store, holding(&a, era, at(1, 1), "two", 200)).await,
+                at(1, 2),
+            )?;
+            let stale = store
+                .keep_over(
+                    &a,
+                    (Signal::Heartbeat, &h),
+                    beat(20, Some(300)),
+                    at(1, 1),
+                    Some(b"10"),
+                )
+                .await;
+            judge::equal(
+                "a heartbeat on a moved fact",
+                &answered("keep_over", stale)?,
+                &Keep::Moved,
+            )?;
+            let last = answered("signal", store.signal(&a, Signal::Heartbeat, &h).await)?;
+            judge::equal("the heartbeat kept", &last, &Some(beat(10, Some(150))))?;
+            due_by(&store, &a, 200).await?;
+            let fresh = store
+                .keep_over(
+                    &a,
+                    (Signal::Heartbeat, &h),
+                    beat(30, Some(250)),
+                    at(1, 2),
+                    Some(b"10"),
+                )
+                .await;
+            judge::equal(
+                "a heartbeat on the fact as it stands",
+                &answered("keep_over", fresh)?,
+                &Keep::Kept,
+            )?;
+            due_by(&store, &a, 250).await?;
+            let progress = store
+                .keep_over(&a, (Signal::Progress, &h), beat(40, None), at(1, 1), None)
+                .await;
+            judge::equal(
+                "progress stating no due time",
+                &answered("keep_over", progress)?,
+                &Keep::Kept,
+            )?;
+            let nowhere = store
+                .keep_over(
+                    &a,
+                    (Signal::Heartbeat, &ghost),
+                    beat(50, Some(5)),
+                    at(1, 2),
+                    None,
+                )
+                .await;
+            judge::equal(
+                "a heartbeat about no fact",
+                &answered("keep_over", nowhere)?,
+                &Keep::Kept,
+            )?;
+            due_by(&store, &a, 250).await?;
             Ok(Ran::Held)
         }
         .await,

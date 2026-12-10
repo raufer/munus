@@ -10,7 +10,7 @@ use kernel::shape::parties::{Author, Plane};
 use rusqlite::Connection;
 use store::{Beside, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, Recorded, Step};
 
-use super::{DUE, DUE_AFTER, DUE_IN_SPACE, MOVES};
+use super::{DUE, DUE_AFTER, DUE_IN_SPACE, MOVED, MOVES};
 use crate::cover::tests::{plan, searched};
 use crate::{Clock, Memory, schema};
 
@@ -51,8 +51,8 @@ const fn first() -> Bookmark {
 /// sorts.
 ///
 /// Scenario: SQLite's plan of the read of what falls due in every space, of the read by due time
-/// in one space, and of the move of a fact's due time by a signal, on a database with the store's
-/// schema made. What is held is the table, the index and the columns each step searches by, the
+/// in one space, of the move of a fact's due time by a signal, and of the check that the fact has
+/// moved since the signal was decided, on a database with the store's schema made. What is held is the table, the index and the columns each step searches by, the
 /// step that reads the entry of a fact's last move, and that no step scans or sorts in a temporary
 /// b-tree.
 ///
@@ -64,7 +64,9 @@ const fn first() -> Bookmark {
 /// - the read by due time is one search of `fact_space_due` on `space` and `due`;
 /// - the move is a search of `fact` by its primary key on `space` and `id`, then a subquery that
 ///   searches `entry` by its primary key on `space` and `revision` for the bookmark it was decided
-///   at, then a correlated subquery that searches `entry` the same way for the fact's last move.
+///   at, then a correlated subquery that searches `entry` the same way for the fact's last move;
+/// - the check is a search of `fact` by its primary key, then the correlated subquery for the
+///   fact's last move, then the subquery for the bookmark it was decided at, each by `entry`'s.
 #[test]
 fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
@@ -85,6 +87,16 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         ),
         (
             MOVES,
+            vec![
+                key("fact", "PRIMARY KEY", &["space", "id"]),
+                None,
+                key("entry", "PRIMARY KEY", &["space", "revision"]),
+                None,
+                key("entry", "PRIMARY KEY", &["space", "revision"]),
+            ],
+        ),
+        (
+            MOVED,
             vec![
                 key("fact", "PRIMARY KEY", &["space", "id"]),
                 None,
