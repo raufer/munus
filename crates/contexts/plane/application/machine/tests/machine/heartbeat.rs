@@ -410,6 +410,43 @@ fn two_heartbeats_at_once_never_move_a_registration_s_time_back() {
     assert_eq!(world.ledger(), before);
 }
 
+/// A heartbeat found behind one kept since it was decided is decided again, and keeps the later:
+/// it never moves a registration's time back, though the heartbeat it read is the one standing.
+///
+/// Holds `addresses-stay-with-their-holder`.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence and `bo` registers at 0; at 60 `bo`
+/// heartbeats, and between its conversation and its read of the heartbeat kept, the clock moves
+/// to 70 and another replica of `bo`'s runtime heartbeats through another machine on the same
+/// store (§1.3, §3.3).
+///
+/// Expected behavior:
+/// - the heartbeat decided at 60 is decided again and kept at 70, the registration due at 160;
+/// - the last heartbeat kept is the one at 70, and the due list holds the registration at 160,
+///   its one item.
+#[test]
+fn a_heartbeat_found_behind_one_kept_since_is_decided_again() {
+    let (world, registrations) = registered("behind", &["bo"]);
+    let bo = registrations[0].clone();
+    let (another, hand, theirs) = (world.another(), world.hand(), bo.clone());
+    world.machine.store().arm(Point::Signal, move || {
+        hand(70);
+        let heartbeat = Heartbeat {
+            credential: Credential("bo".to_owned()),
+            hold: theirs,
+        };
+        let came = answered(another.signal::<Beat>(&principal("bo"), &heartbeat));
+        assert!(came.is_ok(), "{came:?}");
+    });
+
+    world.at(60);
+    let heard = kept(beat(&world, "bo", &bo));
+
+    assert_eq!(heard, Some((bo.clone(), 70, Some(160))));
+    assert_eq!(last_beat(&world, &bo), Some(70));
+    assert_eq!(due(&world), [(bo.0.clone(), 160)]);
+}
+
 /// What keeps, through another handle on the same store, the heartbeat of `bo` naming `hold` as
 /// the machine keeps one decided at 89 at the head `decided`: due at 179, over none kept.
 fn late_beat(world: &World, hold: &Id, decided: Bookmark) -> impl FnOnce() + Send + 'static {
