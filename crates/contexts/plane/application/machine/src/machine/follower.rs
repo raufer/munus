@@ -75,8 +75,8 @@ impl Follower {
     }
 
     /// Returns the earlier of `at` and the earliest deadline of a wait held that is still to come
-    /// after `now`; one that has come was woken, so that the time returned is never one that has
-    /// passed.
+    /// after `now`. Its caller has woken the waits whose deadline came by `now` ([`Self::reached`]),
+    /// so no deadline is left out, and the time returned is never one that has passed.
     pub(crate) fn by(&self, now: Time, at: Time) -> Time {
         let state = self.state();
         (state.listeners.values())
@@ -95,17 +95,22 @@ impl Follower {
         self.state().through = Some(at);
     }
 
-    /// Forgets where it has read through, so that its next read starts at the head.
+    /// Forgets where it has read through, so that its next read starts at the head, and wakes
+    /// every wait held, each to read again.
     pub(crate) fn forget(&self) {
         self.state().through = None;
+        self.wake_all();
     }
 
     /// Starts at `head`, and wakes every wait held, each to read once again.
     pub(crate) fn started(&self, head: Bookmark) {
-        let mut state = self.state();
-        state.through = Some(head);
-        let woken = wake(state.listeners.values_mut());
-        drop(state);
+        self.state().through = Some(head);
+        self.wake_all();
+    }
+
+    /// Wakes every wait held.
+    fn wake_all(&self) {
+        let woken = wake(self.state().listeners.values_mut());
         woken.into_iter().for_each(Waker::wake);
     }
 

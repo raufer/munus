@@ -2,7 +2,8 @@
 //! What a wait holds to beside its journeys: it writes and keeps nothing; it reads again after it
 //! is held, so that an ending landed in between is not missed; only the waits on a fact an entry
 //! names are woken; a message with two copies has ended once each has; no wait is held past five
-//! minutes; and one woken and held again is answered at its deadline.
+//! minutes; one woken and held again is answered at its deadline; and the machine nudges for each
+//! step it lands, and for nothing else.
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -15,8 +16,9 @@ use kernel::shape::ledger::{Signal, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::seats::Places;
 use kernel::shape::task::{By, Ending};
-use munus_machine::{courier, follow};
+use munus_machine::{Admission, Failed, Pass, courier, follow};
 use store::{Anchor, Beside};
+use store_suite::Point as Lost;
 
 use super::{Told, act, by, follows, held, message, once, poll, reading, sent, task_1, told};
 use crate::moving::Point;
@@ -323,4 +325,79 @@ fn a_wait_woken_and_held_again_is_answered_at_its_deadline() {
         at_its_deadline,
         Told::NotEnded(vec![task_1(Position::Taken, None)])
     );
+}
+
+/// The machine nudges its space once for each step it lands, and for nothing else: not a refusal
+/// that lands no step, a retry, a commit whose answer was lost or that never reached the store, or
+/// a quiet pass of the courier.
+///
+/// Scenario: after the journey's sends, `cy` takes `agent/cy`; `cy` answers `task-1`, which is not
+/// its own; `cy` takes `agent/cy` again under the same id; `ana` sends `ping?` while another writer
+/// lands a take before its commit, so it is decided again and lands; `ana` sends `pong?`, whose
+/// commit's answer is lost, and `pang?`, whose commit never reaches the store; the courier passes
+/// over the space with nothing due. The seam's nudges are counted after each.
+///
+/// Expected behavior:
+/// - `cy`'s take lands and nudges once;
+/// - the refusal lands no step, and the retry is answered as recorded: neither nudges;
+/// - the send decided again lands and nudges once, for its own step;
+/// - the two lost commits are answered unsure, and the pass is quiet: none nudges.
+#[test]
+fn a_nudge_is_given_for_each_landed_step_and_for_nothing_else() {
+    let (world, machine, bells) = sent("a nudge a step", None);
+    let nudges = || bells.named().len();
+    let start = nudges();
+
+    landed(act(&machine, "cy", None, "cy's seat", register("cy")));
+    let taken = nudges() - start;
+    let refused = act(
+        &machine,
+        "cy",
+        Some(agent("cy")),
+        "cy answers",
+        answer("task-1"),
+    );
+    let retried = act(&machine, "cy", None, "cy's seat", register("cy"));
+    let not_landed = nudges() - start;
+    let other = world.another();
+    machine.store().arm(Point::Commit, move || {
+        let made = made("bo", Some(agent("bo")), "raced take", take("task-1"));
+        landed(answered(other.admit(&principal("bo"), &made, b"content")));
+    });
+    let moved = act(
+        &machine,
+        "ana",
+        Some(agent("ana")),
+        "ping?",
+        send(agent("bo"), "ping?"),
+    );
+    let decided_again = nudges() - start;
+    machine.store().inner().arm(Lost::BeforeTheAnswer);
+    let unsure = act(
+        &machine,
+        "ana",
+        Some(agent("ana")),
+        "pong?",
+        send(agent("bo"), "pong?"),
+    );
+    machine.store().inner().arm(Lost::BeforeTheCommit);
+    let unwritten = act(
+        &machine,
+        "ana",
+        Some(agent("ana")),
+        "pang?",
+        send(agent("bo"), "pang?"),
+    );
+    let quiet = answered(machine.react());
+    let at_the_end = nudges() - start;
+
+    assert_eq!((taken, not_landed), (1, 1));
+    assert!(matches!(refused, Ok(Admission::Refused { at: None, .. })));
+    assert!(matches!(retried, Ok(Admission::Retried { .. })));
+    assert!(matches!(moved, Ok(Admission::Landed { .. })));
+    assert_eq!(decided_again, 2);
+    assert!(matches!(unsure, Err(Failed::Unsure(_))));
+    assert!(matches!(unwritten, Err(Failed::Unsure(_))));
+    assert_eq!(quiet, Ok(Pass::Quiet));
+    assert_eq!(at_the_end, 2);
 }

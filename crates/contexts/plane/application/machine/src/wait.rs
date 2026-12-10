@@ -70,8 +70,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// A [`Failed`]: not built, where `read` names no message, task or set, or the store reads at
     /// another era than the anchor's; a fault, where a read's answers do not fit together, or the
-    /// head moves under 16 looks in a row; and the store's error, where a call fails. A call that
-    /// is dropped is let go by the follower.
+    /// head moves under 16 looks in a row; and the store's error, where a call fails, a held wait
+    /// among them when its follower fails and its store does not answer: "not ended" would tell a
+    /// position it cannot read. A call that is dropped is let go by the follower.
     pub async fn wait(
         &self,
         acting: &Principal,

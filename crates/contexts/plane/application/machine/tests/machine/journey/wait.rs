@@ -7,6 +7,7 @@
 //! each journey's test names the invariants it holds, in the kit's words.
 
 mod bells;
+mod follower;
 mod rules;
 
 use std::pin::{Pin, pin};

@@ -7,13 +7,15 @@
 //! [`follow`] is the loop of the space's one follower: it waits for a nudge, or for the
 //! time it gives, which is at most [`EVERY`] after it began to wait, or a wait's deadline if that
 //! comes first; then it reads the space's feed on from the last entry it read through
-//! ([`store::Followers::feed`]), and wakes only the waits on a fact that an entry names among its
+//! ([`store::Followers::feed`]) until a page is empty, and wakes only the waits on a fact that an entry names among its
 //! effects, and those whose deadline has come. So a lost nudge, or a step another process
 //! landed, is found by the next read at the interval, and a wait is late by at most one interval.
 //!
 //! The follower keeps its place in memory alone and saves none: it starts at the space's head, at
 //! its first read and after a failure or a feed whose place is too old, as after a restore, and it
-//! then wakes every wait it holds, each to read once again.
+//! then wakes every wait it holds, each to read once again. A follower that fails wakes them too,
+//! so that a wait whose store does not answer answers that failure, never "not ended" on a
+//! position it cannot read, and is never held past its deadline.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -63,8 +65,10 @@ impl<S, A> Machine<S, A> {
 /// # Errors
 ///
 /// It returns only where a call of the store fails, or an entry of the feed does not read back or
-/// is not after the one read before it, with that failure; its place is then forgotten, so that a
-/// call again starts at the head and wakes every wait held.
+/// is not after the one read before it, with that failure. Its place is then forgotten, so that a
+/// call again starts at the head, and every wait held is woken to read again: one whose store
+/// does not answer answers that failure then, and is never held past its deadline for want of a
+/// follower.
 pub async fn follow<S: Ledger + Beside + Followers, A: Anchor, N: Nudge>(
     machine: &Machine<S, A>,
     nudge: &N,
@@ -78,10 +82,12 @@ pub async fn follow<S: Ledger + Beside + Followers, A: Anchor, N: Nudge>(
 }
 
 impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
-    /// Waits once for a nudge or the time, then wakes the waits whose deadline has come, and
-    /// reads the feed on.
+    /// Wakes the waits whose deadline has come, waits once for a nudge or the time, then wakes
+    /// those whose deadline came meanwhile, and reads the feed on: a deadline that comes while it
+    /// reads is woken at the start of the next round, never left out of the time it waits for.
     async fn followed(&self, nudge: &impl Nudge) -> Result<(), Failed> {
         let now = self.store.time().await.map_err(Failed::Store)?;
+        self.follower.reached(now);
         let by = (self.follower).by(now, Time(now.0.saturating_add(EVERY.0)));
         nudge.nudged(&self.setting.space, by).await;
         let now = self.store.time().await.map_err(Failed::Store)?;
@@ -89,9 +95,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         self.read_on().await
     }
 
-    /// Reads the space's feed on from the last entry read through, page by page, waking the
-    /// waits on each fact an entry names; or starts at the head where it has read nothing or its
-    /// place is too old.
+    /// Reads the space's feed on from the last entry read through, page by page until a page is
+    /// empty, since the port promises no page full, waking the waits on each fact an entry names;
+    /// or starts at the head where it has read nothing or its place is too old.
     async fn read_on(&self) -> Result<(), Failed> {
         let space = &self.setting.space;
         let Some(mut through) = self.follower.through() else {
@@ -103,6 +109,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                 Ok(Feed::TooOld) => return self.at_the_head().await,
                 Err(error) => return Err(Failed::Store(error)),
             };
+            if fed.is_empty() {
+                return Ok(());
+            }
             for one in &fed {
                 if one.at <= through {
                     return Err(Failed::Fault(format!(
@@ -120,9 +129,6 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                 self.follower.named(&named);
                 through = one.at;
                 self.follower.read_through(through);
-            }
-            if fed.len() < PAGE {
-                return Ok(());
             }
         }
     }
