@@ -71,8 +71,13 @@ fn every_invariant_has_its_own_word_a_sentence_and_what_the_specification_states
 /// Scenario: the first rung's list, as the kit holds it in one place.
 ///
 /// Expected behavior:
-/// - it names these twelve, in this order, each once: nine whole, and three in the part each
-///   names;
+/// - it names these twelve, in this order, each once;
+/// - ten are whole: `nothing-lost`, `one-act-per-id`, `shown-before-done`,
+///   `endings-reach-the-sender`, `canceled-stays-canceled`, `loops-are-cut-off`,
+///   `wakes-within-budget`, `explained-on-one-read`, `addresses-stay-with-their-holder` and
+///   `tells-are-free`;
+/// - two are in the part each names: `ended-holds-are-powerless` inside the ledger, and
+///   `tampering-is-found` by the hash chain;
 /// - it leaves out `audience-only`, `one-close-per-set` and `no-place-overfilled`.
 #[test]
 fn the_first_rung_names_twelve_invariants_each_once_whole_or_in_a_named_part() {
@@ -91,10 +96,7 @@ fn the_first_rung_names_twelve_invariants_each_once_whole_or_in_a_named_part() {
         [
             ("nothing-lost", Part::Whole),
             ("one-act-per-id", Part::Whole),
-            (
-                "shown-before-done",
-                Part::Only("at an address one runtime holds")
-            ),
+            ("shown-before-done", Part::Whole),
             ("endings-reach-the-sender", Part::Whole),
             ("canceled-stays-canceled", Part::Whole),
             ("loops-are-cut-off", Part::Whole),

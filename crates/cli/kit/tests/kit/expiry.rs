@@ -151,24 +151,39 @@ fn a_fault_that_never_falls_leaves_the_run_under_it_not_built() {
 /// each condition.
 ///
 /// Expected behavior:
-/// - with no fault, the run is not built at the courier's pass, in the driver's words;
-/// - under each fault, it is not built at the courier's pass under the fault.
+/// - each run is not built at the journey's first pass, the one before the deadline, in the
+///   driver's words.
 #[test]
 fn a_step_the_driver_cannot_make_leaves_the_run_not_built_in_its_words() {
-    let came = ran(Flaw::NoCourier);
+    let not_built = || Came::NotBuilt {
+        step: "the courier's pass before the deadline",
+        what: "the courier".to_owned(),
+    };
 
     assert_eq!(
-        came[0],
-        Came::NotBuilt {
-            step: "the courier's pass",
-            what: "the courier".to_owned(),
-        }
+        ran(Flaw::NoCourier),
+        [not_built(), not_built(), not_built()]
     );
+}
+
+/// A courier that ends a task before its deadline breaks the journey at the read after its pass
+/// before the deadline.
+///
+/// Scenario: the driver in memory whose courier ends every open task at any pass, whatever its
+/// deadline; each run under each condition.
+///
+/// Expected behavior:
+/// - each run breaks at the read after the pass before the deadline, where the sender was served
+///   `expired` and nothing was due.
+#[test]
+fn a_courier_that_ends_a_task_early_breaks_the_journey_at_the_pass_before_the_deadline() {
+    let came = ran(Flaw::ExpiresEarly);
+
     assert_eq!(
-        came.each_ref().map(at)[1..],
-        [
-            ("not built", "the courier's pass under the fault"),
-            ("not built", "the courier's pass under the fault"),
-        ]
+        came,
+        [0, 1, 2].map(|_| Came::Broke {
+            step: "read after the pass before the deadline",
+            what: "the sender was served [Expired] where [] was due".to_owned(),
+        })
     );
 }

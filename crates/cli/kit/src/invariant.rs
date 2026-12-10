@@ -72,10 +72,7 @@ pub enum Part {
 pub const FIRST_RUNG: [(Invariant, Part); 12] = [
     (Invariant::NothingLost, Part::Whole),
     (Invariant::OneActPerId, Part::Whole),
-    (
-        Invariant::ShownBeforeDone,
-        Part::Only("at an address one runtime holds"),
-    ),
+    (Invariant::ShownBeforeDone, Part::Whole),
     (Invariant::EndingsReachTheSender, Part::Whole),
     (Invariant::CanceledStaysCanceled, Part::Whole),
     (Invariant::LoopsAreCutOff, Part::Whole),
@@ -118,13 +115,13 @@ impl Invariant {
     pub const fn says(self) -> &'static str {
         match self {
             Self::NothingLost => {
-                "Every open task is with the plane or with one custodian, and every task that is not open ended exactly once."
+                "Every open task is with the plane or with one custodian, and every task that is not open ended exactly once; where a restore loses entries, each author's brief names the last bookmark that survived, so that it can make the lost acts again under their ids."
             }
             Self::OneActPerId => {
                 "An act made again under its id is recorded once, and answered as it was the first time."
             }
             Self::ShownBeforeDone => {
-                "Taking a task is not delivering it: a task that no turn showed its agent is set aside or ends, and its sender hears of it."
+                "Only a turn that shows a task to its agent delivers it: a task that a runtime took and never showed ends or is put aside, and its sender hears of it; where a seat has several holders, each holder's turn counts for that holder alone."
             }
             Self::EndingsReachTheSender => {
                 "However a task ends, its sender is served that ending, a sender that was away when it happened included."
@@ -144,7 +141,7 @@ impl Invariant {
                 "A set closes at most once, counts each principal once, and counts nothing after its close."
             }
             Self::NoPlaceOverfilled => {
-                "Of two takes that overlap at most one lands, and no counted line is passed."
+                "A place is never held twice at once, and a count never goes past the line set for it."
             }
             Self::EndedHoldsArePowerless => "Once a hold has ended, nothing is accepted under it.",
             Self::AddressesStayWithTheirHolder => {
@@ -154,7 +151,7 @@ impl Invariant {
                 "A message that asks for nothing ends completed once it is seen, and costs its recipient no turn."
             }
             Self::TamperingIsFound => {
-                "An entry changed or slipped into the ledger behind the plane's back is found."
+                "The ledger shows it when someone edits or adds an entry without going through the plane."
             }
         }
     }
@@ -163,7 +160,7 @@ impl Invariant {
     #[must_use]
     pub const fn stated(self) -> &'static [&'static str] {
         match self {
-            Self::NothingLost => &["P2", "P4", "L1"],
+            Self::NothingLost => &["P2", "P4", "L1", "P7", "§1.1"],
             Self::OneActPerId => &["P7"],
             Self::ShownBeforeDone => &["P16", "L1"],
             Self::EndingsReachTheSender => &["P4", "L1"],

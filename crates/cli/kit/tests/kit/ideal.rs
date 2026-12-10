@@ -19,6 +19,8 @@ pub enum Flaw {
     DropsTheFault,
     /// It cannot make the courier's pass.
     NoCourier,
+    /// Its courier ends every open task at any pass, before its deadline too.
+    ExpiresEarly,
 }
 
 /// One task: its id, its sender, its deadline and its ending, where it has one.
@@ -58,10 +60,12 @@ impl Ideal {
             | Flaw::ServesTwice
             | Flaw::Remembers
             | Flaw::DropsTheFault
-            | Flaw::NoCourier => Ending::Expired,
+            | Flaw::NoCourier
+            | Flaw::ExpiresEarly => Ending::Expired,
         };
         for kept in &mut self.tasks {
-            if kept.deadline < self.now && kept.ending.is_none() {
+            let due = kept.deadline < self.now || self.flaw == Flaw::ExpiresEarly;
+            if due && kept.ending.is_none() {
                 kept.ending = Some(ending);
             }
         }
@@ -128,7 +132,8 @@ impl Driver for Ideal {
             | Flaw::ServesTwice
             | Flaw::EndsCompleted
             | Flaw::DropsTheFault
-            | Flaw::NoCourier => kept.ending,
+            | Flaw::NoCourier
+            | Flaw::ExpiresEarly => kept.ending,
         };
         let times = if self.flaw == Flaw::ServesTwice { 2 } else { 1 };
         Answer::Done(ending.map_or_else(Vec::new, |ending| vec![ending; times]))

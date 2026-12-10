@@ -73,15 +73,16 @@ fn in_process(test: &str) -> Vec<scoreboard::Run> {
 /// fault armed at the courier's write.
 ///
 /// Scenario: through the machine over the embedded store in memory, `ana` and `bo` register,
-/// `ana` sends `bo` a message that may stay open 300 seconds, and nobody comes; the clock moves
-/// past the deadline and the courier passes, then passes again. The run is made three times:
-/// with no fault; with the answer to the first pass's write lost after it landed; and with that
-/// write failed before it landed.
+/// `ana` sends `bo` a message that may stay open 300 seconds, and nobody comes; the courier
+/// passes a second before the deadline; the clock moves past it and the courier passes, then
+/// passes again. The run is made three times: with no fault; with the answer to the first pass
+/// after the deadline lost after its write landed; and with that write failed before it landed.
 ///
 /// Expected behavior:
-/// - each of the three runs holds: before the deadline `ana` is served no ending; after the
-///   first pass she is served `expired` once where its write landed and nothing where it
-///   failed; after the next pass she is served `expired` exactly once.
+/// - each of the three runs holds: before the deadline, and after the pass a second before it,
+///   `ana` is served no ending; after the first pass past it she is served `expired` once where
+///   its write landed and nothing where it failed; after the next pass she is served `expired`
+///   exactly once.
 #[test]
 fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     let came: Vec<(&str, Under, Came)> = in_process("holds")

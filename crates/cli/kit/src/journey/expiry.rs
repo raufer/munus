@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The journey `expiry-to-an-absent-sender`: a sender sends with a deadline and goes away, no
 //! one comes, and when the courier passes after the deadline the task ends `expired`, once, and
-//! the sender is served that ending when it comes back.
+//! the sender is served that ending when it comes back. A pass a second before the deadline ends
+//! nothing, so that a task that ends early breaks the journey.
 //!
 //! Under a fault, the fault is armed for the courier's first pass after the deadline. Where the
 //! pass's answer is lost, its end has landed, and the next pass adds none; where its write
@@ -16,7 +17,7 @@ use crate::journey::{Came, Journey, Under, done};
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "expiry-to-an-absent-sender",
-    says: "A sender sends with a deadline and goes away; no one comes; once the courier passes after the deadline, the task has ended expired exactly once, and the sender is served that ending.",
+    says: "A sender sends with a deadline and goes away; no one comes; a courier's pass before the deadline ends nothing, and once the courier passes after it, the task has ended expired exactly once, and the sender is served that ending.",
     holds: &[Invariant::NothingLost, Invariant::EndingsReachTheSender],
     under: &[
         Under::Nothing,
@@ -52,7 +53,17 @@ fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     };
     let task = done("send", driver.send(&ana, &said))?.task;
     served("read before the deadline", driver.endings(&ana, &task), &[])?;
-    done("advance past the deadline", driver.advance(WITHIN + 1))?;
+    done(
+        "advance to a second before the deadline",
+        driver.advance(WITHIN - 1),
+    )?;
+    done("the courier's pass before the deadline", driver.courier())?;
+    served(
+        "read after the pass before the deadline",
+        driver.endings(&ana, &task),
+        &[],
+    )?;
+    done("advance past the deadline", driver.advance(2))?;
     let after: &[Ending] = match under {
         Under::Nothing => {
             done("the courier's pass", driver.courier())?;
