@@ -11,18 +11,21 @@
 //!
 //! Its due list can be made to read from its start whatever item it is asked after, a store that
 //! does not read on; and it answers at most [`PAGES`] pages of it, then unavailable, so that a loop
-//! that reads the list without end fails its test, never hangs it.
+//! that reads the list without end fails its test, never hangs it. It counts the reads made at a
+//! head, and passes the feed through to a follower, which saves no cursor; its pages can be made
+//! short or too old, and its time made to fail, so that a follower meets what the port allows.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
-    Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
+    Feed, Followers, Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Turn, TurnBy,
+    Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -73,6 +76,24 @@ pub struct Moving<S> {
     from_the_start: AtomicBool,
     /// The pages of the due list asked for.
     pages: AtomicUsize,
+    /// The reads made at a head.
+    reads: AtomicUsize,
+    /// What the feed and the time answer a follower.
+    feeding: Feeding,
+}
+
+/// What the feed and the time answer: the pages asked for, the most entries a page gives where
+/// not none, the next pages to answer too old, and the next calls of the time to fail.
+#[derive(Default)]
+struct Feeding {
+    /// The pages of the feed asked for.
+    pages: AtomicUsize,
+    /// The most entries a page gives, where not none.
+    short: AtomicUsize,
+    /// The next pages to answer that the place is too old.
+    too_old: AtomicUsize,
+    /// The next calls of the time to fail, unavailable.
+    failing: AtomicUsize,
 }
 
 impl<S> Moving<S> {
@@ -84,7 +105,39 @@ impl<S> Moving<S> {
             facts: Mutex::new(Vec::new()),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+            feeding: Feeding {
+                pages: AtomicUsize::new(0),
+                short: AtomicUsize::new(0),
+                too_old: AtomicUsize::new(0),
+                failing: AtomicUsize::new(0),
+            },
         }
+    }
+
+    /// Returns how many pages of the feed it has been asked for.
+    pub fn feeds(&self) -> usize {
+        self.feeding.pages.load(Ordering::SeqCst)
+    }
+
+    /// Gives at most `entries` entries a page of the feed from now on, as the port allows.
+    pub fn short_pages(&self, entries: usize) {
+        self.feeding.short.store(entries, Ordering::SeqCst);
+    }
+
+    /// Answers the next `pages` pages of the feed that the place is too old, as after a restore.
+    pub fn too_old(&self, pages: usize) {
+        self.feeding.too_old.store(pages, Ordering::SeqCst);
+    }
+
+    /// Fails the next `calls` calls of the time, unavailable, as a store that does not answer.
+    pub fn fail_times(&self, calls: usize) {
+        self.feeding.failing.store(calls, Ordering::SeqCst);
+    }
+
+    /// Returns how many reads at a head it has passed through.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
     }
 
     /// Makes the due list read from its start whatever item it is asked after, from now on.
@@ -111,6 +164,9 @@ impl<S> Moving<S> {
 
     /// Runs the writer where the call is the one its point names.
     fn reach(&self, call: Call) {
+        if let Call::Read = call {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+        }
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
             (Some((Point::Commit, _, _)), Call::Commit)
@@ -204,7 +260,15 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
-        self.store.time()
+        let failing = taken(&self.feeding.failing);
+        let time = self.store.time();
+        async move {
+            if failing {
+                Err(Error::Unavailable)
+            } else {
+                time.await
+            }
+        }
     }
 
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
@@ -303,6 +367,43 @@ impl<S: Beside> Beside for Moving<S> {
 /// What is armed to run once before the next advance of the anchor.
 type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
+impl<S: Followers + Sync> Followers for Moving<S> {
+    fn feed(
+        &self,
+        space: &Space,
+        after: Bookmark,
+        limit: usize,
+    ) -> impl Future<Output = Result<Feed, Error>> + Send {
+        self.feeding.pages.fetch_add(1, Ordering::SeqCst);
+        let too_old = taken(&self.feeding.too_old);
+        let limit = match self.feeding.short.load(Ordering::SeqCst) {
+            0 => limit,
+            short => limit.min(short),
+        };
+        let fed = self.store.feed(space, after, limit);
+        async move { if too_old { Ok(Feed::TooOld) } else { fed.await } }
+    }
+
+    /// Saves nothing: the machine's follower keeps its place in memory alone.
+    fn save(
+        &self,
+        _follower: &Name,
+        _space: &Space,
+        _at: Bookmark,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Reads nothing: the machine's follower saves no cursor.
+    fn cursor(
+        &self,
+        _follower: &Name,
+        _space: &Space,
+    ) -> impl Future<Output = Result<Option<Bookmark>, Error>> + Send {
+        std::future::ready(Err(Error::NotBuilt))
+    }
+}
+
 /// An anchor in memory that two machines share, which lets another writer in before the next
 /// advance where one is armed.
 #[derive(Clone, Default)]
@@ -364,4 +465,13 @@ impl Anchor for Shared {
     ) -> impl Future<Output = Result<Anchored, Error>> + Send {
         self.anchor.record(checkpoint)
     }
+}
+
+/// Takes one from `count` where it is above none, and says whether it did.
+fn taken(count: &AtomicUsize) -> bool {
+    count
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            left.checked_sub(1)
+        })
+        .is_ok()
 }

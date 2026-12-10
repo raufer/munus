@@ -16,6 +16,8 @@ use munus_machine::{Admission, Failed};
 
 use crate::space::{DAY, World, agent, answer, declare, lines, principal, register, send, take};
 
+mod wait;
+
 /// The verdict of an act that landed; a failure names what it came to.
 fn landed(came: Result<Admission, Failed>) -> Verdict {
     match came {
