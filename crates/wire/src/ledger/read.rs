@@ -45,6 +45,7 @@ pub struct Read {
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "Read", transform = made_as_required)]
 struct ReadLine {
+    // jscpd:ignore-start: a read says what it is made as and the capacity it names in the fields an act says them in, read the same way
     /// What it is made as: an agent's seat its reader attends, or no seat, for the scope's owner (§2, §8.3).
     #[serde(
         rename = "as",
@@ -62,6 +63,7 @@ struct ReadLine {
     )]
     #[schemars(with = "Capacity")]
     capacity: Option<Capacity>,
+    // jscpd:ignore-end
     /// What it reads.
     of: Thing,
 }

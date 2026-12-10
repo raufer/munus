@@ -225,8 +225,8 @@ impl AgentSeat {
     }
 }
 
-/// The one form of what a signal is made as, as a reader names it when it refuses another.
-const FORM: &str = r#"`{"seat":"<role>/<key>"}`"#;
+/// What a reader expects where a signal's `as` is due: the one form.
+const EXPECTED: &str = r#"what a signal is made as, `{"seat":"<role>/<key>"}`"#;
 
 /// What a reader says of `"owner"` where a signal's `as` is due: the form, and why.
 const NOT_THE_OWNER: &str = r#"a signal is made as an agent's seat, `{"seat":"<role>/<key>"}`, and never as `"owner"`: only a runtime at an agent's seat signals, and the scope's owner holds none"#;
@@ -256,33 +256,24 @@ impl<'de> Visitor<'de> for AgentSeats {
     type Value = AgentSeat;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        write!(formatter, "{self}")
-    }
-
-    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<AgentSeat, E> {
-        if text == crate::MadeAs::OWNER {
-            Err(E::custom(NOT_THE_OWNER))
-        } else {
-            Err(expect::refuse(&self, &expect::quoted(text)))
-        }
+        formatter.write_str(EXPECTED)
     }
 
     fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<AgentSeat, A::Error> {
-        crate::open::one_key(access, ONE_SEAT, |key, access| {
-            if key == AgentSeat::SEAT {
-                Ok(AgentSeat::new(access.next_value()?))
-            } else {
-                let came = format!("an object of the key `{key}`");
-                Err(expect::refuse(&Self, &came))
-            }
+        crate::open::one_key(access, ONE_SEAT, |key, access| match key.as_str() {
+            AgentSeat::SEAT => access.next_value().map(AgentSeat::new),
+            _ => Err(expect::refuse(
+                &EXPECTED,
+                &format_args!("an object of the key `{key}`"),
+            )),
         })
     }
-}
 
-/// Names what the reader expects: the one form.
-impl fmt::Display for AgentSeats {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "what a signal is made as, {FORM}")
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<AgentSeat, E> {
+        match text {
+            crate::MadeAs::OWNER => Err(E::custom(NOT_THE_OWNER)),
+            _ => Err(expect::refuse(&EXPECTED, &expect::quoted(text))),
+        }
     }
 }
 
