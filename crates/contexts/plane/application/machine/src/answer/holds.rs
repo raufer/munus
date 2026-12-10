@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The answers about holds: each a read of the store's index by region or by party, filtered by
-//! the kernel's own predicates (`seats::region::covers`, a hold's being live, its holder). Where
-//! the composing of what an index found would be a rule of the machine's own, it stops instead.
+//! the kernel's own predicates (`seats::region::covers`, a hold's being live, its holder, a task's
+//! custody). Where the composing of what an index found would be a rule of the machine's own, it
+//! stops instead.
 
+use kernel::saying::task;
+use kernel::seats::read;
 use kernel::seats::region::covers;
 use kernel::shape::ask::{Answers, kind};
+use kernel::shape::ledger::Id;
 use kernel::shape::parties::{Capacity, Chain, Party, Principal};
 use kernel::shape::seats::{Hold, Holder, Live, Region, Seat};
+use kernel::shape::task::Task;
 use store::{Anchor, Beside, By, Ledger};
 
 use super::as_hold;
@@ -96,6 +101,41 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .filter(|hold| live(hold.clone()).is_some_and(|live| live.holder == holder))
             .collect();
         known.put::<kind::Held>(seat.clone(), held);
+        Ok(())
+    }
+
+    /// Answers the tasks a holder has in hand under a hold, whose custody's source it is, in the
+    /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
+    /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
+    /// hold of one seat they are among the facts that name that seat, each kept where its custody
+    /// names the hold. A hold of more seats than one stops as not built, since no index finds the
+    /// seats it covers; an id that names no hold has nothing in hand under it.
+    pub(super) async fn sourced(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let Some(hold) = self.fact(asking, id).await?.and_then(as_hold) else {
+            known.put::<kind::Sourced>(id.clone(), Vec::new());
+            return Ok(());
+        };
+        let seat = match read::held(&hold).1 {
+            Region::Seat(seat) => seat.clone(),
+            Region::Prefix { .. } | Region::Interval { .. } | Region::All { .. } => {
+                return Err(Halt::Failed(Failed::NotBuilt(
+                    "the machine reads the tasks in hand under a hold of one seat alone".to_owned(),
+                )));
+            }
+        };
+        let facts = self.facts(asking, By::Party(Party::Seat(seat))).await?;
+        let mut in_hand: Vec<Task> = (facts.iter())
+            .filter_map(task::of)
+            .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
+            .cloned()
+            .collect();
+        in_hand.sort_by(|one, other| task::id(one).cmp(task::id(other)));
+        known.put::<kind::Sourced>(id.clone(), in_hand);
         Ok(())
     }
 
