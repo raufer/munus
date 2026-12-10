@@ -112,7 +112,7 @@ fn cases() -> Vec<Case> {
                     &format!("{KEPT}\n"),
                     0o600,
                 )?;
-                symlink("../elsewhere/planted", folder.join("data/token"))?;
+                symlink(folder.join("elsewhere/planted"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o755)
             },
             "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
@@ -121,7 +121,7 @@ fn cases() -> Vec<Case> {
             "dangling",
             |folder| {
                 fs::create_dir(folder.join("data"))?;
-                symlink("../absent", folder.join("data/token"))?;
+                symlink(folder.join("absent"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o700)
             },
             "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
