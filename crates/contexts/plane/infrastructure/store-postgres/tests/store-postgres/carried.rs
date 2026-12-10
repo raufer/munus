@@ -188,8 +188,8 @@ fn an_import_that_holds_work_or_a_hold_begun_is_refused_as_not_built_and_writes_
 /// backup restored into a third (§3.3, rule 3; §9, clause 4).
 ///
 /// Expected behavior:
-/// - the export ends with what this store lacks, the items served, the work, the holds begun and
-///   what facts count in,
+/// - the export ends with what this store lacks, the items served, the work, the holds begun,
+///   what facts count in, the turns and what they fetched,
 ///   and says so to a store that keeps each, which refuses it as incomplete;
 /// - the export holds no fact begun;
 /// - the second store takes the export and the third the backup, each at the head of the step.
@@ -215,7 +215,14 @@ fn an_export_and_a_backup_say_what_is_not_kept_and_this_store_takes_them_back() 
         let taken = into.import(&mut exported, Era(1)).await;
         let restored = back.restore(&mut backed, Era(1)).await;
 
-        let lacked = [Kind::Served, Kind::Worked, Kind::Begun, Kind::Counted];
+        let lacked = [
+            Kind::Served,
+            Kind::Worked,
+            Kind::Begun,
+            Kind::Counted,
+            Kind::Turn,
+            Kind::Fetched,
+        ];
         let lacked = export::lacking(&lacked);
         assert!(records.ends_with(&lacked), "{records:?}");
         assert!(records.iter().all(|record| record.kind != Kind::Begun));
