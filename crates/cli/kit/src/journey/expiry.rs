@@ -12,7 +12,7 @@
 
 use crate::driver::{Agent, Answer, Driver, Ending, Fault, Said};
 use crate::invariant::Invariant;
-use crate::journey::{Came, Journey, Under, done};
+use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -71,7 +71,15 @@ fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         }
         Under::Fault(fault) => {
             done("arm the fault", driver.arm(fault))?;
-            fell(driver.courier())?;
+            let pass = driver.courier();
+            fell("the courier's pass under the fault", pass, || {
+                let endings = done("read after the answered pass", driver.endings(&ana, &task))?;
+                Ok(if endings.is_empty() {
+                    "the pass was answered and recorded no ending: nothing fell due for the fault to meet".to_owned()
+                } else {
+                    ANSWERED_OVER.to_owned()
+                })
+            })?;
             match fault {
                 Fault::LoseTheNextAnswer => &[Ending::Expired],
                 Fault::FailTheNextCommit => &[],
@@ -97,20 +105,5 @@ fn served(step: &'static str, answer: Answer<Vec<Ending>>, due: &[Ending]) -> Re
             step,
             what: format!("the sender was served {endings:?} where {due:?} was due"),
         })
-    }
-}
-
-/// Holds that the pass made under an armed fault met it: its answer is unsure. A pass that was
-/// answered met no fault, so the run is not built under it.
-fn fell(answer: Answer<()>) -> Result<(), Came> {
-    match answer {
-        Answer::Unsure => Ok(()),
-        Answer::Done(()) => Err(Came::NotBuilt {
-            step: "the courier's pass under the fault",
-            what: "the fault armed did not fall: the pass was answered".to_owned(),
-        }),
-        other @ (Answer::Refused(_) | Answer::Failed(_) | Answer::NotBuilt(_)) => {
-            done("the courier's pass under the fault", other)
-        }
     }
 }

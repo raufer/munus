@@ -4,10 +4,14 @@
 //! list. The journeys against the program's own crates are the host's tests.
 
 #[cfg(test)]
+mod echo;
+#[cfg(test)]
 mod expiry;
 #[cfg(test)]
 mod ideal;
 #[cfg(test)]
 mod invariant;
+#[cfg(test)]
+mod retry;
 #[cfg(test)]
 mod scoreboard;

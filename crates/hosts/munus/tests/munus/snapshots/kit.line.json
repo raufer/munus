@@ -1,8 +1,8 @@
 {
-  "journeys_written": 1,
+  "journeys_written": 4,
   "in_process": {
-    "runs": 3,
-    "held": 3,
+    "runs": 9,
+    "held": 9,
     "broke": 0,
     "not_built": 0
   },
@@ -25,6 +25,42 @@
       "tier": "in process",
       "under": "fail-the-next-commit",
       "came": "held"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-restart",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-restart",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "an-echo-loop-cut-off",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
     }
   ],
   "first_rung": {
@@ -32,14 +68,14 @@
     "broke": [],
     "shown_in_process": [
       "nothing-lost",
-      "endings-reach-the-sender"
+      "one-act-per-id",
+      "endings-reach-the-sender",
+      "loops-are-cut-off"
     ],
     "shown_through_a_running_munus": "not yet counted",
     "not_yet_counted": [
-      "one-act-per-id",
       "shown-before-done",
       "canceled-stays-canceled",
-      "loops-are-cut-off",
       "wakes-within-budget",
       "explained-on-one-read",
       "ended-holds-are-powerless",

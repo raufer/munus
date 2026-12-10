@@ -121,6 +121,13 @@ pub trait Driver {
     /// Returns each ending of `task` that `agent` has been served, in the order served.
     fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
 
+    /// Returns how many tasks wait at `agent`'s address that no one has taken or seen to.
+    fn waiting(&mut self, agent: &Agent) -> Answer<usize>;
+
     /// Arms `fault` for the next write the implementation makes durable, and for it alone.
     fn arm(&mut self, fault: Fault) -> Answer<()>;
+
+    /// Ends what serves the space and starts it again over the same store, as after a kill: what
+    /// was durable stays, and nothing held only in the process does.
+    fn restart(&mut self) -> Answer<()>;
 }
