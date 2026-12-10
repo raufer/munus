@@ -10,9 +10,9 @@
 //! the plane or ended exactly once at every step the journey reads, and the sender is served the
 //! one ending.
 
-use crate::driver::{Agent, Answer, Driver, Ending, Fault, Said};
+use crate::driver::{Agent, Driver, Ending, Fault, Said};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell};
+use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, served};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -101,18 +101,5 @@ fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         })
     } else {
         Ok(())
-    }
-}
-
-/// Holds that the sender was served `due` at `step`.
-fn served(step: &'static str, answer: Answer<Vec<Ending>>, due: &[Ending]) -> Result<(), Came> {
-    let endings = done(step, answer)?;
-    if endings == due {
-        Ok(())
-    } else {
-        Err(Came::Broke {
-            step,
-            what: format!("the sender was served {endings:?} where {due:?} was due"),
-        })
     }
 }

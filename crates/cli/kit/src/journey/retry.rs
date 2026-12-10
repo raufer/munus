@@ -14,7 +14,7 @@
 
 use crate::driver::{Agent, Driver, Fault, Said, Task};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, refused};
+use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, refused, waiting};
 
 /// The journey through one implementation, which runs with no fault and under each.
 pub const AFTER_A_LOST_ANSWER: Journey = Journey {
@@ -139,24 +139,6 @@ fn retried(
                 })
             }
         }
-    }
-}
-
-/// Holds that `due` tasks wait at `agent`'s address at `step`.
-fn waiting(
-    step: &'static str,
-    driver: &mut dyn Driver,
-    agent: &Agent,
-    due: usize,
-) -> Result<(), Came> {
-    let waiting = done(step, driver.waiting(agent))?;
-    if waiting == due {
-        Ok(())
-    } else {
-        Err(Came::Broke {
-            step,
-            what: format!("{waiting} tasks wait at the recipient where {due} was due"),
-        })
     }
 }
 

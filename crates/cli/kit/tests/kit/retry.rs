@@ -2,18 +2,10 @@
 //! The journeys of a retry under an id, through the driver in memory: they hold where the driver
 //! does what the kit expects, and come to what each flaw makes of them.
 
-use munus_kit::journey::{ANSWERED_OVER, Came, JOURNEYS, Journey, Under};
+use munus_kit::journey::{ANSWERED_OVER, Came, Journey, Under};
 use munus_kit::{Fault, Invariant};
 
-use crate::ideal::{Flaw, Ideal};
-
-/// The journey named `word`.
-fn journey(word: &str) -> &'static Journey {
-    JOURNEYS
-        .iter()
-        .find(|journey| journey.word == word)
-        .unwrap()
-}
+use crate::ideal::{Flaw, Ideal, journey, ran};
 
 /// The journey through one implementation.
 fn lost() -> &'static Journey {
@@ -23,22 +15,6 @@ fn lost() -> &'static Journey {
 /// The journey through an implementation started again.
 fn restarted() -> &'static Journey {
     journey("retry-after-a-restart")
-}
-
-/// What each run of `journey`, under each thing it runs under, came to through the driver that
-/// fails as `flaw` names: the kind, and the step where it did not hold.
-fn ran(journey: &Journey, flaw: Flaw) -> Vec<(&'static str, &'static str)> {
-    journey
-        .under
-        .iter()
-        .map(
-            |under| match (journey.run)(&mut Ideal::with(flaw), *under) {
-                Came::Held => ("held", ""),
-                Came::Broke { step, .. } => ("broke", step),
-                Came::NotBuilt { step, .. } => ("not built", step),
-            },
-        )
-        .collect()
 }
 
 /// The two journeys hold `one-act-per-id` and `nothing-lost`, and run under what each says.

@@ -5,7 +5,7 @@ A crate of the row `cli`. It imports nothing of the workspace, and never a conte
 
 ## Rules
 
-- **A journey is code over `Driver`, which speaks the kit's words and no type of the plane,** so that one journey runs in process, through a running program, or on an incumbent. A driver answers from what it reaches, never from what it was told: `tests/kit/expiry.rs` and `tests/kit/retry.rs` break a journey on one that remembers.
+- **A journey is code over `Driver`, which speaks the kit's words and no type of the plane,** so that one journey runs in process, through a running program, or on an incumbent. A driver answers from what it reaches, never from what it was told: `tests/kit/expiry.rs`, `retry.rs`, `tell.rs` and `taken.rs` break a journey on one that remembers.
 - **A fault that never falls leaves its run not built, never held,** and says what the journey read of the answered write (`journey::fell`).
 - **`invariant::FIRST_RUNG` is the one list of what the first rung holds;** each invariant's citations are rows of §11 or headings of the specification. Held by `tests/kit/invariant.rs`.
 - **What was not counted is written `not yet counted`, never as a zero** (`scoreboard::NOT_YET_COUNTED`). Held by `tests/kit/scoreboard.rs`.

@@ -5,9 +5,12 @@
 
 mod echo;
 mod expiry;
+mod question;
 mod retry;
+mod taken;
+mod tell;
 
-use crate::driver::{Answer, Driver, Fault, Refusal};
+use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Task};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -73,6 +76,9 @@ pub const JOURNEYS: &[Journey] = &[
     retry::AFTER_A_LOST_ANSWER,
     retry::AFTER_A_RESTART,
     echo::JOURNEY,
+    question::JOURNEY,
+    tell::JOURNEY,
+    taken::JOURNEY,
 ];
 
 /// Returns what a call that must be done gave; else what the run came to at `step`: not built
@@ -135,6 +141,63 @@ pub fn fell<T: core::fmt::Debug>(
         other @ (Answer::Refused(_) | Answer::Failed(_) | Answer::NotBuilt(_)) => {
             done(step, other).map(|_| ())
         }
+    }
+}
+
+/// Holds that the sender was served `due` at `step`, read from the answer to its read of the
+/// task's endings.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where it was served otherwise; else as [`done`] says.
+pub fn served(step: &'static str, answer: Answer<Vec<Ending>>, due: &[Ending]) -> Result<(), Came> {
+    let endings = done(step, answer)?;
+    if endings == due {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("the sender was served {endings:?} where {due:?} was due"),
+        })
+    }
+}
+
+/// Holds that `due` tasks wait at `agent`'s address at `step`.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where another count waits; else as [`done`] says.
+pub fn waiting(
+    step: &'static str,
+    driver: &mut dyn Driver,
+    agent: &Agent,
+    due: usize,
+) -> Result<(), Came> {
+    let waiting = done(step, driver.waiting(agent))?;
+    if waiting == due {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("{waiting} tasks wait at the recipient where {due} was due"),
+        })
+    }
+}
+
+/// Holds that a pull at `step` was answered with a turn that has fetched `task` alone, once.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where the turn fetched anything else; else as [`done`] says.
+pub fn shown(step: &'static str, answer: Answer<Vec<Task>>, task: &Task) -> Result<(), Came> {
+    let fetched = done(step, answer)?;
+    if fetched == [task.clone()] {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("the turn fetched {fetched:?} where {task:?} alone, once, was due"),
+        })
     }
 }
 

@@ -3,9 +3,39 @@
 //! its [`Flaw`] names, so that each branch of a journey is reached with no implementation. It
 //! keeps an act by its author and id, stands the default limit for a pair, twenty, and keeps what
 //! it holds across a restart. Each answer it gives a journey is read from what it holds, but where
-//! a flaw says it answers from what it told a journey before.
+//! a flaw says it answers from what it told a journey before. The showing, a take, a pull into a
+//! turn, a cursor, an attend and an answer, is in `ideal/showing.rs`.
 
-use munus_kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+mod showing;
+
+use munus_kit::journey::{Came, JOURNEYS, Journey};
+use munus_kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+
+use showing::Turned;
+
+/// The journey named `word`.
+pub fn journey(word: &str) -> &'static Journey {
+    JOURNEYS
+        .iter()
+        .find(|journey| journey.word == word)
+        .unwrap()
+}
+
+/// What each run of `journey`, under each thing it runs under, came to through the driver that
+/// fails as `flaw` names: the kind, and the step where it did not hold.
+pub fn ran(journey: &Journey, flaw: Flaw) -> Vec<(&'static str, &'static str)> {
+    journey
+        .under
+        .iter()
+        .map(
+            |under| match (journey.run)(&mut Ideal::with(flaw), *under) {
+                Came::Held => ("held", ""),
+                Came::Broke { step, .. } => ("broke", step),
+                Came::NotBuilt { step, .. } => ("not built", step),
+            },
+        )
+        .collect()
+}
 
 /// The one way the driver fails, or none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,19 +81,35 @@ pub enum Flaw {
     /// It refuses an id sent again with other content as a repeat, not `id_conflict`.
     RefusesAsRepeat,
     /// It answers a new send to a recipient that holds an open task of the same sender with that
-    /// task, and opens none.
+    /// task, and opens none; so its limit for a pair, which counts tasks, never cuts a loop off.
     MergesSends,
     /// It answers a retry with the message the act said, not the task it opened.
     NamesTheMessage,
     /// It reads every task it holds as one that waits, ended or not.
     EverythingWaits,
+    /// It answers a pull with the tasks the pull names, whatever its turn has fetched, and refuses
+    /// none.
+    PullFromMemory,
+    /// A pull made again in its turn fetches again a task the turn fetched before.
+    PullCountedTwice,
+    /// A pull ends each task it fetches, completed by attention.
+    ShownIsDone,
+    /// A take ends its task, completed by attention.
+    TakenIsDone,
+    /// It keeps no cursor.
+    CursorKeepsNothing,
+    /// Its attend completes each task its turn fetched, whether or not a cursor showed it.
+    AttendWithoutCursor,
+    /// It takes an answer made again under its id for a new act, which it refuses on a task that
+    /// has ended.
+    AnswerRetriedAsNew,
 }
 
 /// The limit for a pair at its default.
 const PAIR: usize = 20;
 
-/// One task: its id, the act that opened it, its sender and recipient, its deadline and its
-/// ending, where it has one.
+/// One task: its id, the act that opened it, its sender and recipient, its deadline, its
+/// custodian and the ids of the answers made to it, and its ending, where it has one.
 struct Kept {
     task: Task,
     id: Option<String>,
@@ -71,6 +117,8 @@ struct Kept {
     sender: Agent,
     to: Agent,
     deadline: u64,
+    custodian: Option<Agent>,
+    answers: Vec<String>,
     ending: Option<Ending>,
 }
 
@@ -93,6 +141,10 @@ pub struct Ideal {
     made: usize,
     /// The sends it answered, which only a flaw answers from.
     told: Vec<Told>,
+    /// The turns its agents' runtimes pulled.
+    turns: Vec<Turned>,
+    /// Each task a cursor was shown through, by the agent whose runtime reported it.
+    cursors: Vec<(Agent, Task)>,
 }
 
 impl Ideal {
@@ -106,6 +158,8 @@ impl Ideal {
             armed: None,
             made: 0,
             told: Vec::new(),
+            turns: Vec::new(),
+            cursors: Vec::new(),
         }
     }
 
@@ -121,6 +175,8 @@ impl Ideal {
             sender: from.clone(),
             to: said.to.clone(),
             deadline: self.now + said.within,
+            custodian: None,
+            answers: Vec::new(),
             ending: None,
         };
         match self.tasks.iter_mut().find(|held| held.task == task) {
@@ -175,7 +231,7 @@ impl Ideal {
     /// Ends each task that has fallen due.
     fn expire(&mut self) {
         let ending = if self.flaw == Flaw::EndsCompleted {
-            Ending::Completed
+            Ending::Completed(Completion::Attention)
         } else {
             Ending::Expired
         };
@@ -274,6 +330,26 @@ impl Driver for Ideal {
             });
         }
         answer
+    }
+
+    fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        self.take_task(agent, task)
+    }
+
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+        self.pull_turn(agent, turn, tasks)
+    }
+
+    fn cursor(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        self.cursor_at(agent, task)
+    }
+
+    fn attend(&mut self, agent: &Agent, turn: &str) -> Answer<()> {
+        self.attend_turn(agent, turn)
+    }
+
+    fn answer(&mut self, agent: &Agent, task: &Task, id: &str, _: &str) -> Answer<()> {
+        self.answer_task(agent, task, id)
     }
 
     fn advance(&mut self, seconds: u64) -> Answer<()> {

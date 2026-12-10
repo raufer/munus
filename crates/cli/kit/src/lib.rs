@@ -18,7 +18,7 @@ pub mod invariant;
 pub mod journey;
 pub mod scoreboard;
 
-pub use driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+pub use driver::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Task};
 pub use invariant::Invariant;
 pub use journey::{Came, Journey};
 pub use scoreboard::{Run, Scoreboard};

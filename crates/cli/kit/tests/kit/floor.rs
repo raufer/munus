@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use munus_kit::floor::{self, Floor, Slice, WIDER};
+use munus_kit::floor::{self, Floor, Slice, Unread};
 
 /// A vector recorded from `scenario` whose steps after its head are `steps`, each a JSON object.
 fn vector(scenario: &str, steps: &[&str]) -> String {
@@ -98,13 +98,20 @@ fn what_a_step_expects_is_never_read_as_one_of_its_inputs() {
 ///
 /// Scenario: the first rung's vector with one more step, each alone: a judged kind declared, an
 /// ask, a witness, a grant, a backup, a signal of another word, a send to several seats, and a
-/// send with each field of a wider send.
+/// send with each field of a wider send, each named here and not read from the rule's own list,
+/// so that a field the rule drops is a case that fails: copies, a line, a gate, a budget, a plan,
+/// a grant, a capacity, an expiry, an asserted value, a synopsis, a rest, a default, a kind, and
+/// declared fields.
 ///
 /// Expected behavior:
 /// - each is out of the slice.
 #[test]
 fn a_vector_with_a_step_the_first_rung_does_not_make_is_out_of_the_slice() {
-    let wider: Vec<String> = WIDER
+    let fields = [
+        "copies", "line", "gate", "budget", "plan", "grant", "capacity", "expires", "asserted",
+        "synopsis", "rest", "default", "kind", "fields",
+    ];
+    let wider: Vec<String> = fields
         .iter()
         .map(|field| {
             format!(
@@ -181,8 +188,40 @@ fn the_first_rung_s_part_counts_vectors_and_scenarios_whose_every_vector_passes(
 /// Scenario: a vector whose second line is not JSON.
 ///
 /// Expected behavior:
-/// - reading whether it is in the slice fails.
+/// - reading whether it is in the slice fails, as not JSON.
 #[test]
 fn a_vector_that_is_not_json_fails_to_read() {
-    assert!(floor::first_rung(&vector("tests/a.py::one", &["not json"])).is_err());
+    assert!(matches!(
+        floor::first_rung(&vector("tests/a.py::one", &["not json"])),
+        Err(Unread::NotJson(_))
+    ));
+}
+
+/// A vector whose head names no scenario is a failure to read, never counted in or out, and so
+/// is one with no head.
+///
+/// Scenario: the first rung's vector under a head that names no scenario; the same with one more
+/// step the first rung does not make, an ask; and a vector of no line at all.
+///
+/// Expected behavior:
+/// - reading whether each is in the slice fails, as naming no scenario;
+/// - the slice over the first fails the same way.
+#[test]
+fn a_vector_whose_head_names_no_scenario_fails_to_read() {
+    let headless = |steps: &[&str]| vector("x", steps).replacen(r#""scenario":"x","#, "", 1);
+    let with_ask: Vec<&str> = (RUNG.iter().copied())
+        .chain([r#"{"step":9,"do":"act","act":"ask","by":"ana"}"#])
+        .collect();
+    let rung = headless(&RUNG);
+
+    for text in [rung.as_str(), &headless(&with_ask), ""] {
+        assert!(
+            matches!(floor::first_rung(text), Err(Unread::NoScenario)),
+            "{text}"
+        );
+    }
+    assert!(matches!(
+        floor::slice([("v", rung.as_str())], &BTreeSet::from(["v"])),
+        Err(Unread::NoScenario)
+    ));
 }
