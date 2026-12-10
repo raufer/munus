@@ -22,6 +22,7 @@ The row `cli`. Its crates import `wire`, `utils` and one another, and never a co
 
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+- [`client/`](client/AGENTS.md): the client of munus: it speaks the wire over HTTP to a munus server, an act, a signal, a read or a wait at a time.
 - [`kit/`](kit/AGENTS.md): the kit runs journeys of an agent fleet's use through a driver, under faults, and keeps the score.
 <!-- end generated map -->
 
@@ -40,6 +41,21 @@ Owns:
 Reads from below: output, refusal, code, reason, exit class, next action, description, leaf, effect, all `wire`'s.
 
 Never says: envelope or response, for the output; status, for the exit class.
+
+### client
+
+Owns:
+
+- **call**: one exchange with a munus server on a route of the API: an act, a signal, a read or a wait.
+- **attempt**: one sending of a call's bytes, on a connection of its own.
+- **failure**: what a call answers when no typed answer came, of one class: refused, unauthenticated, transport, or not the shape.
+- **unsure**: said of an act whose answer does not say whether it was recorded.
+- **literal retry**: what an unsure act hands back: its space, its id and its bytes, sent again as they were.
+- **session's seat**: the seat a client fills in what a call is made as, where its caller states nothing.
+
+Reads from below: act, receipt, signal, read, problem, refusal, code, all `wire`'s.
+
+Never says: response, for an answer; error, for a failure.
 
 ### kit
 
@@ -61,6 +77,7 @@ Never says: vector, for a journey: a vector is the conformance kit's recorded tr
 ```sh
 cargo nextest run -p munus-cli                                          # the crate's tests, the census and its planted leaves
 cargo nextest run -p munus-cli --test cli -E 'test(/^planted::/)'       # the census alone
+cargo nextest run -p munus-client                                       # the client against a scripted server
 cargo xtask gen                                                   # rewrites cli/src/words.rs from docs/spec/kernel.md, with the example `words`; `--check` writes nothing
 cargo run -q -p munus -- describe --human                         # the program, in the readable form
 ```

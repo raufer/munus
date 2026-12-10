@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Each call on its route of the API's version 1, answered with its typed answer, and what every
+//! call states in its headers.
+
+use wire::{Seen, Signalled, Text, Waited};
+
+use crate::given::{
+    SEEN, SIGNALLED, TOKEN, WAITED, act, client, principal, pull, read, receipt, shape, space,
+    written,
+};
+use crate::scripted::{Scripted, Step};
+
+/// An act is sent to its space's route of acts and answered with its receipt.
+///
+/// Scenario: a scripted server that answers 200 with the receipt of the act `a1`; the client
+/// sends that act to the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers the receipt;
+/// - the server heard `POST /v1/spaces/dev/acts`;
+/// - it heard the act as the wire writes it.
+#[test]
+fn an_act_is_sent_to_its_space_s_route_of_acts_and_answered_with_its_receipt() {
+    let server = Scripted::start(vec![Step::Answer(200, written(&receipt()))]);
+
+    let answered = client(server.address()).act(&space(), &act());
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(receipt()));
+    assert_eq!(heard.line, "POST /v1/spaces/dev/acts HTTP/1.1");
+    assert_eq!(heard.body, written(&act()));
+}
+
+/// A signal is sent to its space's route of signals and answered with what munus kept.
+///
+/// Scenario: a scripted server that answers 200 with a pull's answer, the turn `u1` showing the
+/// task `t1`; the client sends a pull into `u1` to the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers what was kept;
+/// - the server heard `POST /v1/spaces/dev/signals`;
+/// - it heard the pull as the wire writes it.
+#[test]
+fn a_signal_is_sent_to_its_space_s_route_of_signals_and_answered_with_what_munus_kept() {
+    let server = Scripted::start(vec![Step::Answer(200, SIGNALLED.to_owned())]);
+
+    let answered = client(server.address()).signal(&space(), &pull());
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(shape::<Signalled>(SIGNALLED)));
+    assert_eq!(heard.line, "POST /v1/spaces/dev/signals HTTP/1.1");
+    assert_eq!(heard.body, written(&pull()));
+}
+
+/// A read is sent to its space's route of reads and answered with what is seen.
+///
+/// Scenario: a scripted server that answers 200 with a task seen waiting; the client reads the
+/// task `t1` in the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers what is seen;
+/// - the server heard `POST /v1/spaces/dev/reads`;
+/// - it heard the read as the wire writes it.
+#[test]
+fn a_read_is_sent_to_its_space_s_route_of_reads_and_answered_with_what_is_seen() {
+    let server = Scripted::start(vec![Step::Answer(200, SEEN.to_owned())]);
+
+    let answered = client(server.address()).read(&space(), &read());
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(shape::<Seen>(SEEN)));
+    assert_eq!(heard.line, "POST /v1/spaces/dev/reads HTTP/1.1");
+    assert_eq!(heard.body, written(&read()));
+}
+
+/// A wait is sent to its space's route of waits with its seconds, and answered with what it waited for.
+///
+/// Scenario: a scripted server that answers 200 with a wait on a task that has ended; the client
+/// waits 60 seconds on the task `t1` in the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers what the wait answered;
+/// - the server heard `POST /v1/spaces/dev/waits?seconds=60`;
+/// - it heard the read as the wire writes it.
+#[test]
+fn a_wait_is_sent_to_its_space_s_route_of_waits_with_its_seconds_and_answered_with_what_it_waited_for()
+ {
+    let server = Scripted::start(vec![Step::Answer(200, WAITED.to_owned())]);
+
+    let answered = client(server.address()).wait(&space(), &read(), 60);
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(shape::<Waited>(WAITED)));
+    assert_eq!(heard.line, "POST /v1/spaces/dev/waits?seconds=60 HTTP/1.1");
+    assert_eq!(heard.body, written(&read()));
+}
+
+/// Every call states the server it is for, the token, the principal and the API's version, and what it sends and takes.
+///
+/// Scenario: a scripted server that answers 401 to every request; the client makes each of its
+/// four calls once.
+///
+/// Expected behavior:
+/// - the server heard four requests, each with the same headers, and no other: `host`, the
+///   server's address; `authorization`, `Bearer` and the token; `munus-principal`, `ana`;
+///   `munus-api`, `1`; `content-type`, JSON; `accept`, JSON or a problem; and the body's length.
+#[test]
+fn every_call_states_the_server_the_token_the_principal_and_the_api_s_version() {
+    let server = Scripted::start(vec![Step::Answer(401, String::new())]);
+    let client = client(server.address());
+
+    let _act = client.act(&space(), &act());
+    let _signal = client.signal(&space(), &pull());
+    let _read = client.read(&space(), &read());
+    let _wait = client.wait(&space(), &read(), 1);
+
+    let stated: Vec<Vec<(String, String)>> = (0..4)
+        .map(|_| {
+            let mut headers = server.heard().headers;
+            headers.retain(|(name, _)| name != "content-length");
+            headers.sort();
+            headers
+        })
+        .collect();
+    let expected = vec![
+        (
+            "accept".to_owned(),
+            "application/json, application/problem+json".to_owned(),
+        ),
+        ("authorization".to_owned(), format!("Bearer {TOKEN}")),
+        ("content-type".to_owned(), "application/json".to_owned()),
+        ("host".to_owned(), server.address().to_string()),
+        ("munus-api".to_owned(), "1".to_owned()),
+        (
+            "munus-principal".to_owned(),
+            principal().as_str().to_owned(),
+        ),
+    ];
+    assert_eq!(stated, vec![expected; 4]);
+}
+
+/// A space whose name is no segment of a path is written as one.
+///
+/// Scenario: a scripted server that answers 200 with a task seen; the client reads in the space
+/// `ops team/é`, which holds a space, a slash and a letter outside ASCII.
+///
+/// Expected behavior:
+/// - the server heard the space written as one segment, each of those bytes as `%` and two
+///   hexadecimal digits: `POST /v1/spaces/ops%20team%2F%C3%A9/reads`.
+#[test]
+fn a_space_whose_name_is_no_segment_of_a_path_is_written_as_one() {
+    let server = Scripted::start(vec![Step::Answer(200, SEEN.to_owned())]);
+    let named = Text::new("ops team/é").unwrap();
+
+    let _read = client(server.address()).read(&named, &read());
+
+    assert_eq!(
+        server.heard().line,
+        "POST /v1/spaces/ops%20team%2F%C3%A9/reads HTTP/1.1"
+    );
+}
