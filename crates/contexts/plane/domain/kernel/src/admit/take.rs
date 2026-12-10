@@ -74,8 +74,8 @@ pub fn reads(made: &Made, take: &Take, principal: &Principal, round: &mut Round<
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a take in a
-/// capacity, a take made as a seat whose role's seats are no longer its keys, a take of an
-/// interval, a lease broken by presence with a silence, and a crossing of a registration.
+/// capacity, a take of an interval, a lease broken by presence with a silence, and a crossing of
+/// a registration.
 pub fn checks(
     made: &Made,
     take: &Take,
@@ -167,12 +167,12 @@ fn first_register(take: &Take, principal: &Principal) -> Role {
     )
 }
 
-/// Returns what fell due on a take's way, on the registration of the seat it is made as and on
+/// Returns what fell due on a take's way, on every registration of the seat it is made as and on
 /// the holds its place meets, brought up to date together in the order of the takes that began
 /// them and until none is left, by `covered::brought`, as every act's step 4 brings its holds,
 /// each hold that ended among them; the holds its place meets as they stand after, which alone
 /// decide whether a place is free (§8.1, step 4; §8.2); and what fell due on the taker's own
-/// facts, the registration and the holds of the place held as exactly what the take is made as,
+/// facts, the registrations and the holds of the place held as exactly what the take is made as,
 /// the seat it names or, naming none, its principal, which is all a refused take carries: the
 /// place's other holds, another seat's of the same principal among them, are what it acts on
 /// (§8.1, "Whose before what").
@@ -188,13 +188,13 @@ fn on_the_way(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Fallen, Vec<Hold>, Fallen), Stop> {
-    let registration = registration(made, principal, round)?;
+    let registrations = registrations(made, principal, round)?;
     let met = round.need::<kind::Overlapping>(place.clone())?;
     let mut lives: Vec<&Live> = met.iter().filter_map(live).collect();
-    if let Some(chain) = registration
-        && !lives.iter().any(|live| live.id == chain.id)
-    {
-        lives.push(chain);
+    for chain in &registrations {
+        if !lives.iter().any(|live| live.id == chain.id) {
+            lives.push(chain);
+        }
     }
     lives.sort_by_key(|live| due::taken(live));
     let fallen = covered::brought(&lives, Fallen::default(), at, now, round)?;
@@ -212,9 +212,9 @@ fn on_the_way(
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
     };
-    let mut kept: Vec<Hold> = registration
-        .map(|chain| after(&Hold::Live(chain.clone())))
-        .into_iter()
+    let mut kept: Vec<Hold> = registrations
+        .iter()
+        .map(|chain| after(&Hold::Live((*chain).clone())))
         .collect();
     kept.extend(
         stand
@@ -234,9 +234,9 @@ fn on_the_way(
     Ok((fallen, stand, own))
 }
 
-/// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its
-/// registration's end by its own role's lease or term, by `covered::brought`, and the registration
-/// as it stands after (§8.1, step 4).
+/// Returns what fell due on the chain at the seat a take is made as, where it is made as one: the
+/// end of each registration by which its taker attends it, by its own role's lease or term, by
+/// `covered::brought`, and each as it stands after (§8.1, step 4).
 ///
 /// # Errors
 ///
@@ -248,29 +248,30 @@ fn chained(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Fallen, Stop> {
-    let lives: Vec<&Live> = registration(made, principal, round)?.into_iter().collect();
+    let lives = registrations(made, principal, round)?;
     covered::brought(&lives, Fallen::default(), at, now, round)
 }
 
-/// Returns the registration by which a take's taker attends the seat it is made as, where it is
-/// made as one whose role is declared; none otherwise.
+/// Returns every registration by which a take's taker attends the seat it is made as, in the
+/// order of their takes, where it is made as one whose role is declared; none otherwise.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the chain or the seat's role is not known.
-fn registration<'r>(
+/// [`Stop::Ask`] where the chain, the seat's role or its holders are not known.
+fn registrations<'r>(
     made: &Made,
     principal: &Principal,
     round: &mut Round<'r>,
-) -> Result<Option<&'r Live>, Stop> {
+) -> Result<Vec<&'r Live>, Stop> {
     let Some(as_seat) = &made.seat else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
     let acting = round.need::<kind::Role>(as_seat.role.clone())?;
+    let holders = round.need::<kind::Holders>(as_seat.clone())?;
     Ok(match (found, acting) {
-        (Some(chain), Some(_)) => Some(&chain.registration),
-        (Some(_) | None, Some(_) | None) => None,
+        (Some(_), Some(_)) => acting::registrations(principal, as_seat, holders),
+        (Some(_) | None, Some(_) | None) => Vec::new(),
     })
 }
 
@@ -419,16 +420,16 @@ fn undeclared(
 
 /// Returns the author of a take, attending the seat it is made as, or its refusal `not_holder`
 /// (§2): made as a seat, its taker must attend it by a registration that `fallen`, what fell due
-/// on its way, has not ended. Asked with nothing fallen it is step 3 of §8.1, before anything is
-/// brought up to date; asked after step 4, it is the first of a take's checks. A take in its
-/// taker's own name is the take that makes it so, and attends: its author is the act's own
-/// ([`Made::author`]).
+/// on its way, has not ended, one of all those that cover the seat. Asked with nothing fallen it
+/// is step 3 of §8.1, before anything is brought up to date; asked after step 4, it is the first
+/// of a take's checks. A take in its taker's own name is the take that makes it so, and attends:
+/// its author is the act's own ([`Made::author`]).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the chain or the seat's role is not known; [`Stop::Fault`] for a chain
-/// that is another principal's, or whose registration covers another seat; [`Stop::NotBuilt`]
-/// for a seat whose role's seats are no longer its keys (`acting::made_as`).
+/// [`Stop::Ask`] where the chain or the seat's holders are not known; [`Stop::Fault`] for a chain
+/// that is another principal's, whose registration covers another seat, or is not among the
+/// seat's holders (`acting::made_as`).
 fn attending(
     made: &Made,
     principal: &Principal,
@@ -439,15 +440,14 @@ fn attending(
         return Ok(Ok(made.author(principal)));
     };
     let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
-    let role = round.need::<kind::Role>(as_seat.role.clone())?;
-    let Some(attending) = acting::made_as(principal, as_seat, found.as_ref(), role.as_ref())?
-    else {
+    let holders = round.need::<kind::Holders>(as_seat.clone())?;
+    let Some(attending) = acting::made_as(principal, as_seat, found.as_ref(), holders)? else {
         return Ok(Err(refused("not_holder", None)));
     };
-    if fallen.ended(&attending.registration().id) {
+    let Some(standing) = attending.standing(|id| fallen.ended(id)) else {
         return Ok(Err(refused("not_holder", None)));
-    }
-    Ok(Ok(attending.author(&InCapacity::Alone)))
+    };
+    Ok(Ok(standing.author(&InCapacity::Alone)))
 }
 
 /// Makes the checks of whether the taker may take, in §8.1's order for a take, after its seat and

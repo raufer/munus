@@ -44,9 +44,10 @@ pub(crate) mod task;
 use crate::acts::{
     Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
 };
+use crate::parties::acting;
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
-use crate::shape::parties::Principal;
+use crate::shape::parties::{Author, Principal};
 
 /// The decider of an act (§8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,85 +121,117 @@ impl Decider for Admit {
 
     fn checks(made: &Made, now: Time, round: &mut Round<'_>) -> Result<Verdict, Stop> {
         let principal = shared(made, round)?;
-        if let Some(act) = owed::owner::Seatless::of(made) {
-            return owed::owner::checks(made, act, principal, round);
-        }
-        match &made.stated {
-            Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
-            Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
-            Stated::Take(Taking::Task(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, round| {
-                    custody::task(made, id, &on, order, now, round)
-                })
-            }
-            Stated::Take(Taking::Amendment(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, _| {
-                    Ok(custody::amendment(made, id, &on, order, now))
-                })
-            }
-            Stated::Send(stated) => send::checks(made, stated, principal, now, round),
-            Stated::Report(stated) => custody::holding(
-                made,
-                principal,
-                &stated.task,
-                now,
-                round,
-                |on, order, round| custody::report(made, stated, on, order, now, round),
-            ),
-            Stated::Answer(Answering::Task(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, round| {
-                    custody::endings::answer(made, id, on, order, now, round)
-                })
-            }
-            Stated::Answer(Answering::Set(stated)) => {
-                send::ask::answer::checks(made, stated, principal, now, round)
-            }
-            Stated::Ask(Asking::Ask(stated)) => {
-                send::ask::checks(made, stated, principal, now, round)
-            }
-            Stated::Ask(Asking::Addition(stated)) => {
-                send::ask::addition::checks(made, stated, principal, now, round)
-            }
-            Stated::Refuse(stated) => custody::holding(
-                made,
-                principal,
-                &stated.task,
-                now,
-                round,
-                |on, order, round| custody::endings::refuse(made, stated, on, order, now, round),
-            ),
-            Stated::Cancel(Canceling::Task(id)) => owed::cancel(made, id, principal, now, round),
-            Stated::Cancel(Canceling::Message(id)) => {
-                owed::root::cancel(made, id, principal, now, round)
-            }
-            Stated::Cancel(Canceling::Set(id)) => {
-                owed::set::cancel(made, id, principal, now, round)
-            }
-            Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
-            Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
-            Stated::Assign(Assigned::Seat(stated)) => {
-                take::offer::checks(made, stated, principal, now, round)
-            }
-            Stated::Attend(turn) => attend::checks(made, turn, principal, now, round),
-            Stated::Witness(Witnessed::Cost(stated)) => {
-                cost::checks(made, stated, principal, now, round)
-            }
-            Stated::Witness(Witnessed::Approval(gated)) => {
-                send::approval::checks(made, gated, principal, now, round)
-            }
-            Stated::Release(Releasing::Task(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, round| {
-                    custody::endings::release(made, id, on, order, now, round)
-                })
-            }
-            Stated::Release(Releasing::Hold(stated)) => {
-                hold::release(made, stated, principal, now, round)
-            }
-            Stated::Revoke(Revoking::Hold(stated)) => {
-                hold::revoke(made, stated, principal, now, round)
-            }
-        }
+        let verdict = decided(made, principal, now, round)?;
+        written(&verdict, round)?;
+        Ok(verdict)
     }
+}
+
+/// Decides the act `made` states by the checks of its own kind, once the checks every act shares
+/// have named its `principal`.
+fn decided<'a>(
+    made: &Made,
+    principal: &'a Principal,
+    now: Time,
+    round: &mut Round<'a>,
+) -> Result<Verdict, Stop> {
+    if let Some(act) = owed::owner::Seatless::of(made) {
+        return owed::owner::checks(made, act, principal, round);
+    }
+    match &made.stated {
+        Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
+        Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
+        Stated::Take(Taking::Task(id)) => {
+            custody::holding(made, principal, id, now, round, |on, order, round| {
+                custody::task(made, id, &on, order, now, round)
+            })
+        }
+        Stated::Take(Taking::Amendment(id)) => {
+            custody::holding(made, principal, id, now, round, |on, order, _| {
+                Ok(custody::amendment(made, id, &on, order, now))
+            })
+        }
+        Stated::Send(stated) => send::checks(made, stated, principal, now, round),
+        Stated::Report(stated) => custody::holding(
+            made,
+            principal,
+            &stated.task,
+            now,
+            round,
+            |on, order, round| custody::report(made, stated, on, order, now, round),
+        ),
+        Stated::Answer(Answering::Task(id)) => {
+            custody::holding(made, principal, id, now, round, |on, order, round| {
+                custody::endings::answer(made, id, on, order, now, round)
+            })
+        }
+        Stated::Answer(Answering::Set(stated)) => {
+            send::ask::answer::checks(made, stated, principal, now, round)
+        }
+        Stated::Ask(Asking::Ask(stated)) => send::ask::checks(made, stated, principal, now, round),
+        Stated::Ask(Asking::Addition(stated)) => {
+            send::ask::addition::checks(made, stated, principal, now, round)
+        }
+        Stated::Refuse(stated) => custody::holding(
+            made,
+            principal,
+            &stated.task,
+            now,
+            round,
+            |on, order, round| custody::endings::refuse(made, stated, on, order, now, round),
+        ),
+        Stated::Cancel(Canceling::Task(id)) => owed::cancel(made, id, principal, now, round),
+        Stated::Cancel(Canceling::Message(id)) => {
+            owed::root::cancel(made, id, principal, now, round)
+        }
+        Stated::Cancel(Canceling::Set(id)) => owed::set::cancel(made, id, principal, now, round),
+        Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
+        Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
+        Stated::Assign(Assigned::Seat(stated)) => {
+            take::offer::checks(made, stated, principal, now, round)
+        }
+        Stated::Attend(turn) => attend::checks(made, turn, principal, now, round),
+        Stated::Witness(Witnessed::Cost(stated)) => {
+            cost::checks(made, stated, principal, now, round)
+        }
+        Stated::Witness(Witnessed::Approval(gated)) => {
+            send::approval::checks(made, gated, principal, now, round)
+        }
+        Stated::Release(Releasing::Task(id)) => {
+            custody::holding(made, principal, id, now, round, |on, order, round| {
+                custody::endings::release(made, id, on, order, now, round)
+            })
+        }
+        Stated::Release(Releasing::Hold(stated)) => {
+            hold::release(made, stated, principal, now, round)
+        }
+        Stated::Revoke(Revoking::Hold(stated)) => hold::revoke(made, stated, principal, now, round),
+    }
+}
+
+/// Stops an admitted act whose entry is written as a seat whose role's seats are no longer its
+/// keys, once its checks have decided it, so that a refusal is answered as any other
+/// (`acting::written`).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the role of the seat its entry is written as is not known;
+/// [`Stop::NotBuilt`] for such a seat.
+fn written(verdict: &Verdict, round: &mut Round<'_>) -> Result<(), Stop> {
+    let seat = match &verdict.act {
+        Ok(entry) => match &entry.author {
+            Author::Principal {
+                principal: _,
+                seat,
+                capacity: _,
+                chain: _,
+            } => seat,
+            Author::Owner(_) | Author::Plane(_) => return Ok(()),
+        },
+        Err(_) => return Ok(()),
+    };
+    let role = round.need::<kind::Role>(seat.role.clone())?;
+    acting::written(role.as_ref())
 }
 
 /// Makes the steps every act shares, and returns the act's principal: the identity seam's

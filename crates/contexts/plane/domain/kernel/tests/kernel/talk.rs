@@ -232,9 +232,13 @@ pub const fn per(count: u32, seconds: u64) -> Bound {
 }
 
 /// A world in which each credential of `who` is its principal, and nothing is recorded under
-/// the id `id` by any of them as any seat of `seats`, nor as none.
+/// the id `id` by any of them as any seat of `seats`, nor as none; and no live hold covers any
+/// seat of `seats`, until the test that builds it says one does.
 pub fn world(who: &[&str], id: &str, seats: &[Seat]) -> Answers {
     let mut world = Answers::default();
+    for at in seats {
+        world.put::<kind::Holders>(at.clone(), Vec::new());
+    }
     for one in who {
         world.put::<kind::Principal>(
             Credential((*one).to_owned()),
@@ -262,6 +266,7 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
         }),
     );
     world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);
+    world.put::<kind::Holders>(ana.clone(), vec![Hold::Live(registration("ana", &ana, 2))]);
     world.put::<kind::Role>(name("agent"), Some(agent()));
     world.put::<kind::Rules>((scope(), Act::Send), lines);
     world.put::<kind::Measure>(

@@ -90,7 +90,8 @@ pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answ
             binding: None,
         }),
     );
-    world.put::<kind::Chain>((principal("cy"), bo, None), None);
+    world.put::<kind::Chain>((principal("cy"), bo.clone(), None), None);
+    world.put::<kind::Holders>(bo.clone(), vec![Hold::Live(registration("bo", &bo, 3))]);
     world.put::<kind::Role>(name("team"), role);
     world.put::<kind::Role>(name("agent"), Some(crate::talk::agent()));
     world.put::<kind::Roles>((), vec![name("agent"), name("team")]);
@@ -119,8 +120,9 @@ pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answ
 /// begun there, and the answers are read at revision 6 (§2, §3.1).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Chain`, the role of the
-///   seat it is made as, `Revoked`, `Revision` and `Made`, then `Overlapping` and `Begun`;
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Chain`, the role of the seat
+///   it is made as and its `Holders`, `Revoked`, `Revision` and `Made`, then `Overlapping` and
+///   `Begun`;
 /// - its entry is admitted at revision 7, by bo as `agent/bo` with no capacity, whose effect is
 ///   `hold-5`;
 /// - it begins `hold-5`, a live binding of `team/x` held by `agent/bo`, of one unit, at
@@ -135,7 +137,7 @@ fn a_take_made_as_an_agent_s_seat_begins_a_binding_held_by_that_seat() {
         [
             "Principal",
             "Entry",
-            "Role Chain Role Revoked Revision Made",
+            "Role Chain Role Holders Revoked Revision Made",
             "Overlapping Begun"
         ]
     );

@@ -11,8 +11,8 @@ use crate::admit::due;
 use crate::admit::entry::{refused, stating};
 use crate::admit::owed::{Rooting, rooting};
 use crate::admit::send::sight::{Seer, Thread};
-use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
+use crate::admit::task::{self, Order};
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
 use crate::saying::set as owing;
@@ -104,13 +104,13 @@ pub fn named<'a, 'r: 'a>(
                 at,
                 now,
             };
-            seer.rests(attending.registration(), Thread::Set(&stored), round)?
+            seer.rests(&attending.registrations(), Thread::Set(&stored), round)?
         }
         Sight::Unasked => fallen,
     };
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
-    if fallen.ended(&attending.registration().id) {
+    if task::standing(&attending, &fallen)?.is_none() {
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(Named {

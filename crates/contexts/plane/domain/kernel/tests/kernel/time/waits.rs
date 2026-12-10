@@ -142,6 +142,10 @@ pub fn approving(gated: act::Gated, counted: i64) -> Answers {
                 binding: None,
             }),
         );
+        world.put::<kind::Holders>(
+            at.clone(),
+            vec![Hold::Live(registration(who, &at, revision))],
+        );
     }
     world.put::<kind::Entry>((principal("owner"), None, Id("a1".to_owned())), None);
     world.put::<kind::Gated>(Id("gated-1".to_owned()), Some(gated));

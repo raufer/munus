@@ -62,16 +62,19 @@ def _word(plane, act):
 
 def _agent_seat_at(w, principal, seat):
     """§1.1, §2: at a seat that parties hold, the agent's seat its author acts as: the one the act named, or else the
-    agent's seat through which the author holds that seat."""
+    agent's seat through which the author holds that seat; none where that seat is no agent's, as one whose role was
+    amended since to one whose seats parties hold is not, for the seat acted as is always an agent's."""
+    def agents(s):
+        return isinstance(s, tuple) and s[0] in w.roles and w.roles[s[0]].get("scope") == "key"
     named = w.__dict__.get("_agent_seat")
     if named is not None:
-        return named
+        return named if agents(named) else None
     mine = w.__dict__.get("_seat")
-    if isinstance(mine, tuple) and mine[0] in w.roles and w.roles[mine[0]].get("scope") == "key":
+    if agents(mine):
         return mine
     from .holds import acts_as
     for b in w.bindings.values():
-        if (b["live"] and (b["role"], b["region"]) == seat and not isinstance(b["holder"], str) and principal
+        if (b["live"] and (b["role"], b["region"]) == seat and agents(b["holder"]) and principal
                 and acts_as(w, principal, b["holder"])):
             return b["holder"]
     return None

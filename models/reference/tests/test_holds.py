@@ -415,6 +415,92 @@ def test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_written_in_its_c
     assert [(brief(e)[0], e["author"]) for e in after.entries[len(w.entries):]] == [(word, author)]
 
 
+TASK_AT = {"desk/front itself": FRONT, "bench/one, which desk/front holds": ("bench", "one")}
+
+
+@pytest.mark.parametrize("amended", list(AMENDED))
+@pytest.mark.parametrize("at", list(TASK_AT))
+def test_an_act_on_a_task_made_as_a_seat_whose_role_no_longer_has_keys_is_written_with_no_seat(at, amended):
+    """An act on a task made as a seat whose role was amended since to one whose seats parties hold is written with no
+    seat, as every other act made as that seat is: the seat acted as is an agent's, and that seat no longer is, so no
+    agent's seat holds the seat the act is at, which is its capacity.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat; `desk`, a role whose seats are its keys, and
+    `bench`, a role whose seats parties hold, each with two places. uma takes `desk/front`, and as it `bench/one`; pia
+    sends a task to `desk/front`, or to `bench/one`. The owner amends `desk` to a role whose seats parties hold, or so
+    and back, or leaves it. Then uma, as `desk/front`, takes the task (§1.1: at a seat that parties hold, the agent's
+    seat that holds it, with that seat as its capacity; §2: the seat acted as is always an agent's; §3.3: a change to
+    a role revokes nobody). What vary are the task's seat and the amendment.
+
+    Expected behavior:
+    - the take is admitted, its entry the one it adds;
+    - amended to held, the entry's author is uma with no seat, in the capacity of the task's seat;
+    - never amended, or amended back, it is uma as `desk/front`, in the capacity of `bench/one` where the task is
+      there, and in none where it is at `desk/front`.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "bench", eligible="any", places=2)
+    w, _ = S.take(w, "uma", "desk", "front")
+    w, _ = S.take(w, "uma", "bench", "one", as_seat=FRONT)
+    w, task = S.send(w, "pia", PIA, TASK_AT[at], "for the seat")
+    for scope in AMENDED[amended]:
+        w = S.rule(w, "owner", "role", "desk", scope=scope)
+    after, _ = S.take(w, "uma", task, as_seat=FRONT, task=True)
+    held = amended == "amended to held"
+    capacity = TASK_AT[at] if held or TASK_AT[at] != FRONT else None
+    author = dict(principal="uma", seat=None if held else FRONT, capacity=capacity)
+    assert [(brief(e)[0], e["author"]) for e in after.entries[len(w.entries):]] == [("take", author)]
+
+
+REFUSED_AS_FRONT = {   # each act uma makes as `desk/front` once `desk` is held, the code it is refused, and how
+    "a take of bench/one, whose one place pia holds": ("full", lambda w: S.take(w, "uma", "bench", "one",
+                                                                                 as_seat=FRONT)),
+    "a message to pia, her registration past its term": ("not_holder", lambda w: S.send(w, "uma", FRONT, PIA,
+                                                                                         "hello")),
+    "a take of bench/one, her registration past its term": ("not_holder", lambda w: S.take(w, "uma", "bench", "one",
+                                                                                            as_seat=FRONT)),
+}
+
+
+@pytest.mark.parametrize("act", list(REFUSED_AS_FRONT))
+def test_an_act_made_as_a_seat_whose_role_no_longer_has_keys_is_refused_as_any_other(act):
+    """A change to a role revokes nobody, so an act made as a seat whose role was amended since to one whose seats
+    parties hold is decided as any other act made as that seat: refused, it writes no author, and keeps what fell due
+    on its author's own chain.
+
+    Scenario: pia, quin, rae and uma each attend their own agent's seat; `desk`, a role whose seats are its keys, with
+    two places and a term of 50; `bench`, a role whose seats parties hold, with one place. pia, as `agent/pia`, takes
+    `bench/one`, or does not; uma takes `desk/front` at 0, and at 10 the owner amends `desk` to a role whose seats
+    parties hold. Then, at 10 with pia's hold, or at 60 without it, uma, as `desk/front`, takes `bench/one` or sends
+    pia a message (§3.3: a change to a role revokes nobody; §8.1: step 4 before the checks, then the seat again and
+    the place's `full`; §1.1: a refused act makes no entry, and the ends of its author's own facts stay). What varies
+    is the act.
+
+    Expected behavior:
+    - at 10, the take is refused `full`, with nothing recorded;
+    - at 60, the take and the message are each refused `not_holder`, keeping the end of uma's registration, `expired`
+      due at 50, alone.
+    """
+    w = agents("pia", "quin", "rae", "uma")
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any", places=2, term=50)
+    w = S.rule(w, "owner", "role", "bench", eligible="any", places=1)
+    code, made = REFUSED_AS_FRONT[act]
+    full = code == "full"
+    if full:
+        w, _ = S.take(w, "pia", "bench", "one", as_seat=PIA)
+    w, registration = S.take(w, "uma", "desk", "front")
+    w = S.rule(S.tick(w, 10), "owner", "role", "desk", scope=None)
+    if not full:
+        w = S.tick(w, 50)
+    with pytest.raises(Refused) as refused:
+        made(w)
+    kept = refused.value.world if refused.value.world is not None else w
+    assert refused.value.code == code
+    ends = [] if full else [(("end", registration, "expired"), 50)]
+    assert [(brief(e)[:3], e.get("due")) for e in kept.entries[len(w.entries):]] == ends
+
+
 def test_the_checker_catches_a_take_past_the_places_in_force(monkeypatch):
     w = fleet()
     w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=2)

@@ -167,9 +167,9 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
 /// selection of `agent/bo` and `agent/cy` (§4.7; the kernel's two halves).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`, a
-///   `Measure` and a `Holders` for each address, `Revision`, `Made` and `Made`, then the `Made` of
-///   the second task, the selection's `Digest`, `OpenTurn` and the `Door` of each address's
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
+///   a `Measure` and a `Holders` for each address, `Revision`, `Made` and `Made`, then the `Made`
+///   of the second task, the selection's `Digest`, `OpenTurn` and the `Door` of each address's
 ///   registration.
 #[test]
 fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_half() {
@@ -186,7 +186,7 @@ fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_
         [
             "Principal",
             "Entry",
-            "Chain Role Rules Measure Measure Holders Holders Revision Made Made",
+            "Chain Role Holders Rules Measure Measure Holders Holders Revision Made Made",
             "Made Digest OpenTurn Door Door"
         ]
     );
@@ -199,7 +199,7 @@ fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_
 /// is read at any address (§4.7; §8.1, the act's shape before the guards).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
 ///   `Revision`, `Made` and `Made`, after which it is decided: no `Measure`, `Holders`, `Door` or
 ///   `Digest` is named.
 #[test]
@@ -214,7 +214,11 @@ fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
 
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Role Rules Revision Made Made"]
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Holders Rules Revision Made Made"
+        ]
     );
 }
 
@@ -226,7 +230,7 @@ fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
 /// refused for its size (§4.7, §6.7; `guards::READ_AHEAD`).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
 ///   `Revision`, `Made` and `Made`, after which it is decided: no `Measure`, `Holders`, `Door` or
 ///   `Digest` is named.
 #[test]
@@ -245,7 +249,11 @@ fn a_selection_past_the_grammar_s_line_names_no_address_s_own_reads() {
 
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Chain Role Rules Revision Made Made"]
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Holders Rules Revision Made Made"
+        ]
     );
 }
 
