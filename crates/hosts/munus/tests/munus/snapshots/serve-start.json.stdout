@@ -1,0 +1,1 @@
+{"ok":true,"command":"serve","args":{"data":"kept","port":0,"clock":"held","space":"kit","owner":"owner"},"result":{"serve":{"mode":"development","api":"http://127.0.0.1:0","space":"kit","owner":"owner","storage":"directory","data":"kept","clock":"held","token":"dev_0123456789abcdef0123456789abcdef"}},"next_actions":[]}
