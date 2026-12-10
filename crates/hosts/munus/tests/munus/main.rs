@@ -314,7 +314,8 @@ fn help_prints_the_same_bytes_as_describe() {
 /// A closed pipe on a success exits 1, with a note.
 ///
 /// Scenario: the built program with no variable, run on the line `describe`, which succeeds,
-/// with its standard output closed by its reader before the program writes.
+/// with its standard output a pipe whose reader is closed before the program starts, so that
+/// its first write always meets a closed pipe.
 ///
 /// Expected behavior:
 /// - it exits 1;
@@ -322,14 +323,15 @@ fn help_prints_the_same_bytes_as_describe() {
 ///   ``note: `munus` stopped on a fault of its own: a stream could not be written.``.
 #[test]
 fn a_closed_pipe_on_a_success_exits_one_with_a_note() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
     let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
         .arg("describe")
         .env_clear()
-        .stdout(Stdio::piped())
+        .stdout(writer)
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    drop(child.stdout.take());
     let status = child.wait().unwrap();
     let mut note = String::new();
     child
