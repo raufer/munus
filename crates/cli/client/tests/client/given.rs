@@ -4,9 +4,10 @@
 //! the answers written as the wire's fixtures write them.
 
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
-use munus_client::Client;
+use munus_client::{Class, Client, Failure};
 use wire::{
     Act, ActName, AgentSeat, MadeAs, Problem, Pull, Read, Receipt, Refusal, Signal, Text, Thing,
 };
@@ -95,4 +96,24 @@ pub fn written(value: &impl serde::Serialize) -> String {
 /// `line` read as the shape `T`, as the client reads an answer.
 pub fn shape<T: serde::de::DeserializeOwned>(line: &str) -> T {
     serde_json::from_str(line).unwrap()
+}
+
+/// A client of `server` that makes one attempt of each call.
+pub fn once(server: SocketAddr) -> Client {
+    client(server).attempts(NonZeroU32::MIN)
+}
+
+/// The class of the failure of each of `client`'s four calls, in the order act, signal, read,
+/// wait, and whether each handed back a retry.
+pub fn classes(client: &Client) -> Vec<(Class, bool)> {
+    let failures: [Failure; 4] = [
+        client.act(&space(), &act()).unwrap_err(),
+        client.signal(&space(), &pull()).unwrap_err(),
+        client.read(&space(), &read()).unwrap_err(),
+        client.wait(&space(), &read(), 0).unwrap_err(),
+    ];
+    failures
+        .into_iter()
+        .map(|failure| (failure.class().clone(), failure.retry().is_some()))
+        .collect()
 }

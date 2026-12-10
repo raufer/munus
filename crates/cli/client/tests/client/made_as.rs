@@ -2,9 +2,9 @@
 //! What a call is made as: the session's own seat where its caller states nothing, what the
 //! caller states where it does, and nothing, never the owner, where neither is given.
 
-use wire::{Act, ActName, AgentSeat, Cursor, MadeAs, Signal, Text};
+use wire::{Act, ActName, AgentSeat, Cursor, MadeAs, Receipt, Signal, Text};
 
-use crate::given::{SIGNALLED, bo, client, receipt, space, written};
+use crate::given::{SIGNALLED, bo, client, space, written};
 use crate::scripted::{Scripted, Step};
 
 /// The act `a2`, an attend made as `made_as`.
@@ -12,17 +12,22 @@ fn attend(made_as: MadeAs) -> Act {
     Act::new(Text::new("a2").unwrap(), ActName::Attend, made_as)
 }
 
+/// An answer of 200 with the receipt of the act `a2` made as `made_as`.
+fn recorded(made_as: MadeAs) -> Step {
+    Step::Answer(200, written(&Receipt::new(&attend(made_as)).unwrap()))
+}
+
 /// An act whose caller states nothing is made as the session's own seat.
 ///
-/// Scenario: a client seated at `agent/bo`, and a scripted server that answers 200; the act `a2`
-/// is made as what the client fills in where nothing is stated, and sent.
+/// Scenario: a client seated at `agent/bo`, and a scripted server that answers with the act's
+/// receipt; the act `a2` is made as what the client fills in where nothing is stated, and sent.
 ///
 /// Expected behavior:
 /// - what the client fills in is the seat `agent/bo`;
 /// - the server heard the act made as `{"seat":"agent/bo"}`.
 #[test]
 fn an_act_whose_caller_states_nothing_is_made_as_the_session_s_own_seat() {
-    let server = Scripted::start(vec![Step::Answer(200, written(&receipt()))]);
+    let server = Scripted::start(vec![recorded(MadeAs::Seat(bo().seat))]);
     let client = client(server.address()).seated(bo());
 
     let made_as = client.made_as(None);
@@ -37,17 +42,18 @@ fn an_act_whose_caller_states_nothing_is_made_as_the_session_s_own_seat() {
 
 /// An act whose caller states what it is made as is made so, whatever the session's seat.
 ///
-/// Scenario: a client seated at `agent/bo`, and a scripted server that answers 200; the act `a2`
-/// is made as the owner, stated, then as the seat `agent/cy`, stated, and each is sent.
+/// Scenario: a client seated at `agent/bo`, and a scripted server that answers each act with its
+/// receipt; the act `a2` is made as the owner, stated, then as the seat `agent/cy`, stated, and
+/// each is sent.
 ///
 /// Expected behavior:
 /// - the server heard the first act made as `"owner"`;
 /// - it heard the second made as `{"seat":"agent/cy"}`.
 #[test]
 fn an_act_whose_caller_states_what_it_is_made_as_is_made_so_whatever_the_session_s_seat() {
-    let server = Scripted::start(vec![Step::Answer(200, written(&receipt()))]);
-    let client = client(server.address()).seated(bo());
     let cy = MadeAs::Seat(Text::new("agent/cy").unwrap());
+    let server = Scripted::start(vec![recorded(MadeAs::Owner), recorded(cy.clone())]);
+    let client = client(server.address()).seated(bo());
 
     let _owner = client.act(
         &space(),

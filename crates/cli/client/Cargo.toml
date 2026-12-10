@@ -19,11 +19,12 @@ workspace = true
 # client over a tokio stream (`hyper-util`'s `tokio` gives the stream to
 # hyper), on a runtime of one thread that the call starts and ends: tokio's
 # `rt`, with `net` for the connection and `time` for the call's time and the
-# pause between attempts. serde reads an answer into the call's shape.
+# pause between attempts. serde reads an answer into the call's shape, and
+# writes and reads an act's literal retry.
 [dependencies]
 hyper = { version = "1.12.0", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
-serde = { version = "1.0.229", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "time"] }
 wire.workspace = true

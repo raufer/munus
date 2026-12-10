@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A call tried again: an act under its id, the same bytes each attempt, until an answer, a
 //! refusal or the deadline; an act left unsure, which hands back its id and its literal retry; and
-//! a wait, held until what it names ends, and dropped.
+//! a wait, held until what it names ends, dropped, and no longer than the longest.
 
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use munus_client::{Class, Transport};
+use munus_client::{Class, Client, Transport, Withheld};
 use wire::Waited;
 
-use crate::given::{PAIR, WAITED, act, client, read, receipt, shape, space, transient, written};
-use crate::scripted::{Scripted, Step};
+use crate::given::{
+    PAIR, WAITED, act, client, once, read, receipt, shape, space, transient, written,
+};
+use crate::scripted::{Heard, Scripted, Step};
+
+/// The seconds that `heard`, a wait, asked to be held for, from its line.
+fn seconds(heard: &Heard) -> u16 {
+    heard
+        .line
+        .strip_prefix("POST /v1/spaces/dev/waits?seconds=")
+        .and_then(|rest| rest.strip_suffix(" HTTP/1.1"))
+        .unwrap()
+        .parse()
+        .unwrap()
+}
 
 /// An act that gets no answer hands back its id and its literal retry, which sends it again byte for byte.
 ///
@@ -26,7 +39,7 @@ use crate::scripted::{Scripted, Step};
 #[test]
 fn an_act_that_gets_no_answer_hands_back_its_id_and_its_literal_retry() {
     let server = Scripted::start(vec![Step::Drop, Step::Answer(200, written(&receipt()))]);
-    let client = client(server.address()).attempts(NonZeroU32::MIN);
+    let client = once(server.address());
 
     let failure = client.act(&space(), &act()).unwrap_err();
     let retry = failure.retry().unwrap();
@@ -173,32 +186,65 @@ fn a_wait_is_held_past_an_ordinary_call_s_time_and_answered_once_what_it_names_h
     assert_eq!(waited, Ok(shape::<Waited>(WAITED)));
 }
 
-/// A wait the transport drops fails dropped with no retry, and is made again as it was.
+/// A wait the transport drops fails dropped with no retry, and its next attempt asks only for the seconds that are left.
 ///
 /// Scenario: a scripted server that closes the first two connections without answering, then
-/// answers with a task that has ended; a client that makes one attempt waits on the task `t1`,
-/// then a client tried again as by default waits on it.
+/// answers with a task that has ended; a client that makes one attempt waits 60 seconds on the
+/// task `t1`, then a client tried again as by default waits as long on it.
 ///
 /// Expected behavior:
 /// - the first wait fails dropped, and hands back no retry: a wait writes nothing;
 /// - the second is answered with the task that has ended, on its second attempt;
-/// - the server heard the same request three times.
+/// - the server heard the same read three times, the first of each wait for 60 seconds, and the
+///   second attempt for the whole seconds left, under 60 and over 50.
 #[test]
-fn a_wait_the_transport_drops_fails_dropped_and_is_made_again_as_it_was() {
+fn a_wait_the_transport_drops_fails_dropped_and_asks_again_only_for_the_seconds_left() {
     let server = Scripted::start(vec![
         Step::Drop,
         Step::Drop,
         Step::Answer(200, WAITED.to_owned()),
     ]);
-    let once = client(server.address()).attempts(NonZeroU32::MIN);
+    let once = once(server.address());
 
-    let dropped = once.wait(&space(), &read(), 1).unwrap_err();
-    let waited = client(server.address()).wait(&space(), &read(), 1);
+    let dropped = once.wait(&space(), &read(), 60).unwrap_err();
+    let waited = client(server.address()).wait(&space(), &read(), 60);
 
     let heard = [server.heard(), server.heard(), server.heard()];
     assert_eq!(dropped.class(), &Class::Transport(Transport::Dropped));
     assert_eq!(dropped.retry(), None);
     assert_eq!(waited, Ok(shape::<Waited>(WAITED)));
     assert_eq!(heard[1], heard[0]);
-    assert_eq!(heard[2], heard[0]);
+    assert_eq!(heard[2].body, heard[0].body);
+    assert_eq!(seconds(&heard[0]), 60);
+    assert!((51..60).contains(&seconds(&heard[2])), "{}", heard[2].line);
+}
+
+/// A wait past the longest is withheld, and the longest is sent.
+///
+/// Scenario: a scripted server that answers every wait with a task that has ended; the client
+/// waits on the task `t1` for 301 seconds, then for the most a number of 16 bits says, then for
+/// 300, the longest.
+///
+/// Expected behavior:
+/// - the first two are withheld as too long, and hand back no retry;
+/// - the third is answered;
+/// - the server heard the third alone, for 300 seconds.
+#[test]
+fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
+    let server = Scripted::start(vec![Step::Answer(200, WAITED.to_owned())]);
+    let client = client(server.address());
+
+    let past = [301, u16::MAX].map(|seconds| {
+        let failure = client.wait(&space(), &read(), seconds).unwrap_err();
+        (failure.class().clone(), failure.retry().cloned())
+    });
+    let longest = client.wait(&space(), &read(), Client::LONGEST_WAIT);
+
+    let too_long = (Class::Withheld(Withheld::TooLong), None);
+    assert_eq!(past, [too_long.clone(), too_long]);
+    assert_eq!(longest, Ok(shape::<Waited>(WAITED)));
+    assert_eq!(
+        server.rest().iter().map(seconds).collect::<Vec<u16>>(),
+        [300]
+    );
 }
