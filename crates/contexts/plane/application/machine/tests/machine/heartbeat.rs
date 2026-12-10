@@ -47,7 +47,7 @@ fn leased() -> Stated {
 
 /// A space where the owner declared `agent` as [`leased`] and each of `who` registered, in that
 /// order, at 0; and each one's registration.
-fn registered(name: &str, who: &[&str]) -> (World, Vec<Id>) {
+pub fn registered(name: &str, who: &[&str]) -> (World, Vec<Id>) {
     let mut world = World::new(name, lines());
     landed(world.act("owner", None, leased()));
     let registrations = (who.iter())
@@ -63,7 +63,7 @@ fn registered(name: &str, who: &[&str]) -> (World, Vec<Id>) {
 }
 
 /// `who`'s heartbeat naming `hold`, through the machine, at the time the clock is set to.
-fn beat(world: &World, who: &str, hold: &Id) -> Result<Heard, Failed> {
+pub fn beat(world: &World, who: &str, hold: &Id) -> Result<Heard, Failed> {
     let heartbeat = Heartbeat {
         credential: Credential(who.to_owned()),
         hold: hold.clone(),
@@ -73,7 +73,7 @@ fn beat(world: &World, who: &str, hold: &Id) -> Result<Heard, Failed> {
 
 /// What a heartbeat heard kept: the hold it names, when it came and when the hold next falls due;
 /// none where the plane kept nothing. A failure names what it came to.
-fn kept(came: Result<Heard, Failed>) -> Option<(Id, u64, Option<u64>)> {
+pub fn kept(came: Result<Heard, Failed>) -> Option<(Id, u64, Option<u64>)> {
     let heard = came.unwrap_or_else(|failed| panic!("the heartbeat failed: {failed:?}"));
     assert!(heard.due.is_empty() && heard.facts.is_empty() && heard.heads.is_empty());
     match heard.kept {
@@ -330,8 +330,8 @@ fn a_heartbeat_by_another_principal_renews_nothing() {
     assert_eq!(due(&world), [(ana.0.clone(), 150)]);
 }
 
-/// A heartbeat decided before a step that moved its registration keeps when it came, and moves no
-/// due time: the registration falls due as the step put it.
+/// A heartbeat decided before a step that moved its registration is decided again, at the store's
+/// time: it never rests on the registration as it stood before the step.
 ///
 /// Holds `addresses-stay-with-their-holder`.
 ///
@@ -341,12 +341,12 @@ fn a_heartbeat_by_another_principal_renews_nothing() {
 /// under his registration (§3.2; §8.1, step 4).
 ///
 /// Expected behavior:
-/// - the heartbeat is kept as decided: at 60, due at 150;
 /// - the take lands at 70;
-/// - the last heartbeat kept is the one at 60, and the due list holds `bo`'s registration at 160,
-///   where the work put it, and `ana`'s at 90.
+/// - the heartbeat, decided again, is kept at 70, due at 160;
+/// - the last heartbeat kept is the one at 70, and the due list holds `bo`'s registration at 160
+///   and `ana`'s at 90.
 #[test]
-fn a_heartbeat_decided_before_a_step_that_moved_its_registration_moves_no_due_time() {
+fn a_heartbeat_decided_before_a_step_that_moved_its_registration_is_decided_again() {
     let (mut world, registrations) = registered("overtaken", &["bo", "ana"]);
     let (bo, ana) = (&registrations[0], &registrations[1]);
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "status?")));
@@ -361,8 +361,8 @@ fn a_heartbeat_decided_before_a_step_that_moved_its_registration_moves_no_due_ti
     world.at(60);
     let heard = kept(beat(&world, "bo", bo));
 
-    assert_eq!(heard, Some((bo.clone(), 60, Some(150))));
-    assert_eq!(last_beat(&world, bo), Some(60));
+    assert_eq!(heard, Some((bo.clone(), 70, Some(160))));
+    assert_eq!(last_beat(&world, bo), Some(70));
     let mut listed = due(&world);
     listed.sort();
     let mut expected = vec![(bo.0.clone(), 160), (ana.0.clone(), 90)];
@@ -417,12 +417,12 @@ fn two_heartbeats_at_once_never_move_a_registration_s_time_back() {
 ///
 /// Scenario: `agent` lapses after 90 seconds of silence and `bo` registers at 0; at 60 `bo`
 /// heartbeats, and between its conversation and its read of the heartbeat kept, the clock moves
-/// to 70 and another replica of `bo`'s runtime heartbeats through another machine on the same
+/// one second on, to 61, and another replica of `bo`'s runtime heartbeats through another machine on the same
 /// store (§1.3, §3.3).
 ///
 /// Expected behavior:
-/// - the heartbeat decided at 60 is decided again and kept at 70, the registration due at 160;
-/// - the last heartbeat kept is the one at 70, and the due list holds the registration at 160,
+/// - the heartbeat decided at 60 is decided again and kept at 61, the registration due at 151;
+/// - the last heartbeat kept is the one at 61, and the due list holds the registration at 151,
 ///   its one item.
 #[test]
 fn a_heartbeat_found_behind_one_kept_since_is_decided_again() {
@@ -430,7 +430,7 @@ fn a_heartbeat_found_behind_one_kept_since_is_decided_again() {
     let bo = registrations[0].clone();
     let (another, hand, theirs) = (world.another(), world.hand(), bo.clone());
     world.machine.store().arm(Point::Signal, move || {
-        hand(70);
+        hand(61);
         let heartbeat = Heartbeat {
             credential: Credential("bo".to_owned()),
             hold: theirs,
@@ -442,9 +442,75 @@ fn a_heartbeat_found_behind_one_kept_since_is_decided_again() {
     world.at(60);
     let heard = kept(beat(&world, "bo", &bo));
 
-    assert_eq!(heard, Some((bo.clone(), 70, Some(160))));
-    assert_eq!(last_beat(&world, &bo), Some(70));
-    assert_eq!(due(&world), [(bo.0.clone(), 160)]);
+    assert_eq!(heard, Some((bo.clone(), 61, Some(151))));
+    assert_eq!(last_beat(&world, &bo), Some(61));
+    assert_eq!(due(&world), [(bo.0.clone(), 151)]);
+}
+
+/// A heartbeat whose registration a courier's pass lapsed between its decision and its keep is
+/// decided again, and keeps nothing: it is never answered as kept beside a registration that has
+/// ended, as the reference model gives it with the pass first.
+///
+/// Holds `ended-holds-are-powerless`.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence and `bo` registers at 0; at 89 `bo`
+/// heartbeats, and between its conversation and its keep the clock moves to 95 and the courier
+/// passes through another machine on the same store, landing the registration's end, lapsed, due
+/// at 90 (§1.3, §3.2; §8.2, step 1).
+///
+/// Expected behavior:
+/// - the pass lands;
+/// - the heartbeat, decided again, keeps nothing;
+/// - the registration has ended at 90, no heartbeat is kept about it, and nothing is due.
+#[test]
+fn a_heartbeat_overtaken_by_its_registration_s_lapse_keeps_nothing() {
+    let (world, registrations) = registered("lapsed first", &["bo"]);
+    let bo = registrations[0].clone();
+    let (another, hand) = (world.another(), world.hand());
+    world.machine.store().arm(Point::Keep, move || {
+        hand(95);
+        let came = answered(another.react());
+        assert!(matches!(came, Ok(Pass::Landed { .. })), "{came:?}");
+    });
+
+    world.at(89);
+    let heard = kept(beat(&world, "bo", &bo));
+
+    assert_eq!(heard, None);
+    assert!(matches!(hold(&world, &bo), Hold::Ended(ended) if ended.ended == Time(90)));
+    assert_eq!((last_beat(&world, &bo), due(&world)), (None, Vec::new()));
+}
+
+/// A heartbeat whose registration a courier's pass lapsed between its decision and its read of
+/// the heartbeat standing is decided again, and keeps nothing.
+///
+/// Holds `ended-holds-are-powerless`.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence and `bo` registers at 0; at 95, with no
+/// pass yet, `bo` heartbeats, and between its conversation and its read of the heartbeat standing
+/// the courier passes through another machine on the same store, landing the registration's end,
+/// lapsed, due at 90 (§1.3, §3.2; §8.2, step 1).
+///
+/// Expected behavior:
+/// - the pass lands;
+/// - the heartbeat, decided again, keeps nothing;
+/// - the registration has ended at 90, and no heartbeat is kept about it.
+#[test]
+fn a_heartbeat_whose_registration_lapses_before_it_reads_the_one_kept_keeps_nothing() {
+    let (world, registrations) = registered("lapsed between", &["bo"]);
+    let bo = registrations[0].clone();
+    let another = world.another();
+    world.machine.store().arm(Point::Signal, move || {
+        let came = answered(another.react());
+        assert!(matches!(came, Ok(Pass::Landed { .. })), "{came:?}");
+    });
+
+    world.at(95);
+    let heard = kept(beat(&world, "bo", &bo));
+
+    assert_eq!(heard, None);
+    assert!(matches!(hold(&world, &bo), Hold::Ended(ended) if ended.ended == Time(90)));
+    assert_eq!(last_beat(&world, &bo), None);
 }
 
 /// What keeps, through another handle on the same store, the heartbeat of `bo` naming `hold` as
@@ -542,4 +608,48 @@ fn an_act_raced_by_its_author_s_heartbeat_is_decided_again_and_lands() {
 
     assert!(verdict.due.is_empty(), "{:?}", verdict.due);
     assert_eq!(last_beat(&world, bo), Some(89));
+}
+
+/// A courier's pass rests on a heartbeat it read as kept: one kept over it between the pass's reads
+/// and its commit sends it back to decide again.
+///
+/// Holds `addresses-stay-with-their-holder`.
+///
+/// Scenario: `agent` lapses after 90 seconds of silence; `bo` registers at 0 and heartbeats at 60;
+/// at 155 the courier passes, its reads finding the registration due at 150 and the heartbeat at
+/// 60; between its reads and its commit, a heartbeat of `bo`'s decided at 149 is kept over the one
+/// at 60 on the same store (§1.3, §3.2; §8.2, step 1).
+///
+/// Expected behavior:
+/// - the pass, decided again, is quiet;
+/// - the registration is live, and the due list holds it at 239, its one item.
+#[test]
+fn a_pass_that_read_a_heartbeat_kept_rests_on_it() {
+    let (world, registrations) = registered("rests on one kept", &["bo"]);
+    let bo = registrations[0].clone();
+    world.at(60);
+    kept(beat(&world, "bo", &bo));
+    let (another, theirs, decided) = (world.another(), bo.clone(), head(&world));
+    world.machine.store().arm(Point::Commit, move || {
+        let kept = store::Kept {
+            at: Time(149),
+            value: spell::beat(Time(149)),
+            due: Some(Time(149 + SILENCE)),
+        };
+        let came = answered(another.store().keep_over(
+            &space(),
+            (Signal::Heartbeat, &theirs),
+            kept,
+            decided,
+            Some(&spell::beat(Time(60))),
+        ));
+        assert_eq!(came, Ok(Keep::Kept));
+    });
+
+    world.at(155);
+    let pass = world.react();
+
+    assert_eq!(pass, Ok(Pass::Quiet));
+    assert!(matches!(hold(&world, &bo), Hold::Live(_)));
+    assert_eq!(due(&world), [(bo.0.clone(), 239)]);
 }

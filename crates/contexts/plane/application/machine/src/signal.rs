@@ -17,10 +17,11 @@
 //! not built. What it keeps of a heartbeat is when it came, spelled (`spell::beat`), and when the
 //! hold it names next falls due with it, the kernel's whole next due time, under the hold's id at
 //! the place in the order its decider read the hold at, over the heartbeat it found kept, as a
-//! cursor is. The store moves the hold's due time only where no step moved the hold since, so a
-//! heartbeat made again after its answer was lost is the one renewal, and one decided before a
-//! step that moved its hold moves nothing; and two heartbeats at once never move the hold's time
-//! back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
+//! cursor is. The store keeps it only where no step moved the hold since that place, so a heartbeat
+//! made again after its answer was lost is the one renewal, and one decided before a step that
+//! moved its hold, work under it or its end, is decided again: it renews from the store's time, or
+//! keeps nothing of a hold that has ended, and is never answered as kept beside it. Two heartbeats
+//! at once never move the hold's time back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
 //! from the store's time, which never runs back. A refusal is answered and not counted: the kernel
 //! names no author of a signal.
 
@@ -132,8 +133,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Keeps a heartbeat about the hold `hold`: when it came, and when the hold next falls due with
     /// it, at the place in the order the conversation read the hold at, over the heartbeat it found
-    /// kept (§1.3, §3.2). One behind the heartbeat kept, or kept over one another heartbeat moved,
-    /// is decided again.
+    /// kept (§1.3, §3.2). One behind the heartbeat kept, kept over one another heartbeat moved, or
+    /// kept over a hold a step moved since, is decided again.
     async fn keep_beat(
         &self,
         asking: &mut Asking<'_>,
