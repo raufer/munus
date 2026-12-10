@@ -136,8 +136,8 @@ fn came(test: &str, word: &str) -> Vec<(Under, Came)> {
 ///   content is refused `id_conflict`; and after the new message, two wait.
 #[test]
 fn the_retry_journeys_hold_in_process_through_one_machine_and_through_a_second() {
-    let lost = came("holds", "retry-after-a-lost-answer");
-    let restarted = came("holds", "retry-after-a-restart");
+    let lost = came("retry", "retry-after-a-lost-answer");
+    let restarted = came("retry", "retry-after-a-restart");
 
     assert_eq!(
         lost,
@@ -170,7 +170,7 @@ fn the_retry_journeys_hold_in_process_through_one_machine_and_through_a_second()
 #[test]
 fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
     assert_eq!(
-        came("holds", "an-echo-loop-cut-off"),
+        came("echo", "an-echo-loop-cut-off"),
         [(Under::Nothing, Came::Held)]
     );
 }

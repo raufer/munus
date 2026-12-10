@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The journey `an-echo-loop-cut-off`: two agents, each told always to reply, answer each other
-//! with a new message a minute apart, at the default lines. The limit for a pair, twenty
+//! The journey `an-echo-loop-cut-off`: two agents answer each other without end, a new message
+//! a minute apart, at the default lines. The limit for a pair, twenty
 //! exchanges a day between two parties, cuts the loop off: the first twenty messages land, and
 //! each side's next is refused, naming that line. The plane tells each side by its own refusal.
 
