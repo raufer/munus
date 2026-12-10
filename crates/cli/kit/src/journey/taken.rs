@@ -24,11 +24,12 @@ const WITHIN: u64 = 900;
 
 /// Runs the journey through `driver`.
 fn run(driver: &mut dyn Driver, _: Under) -> Came {
-    held(steps(driver))
+    held(kept_unshown(driver))
 }
 
-/// The journey's steps: each `?` ends the run where a step did not come as expected.
-fn steps(driver: &mut dyn Driver) -> Result<(), Came> {
+/// The task sent, taken, never pulled and expired: each `?` ends the run where a step did not
+/// come as expected.
+fn kept_unshown(driver: &mut dyn Driver) -> Result<(), Came> {
     let (ana, bo, task) = sent(driver, "please review", WITHIN)?;
     waiting("read the recipient before the take", driver, &bo, 1)?;
     done("take", driver.take(&bo, &task))?;

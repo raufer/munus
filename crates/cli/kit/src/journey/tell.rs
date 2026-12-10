@@ -34,11 +34,12 @@ const ENDED: &str = "turn_ended";
 
 /// Runs the journey through `driver`.
 fn run(driver: &mut dyn Driver, _: Under) -> Came {
-    held(steps(driver))
+    held(told(driver))
 }
 
-/// The journey's steps: each `?` ends the run where a step did not come as expected.
-fn steps(driver: &mut dyn Driver) -> Result<(), Came> {
+/// The tell made, shown in the second turn and attended: each `?` ends the run where a step did
+/// not come as expected.
+fn told(driver: &mut dyn Driver) -> Result<(), Came> {
     let (ana, bo, task) = sent(driver, "the build is green", 3_600)?;
     let fetch = core::slice::from_ref(&task);
     done("take", driver.take(&bo, &task))?;

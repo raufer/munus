@@ -49,11 +49,12 @@ const SAYS: &str = "on main";
 
 /// Runs the journey through `driver`, under `under`.
 fn run(driver: &mut dyn Driver, under: Under) -> Came {
-    held(steps(driver, under))
+    held(asked(driver, under))
 }
 
-/// The journey's steps: each `?` ends the run where a step did not come as expected.
-fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
+/// The question asked, shown and answered: each `?` ends the run where a step did not come as
+/// expected.
+fn asked(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     let (ana, bo, task) = sent(driver, "which branch?", WITHIN)?;
     done("take", driver.take(&bo, &task))?;
     pulled(driver, &bo, &task, under)?;
