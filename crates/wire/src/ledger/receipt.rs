@@ -17,9 +17,9 @@ use crate::{Act, ActOutcome, Digest, Error, Fact, Open, Text, WakeDecision, expe
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Act, ActName, ActOutcome, Fact, FactKind, Open, Receipt, Text};
+/// use munus_wire::{Act, ActName, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Text};
 ///
-/// let act = Act::new(Text::new("a1")?, ActName::Send, Text::new("agent/bo")?);
+/// let act = Act::new(Text::new("a1")?, ActName::Send, MadeAs::Seat(Text::new("agent/bo")?));
 /// let mut receipt = Receipt::new(&act)?;
 /// receipt.outcome = Some(Open::Known(ActOutcome::Admitted));
 /// receipt.opened.push(Fact::new(FactKind::Task, Text::new("t1")?));
@@ -77,9 +77,9 @@ impl Receipt {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Act, ActName, Receipt, Text};
+    /// use munus_wire::{Act, ActName, MadeAs, Receipt, Text};
     ///
-    /// let act = Act::new(Text::new("a1")?, ActName::Release, Text::new("agent/bo")?);
+    /// let act = Act::new(Text::new("a1")?, ActName::Release, MadeAs::Seat(Text::new("agent/bo")?));
     /// assert_eq!(Receipt::new(&act)?.digest, act.digest()?);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```

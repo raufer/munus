@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Writes each published shape's committed schema, `schemas/<name>.v1.json`, from its type, and the registry, `registry.v1.json`: the wire's generator, which `cargo xtask gen` runs.
+//! Writes each published shape's committed schema, `schemas/<name>.v<major>.json`, from its type, and the registry, `registry.v1.json`: the wire's generator, which `cargo xtask gen` runs.
 //!
 //! With no argument it writes a file only when a client written against the
 //! committed one can read it, and refuses otherwise: it then writes nothing
@@ -155,9 +155,9 @@ fn files() -> Result<Vec<File>, Box<dyn std::error::Error>> {
     let canonical = crate_folder.canonicalize()?;
     let shown_folder = canonical.strip_prefix(&here).unwrap_or(&canonical);
     let mut wanted: Vec<(PathBuf, Value, Judge)> = Vec::new();
-    for name in derived::NAMES {
+    for (name, major) in derived::NAMES {
         let schema = derived::schema(name).ok_or("a shape named in `NAMES` has no schema")?;
-        let path = Path::new("schemas").join(format!("{name}.v1.json"));
+        let path = Path::new("schemas").join(derived::file(name, major));
         wanted.push((path, schema, compat::breaks));
     }
     wanted.push((

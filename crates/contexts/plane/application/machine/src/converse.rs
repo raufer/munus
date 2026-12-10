@@ -149,15 +149,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &'a Principal,
         now: Time,
     ) -> Result<Conversed<'a, D::Output>, Halt> {
-        let anchored = self.anchor.read().await?;
-        let mut asking = Asking {
-            acting,
-            now,
-            anchored,
-            pinned: None,
-            handed: BTreeMap::new(),
-            charter: None,
-        };
+        let mut asking = self.asking(acting, now).await?;
         Ok(match self.rounds::<D>(happened, &mut asking).await? {
             Rounds::Gave(output, known) => Conversed::Gave {
                 output,
@@ -165,6 +157,27 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known,
             },
             Rounds::Stopped(what) => Conversed::Stopped(what),
+        })
+    }
+
+    /// What a conversation as `acting` at `now` reads at, before its first read: the anchor as it
+    /// stands, and nothing pinned or handed.
+    ///
+    /// # Errors
+    ///
+    /// The anchor's error, where it cannot be read.
+    pub(crate) async fn asking<'a>(
+        &self,
+        acting: &'a Principal,
+        now: Time,
+    ) -> Result<Asking<'a>, Halt> {
+        Ok(Asking {
+            acting,
+            now,
+            anchored: self.anchor.read().await?,
+            pinned: None,
+            handed: BTreeMap::new(),
+            charter: None,
         })
     }
 

@@ -266,6 +266,13 @@ mod tests {
         }
     }
 
+    /// The next actions that describe the reasons of the code `refused`, in the registry's order.
+    fn reasons_of_refused() -> Vec<String> {
+        ["id_conflict", "pair", "turn_ended"]
+            .map(|reason| format!("munus describe reason {reason}"))
+            .to_vec()
+    }
+
     /// A name is answered as a leaf, then a reason, then a code, then a word.
     ///
     /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for
@@ -276,7 +283,8 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, with no next action;
+    /// - `refused` is described as a code, and its next actions describe its three reasons,
+    ///   `id_conflict`, `pair` and `turn_ended`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]
@@ -292,7 +300,7 @@ mod tests {
         );
         assert_eq!(
             answered(&tree, &["refused"]),
-            ("code".to_owned(), Vec::new())
+            ("code".to_owned(), reasons_of_refused())
         );
         assert_eq!(answered(&tree, &["grant"]), ("word".to_owned(), Vec::new()));
         assert_eq!(answered(&tree, &[]).0, "tree");
@@ -311,8 +319,8 @@ mod tests {
     ///   `munus describe leaf grant`;
     /// - `refused` is described as a leaf, and its last next action is
     ///   `munus describe code refused`;
-    /// - `code refused` is described as a code, and its one next action is
-    ///   `munus describe leaf refused`.
+    /// - `code refused` is described as a code, and its next actions describe its three reasons,
+    ///   then `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {
         let tree = tree(&["grant", "refused"]);
@@ -331,12 +339,11 @@ mod tests {
             (key.as_str(), next.last().map(String::as_str)),
             ("leaf", Some("munus describe code refused"))
         );
+        let mut next = reasons_of_refused();
+        next.push("munus describe leaf refused".to_owned());
         assert_eq!(
             answered(&tree, &["code", "refused"]),
-            (
-                "code".to_owned(),
-                vec!["munus describe leaf refused".to_owned()]
-            )
+            ("code".to_owned(), next)
         );
     }
 

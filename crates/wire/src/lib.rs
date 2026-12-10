@@ -17,10 +17,11 @@
 //! crate, such as [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA`], and examples
 //! of it, valid and invalid, in `fixtures/<shape>/`.
 //!
-//! The kernel's words travel as an [`Act`], which a client sends, an
-//! [`Entry`] of the ledger and a [`Receipt`], each with its schema; a typed
-//! field of a declared kind is declared as a [`Field`], of a [`FieldType`]
-//! from a closed list. A number of 64 bits travels as a [`Natural`]. The
+//! The kernel's words travel as an [`Act`], which a client sends, made as
+//! what a closed [`MadeAs`] says, an [`Entry`] of the ledger and a
+//! [`Receipt`], each with its schema; an HTTP answer carries a refusal as a
+//! [`Problem`], RFC 9457's form; a typed field of a declared kind is declared
+//! as a [`Field`], of a [`FieldType`] from a closed list. A number of 64 bits travels as a [`Natural`]. The
 //! kernel compares two digests: an act's, to which its id is bound, and its
 //! [`Content`]'s, which the guard on repeats compares; each is a [`Digest`]
 //! of a hashed form, RFC 8785, typed by what it is the digest of.
@@ -70,8 +71,8 @@ pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
     Act, ActName, ActOutcome, Author, Capacity, Content, Cursor, Detail, Digest, Ending, Entry,
-    Fact, FactKind, Field, FieldType, HeadSeen, Item, Position, Pull, Read, Receipt, SeatSeen,
-    Seen, Served, Signal, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
+    Fact, FactKind, Field, FieldType, HeadSeen, Item, MadeAs, Position, Problem, Pull, Read,
+    Receipt, SeatSeen, Seen, Served, Signal, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
@@ -104,7 +105,10 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// ```
 pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
 
-/// The committed JSON Schema of an act, version 1, as its file holds it.
+/// The committed JSON Schema of an act, version 2, as its file holds it.
+///
+/// Version 2 replaced the seat an act was made as with `as`, the closed
+/// choice of [`MadeAs`], which an older reader cannot read.
 ///
 /// # Examples
 ///
@@ -113,7 +117,7 @@ pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.jso
 /// assert_eq!(schema["title"], "Act");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
-pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v1.json");
+pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 
 /// The committed JSON Schema of an entry of the ledger, version 1, as its file holds it.
 ///
@@ -147,6 +151,17 @@ pub const RECEIPT_SCHEMA: &str = include_str!("../schemas/receipt.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const FIELD_SCHEMA: &str = include_str!("../schemas/field.v1.json");
+
+/// The committed JSON Schema of a problem, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::PROBLEM_SCHEMA)?;
+/// assert_eq!(schema["title"], "Problem");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const PROBLEM_SCHEMA: &str = include_str!("../schemas/problem.v1.json");
 
 /// The committed JSON Schema of a signal, version 1, as its file holds it.
 ///

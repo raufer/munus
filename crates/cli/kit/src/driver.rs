@@ -71,14 +71,25 @@ pub struct Sent {
 /// How a task ended: one of four ways.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ending {
-    /// Its recipient saw to it: by an answer, by attention, or by a report.
-    Completed,
+    /// Its recipient saw to it, in the way this names.
+    Completed(Completion),
     /// Its recipient declined it.
     Refused,
     /// Its sender, or a party with the power, withdrew it.
     Canceled,
     /// Its time ran out.
     Expired,
+}
+
+/// How a recipient saw to a task it completed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Completion {
+    /// By an answer.
+    Answer,
+    /// By attention: a turn that showed it to its agent ran to its end, and nothing was said back.
+    Attention,
+    /// By a report that it is complete.
+    Report,
 }
 
 /// A fault a driver injects into the next write the implementation makes durable.
@@ -112,6 +123,25 @@ pub trait Driver {
     /// Sends what `said` says, from `from`'s address.
     fn send(&mut self, from: &Agent, said: &Said) -> Answer<Sent>;
 
+    /// Takes `task` into the custody of `agent`'s runtime, as a runtime takes a task handed to it:
+    /// custody moves, and no duty.
+    fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
+
+    /// Pulls `tasks`, which `agent`'s runtime holds, into its turn named `turn`, opening the turn
+    /// where it is not open, and returns every task the turn has fetched, as the implementation
+    /// keeps them.
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>>;
+
+    /// Reports that `agent`'s runtime has shown `task` to its agent: a cursor shown through it.
+    fn cursor(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
+
+    /// Ends `agent`'s turn named `turn` by attention.
+    fn attend(&mut self, agent: &Agent, turn: &str) -> Answer<()>;
+
+    /// Answers `task` as `agent`, saying `text`, under the id `id` its client made, which a retry
+    /// repeats.
+    fn answer(&mut self, agent: &Agent, task: &Task, id: &str, text: &str) -> Answer<()>;
+
     /// Moves the implementation's clock on by `seconds`, and nothing else.
     fn advance(&mut self, seconds: u64) -> Answer<()>;
 
@@ -121,11 +151,12 @@ pub trait Driver {
     /// Returns each ending of `task` that `agent` has been served, in the order served.
     fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
 
-    /// Returns how many tasks wait at `agent`'s address that no one has taken or seen to.
+    /// Returns how many tasks wait at `agent`'s address that no one has seen to: open, neither
+    /// shown by a turn that ran to its end nor taken on; a task its runtime only took still waits.
     fn waiting(&mut self, agent: &Agent) -> Answer<usize>;
 
     /// Returns whether `task`, read by `sender`, is a task that waits at its recipient's address,
-    /// open and not yet taken or seen to.
+    /// open and not yet seen to, as [`Driver::waiting`] counts.
     fn waits(&mut self, sender: &Agent, task: &Task) -> Answer<bool>;
 
     /// Arms `fault` for the next write the implementation makes durable, and for it alone.

@@ -7,31 +7,35 @@
 //! Its space is `kit`, owned by `owner`, who declares the role `agent`, whose seats are keys and
 //! open to any principal; an agent named `ana` is the principal `ana` at the seat `agent/ana`.
 //! The lines that stand are those of §6.7 that a send meets, at their defaults. A store in memory
-//! answers each call at its first poll, so each future is polled once, with no runtime.
+//! answers each call at its first poll, so each future is polled once, with no runtime. An act on
+//! a task and an `attend` are made as the agent's own seat; its signals, a pull and a cursor, are
+//! heard through the machine in `driver/showing.rs`.
+
+mod showing;
+mod space;
 
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use kernel::acts::rule::Rule;
-use kernel::acts::{Made, Stated, Taking};
+use kernel::acts::{Answering, Made, Stated, Taking};
 use kernel::project::{Read, Reader, Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
-use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Digest, Generation, Id, Name, Space, Time};
+use kernel::shape::ledger::{Digest, Generation, Id, Name, Time};
 use kernel::shape::machine::Referred;
-use kernel::shape::parties::{Credential, Principal};
-use kernel::shape::rules::{Bound, Line, Share};
-use kernel::shape::seats::{Eligible, Seat};
-use kernel::shape::task;
+use kernel::shape::parties::Credential;
+use kernel::shape::seats::Seat;
+use kernel::shape::task::{self, By};
 use kernel::shape::turn::Item;
-use kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
-use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
+use kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+use machine::{Admission, Failed, Machine, Pass, Setting};
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::{Faults, Point};
+
+use space::{OWNER, declare, lines, principal, seat, space};
 
 /// The clock of the driver's store: it reads what the driver moved it to.
 #[derive(Clone, Debug, Default)]
@@ -247,6 +251,31 @@ impl Driver for InProcess {
         }
     }
 
+    fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let id = self.next();
+        let take = Stated::Take(Taking::Task(Id(task.0.clone())));
+        unit(self.admit(&agent.0, Some(seat(&agent.0)), &id, take, b""))
+    }
+
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+        self.pulled(agent, turn, tasks)
+    }
+
+    fn cursor(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        self.shown_through(agent, task)
+    }
+
+    fn attend(&mut self, agent: &Agent, turn: &str) -> Answer<()> {
+        let id = self.next();
+        let attend = Stated::Attend(Name(turn.to_owned()));
+        unit(self.admit(&agent.0, Some(seat(&agent.0)), &id, attend, b""))
+    }
+
+    fn answer(&mut self, agent: &Agent, task: &Task, id: &str, text: &str) -> Answer<()> {
+        let answer = Stated::Answer(Answering::Task(Id(task.0.clone())));
+        unit(self.admit(&agent.0, Some(seat(&agent.0)), id, answer, text.as_bytes()))
+    }
+
     fn advance(&mut self, seconds: u64) -> Answer<()> {
         match self.opened() {
             Ok(opened) => {
@@ -347,80 +376,14 @@ impl Driver for InProcess {
     }
 }
 
-/// The principal that owns the space.
-const OWNER: &str = "owner";
-
-/// The length of a day, in seconds.
-const DAY: u64 = 86_400;
-
-/// The space.
-fn space() -> Space {
-    Space(Name("kit".to_owned()))
-}
-
-/// The principal named `who`.
-fn principal(who: &str) -> Principal {
-    Principal(Name(who.to_owned()))
-}
-
-/// The seat of the role `agent` at `point`.
-fn seat(point: &str) -> Seat {
-    Seat {
-        space: space(),
-        role: Name("agent".to_owned()),
-        point: Name(point.to_owned()),
-    }
-}
-
-/// The owner's declaration of the role `agent`: its seats are its keys, any principal eligible.
-fn declare() -> Stated {
-    Stated::Rule(Rule::Role {
-        name: Name("agent".to_owned()),
-        declaration: Declaration {
-            keys: Some(true),
-            eligible: Some(Eligible::Any),
-            places: None,
-            carries: Vec::new(),
-            lease: None,
-            term: None,
-            delay: None,
-            matching: None,
-            keepalive: None,
-        },
-    })
-}
-
-/// The lines of §6.7 that a send meets, each at its default.
-fn lines() -> Vec<Standing> {
-    let per = |count, window| Bound::PerWindow {
-        count,
-        window: Time(window),
-    };
-    let half = Share::new(1, 2).map(Bound::Share);
-    [
-        ("hops", Some(Bound::Count(4))),
-        ("repeats", Some(Bound::Length(Time(DAY)))),
-        ("rate", Some(per(30, 3_600))),
-        ("burst", Some(per(10, 60))),
-        ("limit for a pair", Some(per(20, DAY))),
-        ("unattended", Some(Bound::Count(20))),
-        ("gated", Some(Bound::Count(100))),
-        ("share", half),
-    ]
-    .into_iter()
-    .filter_map(|(guard, bound)| {
-        bound.map(|bound| Standing {
-            guard: Name(guard.to_owned()),
-            line: Line { bound },
-        })
-    })
-    .collect()
-}
-
 /// The kit's word for how a task ended.
 const fn ending(ending: task::Ending) -> Ending {
     match ending {
-        task::Ending::Completed(_) => Ending::Completed,
+        task::Ending::Completed(by) => Ending::Completed(match by {
+            By::Answer => Completion::Answer,
+            By::Attention => Completion::Attention,
+            By::Report => Completion::Report,
+        }),
         task::Ending::Refused(_) => Ending::Refused,
         task::Ending::Canceled(_) => Ending::Canceled,
         task::Ending::Expired => Ending::Expired,

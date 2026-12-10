@@ -5,27 +5,33 @@
 //! command that rewrites the committed files derive them in one way.
 
 use munus_wire::{
-    Act, Code, CodeEntry, Description, Entry, Field, Output, Read, Reason, ReasonEntry, Receipt,
-    Seen, Signal, Waited,
+    Act, Code, CodeEntry, Description, Entry, Field, Output, Problem, Read, Reason, ReasonEntry,
+    Receipt, Seen, Signal, Waited,
 };
 use schemars::generate::SchemaSettings;
 use schemars::transform::transform_subschemas;
 use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
 
-/// The published shapes, by the name of their committed file, `schemas/<name>.v1.json`.
-pub const NAMES: [&str; 10] = [
-    "output",
-    "description",
-    "act",
-    "entry",
-    "receipt",
-    "field",
-    "signal",
-    "read",
-    "seen",
-    "waited",
+/// The published shapes, each by its name and the major version of its committed file, `schemas/<name>.v<major>.json`: 1, but for a shape that a decided break raised.
+pub const NAMES: [(&str, u32); 11] = [
+    ("output", 1),
+    ("description", 1),
+    ("act", 2),
+    ("entry", 1),
+    ("receipt", 1),
+    ("field", 1),
+    ("problem", 1),
+    ("signal", 1),
+    ("read", 1),
+    ("seen", 1),
+    ("waited", 1),
 ];
+
+/// Returns the name of the committed file of the shape `name` at its major version `major`.
+pub fn file(name: &str, major: u32) -> String {
+    format!("{name}.v{major}.json")
+}
 
 /// Returns the schema derived from the type of the shape named `name`, or
 /// `None` for a name that is not among [`NAMES`].
@@ -37,6 +43,7 @@ pub fn schema(name: &str) -> Option<Value> {
         "entry" => Some(derive::<Entry>()),
         "receipt" => Some(derive::<Receipt>()),
         "field" => Some(derive::<Field>()),
+        "problem" => Some(derive::<Problem>()),
         "signal" => Some(derive::<Signal>()),
         "read" => Some(derive::<Read>()),
         "seen" => Some(derive::<Seen>()),

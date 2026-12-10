@@ -94,7 +94,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Err(error) => return Err(error.into()),
         }
         match self.store.commit(step).await {
-            Ok(Commit::Landed(at)) => Ok(at),
+            Ok(Commit::Landed(at)) => {
+                self.nudger.nudge(&self.setting.space);
+                Ok(at)
+            }
             // A commit refused as behind in time is moved too: the store's time never runs back,
             // so an entry later than this decision's time was landed by another writer, before
             // the first read pinned the head after it.

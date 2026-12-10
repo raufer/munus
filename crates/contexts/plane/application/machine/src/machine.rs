@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The machine as one value: the store it writes through, the anchor it keeps its counts in, and
-//! the space it serves, with its owner and the lines that stand in it (§5; §6.7). What it answers
-//! an act and a read, and how it fails.
+//! The machine as one value: the store it writes through, the anchor it keeps its counts in, the
+//! space it serves, with its owner and the lines that stand in it (§5; §6.7), the seam it nudges
+//! its space's follower through, and that follower. What it answers an act and a read, and how it
+//! fails.
+
+use std::fmt;
+use std::sync::Arc;
 
 use kernel::rules::guards::{self, Guard};
 use kernel::shape::ask::{Reacted, Stop, Verdict};
@@ -9,12 +13,17 @@ use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
+mod follower;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use follower::Follower;
+
 /// The machine: it admits an act through a store ([`Machine::admit`]) and reads as a reader
 /// ([`Machine::read`]), and decides nothing of its own. It holds no clock: its time is the
-/// store's (`store::Ledger::time`; §1.1).
+/// store's (`store::Ledger::time`; §1.1). It nudges its space for each step it lands, through the
+/// host's seam where one was given ([`Machine::nudging`]), and holds the waits on its space in its
+/// follower ([`Machine::wait`]).
 #[derive(Debug)]
 pub struct Machine<S, A> {
     /// The store it reads and commits through.
@@ -23,17 +32,23 @@ pub struct Machine<S, A> {
     pub(crate) anchor: A,
     /// The space it serves.
     pub(crate) setting: Setting,
+    /// What it nudges its space's follower through.
+    pub(crate) nudger: Nudger,
+    /// Its space's follower, which holds the waits on it.
+    pub(crate) follower: Follower,
 }
 
 impl<S, A> Machine<S, A> {
     /// Returns the machine that serves the space `setting` names through `store`, keeping its
-    /// counts in `anchor`.
+    /// counts in `anchor`, nudging nothing.
     #[must_use]
     pub const fn new(store: S, anchor: A, setting: Setting) -> Self {
         Self {
             store,
             anchor,
             setting,
+            nudger: Nudger(None),
+            follower: Follower::new(),
         }
     }
 
@@ -177,4 +192,30 @@ pub enum Failed {
     Store(store::Error),
     /// The store did not answer the commit: the act may or may not have landed.
     Unsure(store::Error),
+}
+
+/// The nudge of a host's seam, as a machine holds it.
+pub(crate) type Nudging = Arc<dyn Fn(&Space) + Send + Sync>;
+
+/// What a machine nudges its space's follower through, for each step it lands: the nudge of the
+/// host's seam it was given, or none.
+#[derive(Clone, Default)]
+pub(crate) struct Nudger(pub(crate) Option<Nudging>);
+
+impl Nudger {
+    /// Nudges the follower of `space`, where a seam was given.
+    pub(crate) fn nudge(&self, space: &Space) {
+        if let Some(nudge) = &self.0 {
+            nudge(space);
+        }
+    }
+}
+
+impl fmt::Debug for Nudger {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Nudger")
+            .field(&self.0.as_ref().map(|_| "a seam"))
+            .finish()
+    }
 }

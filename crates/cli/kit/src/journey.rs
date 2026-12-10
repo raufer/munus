@@ -5,9 +5,12 @@
 
 mod echo;
 mod expiry;
+mod question;
 mod retry;
+mod taken;
+mod tell;
 
-use crate::driver::{Answer, Driver, Fault, Refusal};
+use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Task};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -73,7 +76,82 @@ pub const JOURNEYS: &[Journey] = &[
     retry::AFTER_A_LOST_ANSWER,
     retry::AFTER_A_RESTART,
     echo::JOURNEY,
+    question::JOURNEY,
+    tell::JOURNEY,
+    taken::JOURNEY,
 ];
+
+/// Returns what a run came to from its steps: held where each came as expected, else what the
+/// first that did not came to.
+#[must_use]
+pub fn held(steps: Result<(), Came>) -> Came {
+    match steps {
+        Ok(()) => Came::Held,
+        Err(came) => came,
+    }
+}
+
+/// Opens a space through `driver` and registers `sender`, then `recipient`.
+///
+/// # Errors
+///
+/// As [`done`] says, at the first that was not done.
+pub fn opened(driver: &mut dyn Driver, sender: &Agent, recipient: &Agent) -> Result<(), Came> {
+    done("open", driver.open())?;
+    done("register the sender", driver.register(sender))?;
+    done("register the recipient", driver.register(recipient))
+}
+
+/// Opens a space with the sender `ana` and the recipient `bo` registered, and sends `bo` `text`
+/// from `ana`, open for `within` seconds, under the id `ana-1`; returns the two, and the task the
+/// send opened.
+///
+/// # Errors
+///
+/// As [`done`] says, at the first step that was not done.
+pub fn sent(
+    driver: &mut dyn Driver,
+    text: &str,
+    within: u64,
+) -> Result<(Agent, Agent, Task), Came> {
+    let ana = Agent::named("ana");
+    let bo = Agent::named("bo");
+    opened(driver, &ana, &bo)?;
+    let said = Said {
+        to: bo.clone(),
+        text: text.to_owned(),
+        within,
+        id: "ana-1".to_owned(),
+    };
+    let task = done("send", driver.send(&ana, &said))?.task;
+    Ok((ana, bo, task))
+}
+
+/// Moves the clock to a second before the deadline of `task`, sent `within` seconds before it was
+/// due, and holds that a courier's pass there serves `sender` no ending; then moves the clock past
+/// the deadline.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where the pass ended the task; else as [`done`] says.
+pub fn up_to_the_deadline(
+    driver: &mut dyn Driver,
+    sender: &Agent,
+    task: &Task,
+    within: u64,
+) -> Result<(), Came> {
+    done(
+        "advance to a second before the deadline",
+        driver.advance(within.saturating_sub(1)),
+    )?;
+    done("the courier's pass before the deadline", driver.courier())?;
+    served(
+        "read after the pass before the deadline",
+        driver.endings(sender, task),
+        &[],
+    )?;
+    done("advance past the deadline", driver.advance(2))
+}
 
 /// Returns what a call that must be done gave; else what the run came to at `step`: not built
 /// where the driver cannot make it, and broke where the implementation did not do it.
@@ -135,6 +213,63 @@ pub fn fell<T: core::fmt::Debug>(
         other @ (Answer::Refused(_) | Answer::Failed(_) | Answer::NotBuilt(_)) => {
             done(step, other).map(|_| ())
         }
+    }
+}
+
+/// Holds that the sender was served `due` at `step`, read from the answer to its read of the
+/// task's endings.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where it was served otherwise; else as [`done`] says.
+pub fn served(step: &'static str, answer: Answer<Vec<Ending>>, due: &[Ending]) -> Result<(), Came> {
+    let endings = done(step, answer)?;
+    if endings == due {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("the sender was served {endings:?} where {due:?} was due"),
+        })
+    }
+}
+
+/// Holds that `due` tasks wait at `agent`'s address at `step`.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where another count waits; else as [`done`] says.
+pub fn waiting(
+    step: &'static str,
+    driver: &mut dyn Driver,
+    agent: &Agent,
+    due: usize,
+) -> Result<(), Came> {
+    let waiting = done(step, driver.waiting(agent))?;
+    if waiting == due {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("{waiting} tasks wait at the recipient where {due} was due"),
+        })
+    }
+}
+
+/// Holds that a pull at `step` was answered with a turn that has fetched `task` alone, once.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where the turn fetched anything else; else as [`done`] says.
+pub fn shown(step: &'static str, answer: Answer<Vec<Task>>, task: &Task) -> Result<(), Came> {
+    let fetched = done(step, answer)?;
+    if fetched == [task.clone()] {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("the turn fetched {fetched:?} where {task:?} alone, once, was due"),
+        })
     }
 }
 

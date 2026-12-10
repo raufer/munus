@@ -172,9 +172,9 @@ impl Entry {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Act, ActName, ActOutcome, Author, Entry, Natural, Text};
+    /// use munus_wire::{Act, ActName, ActOutcome, Author, Entry, MadeAs, Natural, Text};
     ///
-    /// let act = Act::new(Text::new("a1")?, ActName::Attend, Text::new("agent/bo")?);
+    /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Seat(Text::new("agent/bo")?));
     /// let author = Author::Party { principal: Text::new("bo")?, seat: Text::new("agent/bo")?, capacity: None };
     /// let entry = Entry::new(&act, author, Natural::from(1), Natural::from(4), Natural::from(30), ActOutcome::Admitted)?;
     /// assert_eq!(entry.digest, act.digest()?);

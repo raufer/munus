@@ -117,40 +117,46 @@
   ],
   "acts": [
     {
-      "act": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[]}",
-      "hashed": "{\"act\":{\"act\":\"attend\",\"declared\":[],\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e",
+      "act": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[]}",
+      "hashed": "{\"act\":{\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[]}}",
+      "digest": "sha256:7330b5df137e255748be8f0cb02befb6572640ccff3cbcb4a6b086e287c9ce9c",
       "content_digest": null
     },
     {
-      "act": "{\"id\":\"a1\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}",
-      "hashed": "{\"act\":{\"act\":\"send\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c",
+      "act": "{\"id\":\"a1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}",
+      "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]]}}",
+      "digest": "sha256:55540d071eba947c4da4eed7f8394d27fd4ea74fd40b03e1aaa48bb0051cea81",
       "content_digest": "sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76"
     },
     {
-      "act": "{\"id\":\"a2\",\"act\":\"send\",\"seat\":\"agent/bo\",\"capacity\":{\"seat\":\"lock/r\"},\"generation\":\"3\",\"declared\":[\"agent/cy\",[\"turn\",\"u\"]],\"content\":{\"price\":\"4000\",\"items\":[{\"sku\":\"steel\",\"count\":9007199254740991}],\"note\":\"€ 2\"}}",
-      "hashed": "{\"act\":{\"act\":\"send\",\"capacity\":{\"seat\":\"lock/r\"},\"content_digest\":\"sha256:2fdc27bb2cfc8a70b756d87e42999fcae495c9c86a82e6e82b884b7e9e383f70\",\"declared\":[\"agent/cy\",[\"turn\",\"u\"]],\"generation\":\"3\",\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:95190c0fbaa0d1bc67ab455b927eeef0e3c49828727f14d9f76e61dabbd9e7df",
+      "act": "{\"id\":\"a2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"capacity\":{\"seat\":\"lock/r\"},\"generation\":\"3\",\"declared\":[\"agent/cy\",[\"turn\",\"u\"]],\"content\":{\"price\":\"4000\",\"items\":[{\"sku\":\"steel\",\"count\":9007199254740991}],\"note\":\"€ 2\"}}",
+      "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"capacity\":{\"seat\":\"lock/r\"},\"content_digest\":\"sha256:2fdc27bb2cfc8a70b756d87e42999fcae495c9c86a82e6e82b884b7e9e383f70\",\"declared\":[\"agent/cy\",[\"turn\",\"u\"]],\"generation\":\"3\"}}",
+      "digest": "sha256:746104520bfcc5202584106615d56b77e80317ad0ced26d11a1068aae9f3dd81",
       "content_digest": "sha256:2fdc27bb2cfc8a70b756d87e42999fcae495c9c86a82e6e82b884b7e9e383f70"
     },
     {
-      "act": "{\"id\":\"a1-retry\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}",
-      "hashed": "{\"act\":{\"act\":\"send\",\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c",
+      "act": "{\"id\":\"a1-retry\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}",
+      "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]]}}",
+      "digest": "sha256:55540d071eba947c4da4eed7f8394d27fd4ea74fd40b03e1aaa48bb0051cea81",
       "content_digest": "sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76"
     },
     {
-      "act": "{\"id\":\"a11\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\"],\"content\":{\"ÿ\":1,\"é\":2,\"😀\":3,\"�\":4,\"z\":[\"€\",\"tab\\tend\"]}}",
-      "hashed": "{\"act\":{\"act\":\"send\",\"content_digest\":\"sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f\",\"declared\":[\"agent/cy\"],\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:9739b78df436aca508e9c8013db04ff0a4e2b4199810e95ed1d8b572913e3c74",
+      "act": "{\"id\":\"a11\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\"],\"content\":{\"ÿ\":1,\"é\":2,\"😀\":3,\"�\":4,\"z\":[\"€\",\"tab\\tend\"]}}",
+      "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"content_digest\":\"sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f\",\"declared\":[\"agent/cy\"]}}",
+      "digest": "sha256:0dbd434276e126b1acad625f77df439850f725c4ec0e6e5540aa294af4a44396",
       "content_digest": "sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f"
     },
     {
-      "act": "{\"id\":\"a12\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\"],\"content\":{\"z\":[\"€\",\"tab\\tend\"],\"�\":4,\"😀\":3,\"é\":2,\"ÿ\":1}}",
-      "hashed": "{\"act\":{\"act\":\"send\",\"content_digest\":\"sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f\",\"declared\":[\"agent/cy\"],\"seat\":\"agent/bo\"}}",
-      "digest": "sha256:9739b78df436aca508e9c8013db04ff0a4e2b4199810e95ed1d8b572913e3c74",
+      "act": "{\"id\":\"a12\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\"],\"content\":{\"z\":[\"€\",\"tab\\tend\"],\"�\":4,\"😀\":3,\"é\":2,\"ÿ\":1}}",
+      "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"content_digest\":\"sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f\",\"declared\":[\"agent/cy\"]}}",
+      "digest": "sha256:0dbd434276e126b1acad625f77df439850f725c4ec0e6e5540aa294af4a44396",
       "content_digest": "sha256:31811cd200bbbee8f52607a1acd0ab4fcb9ee7c3d4e090d503abf01b299bbb2f"
+    },
+    {
+      "act": "{\"id\":\"o1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
+      "hashed": "{\"act\":{\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}}",
+      "digest": "sha256:a0ce2fa0558ef1101125b94de1a0e87aea20e1ce7c97559fbe690818dbbb5aab",
+      "content_digest": null
     }
   ]
 }

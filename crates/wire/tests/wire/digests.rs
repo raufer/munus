@@ -2,8 +2,8 @@
 //! The two digests the kernel compares, an act's and its content's, and the hashed form each is taken of, against the known answers that every language reproduces.
 
 use munus_wire::{
-    Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Error, Natural, Open,
-    Receipt, Text,
+    Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Error, MadeAs, Natural,
+    Open, Receipt, Text,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,7 +48,8 @@ fn answers() -> Result<Answers, serde_json::Error> {
 
 /// Returns an act of `send` with the id `a1`, made as `agent/bo`, that states `agent/cy` and holds `content`, or why one of its texts is not one.
 fn send(content: Value) -> Result<Act, Error> {
-    let mut act = Act::new(Text::new("a1")?, ActName::Send, Text::new("agent/bo")?);
+    let made_as = MadeAs::Seat(Text::new("agent/bo")?);
+    let mut act = Act::new(Text::new("a1")?, ActName::Send, made_as);
     act.declared = vec![json!("agent/cy")];
     act.content = Some(Content::new(content));
     Ok(act)
@@ -114,14 +115,15 @@ fn the_rfc_s_samples_of_escaping_and_of_the_order_of_keys_are_written_as_it_writ
 
 /// Every act of the known answers has the hashed form and the digests that every language reproduces.
 ///
-/// Scenario: six acts, computed apart from this crate: an `attend` that states
-/// nothing; a `send` with content, and the same `send` under another id; a
-/// `send` in a capacity, at a generation, whose content nests an object in a
-/// list; and two `send`s whose content holds the same keys, outside ASCII
-/// among them, in two orders.
+/// Scenario: seven acts, computed apart from this crate: an `attend` that
+/// states nothing; a `send` with content, and the same `send` under another
+/// id; a `send` in a capacity, at a generation, whose content nests an object
+/// in a list; two `send`s whose content holds the same keys, outside ASCII
+/// among them, in two orders; each made as a seat; and a `rule` made as the
+/// scope's owner.
 ///
 /// Expected behavior:
-/// - the answers hold six acts;
+/// - the answers hold seven acts;
 /// - each act is read, and its hashed form, its digest and its content's
 ///   digest, or none, are the ones stated;
 /// - the `send` under another id has the first `send`'s digest;
@@ -130,7 +132,7 @@ fn the_rfc_s_samples_of_escaping_and_of_the_order_of_keys_are_written_as_it_writ
 #[test]
 fn every_act_of_the_known_answers_has_the_hashed_form_and_the_digests_stated() {
     let acts = answers().unwrap().acts;
-    assert_eq!(acts.len(), 6);
+    assert_eq!(acts.len(), 7);
     let mut digests = Vec::new();
     for answer in &acts {
         let act: Act = serde_json::from_str(&answer.act).unwrap();
@@ -157,8 +159,9 @@ fn every_act_of_the_known_answers_has_the_hashed_form_and_the_digests_stated() {
 ///
 /// Scenario: a `send` made as `agent/bo`, stating `agent/cy`, with a content;
 /// beside it, the same act under another id, and the same act with one other
-/// field changed: its word, its seat, a capacity named, a generation read,
-/// what it states, and its content (§8.1, step 2; §9, clause 3).
+/// field changed: its word, what it is made as, another seat or the scope's
+/// owner, a capacity named, a generation read, what it states, and its content
+/// (§8.1, step 2; §9, clause 3).
 ///
 /// Expected behavior:
 /// - under another id, the digest is the same;
@@ -171,9 +174,10 @@ fn an_act_s_digest_covers_every_field_but_its_id() {
     let mut retry = first.clone();
     retry.id = Text::new("a1-retry").unwrap();
     assert_eq!(retry.digest(), first.digest());
-    let changes: [fn(&mut Act); 6] = [
+    let changes: [fn(&mut Act); 7] = [
         |act| act.act = Open::Known(ActName::Ask),
-        |act| act.seat = Text::new("agent/ana").unwrap(),
+        |act| act.made_as = MadeAs::Seat(Text::new("agent/ana").unwrap()),
+        |act| act.made_as = MadeAs::Owner,
         |act| act.capacity = Some(Capacity::Seat(Text::new("lock/r").unwrap())),
         |act| act.generation = Some(Natural::from(2)),
         |act| act.declared.push(json!(["deadline", "60"])),
@@ -208,9 +212,9 @@ fn an_act_and_a_content_that_hold_the_same_json_never_share_a_digest() {
     let act = Act::new(
         Text::new("a1").unwrap(),
         ActName::Attend,
-        Text::new("agent/bo").unwrap(),
+        MadeAs::Seat(Text::new("agent/bo").unwrap()),
     );
-    let parts = json!({ "act": "attend", "seat": "agent/bo", "declared": [] });
+    let parts = json!({ "act": "attend", "as": { "seat": "agent/bo" }, "declared": [] });
     let content = Content::new(parts);
     assert_eq!(
         content.hashed().unwrap().replacen("content", "act", 1),
