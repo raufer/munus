@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's journeys against the program's own crates, in process, through the driver of
-//! `journeys/driver.rs`; and the kit's line, `kit.line.txt` and `kit.line.json` in
-//! `snapshots/`, held both ways: a journey that stops holding fails, and so does one that newly
-//! holds until the line is written again. The floors the line reports are read from their files,
+//! `journeys/driver.rs`; a pull made before its take, through the same driver; and the kit's line,
+//! `kit.line.txt` and `kit.line.json` in `snapshots/`, held both ways: a journey that stops
+//! holding fails, and so does one that newly holds until the line is written again. The floors
+//! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
 //! over the vectors of that folder that the first rung's slice holds. `SNAPSHOTS=overwrite` writes the line again from the
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 use kit::floor::{self, Floor, Floors};
 use kit::journey::{Came, Under};
 use kit::scoreboard::{self, Scoreboard, Tier};
+use kit::{Answer, Driver, Refusal};
 
 use driver::InProcess;
 
@@ -220,6 +222,36 @@ fn the_question_journey_holds_in_process_with_no_fault_and_under_each_fault() {
         ]
         .map(|under| (under, Came::Held))
     );
+}
+
+/// A pull before the take is refused `not_held` in process, and the same pull after the take shows
+/// the task: the question journey's take is what lets its pull show it.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` and `bo` register and
+/// `ana` sends `bo` a question that may stay open fifteen minutes; `bo`'s runtime pulls the task
+/// into the turn `work` before taking it, then takes it and pulls it again (§4.6).
+///
+/// Expected behavior:
+/// - the pull before the take is refused `not_held`, naming no rule;
+/// - the take is done;
+/// - the pull after the take is answered with a turn that has fetched the task alone, once.
+#[test]
+fn a_pull_before_the_take_is_refused_not_held_in_process() {
+    let mut driver = InProcess::named("not-held");
+    let (_, bo, task) = kit::journey::sent(&mut driver, "which branch?", 900).unwrap();
+    let fetch = core::slice::from_ref(&task);
+
+    let before = driver.pull(&bo, "work", fetch);
+    let taken = driver.take(&bo, &task);
+    let after = driver.pull(&bo, "work", fetch);
+
+    let not_held = Refusal {
+        code: "not_held".to_owned(),
+        rule: None,
+    };
+    assert_eq!(before, Answer::Refused(not_held));
+    assert_eq!(taken, Answer::Done(()));
+    assert_eq!(after, Answer::Done(vec![task]));
 }
 
 /// The journey of a tell attended holds in process: an attend completes the tell only once a

@@ -7,15 +7,15 @@
 //! the anchor holds no generation of.
 
 use kernel::project::Thing;
-use kernel::shape::ledger::{Id, Time};
+use kernel::shape::ledger::{Generation, Id, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::rules::{Bound, Line};
 use munus_machine::{Admission, Failed, Standing};
-use store::Error;
+use store::{Advance, Anchor, Count, Error};
 
-use crate::moving::Point;
+use crate::moving::{Point, Shared};
 use crate::space::{
-    DAY, World, agent, answered, declare, lines, made, name, principal, register, send,
+    DAY, World, agent, answered, declare, lines, made, name, principal, register, send, space,
 };
 
 /// A space where the owner declared `agent` and `bo` and `ana` each took a seat of it.
@@ -272,6 +272,61 @@ fn a_fact_made_again_over_an_anchor_that_went_back_fails_as_the_store_s_refusal(
 
     assert_eq!(sent, Err(Failed::Store(Error::MadeTwice)));
     assert_eq!((world.ledger(), task()), before);
+}
+
+/// An act of which only one made fact names a fact the space holds fails as the store's refusal
+/// of a fact made twice, whichever of its made facts that is: the machine marks each fact the act
+/// makes as made, and not only the first or the last.
+///
+/// Scenario: `bo` sends `status?` to `agent/ana`, which makes `message-1` and opens `task-1`; then
+/// a second machine on the same store, over a fresh anchor that names the space's first
+/// generation and counts one kind of made id at 1 and the other at none, takes `ana`'s send of
+/// `and now?` to `agent/bo`. What varies is the kind counted: with the tasks counted, the send
+/// makes `message-1` again and `task-2` anew; with the messages counted, `message-2` anew and
+/// `task-1` again (§1.1; §9, clause 3).
+///
+/// Expected behavior:
+/// - in each, the send fails as the store's refusal of a fact made twice;
+/// - in each, the ledger reads as before, and `message-1` and `task-1` read as `bo`'s send made
+///   them.
+#[test]
+fn an_act_with_one_made_fact_held_fails_as_the_store_s_refusal_whichever_it_is() {
+    for counted in ["task", "message"] {
+        let mut world = seated(&format!("one of two {counted}"));
+        let opened = world.act("bo", Some(agent("bo")), send(agent("ana"), "status?"));
+        assert!(matches!(opened, Ok(Admission::Landed { .. })), "{opened:?}");
+        let facts = || {
+            [
+                Thing::Message(Id("message-1".to_owned())),
+                Thing::Task(Id("task-1".to_owned())),
+            ]
+            .map(|thing| world.read("bo", agent("bo"), thing))
+        };
+        let before = (world.ledger(), facts());
+        let anchor = Shared::default();
+        let first = Advance {
+            generations: vec![(space(), Generation(1))],
+            counts: vec![Count {
+                space: space(),
+                kind: name(counted),
+                next: 1,
+            }],
+            ..Advance::default()
+        };
+        answered(anchor.advance(first)).unwrap();
+        let restarted = world.over(anchor);
+        let again = made(
+            "ana",
+            Some(agent("ana")),
+            "ana-2",
+            send(agent("bo"), "and now?"),
+        );
+
+        let sent = answered(restarted.admit(&principal("ana"), &again, b"content"));
+
+        assert_eq!(sent, Err(Failed::Store(Error::MadeTwice)), "{counted}");
+        assert_eq!((world.ledger(), facts()), before, "{counted}");
+    }
 }
 
 /// A store restored under another era than the anchor's stops each act and each read as not
