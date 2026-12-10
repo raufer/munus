@@ -6,7 +6,6 @@
 use munus_kernel::acts::Stated;
 use munus_kernel::admit::Admit;
 use munus_kernel::saying::send::{Addressed, Send};
-use munus_kernel::seats::declare;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::{Declared, End, Said};
 use munus_kernel::shape::ledger::{
@@ -19,8 +18,7 @@ use munus_kernel::shape::task::Task;
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{
-    self, agent, converse, kinds, line, made, name, principal, refusal, refused_whole, seat,
-    sending,
+    agent, converse, kinds, line, made, name, principal, refusal, refused_whole, seat, sending,
 };
 
 pub(crate) mod ask;
@@ -202,8 +200,7 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 /// changed: her agent's role states a lease that presence breaks after a silence, which the
 /// model starts counting when its courier first looks; her registration has a turn open at her
 /// seat; the rules hold, beside repeats, a clause that is none of the grammar's guards; bo's
-/// registration has a door; or an entry is already recorded under the id. What varies is that
-/// thing.
+/// registration has a door. What varies is that thing.
 ///
 /// Expected behavior:
 /// - each stops as not built, at the check it changed, in the specification's words, and
@@ -266,20 +263,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
             }),
             send(),
             "a wake, where a registration at the address has a door",
-        ),
-        (
-            with(|world| {
-                world.put::<kind::Entry>(
-                    (
-                        principal("ana"),
-                        Some(seat("agent", "ana")),
-                        Id("s1".to_owned()),
-                    ),
-                    Some(recorded()),
-                );
-            }),
-            send(),
-            "an act under an id already recorded",
         ),
     ]
 }
@@ -350,26 +333,6 @@ fn door() -> (
             wait: Time(30),
         },
     )
-}
-
-/// An entry already recorded under ana's id.
-fn recorded() -> Entry {
-    let declared = declare::role(name("agent"), &talk::declaration(), principal("owner"));
-    Entry {
-        generation: Generation(1),
-        revision: Revision(1),
-        time: Time(0),
-        author: Author::Owner(principal("owner")),
-        act: munus_kernel::shape::act::Act::Rule,
-        declared: Declared {
-            said: vec![Said::Name(declared.name)],
-            ..Declared::default()
-        },
-        id: Id("s1".to_owned()),
-        digest: Digest("another".to_owned()),
-        outcome: Outcome::Admitted,
-        effects: Vec::new(),
-    }
 }
 
 /// A refused send's verdict carries nothing of its own.

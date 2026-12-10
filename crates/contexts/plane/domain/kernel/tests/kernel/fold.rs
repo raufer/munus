@@ -55,6 +55,7 @@ pub fn verdict(
         turns: Vec::new(),
         signals: Vec::new(),
         worked: None,
+        retried: false,
     }
 }
 

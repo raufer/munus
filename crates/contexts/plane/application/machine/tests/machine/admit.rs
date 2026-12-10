@@ -47,7 +47,7 @@ fn opened(came: &Result<Admission, Failed>) -> Option<Referred> {
         Ok(Admission::Landed { verdict, .. }) => {
             verdict.receipt.clone().map(|receipt| receipt.refers)
         }
-        Ok(Admission::Refused { .. }) | Err(_) => None,
+        Ok(Admission::Retried { .. } | Admission::Refused { .. }) | Err(_) => None,
     }
 }
 

@@ -48,7 +48,7 @@ Its words are the specification's: §12 and each section define them, and the ke
 - **decider**: a pure function of what happened, the time and the answers known so far, which returns its output or the questions it lacks.
 - **question**: what a decider asks of the store, the seams or its caller, one of a closed sum of kinds.
 - **round**: one call of a decider, and the questions it names.
-- **verdict**: what a decider of an act returns: what fell due on the way, and the act's entry or its refusal.
+- **verdict**: what a decider of an act returns: what fell due on the way, and the act's entry or its refusal; for a retry under the act's id, the act as recorded, appending nothing.
 - **heard**: what a decider of a signal returns: what the plane kept of the signal, or its refusal, and what followed on its way.
 - **reacted**: what the decider of the courier's pass returns: the plane's entries of what fell due, in §8.2's order, and what they moved.
 

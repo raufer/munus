@@ -287,11 +287,13 @@ def recorded_under(w, principal, as_seat, id):
 
 
 def made_as_unless_retried(w, principal, as_seat, kw):
-    """What a send with a budget, or one under a judged clause, does first: it checks the seat it is made as, but for
-    a retry under its id, and then records what has fallen due on its author's own chain and on what it names. It
-    records that for a retry too, where a plain send's retry is answered and records nothing (`send`)."""
-    if not recorded_under(w, principal, as_seat, kw.get("id")):
-        attends(w, principal, as_seat)
+    """What a send with a budget, or one under a judged clause, does first, as a plain send does (`send`): a retry under
+    its id is answered before anything else and records nothing, what is due included (§8.1, step 2; §9, clause 3);
+    any other send checks the seat it is made as, and then records what has fallen due on its author's own chain and on
+    what it names."""
+    if recorded_under(w, principal, as_seat, kw.get("id")):
+        return
+    attends(w, principal, as_seat)
     about = kw.get("about")
     sight = sight_holds(w, as_seat, about) if about is not None else set()   # §8.1 step 4: what its sight rests on
     apply_due(w, {("principal", principal)} | {x for x in (about, kw.get("capacity")) if x} | sight)

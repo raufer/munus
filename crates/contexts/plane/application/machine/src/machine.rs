@@ -118,8 +118,8 @@ pub(crate) fn window(clauses: &[Clause]) -> Result<Option<Window>, Stop> {
         .map(Window::Rolling))
 }
 
-/// What the machine answers an act it took to its end: its admission, landed or refused. Named
-/// apart from the kernel's outcome `admitted`, which a refused act does not have.
+/// What the machine answers an act it took to its end: its admission, landed, retried or
+/// refused. Named apart from the kernel's outcome `admitted`, which a refused act does not have.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Admission {
     /// The act landed: its step is durable, and this is the space's head after it.
@@ -127,6 +127,13 @@ pub enum Admission {
         /// The space's head after the step.
         at: Bookmark,
         /// The kernel's verdict, which the step wrote.
+        verdict: Box<Verdict>,
+    },
+    /// The act was a retry under its id of an act recorded with the same digest (§8.1, step 2):
+    /// nothing was written or counted, and this is that act as recorded and what it answered.
+    Retried {
+        /// The kernel's verdict: the act's own entry as recorded and its receipt, appending
+        /// nothing.
         verdict: Box<Verdict>,
     },
     /// The kernel refused the act. It was counted; what fell due on its way, where anything did,
