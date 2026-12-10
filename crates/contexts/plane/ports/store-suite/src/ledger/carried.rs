@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what a step carries beside its entries and facts, and the reads that give it
 //! back: what it serves to each seat's head (§4.6), the work under a hold it is (§3.2), and the
-//! holds begun at a region, which a hold's generation counts (§3.3, rule 3; §9, clause 3).
+//! holds begun at a region, which a hold's generation counts (§3.3, rule 3; §9, clause 3); and
+//! the several entries one act's step holds under its author and id (§9, clause 3).
 //!
 //! They are a group of their own, run by [`every`] and called by name, so that a store that has
-//! not built these reads yet is not run on them by its call of the step's group.
+//! not built these yet is not run on them by its call of the step's group.
 //!
 //! | Module | Its clauses |
 //! |---|---|
@@ -13,8 +14,10 @@
 //! | `begun` | the facts ever keyed at a region, each once, a region apart from a region inside it |
 //! | `bound` | a number past what a store's integer holds, in a step's work and in a region read |
 //! | `across` | what steps carried, across an export and an import, and across a restore |
+//! | `acts` | one act's several entries under its author and id, in one step and in no later one |
 
 mod across;
+mod acts;
 mod begun;
 mod bound;
 mod served;
@@ -24,6 +27,7 @@ pub use across::{
     a_restore_keeps_what_steps_carried_up_to_its_backup,
     an_export_and_an_import_keep_what_steps_carried,
 };
+pub use acts::one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one;
 pub use begun::the_facts_ever_keyed_at_a_region_are_counted_each_once;
 pub use bound::a_number_past_a_store_s_integer_in_what_a_step_carries_is_refused_whole;
 pub use served::what_a_step_serves_reads_back_in_order_at_each_seat;
@@ -48,7 +52,7 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::WhatAStepServesReadsBackInOrderAtEachSeat.name(),
 ///     "what_a_step_serves_reads_back_in_order_at_each_seat"
 /// );
-/// assert_eq!(Clause::ALL.len(), 6);
+/// assert_eq!(Clause::ALL.len(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -64,6 +68,8 @@ pub enum Clause {
     AnExportAndAnImportKeepWhatStepsCarried,
     /// [`a_restore_keeps_what_steps_carried_up_to_its_backup`].
     ARestoreKeepsWhatStepsCarriedUpToItsBackup,
+    /// [`one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one`].
+    OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne,
 }
 
 impl Clause {
@@ -75,6 +81,7 @@ impl Clause {
         Self::ANumberPastAStoreSIntegerInWhatAStepCarriesIsRefusedWhole,
         Self::AnExportAndAnImportKeepWhatStepsCarried,
         Self::ARestoreKeepsWhatStepsCarriedUpToItsBackup,
+        Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -98,6 +105,9 @@ impl Clause {
             }
             Self::ARestoreKeepsWhatStepsCarriedUpToItsBackup => {
                 "a_restore_keeps_what_steps_carried_up_to_its_backup"
+            }
+            Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
+                "one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one"
             }
         }
     }
@@ -129,6 +139,10 @@ impl Clause {
             Self::ARestoreKeepsWhatStepsCarriedUpToItsBackup => {
                 "a restore puts back what steps served, the work under each hold and the holds \
                  begun at each region as the backup held them, and nothing after it"
+            }
+            Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
+                "the entries one step holds under one author and id land as one act's, read back \
+                 by the id in their order, and no later step adds to them (§9, clause 3; P7, §11)"
             }
         }
     }
@@ -168,6 +182,10 @@ where
         }
         Clause::ARestoreKeepsWhatStepsCarriedUpToItsBackup => {
             a_restore_keeps_what_steps_carried_up_to_its_backup(factory).await
+        }
+        Clause::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
+            one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one(factory)
+                .await
         }
     }
 }
