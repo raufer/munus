@@ -14,8 +14,9 @@
 //! The leaf's run reads the start from what the line gives and makes its
 //! development token ([`Token`]): with `--data`, a directory of
 //! up to [`DIRECTORY`] characters, the token kept in that directory,
-//! made and kept there with the mode `0600` when it has none, and reused only
-//! from a directory and a file that no other user can change or read
+//! made and kept there whole with the mode `0600` when it has none, and
+//! reused only from a directory and a file that the start's user owns, that
+//! no other user can change, the file that no other can read
 //! ([`Token::kept`]); with nothing kept otherwise. Its result is the start, [`Serve`], the value a
 //! serving program is handed; serving it is not built, so the program prints
 //! the start as the leaf's result, like any other. A server's log is a run of
@@ -24,6 +25,7 @@
 
 mod data;
 mod event;
+mod look;
 mod start;
 mod token;
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `serve`: its options as a line gives them, held by the reader and
 //! the census; its token, kept on a real directory, and reused only from one
-//! no other user can change (`kept`); and its events, whose rendering says
-//! what their line says.
+//! no other user can change (`kept`), whole however starts race or are cut
+//! short (`race`); and its events, whose rendering says what their line says.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -15,6 +15,7 @@ use crate::census::{census, runs};
 use crate::planted::Failed;
 
 mod kept;
+mod race;
 
 /// Returns the output of `munus <line>` on the program's tree, as JSON.
 fn answered(line: &[&str]) -> Result<Value, Failed> {
@@ -239,55 +240,44 @@ fn a_start_on_a_directory_keeps_its_token_with_mode_0600_and_gives_it_again() ->
 
 /// A token's file that holds no token is a fault, and nothing overwrites it.
 ///
-/// Scenario: a directory of the test's own, of the mode `0700`, whose file `token`, of the
-/// mode `0600`, holds `secret`, given as `--data` to `serve` through the outermost writer.
+/// Scenario: three directories of the test's own, of the mode `0700`, each given as `--data`
+/// to `serve` through the outermost writer, whose file `token`, of the mode `0600`, holds no
+/// token: `secret`; nothing; and the first eight characters of a token, as a start that wrote
+/// one in place would leave where it was cut short. What varies is the text.
 ///
 /// Expected behavior:
-/// - the start refuses `internal_error`, exit class 1;
+/// - each start refuses `internal_error`, exit class 1;
 /// - its note, asserted whole, says that the file holds no development token and that
 ///   removing it lets the start make one;
-/// - the file still holds `secret`.
+/// - the file still holds its text.
 #[test]
 fn a_token_file_that_holds_no_token_is_a_fault_and_is_left_as_it_is() -> Result<(), Failed> {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let directory = fresh("serve-spoilt")?;
-    std::fs::create_dir_all(&directory)?;
-    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))?;
-    std::fs::write(directory.join("token"), "secret\n")?;
-    std::fs::set_permissions(
-        directory.join("token"),
-        std::fs::Permissions::from_mode(0o600),
-    )?;
-    let data = directory
-        .to_str()
-        .ok_or("a path of the build's folder in UTF-8")?;
-    let words = ["serve".to_owned(), "--data".to_owned(), data.to_owned()];
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let tree = munus_cli::tree()?;
-    let status = {
-        let mut streams = Streams::new((&mut out, Colour::Off), (&mut err, Colour::Off));
-        munus_cli::run(
-            Ok(&tree),
-            &words,
-            &Settings::default(),
-            &SystemClock,
-            &mut streams,
-        )
-    };
-    let line: Value = serde_json::from_slice(&out)?;
-    assert_eq!(
-        (status, &line["error"]["reason"]),
-        (1, &json!("internal_error"))
-    );
-    assert_eq!(
-        String::from_utf8(err)?,
-        "note: `munus` stopped on a fault of its own: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(directory.join("token"))?,
-        "secret\n"
-    );
+    for (name, text) in [
+        ("secret", "secret\n"),
+        ("empty", ""),
+        ("partial", "dev_0123"),
+    ] {
+        let directory = fresh(&format!("serve-spoilt-{name}"))?;
+        std::fs::create_dir_all(&directory)?;
+        kept::mode(&directory, 0o700)?;
+        kept::file(&directory.join("token"), text, 0o600)?;
+        let (status, line, err) = kept::started(&directory)?;
+        assert_eq!(
+            (status, &line["error"]["reason"]),
+            (1, &json!("internal_error")),
+            "{name}"
+        );
+        assert_eq!(
+            err,
+            "note: `munus` stopped on a fault of its own: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n",
+            "{name}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.join("token"))?,
+            text,
+            "{name}"
+        );
+    }
     Ok(())
 }
 

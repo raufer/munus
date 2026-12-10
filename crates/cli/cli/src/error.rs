@@ -59,10 +59,14 @@ pub enum Unkept {
     Unreachable,
     /// Group or others may write to the directory, so another user could put a token there.
     Shared,
+    /// Another user owns the directory, and may write it whatever its mode.
+    Foreign,
     /// The token's file is a link, which would read a token from elsewhere.
     Link,
     /// The token's name holds no regular file: a directory, a pipe or a device.
     Unusual,
+    /// Another user owns the token's file, and may have written it.
+    Planted,
     /// The token's file grants group or others access.
     Exposed,
     /// The token's file holds no development token.
@@ -83,11 +87,17 @@ impl fmt::Display for Unkept {
             Self::Shared => {
                 "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`"
             }
+            Self::Foreign => {
+                "another user owns the data directory, and could put a token there: name with `--data` a directory this user owns"
+            }
             Self::Link => {
                 "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there"
             }
             Self::Unusual => {
                 "the data directory's `token` is not a regular file: remove it, so that the start makes the token there"
+            }
+            Self::Planted => {
+                "another user owns the data directory's file `token`, and may have written it: remove it, so that the start makes the token there"
             }
             Self::Exposed => {
                 "the data directory's file `token` grants group or others access: make it 0600, or remove it"
