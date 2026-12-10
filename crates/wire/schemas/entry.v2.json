@@ -21,7 +21,7 @@
     },
     "author": {
       "$ref": "#/$defs/Author",
-      "description": "The principal, the seat it acted as and the capacity it named; or the plane (§1.1)."
+      "description": "A principal, the seat it acted as and the capacity it named; the scope's owner, acting with no seat; or the plane (§1.1)."
     },
     "act": {
       "$ref": "#/$defs/OpenActName",
@@ -82,16 +82,56 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
     "Author": {
-      "description": "Who made an entry: the text `plane`, or a principal, the seat it acted as and the capacity it named.",
+      "description": "Who made an entry: the text `plane`; or an object of one key, `party`, a principal, the seat it acted as and the capacity it named, or `owner`, the scope's owner by its principal.",
       "anyOf": [
         {
-          "oneOf": [
+          "type": "string",
+          "const": "plane"
+        },
+        {
+          "description": "A principal at a seat, under `party`, or the scope's owner, under `owner`: an object of one key.",
+          "anyOf": [
             {
-              "type": "string",
-              "const": "plane"
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "party": {
+                      "$ref": "#/$defs/Party"
+                    }
+                  },
+                  "required": [
+                    "party"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "owner": {
+                      "$ref": "#/$defs/Owner"
+                    }
+                  },
+                  "required": [
+                    "owner"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             },
             {
-              "$ref": "#/$defs/Party"
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "not": {
+                  "enum": [
+                    "party",
+                    "owner"
+                  ]
+                }
+              }
             }
           ]
         },
@@ -123,7 +163,7 @@
         "principal",
         "seat"
       ],
-      "description": "A principal's act, as it travels."
+      "description": "A principal at a seat, as it travels under `party`."
     },
     "Capacity": {
       "description": "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
@@ -173,6 +213,20 @@
           }
         }
       ]
+    },
+    "Owner": {
+      "type": "object",
+      "properties": {
+        "principal": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The principal, by its opaque name."
+        }
+      },
+      "required": [
+        "principal"
+      ],
+      "description": "The scope's owner, as it travels under `owner`."
     },
     "OpenActName": {
       "description": "A member, or the text of a member that this version does not know.",

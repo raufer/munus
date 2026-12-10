@@ -2,5 +2,9 @@
   {
     "example": "{\"generation\":\"1\",\"revision\":\"12\",\"time\":\"30\",\"author\":\"plane\",\"act\":\"end\",\"declared\":[\"expired\"],\"id\":\"r4\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"outcome\":\"applied\",\"due\":\"30\",\"effects\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"chain\":[\"1\",\"2\"]}",
     "written_back": "{\"generation\":\"1\",\"revision\":\"12\",\"time\":\"30\",\"author\":\"plane\",\"act\":\"end\",\"declared\":[\"expired\"],\"id\":\"r4\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"outcome\":\"applied\",\"due\":\"30\",\"effects\":[{\"kind\":\"task\",\"fact\":\"t1\"}]}"
+  },
+  {
+    "example": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\",\"chain\":[\"1\",\"2\"]}},\"act\":\"send\",\"declared\":[\"agent/cy\"],\"id\":\"a1\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"task\",\"fact\":\"t1\"}]}",
+    "written_back": "{\"generation\":\"1\",\"revision\":\"4\",\"time\":\"0\",\"author\":{\"party\":{\"principal\":\"bo\",\"seat\":\"agent/bo\"}},\"act\":\"send\",\"declared\":[\"agent/cy\"],\"id\":\"a1\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"outcome\":\"admitted\",\"effects\":[{\"kind\":\"task\",\"fact\":\"t1\"}]}"
   }
 ]
