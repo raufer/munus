@@ -49,12 +49,12 @@
     ]
   },
   "machine_floor": {
-    "passed": 109,
-    "of": 2899,
+    "passed": 120,
+    "of": 2901,
     "first_rung": "not yet counted"
   },
   "kernel_floor": {
-    "passed": 1256,
-    "of": 2899
+    "passed": 1269,
+    "of": 2901
   }
 }

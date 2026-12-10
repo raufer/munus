@@ -190,7 +190,9 @@ impl Driver for InProcess {
             said.text.as_bytes(),
         );
         match admitted {
-            Ok(Admission::Landed { verdict, .. }) => {
+            // A retry under its id is answered as the act it retries was (the machine's
+            // `Retried`), so it reads as the first answer did.
+            Ok(Admission::Landed { verdict, .. } | Admission::Retried { verdict }) => {
                 match verdict.receipt.map(|receipt| receipt.refers) {
                     Some(Referred::One(task)) => Answer::Done(Sent { task: Task(task.0) }),
                     other @ (Some(Referred::Several(_)) | None) => Answer::Failed(format!(
@@ -343,7 +345,7 @@ const fn ending(ending: task::Ending) -> Ending {
 /// What the driver answers for an act that landed, where it gives nothing back.
 fn unit(admitted: Result<Admission, Answer<Sent>>) -> Answer<()> {
     match admitted {
-        Ok(Admission::Landed { .. }) => Answer::Done(()),
+        Ok(Admission::Landed { .. } | Admission::Retried { .. }) => Answer::Done(()),
         Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
         Err(answer) => match answer {
             Answer::Done(_) => Answer::Failed("an act answered twice".to_owned()),
