@@ -45,24 +45,9 @@ const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
 /// and, for a take of a task, the task, which says what the take answered.
 pub fn reads(made: &Made, round: &mut Round<'_>) {
     round.read::<kind::Entries>(made.id.clone());
-    match &made.stated {
-        Stated::Take(Taking::Task(id) | Taking::Amendment(id)) => {
-            round.read::<kind::Task>(id.clone());
-        }
-        Stated::Rule(_)
-        | Stated::Take(Taking::Seat(_))
-        | Stated::Send(_)
-        | Stated::Ask(_)
-        | Stated::Report(_)
-        | Stated::Answer(_)
-        | Stated::Refuse(_)
-        | Stated::Cancel(_)
-        | Stated::Amend(_)
-        | Stated::Attend(_)
-        | Stated::Witness(_)
-        | Stated::Assign(_)
-        | Stated::Release(_)
-        | Stated::Revoke(_) => {}
+    // `answered` names every act and needs the task of a take of one; it is named here early.
+    if let Stated::Take(Taking::Task(id) | Taking::Amendment(id)) = &made.stated {
+        round.read::<kind::Task>(id.clone());
     }
 }
 

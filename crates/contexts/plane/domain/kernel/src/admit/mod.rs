@@ -22,8 +22,9 @@
 //! a pull, [`cursor`] for a cursor.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
-//! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
-//! cannot yet decide it, and nothing is admitted on a check that nobody made.
+//! not built ([`NotBuilt`](crate::shape::ask::NotBuilt)), and never passes it: so a vector is out
+//! of scope where the kernel cannot yet decide it, and nothing is admitted on a check that nobody
+//! made.
 
 mod attend;
 pub mod beat;
