@@ -8,9 +8,11 @@
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them; a gated act's
 //! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
-//! the set and its tally as the seat it sent as (§4.7). Grades and the default audience await the
-//! specification's model, and a reader that is no stakeholder of what it reads stops as not
-//! built.
+//! the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it at the
+//! grade of its audience as well, which a send stamps as theirs alone at the grade of content
+//! ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never holds.
+//! Every other grade awaits the specification's model, and a reader that is no stakeholder of what
+//! it reads stops as not built.
 
 mod gated;
 
@@ -24,6 +26,7 @@ use crate::seats::{read, region};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Carried, Generation, Grouped, Id, Measure, Meter, Name, Time};
+use crate::shape::machine::Grade;
 use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
 use crate::shape::seats::{Hold, Holder, Live, Seat, Token};
@@ -263,6 +266,14 @@ impl Decider for Project {
             }
         }
     }
+}
+
+/// Returns the grade at which a reader that the projection shows `message` reads it (§8.3): the
+/// projection shows a message to its stakeholders alone, and they read it at the grade of its
+/// audience, which a send stamps as its stakeholders alone at the grade of content (§8.1, step 3).
+#[must_use]
+pub const fn grade(message: &Message) -> Grade {
+    message.envelope.audience.grade
 }
 
 /// The seats a reader reads as: the seat it attends, and the seat it holds in the capacity it

@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The start: what a development server serves, read from the line's
+//! arguments, which the reader has already checked against the leaf's
+//! declaration.
+//!
+//! The address is [`LOOPBACK`], and nothing else: the start holds a port and
+//! no address, so no line can widen what it listens on.
+
+use std::net::{Ipv4Addr, SocketAddrV4};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+
+use super::Token;
+use crate::Error;
+
+/// The one address a development server listens on: this machine's own, which no other machine reaches.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_cli::serve::LOOPBACK.is_loopback());
+/// ```
+pub const LOOPBACK: Ipv4Addr = Ipv4Addr::LOCALHOST;
+
+/// The port a development server listens on when the line gives none.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::PORT, 7117);
+/// ```
+pub const PORT: u16 = 7117;
+
+/// The space served when the line names none.
+pub(super) const SPACE: &str = "dev";
+
+/// The space's owner when the line names none.
+pub(super) const OWNER: &str = "owner";
+
+/// The mode a start runs in: development, the only mode there is.
+pub(super) const MODE: &str = "development";
+
+/// What a development server takes its time from.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::Clock::Held.name(), "held");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clock {
+    /// The system's own clock.
+    System,
+    /// A clock held still, which only a call moves: development alone allows it.
+    Held,
+}
+
+impl Clock {
+    /// Every clock's name, in the order of the sum, as `--clock` takes it.
+    pub const NAMES: [&'static str; 2] = [Self::System.name(), Self::Held.name()];
+
+    /// Returns the clock's name, as `--clock` takes it and a start says it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Held => "held",
+        }
+    }
+
+    /// Returns the clock that `name` names.
+    fn named(name: &str) -> Option<Self> {
+        [Self::System, Self::Held]
+            .into_iter()
+            .find(|clock| clock.name() == name)
+    }
+}
+
+/// Where a development server keeps what it serves.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::Storage::Memory.name(), "memory");
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Storage {
+    /// In memory: nothing is kept once it stops.
+    Memory,
+    /// In this directory, which keeps the token and what is served across a restart.
+    Directory(PathBuf),
+}
+
+impl Storage {
+    /// Returns the storage's name, as a start says it.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Memory => "memory",
+            Self::Directory(_) => "directory",
+        }
+    }
+}
+
+/// A development server's start: the one space it serves on the loopback
+/// address, its owner, its clock, where it keeps what it serves, and its
+/// development token.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::{Clock, Serve, Storage, Token};
+///
+/// let args = serde_json::from_value(serde_json::json!({ "port": 0, "clock": "held" }))?;
+/// let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
+/// let serve = Serve::read(&args, |_| Ok(token.clone()))?;
+/// assert_eq!((serve.address().port(), serve.clock()), (0, Clock::Held));
+/// assert_eq!((serve.space(), serve.owner(), serve.storage()), ("dev", "owner", &Storage::Memory));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Serve {
+    port: u16,
+    clock: Clock,
+    space: String,
+    owner: String,
+    storage: Storage,
+    token: Token,
+}
+
+impl Serve {
+    /// Returns the start that `args` give, the arguments of a line of `serve`, each missing one
+    /// at its default, with the token that `token` makes or keeps for where it stores.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] when an argument is not of the type that the leaf
+    /// declares, which the reader has already refused, so a fault of the
+    /// program; and what `token` gives.
+    pub fn read(
+        args: &Map<String, Value>,
+        token: impl FnOnce(&Storage) -> Result<Token, Error>,
+    ) -> Result<Self, Error> {
+        let text = |name: &str, default: &str| -> Result<String, Error> {
+            args.get(name).map_or(Ok(default.to_owned()), |value| {
+                value.as_str().map(str::to_owned).ok_or(Error::Json)
+            })
+        };
+        let port = match args.get("port") {
+            None => PORT,
+            Some(port) => port
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .ok_or(Error::Json)?,
+        };
+        let clock = Clock::named(&text("clock", Clock::System.name())?).ok_or(Error::Json)?;
+        let storage = match args.get("data") {
+            None => Storage::Memory,
+            Some(data) => Storage::Directory(PathBuf::from(data.as_str().ok_or(Error::Json)?)),
+        };
+        let token = token(&storage)?;
+        Ok(Self {
+            port,
+            clock,
+            space: text("space", SPACE)?,
+            owner: text("owner", OWNER)?,
+            storage,
+            token,
+        })
+    }
+
+    /// Returns the address served: the loopback address, at the start's port.
+    #[must_use]
+    pub const fn address(&self) -> SocketAddrV4 {
+        SocketAddrV4::new(LOOPBACK, self.port)
+    }
+
+    /// Returns what the server takes its time from.
+    #[must_use]
+    pub const fn clock(&self) -> Clock {
+        self.clock
+    }
+
+    /// Returns the one space served.
+    #[must_use]
+    pub fn space(&self) -> &str {
+        &self.space
+    }
+
+    /// Returns the principal who owns the space.
+    #[must_use]
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    /// Returns where what is served is kept.
+    #[must_use]
+    pub const fn storage(&self) -> &Storage {
+        &self.storage
+    }
+
+    /// Returns the development token that every call but a health check carries.
+    #[must_use]
+    pub const fn token(&self) -> &Token {
+        &self.token
+    }
+
+    /// Returns the start as a value: its mode, its address, its space and owner, where it keeps
+    /// what it serves, its clock and its token, in that order.
+    pub(super) fn value(&self) -> Value {
+        let mut value = Map::new();
+        value.insert("mode".to_owned(), json!(MODE));
+        value.insert("api".to_owned(), json!(api(self.port)));
+        value.insert("space".to_owned(), json!(self.space));
+        value.insert("owner".to_owned(), json!(self.owner));
+        stored(&mut value, &self.storage);
+        value.insert("clock".to_owned(), json!(self.clock.name()));
+        value.insert("token".to_owned(), json!(self.token.as_str()));
+        Value::Object(value)
+    }
+}
+
+/// Returns the address of the API at `port` of the loopback address, as a client calls it.
+pub(super) fn api(port: u16) -> String {
+    format!("http://{}", SocketAddrV4::new(LOOPBACK, port))
+}
+
+/// Writes into `value` where `storage` keeps what is served: `storage`, and the directory as `data`.
+pub(super) fn stored(value: &mut Map<String, Value>, storage: &Storage) {
+    value.insert("storage".to_owned(), json!(storage.name()));
+    if let Storage::Directory(directory) = storage {
+        value.insert("data".to_owned(), json!(shown(directory)));
+    }
+}
+
+/// Returns `directory` as a text, each byte it cannot spell replaced.
+fn shown(directory: &Path) -> String {
+    directory.to_string_lossy().into_owned()
+}
+
+/// Returns the schema of the leaf's result: the start, under the key `serve`.
+pub(super) fn result() -> Value {
+    let text = json!({ "type": "string", "minLength": 1 });
+    json!({
+        "type": "object",
+        "properties": {
+            "serve": {
+                "type": "object",
+                "properties": {
+                    "mode": { "const": MODE },
+                    "api": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:[0-9]{1,5}$" },
+                    "space": text,
+                    "owner": text,
+                    "storage": { "enum": ["memory", "directory"] },
+                    "data": text,
+                    "clock": { "enum": Clock::NAMES },
+                    "token": { "type": "string", "pattern": Token::PATTERN }
+                },
+                "required": ["mode", "api", "space", "owner", "storage", "clock", "token"]
+            }
+        },
+        "required": ["serve"]
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::{Map, Value, json};
+
+    use super::{Clock, Serve, Storage};
+    use crate::Error;
+    use crate::serve::Token;
+
+    /// A token for the tests, of the token's form.
+    const TOKEN: &str = "dev_0123456789abcdef0123456789abcdef";
+
+    /// Returns the start that `args` give, with the test's token, and where its token was asked for.
+    fn read(args: Value) -> Result<(Serve, Storage), Error> {
+        let args: Map<String, Value> = serde_json::from_value(args).unwrap();
+        let mut asked = None;
+        let serve = Serve::read(&args, |storage| {
+            asked = Some(storage.clone());
+            Token::read(TOKEN).ok_or(Error::Json)
+        })?;
+        Ok((serve, asked.unwrap()))
+    }
+
+    /// A line with no option starts the space `dev` of `owner` on `127.0.0.1:7117`, in memory,
+    /// on the system's clock.
+    ///
+    /// Scenario: the arguments of `munus serve`, none, and a token that the test gives.
+    ///
+    /// Expected behavior:
+    /// - the start's value is asserted whole: the mode `development`, the API at
+    ///   `http://127.0.0.1:7117`, the space `dev`, the owner `owner`, the storage `memory`,
+    ///   the clock `system` and the token;
+    /// - its token was asked for in memory.
+    #[test]
+    fn a_line_with_no_option_starts_the_defaults_on_the_loopback_address() {
+        let (serve, asked) = read(json!({})).unwrap();
+        assert_eq!(
+            serve.value(),
+            json!({
+                "mode": "development",
+                "api": "http://127.0.0.1:7117",
+                "space": "dev",
+                "owner": "owner",
+                "storage": "memory",
+                "clock": "system",
+                "token": TOKEN
+            })
+        );
+        assert_eq!(asked, Storage::Memory);
+    }
+
+    /// Each option the line gives is the start's, and the address stays the loopback address.
+    ///
+    /// Scenario: the arguments of
+    /// `munus serve --data kept --port 0 --clock held --space kit --owner ana`, and a token
+    /// that the test gives.
+    ///
+    /// Expected behavior:
+    /// - the address is `127.0.0.1:0`;
+    /// - the clock is held, the space `kit`, the owner `ana`;
+    /// - the storage is the directory `kept`, and the token was asked for there;
+    /// - the start's value says the storage `directory` and the data `kept`, and the API at
+    ///   `http://127.0.0.1:0`.
+    #[test]
+    fn each_option_is_the_start_s_and_the_address_stays_the_loopback_address() {
+        let given =
+            json!({ "data": "kept", "port": 0, "clock": "held", "space": "kit", "owner": "ana" });
+        let (serve, asked) = read(given).unwrap();
+        assert_eq!(serve.address().to_string(), "127.0.0.1:0");
+        assert_eq!(
+            (serve.clock(), serve.space(), serve.owner()),
+            (Clock::Held, "kit", "ana")
+        );
+        let kept = Storage::Directory(PathBuf::from("kept"));
+        assert_eq!((serve.storage(), &asked), (&kept, &kept));
+        let value = serve.value();
+        assert_eq!(
+            (&value["storage"], &value["data"], &value["api"]),
+            (
+                &json!("directory"),
+                &json!("kept"),
+                &json!("http://127.0.0.1:0")
+            )
+        );
+    }
+
+    /// An argument of another type than the leaf declares is a fault of the program.
+    ///
+    /// Scenario: arguments that the reader would have refused, given to the start directly: a
+    /// port of 65536, a port that is text, and a clock that is no clock.
+    ///
+    /// Expected behavior:
+    /// - each is the fault `Error::Json`.
+    #[test]
+    fn an_argument_of_another_type_than_declared_is_a_fault() {
+        for args in [
+            json!({ "port": 65536 }),
+            json!({ "port": "7117" }),
+            json!({ "clock": "fast" }),
+        ] {
+            assert_eq!(read(args).err(), Some(Error::Json));
+        }
+    }
+}

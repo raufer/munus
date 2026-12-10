@@ -3,7 +3,7 @@
 //! sum, before the next keep over what was read (a pull's turn, a cursor's position or a
 //! heartbeat's time), before the next read of a signal's last value, or before a read after some
 //! reads (a read by an index, of a seat's head, of the holds begun, of a hold's work, of a count,
-//! or of the turns), it runs what is armed (another machine's act on the same store), and
+//! of the turns or of an entry's content), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
@@ -23,9 +23,9 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
-    Feed, Followers, Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Turn, TurnBy,
-    Turns, Work,
+    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Content, Counted, Courier,
+    Due, Error, Feed, Followers, Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed,
+    Turn, TurnBy, Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -257,6 +257,15 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
     ) -> impl Future<Output = Result<Turns, Error>> + Send {
         self.reach(Call::Read);
         self.store.turns(space, by)
+    }
+
+    fn content(
+        &self,
+        space: &Space,
+        at: Bookmark,
+    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.content(space, at)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

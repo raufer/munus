@@ -20,12 +20,11 @@ use std::num::NonZeroU32;
 use lookup::{Kind, listing, lookup, nearest_names};
 use serde_json::{Map, Value, json};
 use wire::{
-    Description, Effect, Leaf, LeafError, NextAction, Outcome, Path, Reason, Refusal, Text,
-    TreeEntry,
+    Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, Text, TreeEntry,
 };
 
 use crate::bound::ARGUMENT;
-use crate::command::{Ran, SHARED_REASONS};
+use crate::command::Ran;
 use crate::{Command, Error, Tree, shell};
 
 /// The leaf's path.
@@ -89,17 +88,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             format!("munus describe {0} {0}", "a".repeat(ARGUMENT - 1)),
         ),
     ];
-    leaf.errors = refusing
-        .iter()
-        .map(|(reason, _)| *reason)
-        .chain(SHARED_REASONS)
-        .map(LeafError::from)
-        .collect();
-    let mut command = Command::new(leaf, resolve, run);
-    for (reason, line) in refusing {
-        command = command.refusing(reason, Text::new(&line)?);
-    }
-    Ok(command)
+    Command::listing(leaf, resolve, run, &refusing)
 }
 
 /// Reads the words after the path: a key, if the first word is one, then the name.

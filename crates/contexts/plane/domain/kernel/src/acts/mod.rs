@@ -208,14 +208,22 @@ pub type Key = (Principal, Option<Seat>, Id);
 /// id; none for the plane's, whose reactions are keyed by the ids derived for them alone.
 #[must_use]
 pub fn recorded_under(entry: &Entry) -> Option<Key> {
-    match &entry.author {
+    keyed(&entry.author, &entry.id)
+}
+
+/// Returns the key an act by `author` under the id `id` is recorded under, as
+/// [`recorded_under`] reads it off each of its entries (§9, clause 3): so a fact's source, its
+/// author and its act's id, names the act's entries, the last of which is the act's own.
+#[must_use]
+pub fn keyed(author: &Author, id: &Id) -> Option<Key> {
+    match author {
         Author::Principal {
             principal,
             seat,
             capacity: _,
             chain: _,
-        } => Some((principal.clone(), Some(seat.clone()), entry.id.clone())),
-        Author::Owner(principal) => Some((principal.clone(), None, entry.id.clone())),
+        } => Some((principal.clone(), Some(seat.clone()), id.clone())),
+        Author::Owner(principal) => Some((principal.clone(), None, id.clone())),
         Author::Plane(_) => None,
     }
 }
