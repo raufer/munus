@@ -193,6 +193,31 @@ async fn due_by<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> 
     Ok(())
 }
 
+/// The value that came at `when`, its bytes its time, stating the due time `due` or none.
+fn came(when: u64, due: Option<u64>) -> Kept {
+    Kept {
+        at: Time(when),
+        value: when.to_string().into_bytes(),
+        due: due.map(Time),
+    }
+}
+
+/// Holds that a keep over a value read in the space `s`, of the signal and what it names, of the
+/// value that came at `when` stating `due`, decided at `decided` over the bytes `read`, answers
+/// `due_answer`; `what` says which keep it is.
+async fn keeps<B: Beside>(
+    store: &B,
+    (s, what): (&Space, &str),
+    (signal, about): (Signal, &Id),
+    (when, due): (u64, Option<u64>),
+    (decided, read, due_answer): (Bookmark, Option<&[u8]>, Keep),
+) -> Result<(), String> {
+    let answer = store
+        .keep_over(s, (signal, about), came(when, due), decided, read)
+        .await;
+    judge::equal(what, &answered("keep_over", answer)?, &due_answer)
+}
+
 /// Holds that a signal's last value kept over the value read, where it states a due time, is kept
 /// only where the fact it names has not moved after the place it was decided at, and then moves
 /// that fact's due time; where it moved, nothing is written, the value nor the due time (§1.3,
@@ -220,88 +245,63 @@ where
         async {
             let (_place, store, a, era) = opened(factory).await?;
             let (h, ghost) = (Id("h".to_owned()), Id("ghost".to_owned()));
-            let beat = |when: u64, due: Option<u64>| Kept {
-                at: Time(when),
-                value: when.to_string().into_bytes(),
-                due: due.map(Time),
-            };
-            judge::landed(
-                &commit(&store, holding(&a, era, EMPTY, "one", 100)).await,
-                at(1, 1),
-            )?;
-            let first = store
-                .keep_over(
-                    &a,
-                    (Signal::Heartbeat, &h),
-                    beat(10, Some(150)),
-                    at(1, 1),
-                    None,
-                )
-                .await;
-            judge::equal(
-                "the first heartbeat",
-                &answered("keep_over", first)?,
-                &Keep::Kept,
-            )?;
+            let beat = (Signal::Heartbeat, &h);
+            let one = holding(&a, era, EMPTY, "one", 100);
+            judge::landed(&commit(&store, one).await, at(1, 1))?;
+            let first = (at(1, 1), None, Keep::Kept);
+            keeps(
+                &store,
+                (&a, "the first heartbeat"),
+                beat,
+                (10, Some(150)),
+                first,
+            )
+            .await?;
             due_by(&store, &a, 150).await?;
-            judge::landed(
-                &commit(&store, holding(&a, era, at(1, 1), "two", 200)).await,
-                at(1, 2),
-            )?;
-            let stale = store
-                .keep_over(
-                    &a,
-                    (Signal::Heartbeat, &h),
-                    beat(20, Some(300)),
-                    at(1, 1),
-                    Some(b"10"),
-                )
-                .await;
-            judge::equal(
-                "a heartbeat on a moved fact",
-                &answered("keep_over", stale)?,
-                &Keep::Moved,
-            )?;
+            let two = holding(&a, era, at(1, 1), "two", 200);
+            judge::landed(&commit(&store, two).await, at(1, 2))?;
+            let stale = (at(1, 1), Some(&b"10"[..]), Keep::Moved);
+            keeps(
+                &store,
+                (&a, "a heartbeat on a moved fact"),
+                beat,
+                (20, Some(300)),
+                stale,
+            )
+            .await?;
             let last = answered("signal", store.signal(&a, Signal::Heartbeat, &h).await)?;
-            judge::equal("the heartbeat kept", &last, &Some(beat(10, Some(150))))?;
+            judge::equal("the heartbeat kept", &last, &Some(came(10, Some(150))))?;
             due_by(&store, &a, 200).await?;
-            let fresh = store
-                .keep_over(
-                    &a,
-                    (Signal::Heartbeat, &h),
-                    beat(30, Some(250)),
-                    at(1, 2),
-                    Some(b"10"),
-                )
-                .await;
-            judge::equal(
-                "a heartbeat on the fact as it stands",
-                &answered("keep_over", fresh)?,
-                &Keep::Kept,
-            )?;
+            let fresh = (at(1, 2), Some(&b"10"[..]), Keep::Kept);
+            keeps(
+                &store,
+                (&a, "a heartbeat on the fact"),
+                beat,
+                (30, Some(250)),
+                fresh,
+            )
+            .await?;
             due_by(&store, &a, 250).await?;
-            let progress = store
-                .keep_over(&a, (Signal::Progress, &h), beat(40, None), at(1, 1), None)
-                .await;
-            judge::equal(
-                "progress stating no due time",
-                &answered("keep_over", progress)?,
-                &Keep::Kept,
-            )?;
-            let nowhere = store
-                .keep_over(
-                    &a,
-                    (Signal::Heartbeat, &ghost),
-                    beat(50, Some(5)),
-                    at(1, 2),
-                    None,
-                )
-                .await;
-            judge::equal(
-                "a heartbeat about no fact",
-                &answered("keep_over", nowhere)?,
-                &Keep::Kept,
-            )?;
+            let progress = (Signal::Progress, &h);
+            let none = (at(1, 1), None, Keep::Kept);
+            keeps(
+                &store,
+                (&a, "progress stating none"),
+                progress,
+                (40, None),
+                none,
+            )
+            .await?;
+            let nowhere = (Signal::Heartbeat, &ghost);
+            let none = (at(1, 2), None, Keep::Kept);
+            keeps(
+                &store,
+                (&a, "a heartbeat about no fact"),
+                nowhere,
+                (50, Some(5)),
+                none,
+            )
+            .await?;
             due_by(&store, &a, 250).await?;
             Ok(Ran::Held)
         }
