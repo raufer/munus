@@ -22,6 +22,7 @@
 //! | `sums` | the read of one group of a measure over a window |
 //! | [`carried`] | what a step carries beside its entries and facts, and the reads that give it back: a group of its own |
 //! | [`counted`] | a measure over live facts: a group of its own |
+//! | [`turns`] | the turns a step and a pull keep, and their reads by each key: a group of its own |
 
 pub mod carried;
 pub mod counted;
@@ -30,6 +31,7 @@ mod kept;
 mod order;
 mod reads;
 mod sums;
+pub mod turns;
 mod writers;
 
 pub use ids::{

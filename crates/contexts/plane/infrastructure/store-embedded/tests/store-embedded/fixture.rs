@@ -53,5 +53,7 @@ pub fn one(on: Bookmark, place: Bookmark, time: u64, id: &str) -> Step {
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
+        values: Vec::new(),
     }
 }

@@ -12,6 +12,7 @@ use std::thread;
 use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
 use kernel::shape::seats::{Region, Seat};
 use store::{Begun, By, Commit, Counted, Error, Ledger, Read, SeatHead, Step, Summed, Work};
+use store::{TurnBy, Turns};
 use store_suite::kills::Word;
 
 use super::say;
@@ -134,6 +135,14 @@ impl<S: OneWrite + Sync> Ledger for Holding<'_, S> {
         without: Option<&Id>,
     ) -> impl Future<Output = Result<Counted, Error>> + Send {
         self.store.counted(space, group, window, now, without)
+    }
+
+    fn turns(
+        &self,
+        space: &Space,
+        by: TurnBy,
+    ) -> impl Future<Output = Result<Turns, Error>> + Send {
+        self.store.turns(space, by)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

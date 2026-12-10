@@ -69,6 +69,8 @@ pub(super) fn step() -> Step {
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 

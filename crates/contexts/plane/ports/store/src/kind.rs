@@ -55,6 +55,12 @@ pub enum Kind {
     /// What a fact counts in: the space, the fact, the measure, the group in its kept form, the id
     /// counted once and when it began to count.
     Counted,
+    /// A turn: the space, the registration that pulled it, its incarnation, its name, 1 where it
+    /// is open as written and 0 where it is not, and what was written of it.
+    Turn,
+    /// A task a turn fetched: the space, the turn's registration, incarnation and name, the task,
+    /// and the revision the pull that fetched it saw.
+    Fetched,
 }
 
 impl Kind {
@@ -82,11 +88,13 @@ impl Kind {
             Self::Begun => "begun",
             Self::Lacks => "lacks",
             Self::Counted => "counted",
+            Self::Turn => "turn",
+            Self::Fetched => "fetched",
         }
     }
 
     /// Every kind, in the order an export holds them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Time,
         Self::Head,
         Self::Entry,
@@ -107,5 +115,7 @@ impl Kind {
         Self::Begun,
         Self::Lacks,
         Self::Counted,
+        Self::Turn,
+        Self::Fetched,
     ];
 }

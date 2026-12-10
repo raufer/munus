@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A verdict spelled as one step (§8.1, step 6): its entries in the order of their revisions, the
 //! act's content kept apart with its own entry; each fact with its bytes and the kernel's keys of
-//! it; what it appends to each measure; what it serves; the work it is; and the signals it rests
-//! on. And what the anchor moves past before the step is committed: each count of made ids past
+//! it; what it appends to each measure; what it serves; the work it is; the turns it opens, moves
+//! or ends, each spelled with what the store finds it by and over the turn read under its key; and
+//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
+//! the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
 //! the ids the conversation handed, and the space's highest revision issued past the step's last
 //! (§1.1; §9, clause 3).
 
 use kernel::ledger::keys::{self, With};
-use kernel::saying::task;
+use kernel::saying::{task, turn};
 use kernel::seats::{read, region};
 use kernel::shape::ask::{Answers, Verdict, kind};
-use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision};
+use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision, Signal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Role;
-use store::{Advance, Anchor, Appended, Beside, Count, Guard, Ledger, Recorded, Step};
+use store::{
+    Advance, Anchor, Appended, Beside, Commit, Count, Error, Guard, Ledger, Recorded, Step,
+    TurnOver, ValueOver,
+};
 
 use crate::answer::{as_message, as_role};
 use crate::converse::{Asking, Halt};
@@ -25,9 +30,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// Not built, where the verdict carries a budget or a turn, which the step cannot hold yet, or
-    /// a fact of a kind the machine does not spell; and as a read of a role or a message a fact's
-    /// keys need does.
+    /// Not built, where the verdict carries a budget, which the step cannot hold yet, or a fact of
+    /// a kind the machine does not spell; and as a read of a role or a message a fact's keys need
+    /// does.
     pub(super) async fn step(
         &self,
         verdict: &Verdict,
@@ -38,11 +43,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if !verdict.budgets.is_empty() {
             return Err(not_built(
                 "the machine commits no verdict that carries a budget",
-            ));
-        }
-        if !verdict.turns.is_empty() {
-            return Err(not_built(
-                "the machine commits no verdict that carries a turn",
             ));
         }
         let mut step = self.framed(&verdict.facts, asking, known).await?;
@@ -63,7 +63,42 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         step.heads.clone_from(&verdict.heads);
         step.worked.clone_from(&verdict.worked);
+        step.turns = (verdict.turns.iter())
+            .map(|turned| TurnOver {
+                turn: spell::turn(turned),
+                read: (known.get::<kind::Turn>(&turn::key(turned)))
+                    .and_then(Option::as_ref)
+                    .map(|read| spell::turn(read).written),
+            })
+            .collect();
+        step.values = shown(known);
         Ok(step)
+    }
+
+    /// Lands `step`, which the conversation `asking` decided: the anchor moves past what it made,
+    /// then the step is committed, and the head after it is answered.
+    ///
+    /// # Errors
+    ///
+    /// [`Halt::Moved`] where another writer moved the anchor past this decision, the head moved, or
+    /// the store refuses the step as behind in time; unsure, where the commit was made and not
+    /// answered; and the store's or the anchor's error.
+    pub(crate) async fn landing(&self, asking: &Asking<'_>, step: Step) -> Result<Bookmark, Halt> {
+        match self.anchor.advance(self.advance(asking, &step)).await {
+            Ok(_) => {}
+            // Another writer moved the anchor past what this decision would: its step landed or
+            // is landing, so the head has moved, or will, under this decision.
+            Err(Error::AdvanceBehind) => return Err(Halt::Moved),
+            Err(error) => return Err(error.into()),
+        }
+        match self.store.commit(step).await {
+            Ok(Commit::Landed(at)) => Ok(at),
+            // A commit refused as behind in time is moved too: the store's time never runs back,
+            // so an entry later than this decision's time was landed by another writer, before
+            // the first read pinned the head after it.
+            Ok(Commit::Moved(_)) | Err(Error::TimeBehind) => Err(Halt::Moved),
+            Err(error) => Err(Halt::unwritten(error)),
+        }
     }
 
     /// The step that makes or moves `facts`, each spelled with the kernel's keys of it, read at
@@ -90,6 +125,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             measures: Vec::new(),
             heads: Vec::new(),
             worked: None,
+            turns: Vec::new(),
+            values: Vec::new(),
         })
     }
 
@@ -207,6 +244,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             issued,
         }
     }
+}
+
+/// Each cursor shown through that the conversation read, as the value the step rests on: the
+/// bytes of the position kept, or none where none was, so that a cursor kept between the reads
+/// and the commit moves the step and it is decided again.
+fn shown(known: &Answers) -> Vec<ValueOver> {
+    (known.cursor.iter())
+        .map(|((registration, seat), (_, through))| ValueOver {
+            signal: Signal::Cursor,
+            about: spell::cursor(registration, seat),
+            read: through.map(|cursor| spell::position(cursor.position)),
+        })
+        .collect()
 }
 
 /// What a fact's keys read besides it, owned.

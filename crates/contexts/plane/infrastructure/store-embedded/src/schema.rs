@@ -112,6 +112,13 @@
 //! A row stands until its fact's next step, whatever window a read gives: a store ends nothing by
 //! itself. A file at the tenth version moved forward would hold no row of a fact written before.
 //!
+//! The twelfth keeps the turns, which a step or a pull writes (§4.6):
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `turn` | each turn by its key, whether it is open as written and its bytes; its index on the open turns serves the read of a registration's |
+//! | `turn_fetched` | each task a turn fetched, the revision its pull saw and its place in the turn's list; its index by task serves the read of the turns that fetched one |
+//!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.
 
@@ -283,9 +290,25 @@ CREATE TABLE counted (
 CREATE INDEX counted_fact ON counted (space, fact);
 ";
 
+/// The twelfth migration: the turns, and the tasks each fetched.
+const TURN: &str = "
+CREATE TABLE turn (
+    space TEXT NOT NULL, registration TEXT NOT NULL, incarnation INTEGER NOT NULL,
+    name TEXT NOT NULL, open INTEGER NOT NULL, written BLOB NOT NULL,
+    PRIMARY KEY (space, registration, incarnation, name)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX turn_open ON turn (space, registration) WHERE open = 1;
+CREATE TABLE turn_fetched (
+    space TEXT NOT NULL, registration TEXT NOT NULL, incarnation INTEGER NOT NULL,
+    name TEXT NOT NULL, task TEXT NOT NULL, revision INTEGER NOT NULL, place INTEGER NOT NULL,
+    PRIMARY KEY (space, registration, incarnation, name, task)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX turn_fetched_task ON turn_fetched (space, task, revision);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 11] = [
-    LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN, COUNTED,
+const MIGRATIONS: [&str; 12] = [
+    LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN, COUNTED, TURN,
 ];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
@@ -330,7 +353,7 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 11] = [
+    const LANDED: [u64; 12] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
@@ -342,6 +365,7 @@ mod tests {
         0x3638_3661_bf1e_31f4,
         0x209e_428f_6730_19dd,
         0x51d6_f563_8f9d_ddc0,
+        0xf746_d821_a784_b003,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -400,8 +424,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 11, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 11.
+    /// - after the first, `user_version` is 12, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 12.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -415,10 +439,10 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 11));
+        assert_eq!((first, after_first), (Ok(()), 12));
         assert_eq!(
             (second, version(&connection)),
-            (Err(Error::Unavailable), 11)
+            (Err(Error::Unavailable), 12)
         );
     }
 

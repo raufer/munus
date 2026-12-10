@@ -14,11 +14,11 @@ use kernel::shape::ledger::{Bookmark, Generation, Revision, Time, Window};
 
 use crate::kept::cover::{self, Cover};
 use crate::kept::keys::{self, natural, number};
-use crate::{Error, Recorded, Step};
+use crate::{Error, Recorded, Step, Turn};
 
 /// Holds each number a step names below 2^63: its era, the head it expects, each entry's
 /// generation, revision and time, each guard's time, each fact's due time and the time it began
-/// to count, and its work's time and due time.
+/// to count, its work's time and due time, and each turn's numbers ([`turn`]).
 ///
 /// # Errors
 ///
@@ -55,6 +55,19 @@ pub fn bounded(step: &Step) -> Result<(), Error> {
         .chain(counts)
         .chain(worked)
     {
+        number(each)?;
+    }
+    step.turns.iter().try_for_each(|over| turn(&over.turn))
+}
+
+/// Holds each number a turn names below 2^63: its incarnation, and each revision it fetched at.
+///
+/// # Errors
+///
+/// [`Error::TooLarge`] when a number is not below 2^63.
+pub fn turn(turn: &Turn) -> Result<(), Error> {
+    let fetched = turn.fetched.iter().map(|fetched| fetched.revision.0);
+    for each in [turn.incarnation.0].into_iter().chain(fetched) {
         number(each)?;
     }
     Ok(())

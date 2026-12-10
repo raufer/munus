@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The wrapper that injects faults: a fault at each of its two points, armed for one commit, and
-//! every other call passed through to the store it holds.
+//! The wrapper that injects faults: a fault at each of its two points, armed for one commit or
+//! pull's keep, and every other call passed through to the store it holds.
 
 use std::sync::PoisonError;
 
@@ -13,6 +13,7 @@ use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::{Faults, Point};
 use store::{
     Beside, By, Capability, Courier, Era, Error, Followers, Kept, Ledger, Operator, Step, Store,
+    Turn, TurnBy,
 };
 
 use crate::ready;
@@ -43,6 +44,8 @@ fn step() -> Step {
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 
@@ -311,4 +314,97 @@ fn the_wrapper_passes_the_read_of_a_measure_over_live_facts_through_to_its_store
 
     assert_eq!(answer, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["counted"]);
+}
+
+/// Returns a turn of the space every call names, opened by `r1` and named `u`.
+fn turn() -> Turn {
+    Turn {
+        registration: Id("r1".to_owned()),
+        incarnation: Generation(1),
+        name: Name("u".to_owned()),
+        open: true,
+        fetched: Vec::new(),
+        written: b"u".to_vec(),
+    }
+}
+
+/// A point armed faults the keep of a pull's turn as it faults a commit, and the next of the two
+/// alone.
+///
+/// Scenario: a store that has built nothing, behind the wrapper: with the point before the call
+/// armed, asked to keep a pull's turn and then to commit; then with the point before the answer
+/// armed, asked to keep a pull's turn twice.
+///
+/// Expected behavior:
+/// - the first keep answers `Unavailable` and the store never sees it, and the commit after it
+///   reaches the store, which answers its `NotBuilt`;
+/// - the keep after the point before the answer reaches the store and answers `Unavailable` in
+///   place of its `NotBuilt`, and the next reaches it and answers its `NotBuilt`;
+/// - the store was asked to commit once and to keep a pull's turn twice, in that order.
+#[test]
+fn a_point_armed_faults_the_keep_of_a_pull_s_turn_as_it_faults_a_commit() {
+    let (faults, calls) = wrapped(&[]);
+
+    faults.arm(Point::BeforeTheCommit);
+    let before = ready(faults.pull(&space(), turn(), None));
+    let committed = ready(faults.commit(step()));
+    faults.arm(Point::BeforeTheAnswer);
+    let lost = ready(faults.pull(&space(), turn(), None));
+    let after = ready(faults.pull(&space(), turn(), Some(b"u")));
+
+    assert_eq!(
+        (before, committed),
+        (Err(Error::Unavailable), Err(Error::NotBuilt))
+    );
+    assert_eq!(
+        (lost, after),
+        (Err(Error::Unavailable), Err(Error::NotBuilt))
+    );
+    assert_eq!(asked(&calls), ["commit", "pull", "pull"]);
+}
+
+/// The wrapper passes the read of the turns through to its store, though the port gives that call
+/// a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked for the
+/// turns that fetched a task; the port's default answers `NotBuilt` too, so only the calls the
+/// store was asked tell the two apart (§4.6).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `turns`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_the_turns_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+
+    let answer = ready(faults.turns(&space(), TurnBy::Fetched(Id("t1".to_owned()))));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["turns"]);
+}
+
+/// The wrapper passes a keep over a value read through to its store, though the port gives that
+/// call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked to keep
+/// a cursor's value over none; the port's default answers `NotBuilt` too, so only the calls the
+/// store was asked tell the two apart (§1.3).
+///
+/// Expected behavior:
+/// - the keep answers the store's `NotBuilt`;
+/// - the store was asked `keep_over`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_a_keep_over_a_value_read_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+    let kept = Kept {
+        at: Time(0),
+        value: b"1".to_vec(),
+        due: None,
+    };
+    let about = Id("c".to_owned());
+
+    let answer = ready(faults.keep_over(&space(), (Signal::Cursor, &about), kept, empty(), None));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["keep_over"]);
 }

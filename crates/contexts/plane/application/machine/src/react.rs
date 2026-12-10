@@ -11,7 +11,7 @@
 
 use kernel::react::React;
 use kernel::shape::ask::{Answers, Reacted};
-use store::{Anchor, Beside, Commit, Error, Ledger, Step};
+use store::{Anchor, Beside, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded};
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
@@ -68,20 +68,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Ok(Pass::Quiet);
         }
         let step = self.reacted(&reacted, asking, known).await?;
-        match self.anchor.advance(self.advance(asking, &step)).await {
-            Ok(_) => {}
-            Err(Error::AdvanceBehind) => return Err(Halt::Moved),
-            Err(error) => return Err(error.into()),
-        }
-        match self.store.commit(step).await {
-            Ok(Commit::Landed(at)) => Ok(Pass::Landed {
-                at,
-                reacted: Box::new(reacted),
-            }),
-            Ok(Commit::Moved(_)) | Err(Error::TimeBehind) => Err(Halt::Moved),
-            Err(Error::Unavailable) => Err(Halt::Failed(Failed::Unsure(Error::Unavailable))),
-            Err(error) => Err(error.into()),
-        }
+        let at = self.landing(asking, step).await?;
+        Ok(Pass::Landed {
+            at,
+            reacted: Box::new(reacted),
+        })
     }
 
     /// The step that commits what the pass recorded, read at the conversation's era and head.

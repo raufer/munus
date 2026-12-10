@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's questions, each answered from the store's reads at the conversation's head, from
 //! the anchor, or from the space's own value (§8.1, step 2). Each read pins its head
-//! ([`Asking::pin`]). An answer the machine gives by construction is one no act it takes can
-//! change yet: nothing it takes revokes, offers, opens a door or a turn. A question of a kind it
+//! ([`Asking::pin`]). An answer the machine gives by construction is one no act or signal it
+//! takes can change yet: nothing it takes revokes, offers or opens a door. A question of a kind it
 //! has not built is left unanswered, and said so.
 
 mod holds;
 mod reads;
 mod rules;
+mod turns;
 
 use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
@@ -80,11 +81,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
             Question::Head(seat) => self.head(asking, seat, known).await?,
             Question::Copies(id) => self.copies(asking, id, known).await?,
-            Question::Turn(key) => known.put::<kind::Turn>(key.clone(), None),
-            Question::Shown(id) => known.put::<kind::Shown>(id.clone(), Vec::new()),
-            Question::OpenTurn(key) => known.put::<kind::OpenTurn>(key.clone(), None),
+            Question::Turn(key) => self.turn(asking, key, known).await?,
+            Question::Shown(id) => self.shown(asking, id, known).await?,
+            Question::OpenTurn(key) => self.open_turn(asking, key, known).await?,
+            Question::Cursor(key) => self.cursor(asking, key, known).await?,
             Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
-            Question::Signal(key) => self.signal(key, known).await?,
+            Question::Signal(key) => self.last_value(key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
             Question::Due(at) => {
@@ -108,7 +110,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Waiting(_)
             | Question::Budget(_)
             | Question::Meter(_)
-            | Question::Cursor(_)
             | Question::Hands(_)
             | Question::Live(_)
             | Question::Nearest(_)
@@ -249,7 +250,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Answers when the last value of a signal came, for what it names (§1.3): a signal moves no
     /// revision, and its value is read beside the ledger.
-    async fn signal(
+    async fn last_value(
         &self,
         key: &(kernel::shape::ledger::Signal, Id),
         known: &mut Answers,

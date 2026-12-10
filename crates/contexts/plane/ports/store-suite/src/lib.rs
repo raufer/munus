@@ -12,7 +12,7 @@
 //!
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
-//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit; and, as a group of its own, [`ledger::carried`], what a step serves to a seat's head, the work under a hold and the holds begun at a region; and [`ledger::counted`], a measure over live facts | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window; what a step carries, what counts, their bounds, and what an export and a restore keep of each |
+//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit; and, as a group of its own, [`ledger::carried`], what a step serves to a seat's head, the work under a hold and the holds begun at a region; [`ledger::counted`], a measure over live facts; and [`ledger::turns`], the turns a step and a pull keep | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window; what a step carries, what counts, the turns, their bounds, and what an export and a restore keep of each |
 //! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
@@ -34,8 +34,9 @@
 //! breaks its clause after [`Factory::patience`] looks; a call of the store that never returns
 //! hangs the clause that makes it, so a store's tests run the suite under a limit of time.
 //!
-//! [`Faults`] wraps a store and injects a fault at one of two points of the commit, a
-//! [`Point`]: before it, or after it and before its answer. Every other call passes through.
+//! [`Faults`] wraps a store and injects a fault at one of two points of its next commit or pull's
+//! keep, a [`Point`]: before it, or after it and before its answer. Every other call passes
+//! through.
 //! [`kills`] holds durability through a child process that each store's tests start and end,
 //! by [`kills::Ends`].
 //!

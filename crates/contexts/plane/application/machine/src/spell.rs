@@ -13,16 +13,22 @@
 //! name, [`role`] and [`clause`], each holding a blank and so no id the plane makes, which never
 //! does.
 //!
+//! A turn is no fact: it is spelled apart ([`turn`]), with what the store finds it by, its key,
+//! whether it is open and what it fetched, each read off it by the kernel's own functions. A cursor
+//! shown through is a signal's value, kept under a key made from its registration and its seat
+//! ([`cursor`]), which holds a blank as a role's does.
+//!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
 //! edge that this spelling does not round-trip through.
 
 mod spelling;
 
-use kernel::saying::task;
+use kernel::saying::{task, turn as turned};
 use kernel::shape::ledger::{Entry, Fact, Id, Name};
 use kernel::shape::rules::Scope;
-use kernel::shape::seats::Hold;
+use kernel::shape::seats::{Hold, Seat};
+use kernel::shape::turn::{Head, Turn};
 use serde_json::{Map, Value};
 use store::Keys;
 
@@ -110,6 +116,70 @@ pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
         return Spelling::get(clause).map(Fact::Clause);
     }
     Err(Unread("a fact of no kind the machine spells".to_owned()))
+}
+
+/// Returns the turn the store is given of `turn`: its key, whether it is open, each task it
+/// fetched, each read off it by the kernel's own functions, and its bytes in the spelling
+/// [`SPELLING`].
+#[must_use]
+pub fn turn(turn: &Turn) -> store::Turn {
+    let (registration, incarnation, name) = turned::key(turn);
+    let open = match turn {
+        Turn::Open(_) => true,
+        Turn::Ended(_) => false,
+    };
+    store::Turn {
+        registration,
+        incarnation,
+        name,
+        open,
+        fetched: turned::fetched(turn).to_vec(),
+        written: written("turn", turn.put()),
+    }
+}
+
+/// Reads a turn back from the bytes [`turn`] wrote.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no turn in the spelling [`SPELLING`].
+pub fn read_turn(bytes: &[u8]) -> Result<Turn, Unread> {
+    let object = object(bytes)?;
+    let turn = object
+        .get("turn")
+        .ok_or_else(|| Unread("bytes that hold no turn".to_owned()))?;
+    Spelling::get(turn)
+}
+
+/// Returns the key a registration's cursor at a seat is kept under: the registration and the
+/// seat in the store's kept form after `cursor `, which holds a blank and so is no id the plane
+/// makes.
+#[must_use]
+pub fn cursor(registration: &Id, seat: &Seat) -> Id {
+    Id(format!(
+        "cursor {} {}",
+        registration.0,
+        store::kept::keys::seat(seat)
+    ))
+}
+
+/// Returns the bytes of a cursor's position on a seat's head, in the spelling [`SPELLING`].
+#[must_use]
+pub fn position(position: Head) -> Vec<u8> {
+    written("cursor", position.put())
+}
+
+/// Reads a cursor's position back from the bytes [`position`] wrote.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no position in the spelling [`SPELLING`].
+pub fn read_position(bytes: &[u8]) -> Result<Head, Unread> {
+    let object = object(bytes)?;
+    let position = object
+        .get("cursor")
+        .ok_or_else(|| Unread("bytes that hold no cursor".to_owned()))?;
+    Spelling::get(position)
 }
 
 /// Returns the key a role named `name` is found under: its name after `role `, which holds a

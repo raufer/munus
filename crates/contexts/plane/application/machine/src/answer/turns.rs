@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The answers about turns (§4.5, §4.6, §10), each a read of the store's turns at the
+//! conversation's head, read back from their spelling: a turn by its key; the turns that fetched a
+//! task; and the turn a registration has open at a seat, which the machine narrows from the
+//! registration's turns open as kept by the kernel's own predicates (`seats::region::covers`,
+//! `saying::turn::open`), and stops at where the composing would be a rule of its own. And a
+//! registration's two cursors at a seat: taken through, which no signal reports, and shown
+//! through, the position the machine kept of the last cursor (`signal`), at the generation of the
+//! head it is read at.
+
+use kernel::saying::turn;
+use kernel::seats::region::covers;
+use kernel::shape::ask::{Answers, kind};
+use kernel::shape::ledger::{Generation, Id, Name, Signal};
+use kernel::shape::seats::{Hold, Seat};
+use kernel::shape::turn::{Cursor, Turn};
+use store::{Anchor, Beside, Ledger, TurnBy};
+
+use crate::converse::{Asking, Halt};
+use crate::machine::{Failed, Machine};
+use crate::spell;
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Answers a turn by its key: the registration that pulled it, its incarnation and its name.
+    pub(super) async fn turn(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Id, Generation, Name),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (registration, incarnation, name) = key.clone();
+        let by = TurnBy::Key(registration, incarnation, name);
+        let found = self.turns(asking, by).await?.into_iter().next();
+        known.put::<kind::Turn>(key.clone(), found);
+        Ok(())
+    }
+
+    /// Answers the turns that fetched a task, in the order of their first pull of it (§4.5): every
+    /// one that fetched it, which are those since it was last offered again while nothing sets a
+    /// task aside, as the kernel stops both of its lines.
+    pub(super) async fn shown(
+        &self,
+        asking: &mut Asking<'_>,
+        task: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let shown = self.turns(asking, TurnBy::Fetched(task.clone())).await?;
+        known.put::<kind::Shown>(task.clone(), shown);
+        Ok(())
+    }
+
+    /// Answers the turn a registration has open at a seat (§4.6, §10): of its turns open as kept,
+    /// the one at the incarnation its live hold holds, within its hour, where that hold covers the
+    /// seat; none where there is none. Several stop as not built: the kernel's question names one.
+    pub(super) async fn open_turn(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Id, Seat),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (registration, seat) = key;
+        let live = match self
+            .fact(asking, registration)
+            .await?
+            .and_then(super::as_hold)
+        {
+            Some(Hold::Live(live)) if covers(&live.region, seat) => Some(live),
+            Some(Hold::Live(_) | Hold::Ended(_)) | None => None,
+        };
+        let mut open = Vec::new();
+        if let Some(live) = live {
+            let turns = self
+                .turns(asking, TurnBy::Open(registration.clone()))
+                .await?;
+            open = (turns.iter())
+                .filter(|kept| turn::open(kept, asking.now))
+                .map(turn::key)
+                .filter(|(_, incarnation, _)| *incarnation == live.generation)
+                .map(|(_, _, name)| name)
+                .collect();
+        }
+        if open.len() > 1 {
+            return Err(Halt::Failed(Failed::NotBuilt(
+                "the machine names no one turn of a registration with several open at a seat"
+                    .to_owned(),
+            )));
+        }
+        known.put::<kind::OpenTurn>(key.clone(), open.pop());
+        Ok(())
+    }
+
+    /// Answers a registration's two cursors at a seat (§4.6): taken through, none, since no signal
+    /// reports it; and shown through, the position kept of the last cursor reported there, at the
+    /// generation of the head the conversation pinned.
+    pub(super) async fn cursor(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Id, Seat),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (registration, seat) = key;
+        let about = spell::cursor(registration, seat);
+        let kept = (self.store)
+            .signal(&self.setting.space, Signal::Cursor, &about)
+            .await?;
+        let (_, head) = self.pinned(asking).await?;
+        let shown = match kept {
+            Some(kept) => Some(Cursor {
+                generation: head.generation,
+                position: spell::read_position(&kept.value).map_err(|spell::Unread(what)| {
+                    Halt::fault(format!(
+                        "a value the store holds does not read back: {what}"
+                    ))
+                })?,
+            }),
+            None => None,
+        };
+        known.put::<kind::Cursor>(key.clone(), (None, shown));
+        Ok(())
+    }
+
+    /// The turns a read by `by` finds, its head pinned, each read back from its bytes.
+    async fn turns(&self, asking: &mut Asking<'_>, by: TurnBy) -> Result<Vec<Turn>, Halt> {
+        let read = self.store.turns(&self.setting.space, by).await?;
+        asking.pin(read.era, read.head)?;
+        (read.turns.iter())
+            .map(|kept| {
+                spell::read_turn(&kept.written).map_err(|spell::Unread(what)| {
+                    Halt::fault(format!(
+                        "a value the store holds does not read back: {what}"
+                    ))
+                })
+            })
+            .collect()
+    }
+}
