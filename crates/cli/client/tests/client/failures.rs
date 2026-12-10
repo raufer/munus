@@ -112,6 +112,31 @@ fn an_act_that_a_failing_server_refused_is_left_unsure_and_hands_back_its_retry(
     );
 }
 
+/// An act stopped as not built is decided, and hands back no retry.
+///
+/// Scenario: a scripted server that answers 501, a stop as not built, with a problem whose code is
+/// not `transient`, and would answer a second request with the act's receipt; the client sends
+/// the act `a1`, tried again as by default.
+///
+/// Expected behavior:
+/// - the act is refused with that problem;
+/// - it hands back no retry: the stop kept nothing, and sent again it meets the same stop;
+/// - the server heard one request.
+#[test]
+fn an_act_stopped_as_not_built_is_decided_and_hands_back_no_retry() {
+    let stop = Problem::new(Refusal::internal_error(), 501, None).unwrap();
+    let server = Scripted::start(vec![
+        Step::Answer(501, written(&stop)),
+        Step::Answer(200, written(&receipt())),
+    ]);
+
+    let failure = client(server.address()).act(&space(), &act()).unwrap_err();
+
+    assert_eq!(failure.class(), &Class::Refused(Box::new(stop)));
+    assert_eq!(failure.retry(), None);
+    assert_eq!(server.rest().len(), 1);
+}
+
 /// A token the server did not take fails every route unauthenticated, and an act so is not unsure.
 ///
 /// Scenario: a scripted server that answers 401, with no body, to every request; the client makes

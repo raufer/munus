@@ -95,7 +95,7 @@ fn a_wait_is_sent_to_its_space_s_route_of_waits_with_its_seconds_and_answered_wi
     assert_eq!(heard.body, written(&read()));
 }
 
-/// Every call states the server it is for, the token, the principal and the API's version, and what it sends and takes.
+/// Every call states the server it is for, the token and the principal, and what it sends and takes, and the API's version only in its path.
 ///
 /// Scenario: a scripted server that answers 401 to every request; the client makes each of its
 /// four calls once.
@@ -103,9 +103,10 @@ fn a_wait_is_sent_to_its_space_s_route_of_waits_with_its_seconds_and_answered_wi
 /// Expected behavior:
 /// - the server heard four requests, each with the same headers, and no other: `host`, the
 ///   server's address; `authorization`, `Bearer` and the token; `munus-principal`, `ana`;
-///   `munus-api`, `1`; `content-type`, JSON; `accept`, JSON or a problem; and the body's length.
+///   `content-type`, JSON; `accept`, JSON or a problem; and the body's length. No header states
+///   the API's version, which is the path's, `/v1/`.
 #[test]
-fn every_call_states_the_server_the_token_the_principal_and_the_api_s_version() {
+fn every_call_states_the_server_the_token_and_the_principal() {
     let server = Scripted::start(vec![Step::Answer(401, String::new())]);
     let client = client(server.address());
 
@@ -130,7 +131,6 @@ fn every_call_states_the_server_the_token_the_principal_and_the_api_s_version() 
         ("authorization".to_owned(), format!("Bearer {TOKEN}")),
         ("content-type".to_owned(), "application/json".to_owned()),
         ("host".to_owned(), server.address().to_string()),
-        ("munus-api".to_owned(), "1".to_owned()),
         (
             "munus-principal".to_owned(),
             principal().as_str().to_owned(),

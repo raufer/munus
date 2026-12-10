@@ -22,9 +22,6 @@ use crate::failure::{Class, Transport};
 /// The header that states the principal a call is made by, which the server believes in development alone.
 pub(crate) const PRINCIPAL: &str = "munus-principal";
 
-/// The header that states the version of the API a call speaks, and its value.
-pub(crate) const API: (&str, &str) = ("munus-api", "1");
-
 /// What a call answers in, as its `accept` header states: its shape, or a problem.
 const ACCEPTED: &str = "application/json, application/problem+json";
 
@@ -57,10 +54,6 @@ impl Stated {
         headers.insert(HOST, host);
         headers.insert(AUTHORIZATION, self.authorization.clone());
         headers.insert(HeaderName::from_static(PRINCIPAL), self.principal.clone());
-        headers.insert(
-            HeaderName::from_static(API.0),
-            HeaderValue::from_static(API.1),
-        );
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(SENT));
         headers.insert(ACCEPT, HeaderValue::from_static(ACCEPTED));
         Ok(request)

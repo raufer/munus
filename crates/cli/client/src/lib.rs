@@ -5,10 +5,11 @@
 //! and blocks until each is answered: an act, answered with a [`Receipt`]; a
 //! signal, answered with what munus [`Signalled`]; a read, answered with what
 //! is [`Seen`]; and a wait, a read that the server holds until what it names
-//! has ended or its seconds have passed, answered [`Waited`]. Every call
-//! states the development token, the principal it is made by and the API's
-//! version, and sends one of the wire's shapes and nothing else: the client
-//! holds no rule of the plane, and no word but the wire's.
+//! has ended or its seconds have passed, answered [`Waited`]. The API's
+//! version is its routes' (`/v1/`) alone. Every call states the development
+//! token and the principal it is made by, and sends one of the wire's shapes
+//! and nothing else: the client holds no rule of the plane, and no word but
+//! the wire's.
 //!
 //! A call with no typed answer fails with one [`Failure`], whose [`Class`]
 //! says which: refused, with the problem the server answered; unauthenticated;

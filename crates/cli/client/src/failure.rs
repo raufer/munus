@@ -4,13 +4,18 @@
 //! The class is what an exit class is made from: a refusal carries the
 //! problem the server answered, whose code sets one; the others are the
 //! client's own. An act whose fate the answer does not say, because none came
-//! whole, or one came that is not its shape, or the server failed, hands back
-//! its id and the bytes it was sent as, so that its author can send it again
-//! under that id (§9, clause 3).
+//! whole, or one came that is not its shape, or the server failed in a way
+//! other than a stop as not built (501), hands back its id and the bytes it
+//! was sent as, so that its author can send it again under that id (§9,
+//! clause 3). A 501 is decided, as a refusal of 400 to 499 is: the act was
+//! stopped before anything was kept, and sent again it meets the same stop.
 
 use std::fmt;
 
 use wire::{Problem, Text};
+
+/// The status of a stop as not built, which keeps nothing and meets the same stop when sent again.
+const NOT_BUILT: u16 = 501;
 
 /// What a call answers when no typed answer came: its class, and for an act left unsure its literal retry.
 ///
@@ -42,10 +47,10 @@ impl Failure {
         Self { class, retry: None }
     }
 
-    /// Returns the failure of an act: with its retry where the answer leaves the act unsure, and without one where the server decided it.
+    /// Returns the failure of an act: with its retry where the answer leaves the act unsure, and without one where the server decided it, a stop as not built included.
     pub(crate) fn of_act(class: Class, retry: &Retry) -> Self {
         let unsure = match &class {
-            Class::Refused(problem) => problem.status() >= 500,
+            Class::Refused(problem) => problem.status() >= 500 && problem.status() != NOT_BUILT,
             Class::Transport(_) | Class::NotTheShape { .. } => true,
             Class::Unauthenticated => false,
         };
