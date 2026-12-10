@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The development token: 128 random bits behind `dev_`, which every call
-//! but a health check carries, made at the start.
-//!
-//! A start that keeps what it serves in a directory keeps its token there
-//! too, in the file [`FILE`], so that a restart on the same directory gives
-//! the same token: the file is made with the mode `0600`, which lets no other
-//! user of the machine read it, and only where it is missing, so that two
-//! starts on one directory keep one token. A start that keeps nothing makes a
-//! token of its own each time.
+//! but a health check carries, made at the start. Where a start keeps it is
+//! `data`'s.
 
 use std::fmt;
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read as _, Write as _};
-use std::path::Path;
+use std::fs::File;
+use std::io::Read as _;
 
 use crate::Error;
-
-/// The file of the data directory that keeps the token.
-pub const FILE: &str = "token";
 
 /// What begins every token: it says that the token is a development credential.
 const PREFIX: &str = "dev_";
@@ -28,14 +18,6 @@ const BYTES: usize = 16;
 /// The system's device of random bytes, which Linux and macOS draw from their own generator, the
 /// one their kernels seed.
 const RANDOM: &str = "/dev/urandom";
-
-/// The mode of the token's file: its owner reads and writes it, and no one else.
-#[cfg(unix)]
-const OWNER_ONLY: u32 = 0o600;
-
-/// The mode of a data directory that a start makes: its owner alone enters it.
-#[cfg(unix)]
-const OWNER_ONLY_DIRECTORY: u32 = 0o700;
 
 /// A development token: `dev_` and 32 lower-case hexadecimal digits.
 ///
@@ -104,62 +86,6 @@ impl Token {
             .map_err(|_| Error::Random)?;
         Ok(Self::spelt(bytes))
     }
-
-    /// Returns the token kept in `directory`, making the directory and the token, and keeping
-    /// it with the mode `0600`, where either is missing.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Kept`] when the directory cannot be made or read, the token's file cannot be
-    /// read or written, or it holds no token; [`Error::Random`] when a token cannot be made.
-    pub fn kept(directory: &Path) -> Result<Self, Error> {
-        made_directory(directory).map_err(|_| Error::Kept)?;
-        let file = directory.join(FILE);
-        if let Some(kept) = read_file(&file)? {
-            return Ok(kept);
-        }
-        let token = Self::made()?;
-        match keep(&file, &token) {
-            Ok(()) => Ok(token),
-            // Another start on the same directory kept its token first: it is the one.
-            Err(failed) if failed.kind() == io::ErrorKind::AlreadyExists => {
-                read_file(&file)?.ok_or(Error::Kept)
-            }
-            Err(_) => Err(Error::Kept),
-        }
-    }
-}
-
-/// Returns the token kept in `file`, none when there is no file, or [`Error::Kept`] when it
-/// cannot be read or holds no token.
-fn read_file(file: &Path) -> Result<Option<Token>, Error> {
-    match fs::read_to_string(file) {
-        Ok(text) => Token::read(text.trim_end_matches('\n'))
-            .map(Some)
-            .ok_or(Error::Kept),
-        Err(failed) if failed.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(Error::Kept),
-    }
-}
-
-/// Makes `directory` and the directories above it where they are missing, with the mode `0700`.
-fn made_directory(directory: &Path) -> io::Result<()> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, OWNER_ONLY_DIRECTORY);
-    builder.create(directory)
-}
-
-/// Writes `token` to `file`, which must not exist, with the mode `0600`, and flushes it to the drive.
-fn keep(file: &Path, token: &Token) -> io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, OWNER_ONLY);
-    let mut kept: File = options.open(file)?;
-    writeln!(kept, "{}", token.as_str())?;
-    kept.sync_all()
 }
 
 #[cfg(test)]

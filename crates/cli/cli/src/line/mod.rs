@@ -10,8 +10,9 @@
 //! line with no such words asks for the tree, as `describe` does, and
 //! `<path> --help` is read as `describe <path>`. A line of more than
 //! [`WORDS`](crate::bound::WORDS) words, or with a word longer than
-//! [`ARGUMENT`](crate::bound::ARGUMENT), is refused before any search, and a
-//! path is sought no longer than the tree's longest. A line
+//! [`ARGUMENT`](crate::bound::ARGUMENT), or than its leaf's wider bound, a
+//! directory's at most, is refused before any search, and a path is sought no
+//! longer than the tree's longest. A line
 //! that cannot be read is refused with a reason of usage, before its
 //! arguments are resolved, with next actions made from the tree alone
 //! (`refused`); what the leaf declares is checked by the reader (`options`).
@@ -19,12 +20,12 @@
 mod options;
 mod refused;
 
-use options::{Broken, Takes, check, declared, spelt, typed};
+use options::{Broken, Takes, check, declared, spelt, typed, widest};
 use refused::{misread, unknown_command, unknown_option};
 use serde_json::{Map, Value};
 use wire::{NextAction, Refusal, Text};
 
-use crate::bound::{cut, past};
+use crate::bound::{cut, past_for};
 use crate::{Command, Error, Form, Tree, describe, shell};
 
 /// The flag that asks for a leaf's description in place of running it.
@@ -208,7 +209,7 @@ fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
         return unknown_command(tree, &positionals, words);
     };
     let leaf = command.leaf();
-    if past(words) {
+    if past_for(words, widest(leaf)) {
         return misread(command, Refusal::invalid_usage(&leaf.template));
     }
     let (rest, options, help) = match split(command, words, taken)? {

@@ -15,6 +15,8 @@
 use serde_json::{Map, Value};
 use wire::Leaf;
 
+use crate::bound::ARGUMENT;
+
 /// An option that a leaf's template declares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Declared {
@@ -63,6 +65,19 @@ pub(super) fn declared(leaf: &Leaf) -> Vec<Declared> {
             },
         })
         .collect()
+}
+
+/// Returns the most characters a word of a line of `leaf` may hold: [`ARGUMENT`], or the
+/// longest `maxLength` its parameters declare where that is more.
+pub(super) fn widest(leaf: &Leaf) -> usize {
+    leaf.parameters
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|properties| properties.values())
+        .filter_map(|property| property.get("maxLength").and_then(Value::as_u64))
+        .filter_map(|most| usize::try_from(most).ok())
+        .fold(ARGUMENT, usize::max)
 }
 
 /// Returns how `property` is written in a refusal: as its option, or as `<property>`.

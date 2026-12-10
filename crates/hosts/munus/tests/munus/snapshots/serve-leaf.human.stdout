@@ -14,7 +14,7 @@ result:
           description: A directory that keeps the token, made when it is missing; with none, nothing is kept.
           type: string
           minLength: 1
-          maxLength: 128
+          maxLength: 4096
         port:
           description: The port on `127.0.0.1`, the one address served; `0` lets the system choose one.
           type: integer

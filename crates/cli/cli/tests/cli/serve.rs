@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `serve`: its options as a line gives them, held by the reader and
-//! the census; its token, kept on a real directory; and its events, whose
-//! rendering says what their line says.
+//! the census; its token, kept on a real directory, and reused only from one
+//! no other user can change (`kept`); and its events, whose rendering says
+//! what their line says.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -12,6 +13,8 @@ use serde_json::{Map, Value, json};
 
 use crate::census::{census, runs};
 use crate::planted::Failed;
+
+mod kept;
 
 /// Returns the output of `munus <line>` on the program's tree, as JSON.
 fn answered(line: &[&str]) -> Result<Value, Failed> {
@@ -236,18 +239,26 @@ fn a_start_on_a_directory_keeps_its_token_with_mode_0600_and_gives_it_again() ->
 
 /// A token's file that holds no token is a fault, and nothing overwrites it.
 ///
-/// Scenario: a directory of the test's own whose file `token` holds `secret`, given as
-/// `--data` to `serve` through the outermost writer.
+/// Scenario: a directory of the test's own, of the mode `0700`, whose file `token`, of the
+/// mode `0600`, holds `secret`, given as `--data` to `serve` through the outermost writer.
 ///
 /// Expected behavior:
 /// - the start refuses `internal_error`, exit class 1;
-/// - its note says that a development token could not be kept or read;
+/// - its note, asserted whole, says that the file holds no development token and that
+///   removing it lets the start make one;
 /// - the file still holds `secret`.
 #[test]
 fn a_token_file_that_holds_no_token_is_a_fault_and_is_left_as_it_is() -> Result<(), Failed> {
+    use std::os::unix::fs::PermissionsExt as _;
+
     let directory = fresh("serve-spoilt")?;
     std::fs::create_dir_all(&directory)?;
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))?;
     std::fs::write(directory.join("token"), "secret\n")?;
+    std::fs::set_permissions(
+        directory.join("token"),
+        std::fs::Permissions::from_mode(0o600),
+    )?;
     let data = directory
         .to_str()
         .ok_or("a path of the build's folder in UTF-8")?;
@@ -271,7 +282,7 @@ fn a_token_file_that_holds_no_token_is_a_fault_and_is_left_as_it_is() -> Result<
     );
     assert_eq!(
         String::from_utf8(err)?,
-        "note: `munus` stopped on a fault of its own: a development token could not be kept in its directory, or read from it.\n"
+        "note: `munus` stopped on a fault of its own: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n"
     );
     assert_eq!(
         std::fs::read_to_string(directory.join("token"))?,

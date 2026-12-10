@@ -50,7 +50,7 @@ fn munus_in(folder: &Path, words: &[String]) -> std::io::Result<Output> {
         .output()
 }
 
-/// Returns a folder of the test's own whose directory `kept` keeps the token [`KEPT`], with the mode `0600`.
+/// Returns a folder of the test's own whose directory `kept`, of the mode `0700`, keeps the token [`KEPT`], with the mode `0600`.
 fn kept_folder() -> PathBuf {
     use std::os::unix::fs::OpenOptionsExt as _;
 
@@ -59,6 +59,12 @@ fn kept_folder() -> PathBuf {
         std::fs::remove_dir_all(&folder).unwrap();
     }
     std::fs::create_dir_all(folder.join("kept")).unwrap();
+    // The start refuses a directory group or others may write, so its mode is set whatever the umask.
+    std::fs::set_permissions(
+        folder.join("kept"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .unwrap();
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

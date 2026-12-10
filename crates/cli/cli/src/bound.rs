@@ -9,8 +9,17 @@ pub const WORDS: usize = 64;
 
 /// The most characters that a word of the line holds; a longer word is
 /// refused before any search. A leaf's declared text may bound its own
-/// parameters lower, as `describe`'s `name` does.
+/// parameters lower, as `describe`'s `name` does, or higher, to [`DIRECTORY`] at
+/// most, as `serve`'s `--data` does, and every word of its line may then be
+/// as long: each of its own values is still held to its own bound, and no
+/// word past this one is searched for.
 pub const ARGUMENT: usize = 128;
+
+/// The most characters of a word that names a directory of the file system:
+/// as many bytes as the longest name of a file Linux takes, `PATH_MAX`, so
+/// that every such name of Linux and of macOS, whose longest is 1,024 bytes,
+/// fits.
+pub const DIRECTORY: usize = 4_096;
 
 /// The most characters of the caller's own text that a refusal carries in
 /// one place; a longer text is cut there, and [`MARK`] says that it was.
@@ -33,7 +42,16 @@ pub(crate) fn cut(text: &str) -> String {
 
 /// Returns whether `words` are more than a line may hold, or one of them longer than a word may be.
 pub(crate) fn past(words: &[&str]) -> bool {
-    words.len() > WORDS || words.iter().any(|word| too_long(word))
+    past_for(words, ARGUMENT)
+}
+
+/// Returns whether `words` are more than a line may hold, or one of them longer than `widest`
+/// characters, the bound of a line of a leaf that declares one up to [`DIRECTORY`].
+pub(crate) fn past_for(words: &[&str], widest: usize) -> bool {
+    words.len() > WORDS
+        || words
+            .iter()
+            .any(|word| word.chars().nth(widest.min(DIRECTORY)).is_some())
 }
 
 /// Returns whether `word` is longer than a word of the line may be.
@@ -43,7 +61,7 @@ pub(crate) fn too_long(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ARGUMENT, ECHO, WORDS, cut, past, too_long};
+    use super::{ARGUMENT, DIRECTORY, ECHO, WORDS, cut, past, past_for, too_long};
 
     /// A text past `ECHO` is cut and marked, and a text no longer is kept whole.
     ///
@@ -92,5 +110,26 @@ mod tests {
         assert!(!past(&vec![word.as_str(); WORDS]));
         assert!(past(&vec!["a"; WORDS + 1]));
         assert!(past(&["a", &"a".repeat(ARGUMENT + 1)]));
+    }
+
+    /// A leaf's wider bound admits a word up to it, and never past `DIRECTORY`.
+    ///
+    /// Scenario: three words, of `DIRECTORY` characters, of one more, and of `ARGUMENT` and one more
+    /// characters, each read as a line under the bound of a leaf that declares a directory, `DIRECTORY`,
+    /// and under one that declares more than `DIRECTORY`.
+    ///
+    /// Expected behavior:
+    /// - under `DIRECTORY`, the word of `DIRECTORY` characters and the word of `ARGUMENT` and one more
+    ///   are not past, and the word of one more than `DIRECTORY` is;
+    /// - under more than `DIRECTORY`, the word of one more than `DIRECTORY` is still past.
+    #[test]
+    fn a_wider_bound_admits_a_word_up_to_it_and_never_past_a_directory_s() {
+        let directory = "a".repeat(DIRECTORY);
+        let longer = "a".repeat(DIRECTORY + 1);
+        let wide = "a".repeat(ARGUMENT + 1);
+        assert!(!past_for(&[directory.as_str()], DIRECTORY));
+        assert!(!past_for(&[wide.as_str()], DIRECTORY));
+        assert!(past_for(&[longer.as_str()], DIRECTORY));
+        assert!(past_for(&[longer.as_str()], 2 * DIRECTORY));
     }
 }

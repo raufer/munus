@@ -12,14 +12,17 @@
 //! which development alone allows, and development is the only mode there is.
 //!
 //! The leaf's run reads the start from what the line gives and makes its
-//! development token ([`Token`]): with `--data`, the token kept in that
-//! directory, made and kept there with the mode `0600` when it has none; with
-//! nothing kept otherwise. Its result is the start, [`Serve`], the value a
+//! development token ([`Token`]): with `--data`, a directory of
+//! up to [`DIRECTORY`](crate::bound::DIRECTORY) characters, the token kept in that directory,
+//! made and kept there with the mode `0600` when it has none, and reused only
+//! from a directory and a file that no other user can change or read
+//! ([`Token::kept`]); with nothing kept otherwise. Its result is the start, [`Serve`], the value a
 //! serving program is handed; serving it is not built, so the program prints
 //! the start as the leaf's result, like any other. A server's log is a run of
 //! [`Event`]s, one line each, which [`log`](crate::log) writes in the line's
 //! form; their names are one list, [`Event::NAMES`].
 
+mod data;
 mod event;
 mod start;
 mod token;
@@ -32,7 +35,7 @@ pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
-use crate::bound::ARGUMENT;
+use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::Ran;
 use crate::{Command, Error, Tree};
 
@@ -88,7 +91,7 @@ fn parameters() -> Value {
                 "description": "A directory that keeps the token, made when it is missing; with none, nothing is kept.",
                 "type": "string",
                 "minLength": 1,
-                "maxLength": ARGUMENT
+                "maxLength": DIRECTORY
             },
             "port": {
                 "description": "The port on `127.0.0.1`, the one address served; `0` lets the system choose one.",

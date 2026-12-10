@@ -364,11 +364,12 @@ fn a_closed_pipe_on_a_success_exits_one_with_a_note() {
 /// and at a bounded length.
 ///
 /// Scenario: the built program with no variable, started once beforehand so that its first
-/// start is not timed, and seven lines: `describe` with a word of 100,000 characters; a path
+/// start is not timed, and eight lines: `describe` with a word of 100,000 characters; a path
 /// of 100,000 characters; `describe --x` with a word of 120; 40,000 words; `describe` with
 /// 60,000 words; the widest line the bounds admit, `bound::WORDS` words of
-/// `bound::ARGUMENT` characters; and `describe` with one word fewer of that width. What
-/// varies is the line.
+/// `bound::ARGUMENT` characters; `describe` with one word fewer of that width; and `serve`,
+/// whose `--data` widens its line's bound, with one word fewer of `bound::DIRECTORY`
+/// characters. What varies is the line.
 ///
 /// Expected behavior:
 /// - each is answered in under 500 milliseconds;
@@ -384,6 +385,11 @@ fn a_hostile_line_and_the_widest_the_bounds_admit_are_answered_in_well_under_a_s
     let widest: Vec<String> = vec![wide.clone(); cli::bound::WORDS];
     let mut under_describe = and(&[], &["describe"]);
     under_describe.extend(vec![wide; cli::bound::WORDS - 1]);
+    let mut under_serve = and(&[], &["serve"]);
+    under_serve.extend(vec![
+        "s".repeat(cli::bound::DIRECTORY);
+        cli::bound::WORDS - 1
+    ]);
     // The system's first start of a freshly built program is not the line's work: start it once, untimed.
     munus(&and(&[], &["describe"]), &[]).unwrap();
     for words in [
@@ -394,6 +400,7 @@ fn a_hostile_line_and_the_widest_the_bounds_admit_are_answered_in_well_under_a_s
         and(&["describe".to_owned()], &vec!["zz"; 60_000]),
         widest,
         under_describe,
+        under_serve,
     ] {
         let started = std::time::Instant::now();
         let printed = munus(&words, &[]).unwrap();
