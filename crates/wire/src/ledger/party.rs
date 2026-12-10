@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who made an act: what it is made as, the capacity it was made in, and an entry's author.
+//! Who made an act or a read: what it is made as, the capacity it was made in, and an entry's author.
 
 // jscpd:ignore-start: a sum read as an object of one key needs the imports that `Description` needs
 use std::borrow::Cow;
@@ -15,15 +15,18 @@ use crate::expect::{self, Kind, Plain};
 // jscpd:ignore-end
 use crate::{Name, Text, Unknown};
 
-/// The two forms of what an act is made as, as a reader names them when it refuses another.
+/// The two forms of what an act or a read is made as, as a reader names them when it refuses another.
 pub(crate) const FORMS: &str = r#"`{"seat":"<role>/<key>"}` or `"owner"`"#;
 
-/// What an act is made as (§2): an agent's seat that its principal attends, or no seat, for the scope's owner (§1.1).
+/// What a reader says of an object that is not the one key `seat`: the two forms, as [`FORMS`] writes them.
+const ONE_KEY: &str = r#"what it is made as is `{"seat":"<role>/<key>"}` or `"owner"`, and a seat is an object of the one key `seat`"#;
+
+/// What an act or a read is made as (§2, §8.3): an agent's seat that its principal attends, or no seat, for the scope's owner (§1.1).
 ///
-/// On the wire it is the act's `as`: an object of one key, `seat`, whose
+/// On the wire it is the act's or the read's `as`: an object of one key, `seat`, whose
 /// value is the seat, or the text `owner`. The choice is closed on the wire as
 /// it is in code: a reader refuses any other form, and names the two, so that
-/// no act is read as the owner's that did not say so. The plane is never what
+/// nothing is read as the owner's that did not say so. The plane is never what
 /// an act is made as.
 ///
 /// # Examples
@@ -72,7 +75,7 @@ impl<'de> Deserialize<'de> for MadeAs {
     }
 }
 
-/// Reads what an act is made as: the text `owner`, or an object of the one key `seat`; and refuses any other form.
+/// Reads what an act or a read is made as: the text `owner`, or an object of the one key `seat`; and refuses any other form.
 struct MadeAsForms;
 
 impl<'de> Visitor<'de> for MadeAsForms {
@@ -91,8 +94,7 @@ impl<'de> Visitor<'de> for MadeAsForms {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<MadeAs, A::Error> {
-        let one = "an act made as a seat names it under one key, `seat`";
-        crate::open::one_key(access, one, |key, access| {
+        crate::open::one_key(access, ONE_KEY, |key, access| {
             if key == MadeAs::SEAT {
                 Ok(MadeAs::Seat(access.next_value()?))
             } else {
@@ -106,7 +108,7 @@ impl<'de> Visitor<'de> for MadeAsForms {
 /// Names what the reader expects: the two forms.
 impl fmt::Display for MadeAsForms {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "what an act is made as, {FORMS}")
+        write!(formatter, "what it is made as, {FORMS}")
     }
 }
 

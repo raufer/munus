@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire"]
+text = "The wire publishes what a client sends beside its acts, and what it is told back, each with its schema: a `Signal`, a pull or a cursor made as an agent's seat, answered with what munus kept, `Signalled`; a `Read` of a task, a message, a set, a seat or its head, made as a seat or as the owner, answered with what is `Seen`; and what a wait answers, `Waited`."

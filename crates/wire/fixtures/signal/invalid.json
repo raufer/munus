@@ -1,0 +1,82 @@
+[
+  {
+    "example": "{}",
+    "because": "A signal holds one key, which names it.",
+    "rust": "a signal holds one key, `pull` or `cursor`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]},\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\"}}",
+    "because": "A signal is one signal, and holds one key.",
+    "rust": "a signal holds one key, `pull` or `cursor`"
+  },
+  {
+    "example": "[\"pull\"]",
+    "because": "A signal is an object, never a list.",
+    "rust": "expected a signal, which is a JSON object of one key, not a list"
+  },
+  {
+    "example": "{\"Pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "A signal's key is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "A pull says the agent's seat it is made as.",
+    "rust": "missing field `as`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":\"owner\",\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "Only a runtime at an agent's seat signals, so a pull is never made as the scope's owner.",
+    "rust": "a signal is made as an agent's seat, `{\"seat\":\"<role>/<key>\"}`, and never as `\"owner\"`: only a runtime at an agent's seat signals, and the scope's owner holds none"
+  },
+  {
+    "example": "{\"cursor\":{\"as\":\"owner\",\"task\":\"t1\"}}",
+    "because": "Only a runtime at an agent's seat signals, so a cursor is never made as the scope's owner.",
+    "rust": "a signal is made as an agent's seat, `{\"seat\":\"<role>/<key>\"}`, and never as `\"owner\"`: only a runtime at an agent's seat signals, and the scope's owner holds none"
+  },
+  {
+    "example": "{\"cursor\":{\"task\":\"t1\"}}",
+    "because": "A cursor says the agent's seat it is made as.",
+    "rust": "missing field `as`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":\"agent/bo\",\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "A signal is made as a seat under the key `seat`, never as a bare text.",
+    "rust": "expected what a signal is made as, `{\"seat\":\"<role>/<key>\"}`, not the text \"agent/bo\""
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"grant\":\"g1\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "A signal is made as an agent's seat, and no other form.",
+    "rust": "expected what a signal is made as, `{\"seat\":\"<role>/<key>\"}`, not an object of the key `grant`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\",\"grant\":\"g1\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "A signal made as a seat names it under one key.",
+    "rust": "a signal is made as `{\"seat\":\"<role>/<key>\"}`, an object of the one key `seat`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"tasks\":[\"t1\"]}}",
+    "because": "A pull names its turn.",
+    "rust": "missing field `turn`"
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":\"t1\"}}",
+    "because": "The tasks a pull fetches are a list, even of one.",
+    "rust": "expected a list, not the text \"t1\""
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"],\"turn\":\"u2\"}}",
+    "because": "A pull names its turn once.",
+    "rust": "duplicate field `turn`"
+  },
+  {
+    "example": "{\"cursor\":\"t1\"}",
+    "because": "A cursor is an object that names its task.",
+    "rust": "expected a cursor, which is a JSON object, not the text \"t1\""
+  },
+  {
+    "example": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"\"}}",
+    "because": "A task's id holds at least one character.",
+    "rust": "a text is empty, and every text holds at least one character"
+  }
+]

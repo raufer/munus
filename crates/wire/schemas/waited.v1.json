@@ -1,0 +1,450 @@
+{
+  "type": "object",
+  "properties": {
+    "waited": {
+      "$ref": "#/$defs/OpenWaitedName",
+      "description": "The answer: `ended`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
+    },
+    "seen": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Seen"
+      },
+      "description": "What the waiter sees, in order: the task or the set; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`."
+    }
+  },
+  "required": [
+    "waited",
+    "seen"
+  ],
+  "description": "What a wait answers, as it travels: read here, then checked.",
+  "if": {
+    "properties": {
+      "waited": {
+        "const": "nothing"
+      }
+    },
+    "required": [
+      "waited"
+    ]
+  },
+  "then": {
+    "properties": {
+      "seen": {
+        "maxItems": 0
+      }
+    }
+  },
+  "title": "Waited",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OpenWaitedName": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaitedName"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "WaitedName": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ended",
+          "description": "What it names has ended."
+        },
+        {
+          "type": "string",
+          "const": "not_ended",
+          "description": "Its deadline passed first."
+        },
+        {
+          "type": "string",
+          "const": "nothing",
+          "description": "The waiter sees nothing of it."
+        }
+      ],
+      "description": "The name of a wait's answer, as `waited` spells it."
+    },
+    "Seen": {
+      "description": "What a reader sees of what it read: an object of one key, `task`, `seat` or `head`.",
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "$ref": "#/$defs/TaskSeen"
+                }
+              },
+              "required": [
+                "task"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "$ref": "#/$defs/SeatSeen"
+                }
+              },
+              "required": [
+                "seat"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "head": {
+                  "$ref": "#/$defs/HeadSeen"
+                }
+              },
+              "required": [
+                "head"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "not": {
+              "enum": [
+                "task",
+                "seat",
+                "head"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "TaskSeen": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/OpenPosition",
+          "description": "Its position (§4.5)."
+        },
+        "ending": {
+          "$ref": "#/$defs/OpenEnding",
+          "description": "How it ended, where it has ended (§4.5)."
+        },
+        "detail": {
+          "$ref": "#/$defs/OpenDetail",
+          "description": "The detail of how it ended, where it has one (§4.5)."
+        },
+        "unattended": {
+          "type": "boolean",
+          "description": "Whether it is unattended: open, not gated, and not taken on by its seat (§6.7)."
+        }
+      },
+      "required": [
+        "position",
+        "unattended"
+      ],
+      "description": "What a reader sees of a task: its position, how it ended, and whether it is unattended (§4.5; §13, the read `{task}`)."
+    },
+    "OpenPosition": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Position"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Position": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "gated",
+          "description": "It waits at a cap of its address (§6.7)."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "The plane has it."
+        },
+        {
+          "type": "string",
+          "const": "taken",
+          "description": "A holder has it in hand, and nothing is owed yet."
+        },
+        {
+          "type": "string",
+          "const": "working",
+          "description": "A holder has it, and the seat has taken it on."
+        },
+        {
+          "type": "string",
+          "const": "input_required",
+          "description": "A question on it is open (§4.3)."
+        },
+        {
+          "type": "string",
+          "const": "set_aside",
+          "description": "The plane took it back at one of its two lines."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "It has ended."
+        }
+      ],
+      "description": "A task's position, a view of where it stands (§4.5; §13, the read `{task}` `position`)."
+    },
+    "OpenEnding": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ending"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Ending": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "completed",
+          "description": "By its custodian."
+        },
+        {
+          "type": "string",
+          "const": "refused",
+          "description": "By the seat addressed."
+        },
+        {
+          "type": "string",
+          "const": "canceled",
+          "description": "By the party it is owed to, a party with the power, or its set's close."
+        },
+        {
+          "type": "string",
+          "const": "expired",
+          "description": "By the clock: its deadline passed."
+        }
+      ],
+      "description": "How a task or a set ended, one way of four (§4.5; §13, the read `{task}` `ending`)."
+    },
+    "OpenDetail": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Detail"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Detail": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "answer",
+          "description": "Completed by an `answer`."
+        },
+        {
+          "type": "string",
+          "const": "report",
+          "description": "Completed by a `report` of kind `completion`."
+        },
+        {
+          "type": "string",
+          "const": "attention",
+          "description": "Completed by `attend`: a turn that showed it ran to its end."
+        },
+        {
+          "type": "string",
+          "const": "declined",
+          "description": "Refused, declined; where no reason is given too."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "Refused, failed."
+        },
+        {
+          "type": "string",
+          "const": "gone",
+          "description": "Refused, gone."
+        },
+        {
+          "type": "string",
+          "const": "at_the_close",
+          "description": "A copy that its set's close canceled."
+        },
+        {
+          "type": "string",
+          "const": "line_met",
+          "description": "A set whose line was met."
+        },
+        {
+          "type": "string",
+          "const": "stop",
+          "description": "The default `stop` of a set that ended `refused` or `expired`."
+        },
+        {
+          "type": "string",
+          "const": "proceed",
+          "description": "The default `proceed` of a set that ended `refused` or `expired`."
+        },
+        {
+          "type": "string",
+          "const": "escalate",
+          "description": "The default `escalate` of a set that ended `refused` or `expired`."
+        }
+      ],
+      "description": "The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}` `detail`)."
+    },
+    "SeatSeen": {
+      "type": "object",
+      "properties": {
+        "unattended": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many of its tasks are unattended."
+        },
+        "gated": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many of its tasks wait at a cap."
+        }
+      },
+      "required": [
+        "unattended",
+        "gated"
+      ],
+      "description": "What a reader sees of a seat: its open tasks that are unattended, and those that wait at a cap (§6.7; §13, the read `{seat}`)."
+    },
+    "HeadSeen": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Served"
+          },
+          "description": "Each thing served, in the order served."
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "description": "What a reader sees of a seat's head: each thing served to the seat, in the order served (§4.6; §13, the read `{head}`)."
+    },
+    "Served": {
+      "type": "object",
+      "properties": {
+        "word": {
+          "$ref": "#/$defs/OpenItem",
+          "description": "The word it was served under."
+        },
+        "fact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact served, by its id."
+        }
+      },
+      "required": [
+        "word",
+        "fact"
+      ],
+      "description": "One thing served to a seat's head: the word it was served under, and the fact served, by its id (§4.6)."
+    },
+    "OpenItem": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Item"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Item": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "task",
+          "description": "A task's opening, or its start."
+        },
+        {
+          "type": "string",
+          "const": "joined",
+          "description": "A joined message, or an answer."
+        },
+        {
+          "type": "string",
+          "const": "ending",
+          "description": "An ending."
+        },
+        {
+          "type": "string",
+          "const": "crossing",
+          "description": "A take that crosses another hold."
+        },
+        {
+          "type": "string",
+          "const": "aside",
+          "description": "A task set aside."
+        },
+        {
+          "type": "string",
+          "const": "unreached",
+          "description": "The start of `unreached`."
+        },
+        {
+          "type": "string",
+          "const": "ask",
+          "description": "An ask, or an escalation."
+        },
+        {
+          "type": "string",
+          "const": "judged_gate",
+          "description": "A send that a judged clause gates, or an escalation on silence."
+        },
+        {
+          "type": "string",
+          "const": "unanswered",
+          "description": "A question's time to reply running out."
+        },
+        {
+          "type": "string",
+          "const": "record_below_floor",
+          "description": "A judged record below its floor."
+        },
+        {
+          "type": "string",
+          "const": "notice",
+          "description": "A notice that a subscription serves."
+        }
+      ],
+      "description": "The word under which a thing is served to a seat's head (§4.6; §13, the read `{head}`)."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"],\"at\":\"desk/r\"}}",
+    "written_back": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]}}"
+  },
+  {
+    "example": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\",\"through\":\"12\"}}",
+    "written_back": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\"}}"
+  }
+]
