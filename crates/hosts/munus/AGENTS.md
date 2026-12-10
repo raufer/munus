@@ -15,7 +15,7 @@ A crate of the row `hosts`. It imports `cli`; in its tests `wire`, and the kit w
 ```sh
 cargo nextest run -p munus                       # the program's snapshots, in both forms, its streams and its exit
 SNAPSHOTS=overwrite cargo nextest run -p munus   # writes the snapshots again from the program, and the kit's line from its runs
-cargo nextest run -p munus journeys              # the kit's journeys in process, and its line
+cargo nextest run -p munus journeys              # the kit's journeys in process and its line, which a change to a floor or to the vectors' count rewrites with `SNAPSHOTS=overwrite`
 ```
 
 ## Pointers
