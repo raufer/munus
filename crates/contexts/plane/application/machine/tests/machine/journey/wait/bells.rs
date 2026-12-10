@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests' seam, in place of a host's: each space the machine nudged, in order; the nudges
-//! not yet taken by a follower; the next nudges to lose; and the store's clock, which the test
-//! moves, so that a follower's wait for the time returns once the clock has reached it.
+//! not yet taken by a follower, and whether one is not yet taken by the courier's loop, each
+//! listener's own; the next nudges to lose; and the store's clock, which the test moves, so that a
+//! listener's wait for the time returns once the clock has reached it.
 
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,6 +21,8 @@ struct Rung {
     named: Vec<Space>,
     /// The spaces nudged and not yet taken by a follower's wait.
     waiting: Vec<Space>,
+    /// Whether a space was nudged that the courier's loop has not yet taken.
+    any: bool,
     /// How many of the next nudges to lose.
     lose: usize,
     /// How often a follower's wait returned at the time it gave.
@@ -71,8 +74,11 @@ impl Nudge for Bells {
         rung.named.push(space.clone());
         if rung.lose > 0 {
             rung.lose -= 1;
-        } else if !rung.waiting.contains(space) {
-            rung.waiting.push(space.clone());
+        } else {
+            rung.any = true;
+            if !rung.waiting.contains(space) {
+                rung.waiting.push(space.clone());
+            }
         }
     }
 
@@ -86,6 +92,21 @@ impl Nudge for Bells {
                 Poll::Ready(())
             } else if bells.hands.now() >= by {
                 rung.reached += 1;
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+    }
+
+    fn nudged_any(&self, by: Time) -> impl Future<Output = ()> + Send {
+        let bells = self.clone();
+        poll_fn(move |_| {
+            let mut rung = bells.rung();
+            if rung.any {
+                rung.any = false;
+                Poll::Ready(())
+            } else if bells.hands.now() >= by {
                 Poll::Ready(())
             } else {
                 Poll::Pending

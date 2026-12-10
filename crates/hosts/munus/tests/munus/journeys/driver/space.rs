@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The space the driver opens: its name and owner, the role `agent` whose seats are keys, the
-//! lines of §6.7 that stand, and the seat and principal of an agent by its name.
+//! The space the driver opens: its name and owner, the role `agent` whose seats are keys, and the
+//! seat and principal of an agent by its name. The lines of §6.7 that stand are the machine's
+//! defaults.
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
 use kernel::seats::declare::Declaration;
-use kernel::shape::ledger::{Name, Space, Time};
+use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
-use kernel::shape::rules::{Bound, Line, Share};
 use kernel::shape::seats::{Eligible, Seat};
-use machine::Standing;
 
 /// The principal that owns the space.
 pub(super) const OWNER: &str = "owner";
-
-/// The length of a day, in seconds.
-const DAY: u64 = 86_400;
 
 /// The space.
 pub(super) fn space() -> Space {
@@ -52,31 +48,4 @@ pub(super) fn declare() -> Stated {
             keepalive: None,
         },
     })
-}
-
-/// The lines of §6.7 that a send meets, each at its default.
-pub(super) fn lines() -> Vec<Standing> {
-    let per = |count, window| Bound::PerWindow {
-        count,
-        window: Time(window),
-    };
-    let half = Share::new(1, 2).map(Bound::Share);
-    [
-        ("hops", Some(Bound::Count(4))),
-        ("repeats", Some(Bound::Length(Time(DAY)))),
-        ("rate", Some(per(30, 3_600))),
-        ("burst", Some(per(10, 60))),
-        ("limit for a pair", Some(per(20, DAY))),
-        ("unattended", Some(Bound::Count(20))),
-        ("gated", Some(Bound::Count(100))),
-        ("share", half),
-    ]
-    .into_iter()
-    .filter_map(|(guard, bound)| {
-        bound.map(|bound| Standing {
-            guard: Name(guard.to_owned()),
-            line: Line { bound },
-        })
-    })
-    .collect()
 }

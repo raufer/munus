@@ -6,7 +6,8 @@
 //!
 //! Its space is `kit`, owned by `owner`, who declares the role `agent`, whose seats are keys and
 //! open to any principal; an agent named `ana` is the principal `ana` at the seat `agent/ana`.
-//! The lines that stand are those of §6.7 that a send meets, at their defaults. A store in memory
+//! The space is as the machine makes one: the anchor holds its first generation, and the lines
+//! that stand are those of §6.7 that a send meets, at their defaults. A store in memory
 //! answers each call at its first poll, so each future is polled once, with no runtime. An act on
 //! a task and an `attend` are made as the agent's own seat; its signals, a pull and a cursor, are
 //! heard through the machine in `driver/showing.rs`.
@@ -23,7 +24,7 @@ use kernel::acts::{Answering, Made, Stated, Taking};
 use kernel::project::{Read, Reader, Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Digest, Generation, Id, Name, Time};
+use kernel::shape::ledger::{Digest, Id, Name, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
@@ -35,7 +36,7 @@ use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::{Faults, Point};
 
-use space::{OWNER, declare, lines, principal, seat, space};
+use space::{OWNER, declare, principal, seat, space};
 
 /// The clock of the driver's store: it reads what the driver moved it to.
 #[derive(Clone, Debug, Default)]
@@ -84,7 +85,7 @@ struct Opened {
 
 impl Opened {
     /// A machine over a new handle on the store, behind a wrapper with no fault armed, sharing
-    /// the anchor.
+    /// the anchor, serving the space as the machine makes one.
     fn machine(
         place: &Memory<Hands>,
         anchor: &Shared,
@@ -92,11 +93,7 @@ impl Opened {
         let store = place
             .open()
             .map_err(|error| format!("the store: {error:?}"))?;
-        let setting = Setting {
-            space: space(),
-            owner: principal(OWNER),
-            standing: lines(),
-        };
+        let setting = Setting::new(space(), principal(OWNER));
         Ok(Machine::new(Faults::new(store), anchor.clone(), setting))
     }
 }
@@ -180,17 +177,13 @@ impl Driver for InProcess {
             Err(error) => return Answer::Failed(format!("the store: {error:?}")),
         };
         let anchor = Shared::default();
-        let first = Advance {
-            generations: vec![(space(), Generation(1))],
-            ..Advance::default()
-        };
-        if let Err(error) = answered(anchor.advance(first)) {
-            return Answer::Failed(format!("the anchor: {error:?}"));
-        }
         let machine = match Opened::machine(&place, &anchor) {
             Ok(machine) => machine,
             Err(what) => return Answer::Failed(what),
         };
+        if let Err(failed) = answered(machine.make()) {
+            return self::failed(failed);
+        }
         self.opened = Some(Opened {
             machine,
             place,

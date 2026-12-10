@@ -2,7 +2,8 @@
 //! The machine as one value: the store it writes through, the anchor it keeps its counts in, the
 //! space it serves, with its owner and the lines that stand in it (§5; §6.7), the seam it nudges
 //! its space's follower through, and that follower. What it answers an act and a read, and how it
-//! fails.
+//! fails. How it makes a space, its first generation and its lines at their defaults, is in
+//! `machine/space.rs`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
 mod follower;
+mod space;
 #[cfg(test)]
 mod tests;
 

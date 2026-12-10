@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Following a space's ledger as it is committed, for the waits held on it in this process
-//! ([`Machine::wait`]); and the one seam by which a host nudges what follows and keeps its time,
-//! [`Nudge`], so that the machine holds no runtime.
+//! ([`Machine::wait`]); and the one seam by which a host nudges what follows and the courier's
+//! loop and keeps their time, [`Nudge`], so that the machine holds no runtime.
 //!
 //! The machine nudges its space once for each step it lands, after the store answers the commit.
+//! Each nudge reaches two listeners, each with its own last look: the space's follower, and the
+//! courier's loop across the spaces ([`crate::courier::run`]); neither takes the other's.
 //! [`follow`] is the loop of the space's one follower: it waits for a nudge, or for the
 //! time it gives, which is at most [`EVERY`] after it began to wait, or a wait's deadline if that
 //! comes first; then it reads the space's feed on from the last entry it read through
@@ -34,17 +36,28 @@ pub const EVERY: Time = Time(10);
 /// The most entries one read of the feed asks for.
 const PAGE: usize = 64;
 
-/// The seam by which a host nudges the follower of a space and keeps its time, so that the
-/// machine holds no runtime: the host implements it, and the tests a fake with a clock they move.
-/// A machine is given it by [`Machine::nudging`], and [`follow`] the same seam.
+/// The seam by which a host nudges the follower of a space and the courier's loop, and keeps their
+/// time, so that the machine holds no runtime: the host implements it, and the tests a fake with a
+/// clock they move. A machine is given it by [`Machine::nudging`], and [`follow`] and
+/// [`crate::courier::run`] the same seam.
+///
+/// It keeps one last look for each listener: the follower of each space, and the loop across the
+/// spaces. A nudge is kept for each until it looks, so that the one taking it leaves it for the
+/// other.
 pub trait Nudge {
-    /// Nudges the follower of `space`: the machine landed a step there. It returns at once; a
-    /// nudge given while no follower waits is kept for the next wait of that space.
+    /// Nudges the follower of `space` and the courier's loop: the machine landed a step there. It
+    /// returns at once; a nudge given while a listener does not wait is kept for its next wait.
     fn nudge(&self, space: &Space);
 
     /// Returns once the follower of `space` has been nudged since the last return for it, or once
     /// the store's time has reached `by`, whichever comes first; it may return sooner, never later.
     fn nudged(&self, space: &Space, by: Time) -> impl Future<Output = ()> + Send;
+
+    /// Returns once any space has been nudged since the last return of this call, or once the
+    /// store's time has reached `by`, whichever comes first; it may return sooner, never later.
+    /// It is the courier's loop's ([`crate::courier::run`]), and takes no nudge from a follower:
+    /// a nudge it returns for is still the follower's of its space, and the other way round.
+    fn nudged_any(&self, by: Time) -> impl Future<Output = ()> + Send;
 }
 
 impl<S, A> Machine<S, A> {
