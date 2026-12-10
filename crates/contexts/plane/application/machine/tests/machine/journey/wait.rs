@@ -6,7 +6,7 @@
 //! tests' own, over the store's clock, which the test moves; each future is polled by hand, and
 //! each journey's test names the invariants it holds, in the kit's words.
 
-mod bells;
+pub mod bells;
 mod follower;
 mod rules;
 

@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A send through the machine meets the lines its space's setting holds: a task with no parent
-//! is never past the line on hops; and an owner's line, once its limit lands, in their place.
+//! is never past the line on hops; and an owner's line, once its limit lands, in their place. A
+//! space as the machine makes it: the lines of §6.7 at their defaults, and its first generation,
+//! made once and never guessed.
+
+use std::collections::BTreeMap;
 
 use kernel::acts::Stated;
 use kernel::acts::rule::{Limited, Rule};
-use kernel::shape::ledger::Time;
-use kernel::shape::rules::{Bound, Line};
-use munus_machine::{Admission, Standing};
+use kernel::shape::ledger::{Generation, Time};
+use kernel::shape::rules::{Bound, Line, Share};
+use munus_machine::{Admission, Failed, Setting, Standing};
+use store::{Anchor, Anchored};
 
-use crate::space::{World, agent, declare, lines, name, register, send};
+use crate::moving::Shared;
+use crate::space::{
+    DAY, World, agent, answered, declare, lines, name, principal, register, send, space,
+};
 
 /// A send under no turn passes the line on hops, at a line of 1.
 ///
@@ -162,4 +170,112 @@ fn a_send_reads_each_clause_of_the_charter_once() {
     once.dedup();
     assert!(matches!(sent, Ok(Admission::Landed { .. })), "{sent:?}");
     assert_eq!((clauses.len(), once.len()), (9, 9), "{clauses:?}");
+}
+
+/// A space as the machine makes it holds each line of §6.7 that a send meets, at the default its
+/// table gives, and nothing else.
+///
+/// Scenario: the setting of the space `work`, owned by `owner`, as the machine makes one, with
+/// nothing else said (§6.7).
+///
+/// Expected behavior:
+/// - it serves `work`, owned by `owner`;
+/// - its lines are, in admission's order: hops at 4; repeats over a window of a day; the rate at
+///   30 an hour; the burst at 10 a minute; the limit for a pair at 20 in a day; 20 unattended; 100
+///   gated; and a principal's share of one half.
+#[test]
+fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default() {
+    let per = |count, window| Bound::PerWindow {
+        count,
+        window: Time(window),
+    };
+    let table = [
+        ("hops", Bound::Count(4)),
+        ("repeats", Bound::Length(Time(DAY))),
+        ("rate", per(30, 3_600)),
+        ("burst", per(10, 60)),
+        ("limit for a pair", per(20, DAY)),
+        ("unattended", Bound::Count(20)),
+        ("gated", Bound::Count(100)),
+        ("share", Bound::Share(Share::new(1, 2).unwrap())),
+    ];
+
+    let made = Setting::new(space(), principal("owner"));
+
+    assert_eq!((&made.space, &made.owner), (&space(), &principal("owner")));
+    assert_eq!(
+        made.standing,
+        table.map(|(guard, bound)| Standing {
+            guard: name(guard),
+            line: Line { bound },
+        })
+    );
+}
+
+/// The machine makes a new space at its first generation, and a space made again keeps what its
+/// anchor holds.
+///
+/// Scenario: a space whose anchor holds nothing and whose ledger is empty; the machine makes it,
+/// the owner declares `agent` through it, and the machine makes it again, as at a restart (§1.1).
+///
+/// Expected behavior:
+/// - the first making moves the anchor to generation 1 of `work`, and nothing else;
+/// - the declaration then lands;
+/// - the second making changes nothing the anchor holds.
+#[test]
+fn the_machine_makes_a_new_space_at_its_first_generation_and_a_space_made_again_keeps_it() {
+    let mut world = World::unanchored("made", lines());
+
+    let first = answered(world.machine.make());
+    let after_first = answered(world.anchor().read()).unwrap();
+    let declared = world.act("owner", None, declare());
+    let before_again = answered(world.anchor().read()).unwrap();
+    let again = answered(world.machine.make());
+
+    let generations = BTreeMap::from([(space(), Generation(1))]);
+    assert_eq!(first, Ok(()));
+    assert_eq!(
+        after_first,
+        Anchored {
+            generations,
+            ..Anchored::default()
+        }
+    );
+    assert!(
+        matches!(declared, Ok(Admission::Landed { .. })),
+        "{declared:?}"
+    );
+    assert_eq!(again, Ok(()));
+    assert_eq!(answered(world.anchor().read()), Ok(before_again));
+}
+
+/// A space whose ledger holds entries, and whose anchor holds no generation of it, stops as not
+/// built at its making, and the anchor stays empty: no generation is the machine's to guess.
+///
+/// Scenario: the machine made `work`, and the owner declared `agent` in it; then a machine over
+/// the same store and an anchor that holds nothing, as after the anchor was lost, makes it (§1.1).
+///
+/// Expected behavior:
+/// - the making stops as not built, naming the space;
+/// - the anchor still holds nothing.
+#[test]
+fn a_space_with_entries_whose_anchor_holds_no_generation_stops_at_its_making() {
+    let mut world = World::new("lost anchor", lines());
+    let declared = world.act("owner", None, declare());
+    let lost = Shared::default();
+
+    let made = answered(world.over(lost.clone()).make());
+
+    assert!(
+        matches!(declared, Ok(Admission::Landed { .. })),
+        "{declared:?}"
+    );
+    assert_eq!(
+        made,
+        Err(Failed::NotBuilt(
+            "the anchor holds no generation of the space `work`, whose ledger holds entries"
+                .to_owned()
+        ))
+    );
+    assert_eq!(answered(lost.read()), Ok(Anchored::default()));
 }
