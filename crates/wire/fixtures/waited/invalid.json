@@ -1,0 +1,42 @@
+[
+  {
+    "example": "{\"waited\":\"nothing\",\"seen\":[{\"task\":{\"position\":\"waiting\",\"unattended\":true}}]}",
+    "because": "A waiter that sees nothing of what it names sees an empty list.",
+    "rust": "a wait answered `nothing` sees nothing, so its `seen` is empty"
+  },
+  {
+    "example": "{\"waited\":\"ended\"}",
+    "because": "A wait's answer lists what is seen, even when that is nothing.",
+    "rust": "missing field `seen`"
+  },
+  {
+    "example": "{\"seen\":[]}",
+    "because": "A wait's answer names itself.",
+    "rust": "missing field `waited`"
+  },
+  {
+    "example": "{\"waited\":\"Ended\",\"seen\":[]}",
+    "because": "A wait's answer is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"waited\":\"not ended\",\"seen\":[]}",
+    "because": "A word that holds a space travels with `_` in its place.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "\"nothing\"",
+    "because": "A wait's answer is an object, even when it sees nothing.",
+    "rust": "expected a wait's answer, which is a JSON object, not the text \"nothing\""
+  },
+  {
+    "example": "{\"waited\":\"ended\",\"seen\":{\"task\":{\"position\":\"closed\",\"unattended\":false}}}",
+    "because": "What a wait sees is a list, even of one.",
+    "rust": "expected a list, not an object"
+  },
+  {
+    "example": "{\"waited\":null,\"seen\":[]}",
+    "because": "A wait's answer is a member's name, never null.",
+    "rust": "expected a member's name, not `null`"
+  }
+]

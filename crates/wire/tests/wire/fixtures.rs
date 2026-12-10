@@ -101,6 +101,19 @@ impl Written for Description {
     }
 }
 
+/// Writes a value of the kernel's words as the JSON library writes it, as a description is.
+macro_rules! written_by_the_library {
+    ($($shape:ty),*) => {
+        $(impl $crate::fixtures::Written for $shape {
+            fn written(&self) -> Result<String, String> {
+                serde_json::to_string(self).map_err(|error| error.to_string())
+            }
+        })*
+    };
+}
+
+pub(crate) use written_by_the_library;
+
 /// Returns each line of `valid` read as a `T`, or the first line that is not
 /// read, or not written back byte for byte, and why.
 pub fn written_back<T: Written>(valid: &str) -> Result<Vec<T>, String> {
