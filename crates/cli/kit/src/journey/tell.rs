@@ -6,9 +6,9 @@
 //! which ends nothing by itself, and attends: the task ends completed by attention, with nothing
 //! said back, and the sender is served that ending once.
 
-use crate::driver::{Agent, Completion, Driver, Ending, Said};
+use crate::driver::{Completion, Driver, Ending};
 use crate::invariant::Invariant;
-use crate::journey::{Came, Journey, Under, done, refused, served, shown};
+use crate::journey::{Came, Journey, Under, done, held, refused, sent, served, shown};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -34,26 +34,12 @@ const ENDED: &str = "turn_ended";
 
 /// Runs the journey through `driver`.
 fn run(driver: &mut dyn Driver, _: Under) -> Came {
-    match steps(driver) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(steps(driver))
 }
 
 /// The journey's steps: each `?` ends the run where a step did not come as expected.
 fn steps(driver: &mut dyn Driver) -> Result<(), Came> {
-    let ana = Agent::named("ana");
-    let bo = Agent::named("bo");
-    done("open", driver.open())?;
-    done("register the sender", driver.register(&ana))?;
-    done("register the recipient", driver.register(&bo))?;
-    let said = Said {
-        to: bo.clone(),
-        text: "the build is green".to_owned(),
-        within: 3_600,
-        id: "ana-1".to_owned(),
-    };
-    let task = done("send", driver.send(&ana, &said))?.task;
+    let (ana, bo, task) = sent(driver, "the build is green", 3_600)?;
     let fetch = core::slice::from_ref(&task);
     done("take", driver.take(&bo, &task))?;
     shown(

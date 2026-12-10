@@ -14,9 +14,9 @@
 //! sender nothing, so no read here tells an answer made again under its id from one made under a
 //! new id: the journey holds no invariant of ids.
 
-use crate::driver::{Agent, Completion, Driver, Ending, Fault, Said, Task};
+use crate::driver::{Agent, Completion, Driver, Ending, Fault, Task};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, served, shown};
+use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, held, sent, served, shown};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -49,26 +49,12 @@ const SAYS: &str = "on main";
 
 /// Runs the journey through `driver`, under `under`.
 fn run(driver: &mut dyn Driver, under: Under) -> Came {
-    match steps(driver, under) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(steps(driver, under))
 }
 
 /// The journey's steps: each `?` ends the run where a step did not come as expected.
 fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
-    let ana = Agent::named("ana");
-    let bo = Agent::named("bo");
-    done("open", driver.open())?;
-    done("register the sender", driver.register(&ana))?;
-    done("register the recipient", driver.register(&bo))?;
-    let said = Said {
-        to: bo.clone(),
-        text: "which branch?".to_owned(),
-        within: WITHIN,
-        id: "ana-1".to_owned(),
-    };
-    let task = done("send", driver.send(&ana, &said))?.task;
+    let (ana, bo, task) = sent(driver, "which branch?", WITHIN)?;
     done("take", driver.take(&bo, &task))?;
     pulled(driver, &bo, &task, under)?;
     served("read while shown", driver.endings(&ana, &task), &[])?;

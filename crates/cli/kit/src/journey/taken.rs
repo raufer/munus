@@ -6,9 +6,9 @@
 //! the courier passes after the deadline the task has ended expired, the sender is served that
 //! ending once, and nothing waits at the recipient.
 
-use crate::driver::{Agent, Driver, Ending, Said};
+use crate::driver::{Driver, Ending};
 use crate::invariant::Invariant;
-use crate::journey::{Came, Journey, Under, done, served, waiting};
+use crate::journey::{Came, Journey, Under, done, held, sent, served, up_to_the_deadline, waiting};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -24,41 +24,17 @@ const WITHIN: u64 = 900;
 
 /// Runs the journey through `driver`.
 fn run(driver: &mut dyn Driver, _: Under) -> Came {
-    match steps(driver) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(steps(driver))
 }
 
 /// The journey's steps: each `?` ends the run where a step did not come as expected.
 fn steps(driver: &mut dyn Driver) -> Result<(), Came> {
-    let ana = Agent::named("ana");
-    let bo = Agent::named("bo");
-    done("open", driver.open())?;
-    done("register the sender", driver.register(&ana))?;
-    done("register the recipient", driver.register(&bo))?;
-    let said = Said {
-        to: bo.clone(),
-        text: "please review".to_owned(),
-        within: WITHIN,
-        id: "ana-1".to_owned(),
-    };
-    let task = done("send", driver.send(&ana, &said))?.task;
+    let (ana, bo, task) = sent(driver, "please review", WITHIN)?;
     waiting("read the recipient before the take", driver, &bo, 1)?;
     done("take", driver.take(&bo, &task))?;
     waiting("read the recipient after the take", driver, &bo, 1)?;
     served("read after the take", driver.endings(&ana, &task), &[])?;
-    done(
-        "advance to a second before the deadline",
-        driver.advance(WITHIN - 1),
-    )?;
-    done("the courier's pass before the deadline", driver.courier())?;
-    served(
-        "read after the pass before the deadline",
-        driver.endings(&ana, &task),
-        &[],
-    )?;
-    done("advance past the deadline", driver.advance(2))?;
+    up_to_the_deadline(driver, &ana, &task, WITHIN)?;
     done("the courier's pass", driver.courier())?;
     served(
         "read after the pass",

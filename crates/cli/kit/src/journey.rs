@@ -10,7 +10,7 @@ mod retry;
 mod taken;
 mod tell;
 
-use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Task};
+use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Task};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -80,6 +80,78 @@ pub const JOURNEYS: &[Journey] = &[
     tell::JOURNEY,
     taken::JOURNEY,
 ];
+
+/// Returns what a run came to from its steps: held where each came as expected, else what the
+/// first that did not came to.
+#[must_use]
+pub fn held(steps: Result<(), Came>) -> Came {
+    match steps {
+        Ok(()) => Came::Held,
+        Err(came) => came,
+    }
+}
+
+/// Opens a space through `driver` and registers `sender`, then `recipient`.
+///
+/// # Errors
+///
+/// As [`done`] says, at the first that was not done.
+pub fn opened(driver: &mut dyn Driver, sender: &Agent, recipient: &Agent) -> Result<(), Came> {
+    done("open", driver.open())?;
+    done("register the sender", driver.register(sender))?;
+    done("register the recipient", driver.register(recipient))
+}
+
+/// Opens a space with the sender `ana` and the recipient `bo` registered, and sends `bo` `text`
+/// from `ana`, open for `within` seconds, under the id `ana-1`; returns the two, and the task the
+/// send opened.
+///
+/// # Errors
+///
+/// As [`done`] says, at the first step that was not done.
+pub fn sent(
+    driver: &mut dyn Driver,
+    text: &str,
+    within: u64,
+) -> Result<(Agent, Agent, Task), Came> {
+    let ana = Agent::named("ana");
+    let bo = Agent::named("bo");
+    opened(driver, &ana, &bo)?;
+    let said = Said {
+        to: bo.clone(),
+        text: text.to_owned(),
+        within,
+        id: "ana-1".to_owned(),
+    };
+    let task = done("send", driver.send(&ana, &said))?.task;
+    Ok((ana, bo, task))
+}
+
+/// Moves the clock to a second before the deadline of `task`, sent `within` seconds before it was
+/// due, and holds that a courier's pass there serves `sender` no ending; then moves the clock past
+/// the deadline.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where the pass ended the task; else as [`done`] says.
+pub fn up_to_the_deadline(
+    driver: &mut dyn Driver,
+    sender: &Agent,
+    task: &Task,
+    within: u64,
+) -> Result<(), Came> {
+    done(
+        "advance to a second before the deadline",
+        driver.advance(within.saturating_sub(1)),
+    )?;
+    done("the courier's pass before the deadline", driver.courier())?;
+    served(
+        "read after the pass before the deadline",
+        driver.endings(sender, task),
+        &[],
+    )?;
+    done("advance past the deadline", driver.advance(2))
+}
 
 /// Returns what a call that must be done gave; else what the run came to at `step`: not built
 /// where the driver cannot make it, and broke where the implementation did not do it.

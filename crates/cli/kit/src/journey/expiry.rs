@@ -10,9 +10,11 @@
 //! the plane or ended exactly once at every step the journey reads, and the sender is served the
 //! one ending.
 
-use crate::driver::{Agent, Driver, Ending, Fault, Said};
+use crate::driver::{Driver, Ending, Fault};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, served};
+use crate::journey::{
+    ANSWERED_OVER, Came, Journey, Under, done, fell, held, sent, served, up_to_the_deadline,
+};
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
@@ -32,38 +34,14 @@ const WITHIN: u64 = 300;
 
 /// Runs the journey through `driver`, under `under`.
 fn run(driver: &mut dyn Driver, under: Under) -> Came {
-    match steps(driver, under) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(steps(driver, under))
 }
 
 /// The journey's steps: each `?` ends the run where a step did not come as expected.
 fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
-    let ana = Agent::named("ana");
-    let bo = Agent::named("bo");
-    done("open", driver.open())?;
-    done("register the sender", driver.register(&ana))?;
-    done("register the recipient", driver.register(&bo))?;
-    let said = Said {
-        to: bo,
-        text: "status?".to_owned(),
-        within: WITHIN,
-        id: "ana-1".to_owned(),
-    };
-    let task = done("send", driver.send(&ana, &said))?.task;
+    let (ana, _, task) = sent(driver, "status?", WITHIN)?;
     served("read before the deadline", driver.endings(&ana, &task), &[])?;
-    done(
-        "advance to a second before the deadline",
-        driver.advance(WITHIN - 1),
-    )?;
-    done("the courier's pass before the deadline", driver.courier())?;
-    served(
-        "read after the pass before the deadline",
-        driver.endings(&ana, &task),
-        &[],
-    )?;
-    done("advance past the deadline", driver.advance(2))?;
+    up_to_the_deadline(driver, &ana, &task, WITHIN)?;
     let after: &[Ending] = match under {
         Under::Nothing => {
             done("the courier's pass", driver.courier())?;
