@@ -236,6 +236,12 @@ pub(crate) fn exit_class<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u
     u8::try_from(number).map_err(|_| D::Error::custom("an exit class is a number from 1 to 7"))
 }
 
+/// Reads the status of an HTTP answer that refuses: a whole number from 400 to 599.
+pub(crate) fn status<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
+    let number = whole(deserializer, 400, 599)?;
+    u16::try_from(number).map_err(|_| D::Error::custom("a status is a number from 400 to 599"))
+}
+
 /// Reads a list, each of its items as the item's own reader reads it.
 pub(crate) fn list<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where

@@ -126,6 +126,30 @@
       "causes": "A fault of the program: a result that it could not write, or work that it could not start.",
       "fix": "Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error.",
       "details": {}
+    },
+    {
+      "name": "id_conflict",
+      "code": "refused",
+      "message": "Another act of the author is recorded under the act's id.",
+      "causes": "The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed.",
+      "fix": "Make each act under an id of its own, and send a retry exactly as the act was first sent.",
+      "details": {}
+    },
+    {
+      "name": "pair",
+      "code": "refused",
+      "message": "A message would pass the limit on exchanges between two parties.",
+      "causes": "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.",
+      "fix": "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair.",
+      "details": {}
+    },
+    {
+      "name": "turn_ended",
+      "code": "refused",
+      "message": "The act or the pull named a turn that has ended.",
+      "causes": "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again.",
+      "fix": "Open another turn by a pull that names a turn not named before, and name that turn from then on.",
+      "details": {}
     }
   ]
 }

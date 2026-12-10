@@ -2,8 +2,8 @@
 //! The kernel's words as they travel: the examples of an act, an entry, a receipt and a field, the spelling of a field's value, and the compatibility rule on their schemas.
 
 use munus_wire::{
-    Act, ActName, ActOutcome, Author, Capacity, Entry, FactKind, Field, FieldType, Open, Receipt,
-    Strength, WakeDecision,
+    Act, ActName, ActOutcome, Author, Capacity, Entry, FactKind, Field, FieldType, MadeAs, Open,
+    Receipt, Strength, WakeDecision,
 };
 use serde_json::{Value, json};
 
@@ -48,13 +48,16 @@ fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
 /// Every valid act is written back byte for byte, and each of its forms is there.
 ///
 /// Scenario: the acts that every language reads as valid, one a line: an
-/// `attend` that states nothing, a `send` with its content, one that names a
-/// seat as its capacity and the generation it read, a `witness` under a grant,
-/// a `take` under a capacity of a key this version does not know, and an act
-/// of a word this version does not know, whose content is `null` (§7, §2).
+/// `attend` that states nothing, a `rule` made as the scope's owner, a `send`
+/// with its content, one that names a seat as its capacity and the generation
+/// it read, a `witness` under a grant, a `take` under a capacity of a key this
+/// version does not know, and an act of a word this version does not know,
+/// whose content is `null`; each but the `rule` made as a seat (§7, §2, §1.1).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
+/// - what the acts are made as is, in order, a seat, the owner, and a seat for
+///   each of the five others;
 /// - the lines hold a capacity of each form, a seat, a grant and one of a key
 ///   this version does not know;
 /// - they hold a generation, a content, and an act of a word this version does
@@ -62,6 +65,18 @@ fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
 #[test]
 fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
     let acts: Vec<Act> = written_back(ACT_VALID).unwrap();
+    let made_as: Vec<&str> = acts
+        .iter()
+        .map(|act| match &act.made_as {
+            MadeAs::Seat(_) => "seat",
+            MadeAs::Owner => "owner",
+            _ => "a form that this test does not name",
+        })
+        .collect();
+    assert_eq!(
+        made_as,
+        ["seat", "owner", "seat", "seat", "seat", "seat", "seat"]
+    );
     let capacities: Vec<&str> = acts
         .iter()
         .filter_map(|act| match act.capacity.as_ref()? {
@@ -239,18 +254,78 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// crate's reader says: among them a number of 64 bits given as a JSON number,
 /// a whole number past ±9007199254740991 in what an act or an entry states or
 /// in a content, a digest that is not SHA-256's in lower case, a member spelt
-/// in capitals, and an optional field given as `null`. What varies is the shape.
+/// in capitals, an optional field given as `null`, and an act that does not
+/// say what it is made as, or says it in a form that is neither a seat nor the
+/// owner, the plane's among them. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 14, 11, 5 and 4.
+///   are its `rust`, as many for each shape as it holds: 20, 11, 5 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
-    assert_eq!(refused::<Act>(ACT_INVALID), Ok(14));
+    assert_eq!(refused::<Act>(ACT_INVALID), Ok(20));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(11));
     assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(5));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
+}
+
+/// What an act is made as is a closed choice, on the wire as in code: a seat, or the scope's owner.
+///
+/// Scenario: an `attend` made as `agent/bo`, and a `rule` made as the owner;
+/// the `attend` with `as` left out, and given as the plane, as a bare seat, as
+/// an object of the key `grant` and as `null`; and the schema that the act's
+/// type derives, once as it is and once with a third form of `as`, the text
+/// `plane`, added (§2, §1.1).
+///
+/// Expected behavior:
+/// - the first two are read as made as the seat and as the owner, and written
+///   back as they came;
+/// - each of the five others is refused, in words that name the two forms;
+/// - the schema of `as` is `oneOf` an object of the one key `seat` and the text
+///   `owner`, with no member for the unknown;
+/// - the third form breaks a client written against the schema.
+#[test]
+fn what_an_act_is_made_as_is_a_closed_choice_of_a_seat_or_the_owner() {
+    let seat = r#"{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[]}"#;
+    let owner = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent"]}"#;
+    let agent = MadeAs::Seat(munus_wire::Text::new("agent/bo").unwrap());
+    for (line, made_as) in [(seat, agent), (owner, MadeAs::Owner)] {
+        let act: Act = serde_json::from_str(line).unwrap();
+        assert_eq!(act.made_as, made_as);
+        assert_eq!(serde_json::to_string(&act).unwrap(), line);
+    }
+    let forms = r#"`{"seat":"<role>/<key>"}` or `"owner"`"#;
+    let given = [
+        "",
+        r#""as":"plane","#,
+        r#""as":"agent/bo","#,
+        r#""as":{"grant":"g1"},"#,
+        r#""as":null,"#,
+    ];
+    for given in given {
+        let line = format!(r#"{{"id":"a1","act":"attend",{given}"declared":[]}}"#);
+        let refused = serde_json::from_str::<Act>(&line).unwrap_err().to_string();
+        assert!(refused.contains(forms), "{refused}");
+    }
+    let schema = derived::schema("act").unwrap();
+    assert_eq!(
+        schema["$defs"]["MadeAs"]["oneOf"],
+        json!([
+            {
+                "type": "object",
+                "properties": { "seat": { "type": "string", "minLength": 1 } },
+                "required": ["seat"],
+                "additionalProperties": false
+            },
+            { "type": "string", "const": "owner" }
+        ])
+    );
+    let plane = shape_breaks("act", |schema| {
+        let forms = schema["$defs"]["MadeAs"]["oneOf"].as_array_mut().unwrap();
+        forms.push(json!({ "type": "string", "const": "plane" }));
+    });
+    assert!(plane.is_some_and(|breaks| !breaks.is_empty()));
 }
 
 /// Each member of each sum of the kernel's words is spelt as a name, and read back as itself.

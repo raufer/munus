@@ -55,6 +55,12 @@ pub enum Reason {
     InvalidSetting,
     /// The program met a fault of its own, and what was asked may or may not have been done.
     InternalError,
+    /// Another act of the author is recorded under the act's id.
+    IdConflict,
+    /// A message would pass the limit on exchanges between two parties.
+    Pair,
+    /// The act or the pull named a turn that has ended.
+    TurnEnded,
 }
 
 impl Reason {
@@ -76,6 +82,9 @@ impl Reason {
         Self::TimedOut,
         Self::InvalidSetting,
         Self::InternalError,
+        Self::IdConflict,
+        Self::Pair,
+        Self::TurnEnded,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -97,6 +106,9 @@ impl Reason {
             Self::TimedOut => "timed_out",
             Self::InvalidSetting => "invalid_setting",
             Self::InternalError => "internal_error",
+            Self::IdConflict => "id_conflict",
+            Self::Pair => "pair",
+            Self::TurnEnded => "turn_ended",
         }
     }
 
@@ -121,6 +133,7 @@ impl Reason {
             Self::UnknownName => Code::NotFound,
             Self::TimedOut => Code::Transient,
             Self::InternalError => Code::Generic,
+            Self::IdConflict | Self::Pair | Self::TurnEnded => Code::Refused,
         }
     }
 
@@ -150,6 +163,9 @@ impl Reason {
             Self::InternalError => {
                 "The program met a fault of its own, and what was asked may or may not have been done."
             }
+            Self::IdConflict => "Another act of the author is recorded under the act's id.",
+            Self::Pair => "A message would pass the limit on exchanges between two parties.",
+            Self::TurnEnded => "The act or the pull named a turn that has ended.",
         }
     }
 
@@ -189,6 +205,15 @@ impl Reason {
             }
             Self::InternalError => {
                 "A fault of the program: a result that it could not write, or work that it could not start."
+            }
+            Self::IdConflict => {
+                "The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed."
+            }
+            Self::Pair => {
+                "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it."
+            }
+            Self::TurnEnded => {
+                "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again."
             }
         }
     }
@@ -231,6 +256,15 @@ impl Reason {
             Self::InternalError => {
                 "Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error."
             }
+            Self::IdConflict => {
+                "Make each act under an id of its own, and send a retry exactly as the act was first sent."
+            }
+            Self::Pair => {
+                "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
+            }
+            Self::TurnEnded => {
+                "Open another turn by a pull that names a turn not named before, and name that turn from then on."
+            }
         }
     }
 
@@ -268,7 +302,11 @@ impl Reason {
                 ("value", "The value, as it was set."),
                 ("expected", "The values that the setting takes."),
             ],
-            Self::TimedOut | Self::InternalError => &[],
+            Self::TimedOut
+            | Self::InternalError
+            | Self::IdConflict
+            | Self::Pair
+            | Self::TurnEnded => &[],
         }
     }
 }
@@ -349,6 +387,9 @@ mod tests {
             Reason::TimedOut => Refusal::timed_out(),
             Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
             Reason::InternalError => Refusal::internal_error(),
+            Reason::IdConflict => Refusal::id_conflict(),
+            Reason::Pair => Refusal::pair(),
+            Reason::TurnEnded => Refusal::turn_ended(),
         }
     }
 
@@ -426,11 +467,12 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the nine reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the twelve reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
-    ///   `invalid_setting` the code `usage`; and `internal_error` the code
-    ///   `generic`.
+    ///   `invalid_setting` the code `usage`; `internal_error` the code
+    ///   `generic`; and the plane's `id_conflict`, `pair` and `turn_ended` the
+    ///   code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -449,6 +491,9 @@ mod tests {
                 ("timed_out", Code::Transient),
                 ("invalid_setting", Code::Usage),
                 ("internal_error", Code::Generic),
+                ("id_conflict", Code::Refused),
+                ("pair", Code::Refused),
+                ("turn_ended", Code::Refused),
             ]
         );
     }

@@ -13,17 +13,27 @@ use serde_json::Value;
 
 use crate::{compat, derived, registry};
 
-/// Each published shape's committed schema, by its name.
-const COMMITTED: [(&str, &str); 6] = [
-    ("output", include_str!("../../schemas/output.v1.json")),
+/// Each published shape's committed schema, by the name of its file.
+const COMMITTED: [(&str, &str); 7] = [
     (
-        "description",
+        "output.v1.json",
+        include_str!("../../schemas/output.v1.json"),
+    ),
+    (
+        "description.v1.json",
         include_str!("../../schemas/description.v1.json"),
     ),
-    ("act", include_str!("../../schemas/act.v1.json")),
-    ("entry", include_str!("../../schemas/entry.v1.json")),
-    ("receipt", include_str!("../../schemas/receipt.v1.json")),
-    ("field", include_str!("../../schemas/field.v1.json")),
+    ("act.v2.json", include_str!("../../schemas/act.v2.json")),
+    ("entry.v1.json", include_str!("../../schemas/entry.v1.json")),
+    (
+        "receipt.v1.json",
+        include_str!("../../schemas/receipt.v1.json"),
+    ),
+    ("field.v1.json", include_str!("../../schemas/field.v1.json")),
+    (
+        "problem.v1.json",
+        include_str!("../../schemas/problem.v1.json"),
+    ),
 ];
 
 /// The committed registry, version 1.
@@ -31,21 +41,37 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 
 /// Every published shape has one committed schema, and the crate gives it.
 ///
-/// Scenario: the committed schemas, `schemas/<shape>.v1.json`, by the name of
-/// their shape, beside the six published shapes, `output`, `description`,
-/// `act`, `entry`, `receipt` and `field`, and the crate's `OUTPUT_SCHEMA`,
-/// `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`, `ENTRY_SCHEMA`, `RECEIPT_SCHEMA` and
-/// `FIELD_SCHEMA`.
+/// Scenario: the committed schemas, `schemas/<shape>.v<major>.json`, by the
+/// name of their shape, beside the seven published shapes, `output`,
+/// `description`, `act`, `entry`, `receipt`, `field` and `problem`, and the
+/// crate's `OUTPUT_SCHEMA`, `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`,
+/// `ENTRY_SCHEMA`, `RECEIPT_SCHEMA`, `FIELD_SCHEMA` and `PROBLEM_SCHEMA`.
 ///
 /// Expected behavior:
-/// - the committed schemas are named for the published shapes, one each and in
-///   order;
-/// - each of the crate's six constants is the committed text of its shape, in
-///   that order.
+/// - the committed schemas are the files of the published shapes, one each and
+///   in order, each of major version 1 but the act's, of 2;
+/// - each of the crate's seven constants is the committed text of its shape,
+///   in that order.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
-    let committed: Vec<&str> = COMMITTED.iter().map(|(name, _)| *name).collect();
-    assert_eq!(committed, derived::NAMES);
+    let committed: Vec<&str> = COMMITTED.iter().map(|(file, _)| *file).collect();
+    let files: Vec<String> = derived::NAMES
+        .iter()
+        .map(|(name, major)| derived::file(name, *major))
+        .collect();
+    assert_eq!(committed, files);
+    assert_eq!(
+        committed,
+        [
+            "output.v1.json",
+            "description.v1.json",
+            "act.v2.json",
+            "entry.v1.json",
+            "receipt.v1.json",
+            "field.v1.json",
+            "problem.v1.json",
+        ]
+    );
     let texts: Vec<&str> = COMMITTED.iter().map(|(_, text)| *text).collect();
     assert_eq!(
         [
@@ -55,6 +81,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             munus_wire::ENTRY_SCHEMA,
             munus_wire::RECEIPT_SCHEMA,
             munus_wire::FIELD_SCHEMA,
+            munus_wire::PROBLEM_SCHEMA,
         ],
         texts.as_slice()
     );
@@ -69,11 +96,11 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
 /// - each committed file is the derived schema's text, byte for byte.
 #[test]
 fn each_committed_schema_is_the_one_its_type_derives() {
-    for (name, committed) in COMMITTED {
+    for ((name, _), (file, committed)) in derived::NAMES.iter().zip(COMMITTED) {
         let text = derived::text(&derived::schema(name).unwrap()).unwrap();
         assert!(
             committed == text,
-            "`crates/wire/schemas/{name}.v1.json` is not the schema that its type derives. \
+            "`crates/wire/schemas/{file}` is not the schema that its type derives. \
              Run `cargo run -p munus-wire --example schemas`, which rewrites it when an older client \
              can read the change and refuses otherwise."
         );
@@ -89,12 +116,12 @@ fn each_committed_schema_is_the_one_its_type_derives() {
 /// - the compatibility test finds no break for either shape.
 #[test]
 fn a_client_written_against_each_committed_schema_reads_what_its_type_describes() {
-    for (name, committed) in COMMITTED {
+    for ((name, _), (file, committed)) in derived::NAMES.iter().zip(COMMITTED) {
         let committed = serde_json::from_str(committed).unwrap();
         let breaks = compat::breaks(&committed, &derived::schema(name).unwrap());
         assert!(
             breaks.is_empty(),
-            "`{name}` breaks a client written against `crates/wire/schemas/{name}.v1.json` (OUT-003): {breaks:#?}"
+            "`{name}` breaks a client written against `crates/wire/schemas/{file}` (OUT-003): {breaks:#?}"
         );
     }
 }
