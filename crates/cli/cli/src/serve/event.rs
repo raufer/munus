@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The events of a development server's log: each a fixed name, under the
+//! key `event`, and fields of ids, counts and states, never a message's
+//! content.
+//!
+//! [`Event::NAMES`] is the one list of the names a reader of the log can
+//! meet. A line of the log is the wire's written form of the event's value,
+//! the form of every line the program writes, and its rendering is made from
+//! that value alone, by the one renderer.
+
+use serde_json::{Map, Value, json};
+use wire::{Outcome, Output, Text};
+
+use super::start::{MODE, api, stored};
+use super::{Clock, PATH, Serve, Storage, Token};
+use crate::Error;
+
+/// What `server.ready` warns of, in every start: a development server is for this machine alone.
+const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
+
+/// Who a development server takes a caller to be: the principal its call states, believed in development alone.
+const IDENTITY: &str = "stated by the caller: development";
+
+/// An event of a development server's log.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::{Event, Why};
+///
+/// let stopped = Event::Stopped(Why::Terminated);
+/// assert_eq!(stopped.name(), "server.stopped");
+/// assert!(Event::NAMES.contains(&stopped.name()));
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The server listens, and says where and how: `server.ready`.
+    Ready(Ready),
+    /// A call of the courier's loop failed for a space, and the loop starts again: `courier.failed`.
+    CourierFailed {
+        /// The space whose call failed.
+        space: String,
+        /// What failed.
+        kind: Failure,
+    },
+    /// A space's follower failed, and starts again: `follower.failed`.
+    FollowerFailed {
+        /// The space whose follower failed.
+        space: String,
+        /// What failed.
+        kind: Failure,
+    },
+    /// The server stopped, its held calls dropped: `server.stopped`.
+    Stopped(Why),
+}
+
+impl Event {
+    /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
+    pub const NAMES: [&'static str; 4] = [
+        "server.ready",
+        "courier.failed",
+        "follower.failed",
+        "server.stopped",
+    ];
+
+    /// Returns the event's name, fixed, lower case and dotted.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Ready(_) => "server.ready",
+            Self::CourierFailed { .. } => "courier.failed",
+            Self::FollowerFailed { .. } => "follower.failed",
+            Self::Stopped(_) => "server.stopped",
+        }
+    }
+
+    /// Returns the event as a value: its name under `event`, then its fields, in their order.
+    #[must_use]
+    pub fn value(&self) -> Map<String, Value> {
+        let mut value = Map::new();
+        value.insert("event".to_owned(), json!(self.name()));
+        match self {
+            Self::Ready(ready) => ready.fields(&mut value),
+            Self::CourierFailed { space, kind } | Self::FollowerFailed { space, kind } => {
+                value.insert("space".to_owned(), json!(space));
+                value.insert("kind".to_owned(), json!(kind.name()));
+            }
+            Self::Stopped(why) => {
+                value.insert("why".to_owned(), json!(why.name()));
+            }
+        }
+        value
+    }
+
+    /// Returns the event's line, without its end: its value in the wire's written form, as the
+    /// wire writes an output's result.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] when the wire does not write the value, a fault of the program.
+    pub fn line(&self) -> Result<String, Error> {
+        let value = Value::Object(self.value());
+        let carrier = Output::new(
+            Text::new(PATH)?,
+            Outcome::Result {
+                args: Map::new(),
+                result: value,
+            },
+            Vec::new(),
+        )?;
+        let line = carrier.line()?;
+        let before = format!(r#"{{"ok":true,"command":"{PATH}","args":{{}},"result":"#);
+        line.strip_prefix(&before)
+            .and_then(|rest| rest.strip_suffix(r#","next_actions":[]}"#))
+            .map(str::to_owned)
+            .ok_or(Error::Json)
+    }
+}
+
+/// What `server.ready` says: the mode and its warning, the address a client
+/// calls, the space and its owner, where what is served is kept, the clock,
+/// who a caller is taken to be, and the token.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::{Event, Ready, Serve, Token};
+///
+/// let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
+/// let serve = Serve::read(&serde_json::Map::new(), |_| Ok(token.clone()))?;
+/// let ready = Event::Ready(Ready::new(&serve, 7117));
+/// assert_eq!(ready.value()["api"], "http://127.0.0.1:7117");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ready {
+    port: u16,
+    space: String,
+    owner: String,
+    storage: Storage,
+    clock: Clock,
+    token: Token,
+}
+
+impl Ready {
+    /// Returns what `server.ready` says of `serve`, listening on the loopback address at
+    /// `port`: the start's own, or the one the system chose for `0`.
+    #[must_use]
+    pub fn new(serve: &Serve, port: u16) -> Self {
+        Self {
+            port,
+            space: serve.space().to_owned(),
+            owner: serve.owner().to_owned(),
+            storage: serve.storage().clone(),
+            clock: serve.clock(),
+            token: serve.token().clone(),
+        }
+    }
+
+    /// Writes the event's fields into `value`, in their order.
+    fn fields(&self, value: &mut Map<String, Value>) {
+        value.insert("mode".to_owned(), json!(MODE));
+        value.insert("warning".to_owned(), json!(WARNING));
+        value.insert("api".to_owned(), json!(api(self.port)));
+        value.insert("space".to_owned(), json!(self.space));
+        value.insert("owner".to_owned(), json!(self.owner));
+        stored(value, &self.storage);
+        value.insert("clock".to_owned(), json!(self.clock.name()));
+        value.insert("identity".to_owned(), json!(IDENTITY));
+        value.insert("token".to_owned(), json!(self.token.as_str()));
+    }
+}
+
+/// What failed in a loop's call, as the machine says it.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::Failure::NotBuilt.name(), "not_built");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The call met what the machine has not built.
+    NotBuilt,
+    /// The call met a fault.
+    Fault,
+    /// The store did not answer.
+    Store,
+    /// The call cannot say whether its commit was made.
+    Unsure,
+}
+
+impl Failure {
+    /// Returns the failure's name, as an event says it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NotBuilt => "not_built",
+            Self::Fault => "fault",
+            Self::Store => "store",
+            Self::Unsure => "unsure",
+        }
+    }
+}
+
+/// Why a server stopped.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::Why::Interrupted.name(), "interrupted");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// It was interrupted, as by `SIGINT`.
+    Interrupted,
+    /// It was asked to end, as by `SIGTERM`.
+    Terminated,
+}
+
+impl Why {
+    /// Returns the reason's name, as `server.stopped` says it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Interrupted => "interrupted",
+            Self::Terminated => "terminated",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, json};
+
+    use super::{Event, Failure, Ready, Why};
+    use crate::serve::{Serve, Token};
+
+    /// Each event's name is its own and in the one list, in the order of the sum.
+    ///
+    /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
+    /// start of a line with no option and a token that the test gives, a courier's failure, a
+    /// follower's failure, and a stop.
+    ///
+    /// Expected behavior:
+    /// - their names are `Event::NAMES`, in order;
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`,
+    ///   `follower.failed` and `server.stopped`, none twice.
+    #[test]
+    fn each_event_s_name_is_its_own_and_in_the_one_list() {
+        let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
+        let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
+        let space = "dev".to_owned();
+        let each = [
+            Event::Ready(Ready::new(&serve, 7117)),
+            Event::CourierFailed {
+                space: space.clone(),
+                kind: Failure::Store,
+            },
+            Event::FollowerFailed {
+                space,
+                kind: Failure::Fault,
+            },
+            Event::Stopped(Why::Interrupted),
+        ];
+        let names: Vec<&str> = each.iter().map(Event::name).collect();
+        assert_eq!(names, Event::NAMES);
+        assert_eq!(
+            Event::NAMES,
+            [
+                "server.ready",
+                "courier.failed",
+                "follower.failed",
+                "server.stopped"
+            ]
+        );
+    }
+
+    /// An event's line is its value in the wire's written form: its name first, then its
+    /// fields, every character the wire escapes escaped.
+    ///
+    /// Scenario: a courier's failure for a space whose name holds a line separator and a
+    /// control of C1, and a stop after an interrupt.
+    ///
+    /// Expected behavior:
+    /// - the failure's line is asserted whole, its controls written `\u2028` and `\u009b`;
+    /// - the stop's line is asserted whole;
+    /// - each line reads back as the event's value.
+    #[test]
+    fn an_event_s_line_is_its_value_in_the_wire_s_written_form() {
+        let failed = Event::CourierFailed {
+            space: "a\u{2028}b\u{9b}".to_owned(),
+            kind: Failure::NotBuilt,
+        };
+        let stopped = Event::Stopped(Why::Interrupted);
+        assert_eq!(
+            failed.line().unwrap(),
+            r#"{"event":"courier.failed","space":"a\u2028b\u009b","kind":"not_built"}"#
+        );
+        assert_eq!(
+            stopped.line().unwrap(),
+            r#"{"event":"server.stopped","why":"interrupted"}"#
+        );
+        for event in [failed, stopped] {
+            let read: serde_json::Value = serde_json::from_str(&event.line().unwrap()).unwrap();
+            assert_eq!(read, json!(event.value()));
+        }
+    }
+}

@@ -32,6 +32,74 @@ pub enum Error {
     Ended,
     /// A stream could not be written.
     Write,
+    /// The system gave no random bytes for a development token.
+    Random,
+    /// A development token could not be kept in its data directory, or reused from it, for
+    /// what the directory holds: a state that stays until it is changed, so the message says
+    /// the change.
+    Kept(Unkept),
+}
+
+/// Why a data directory keeps no development token, each with the change that clears it.
+///
+/// The registry has no reason for these, so each is a fault of the start, and
+/// its note says what to change: running the start again changes nothing.
+///
+/// # Examples
+///
+/// ```
+/// let kept = munus_cli::Error::Kept(munus_cli::Unkept::Exposed);
+/// assert!(kept.to_string().ends_with("make it 0600, or remove it"));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unkept {
+    /// `--data` names something that is not a directory.
+    NotADirectory,
+    /// The directory cannot be made, read or written by this user.
+    Unreachable,
+    /// Group or others may write to the directory, so another user could put a token there.
+    Shared,
+    /// The token's file is a link, which would read a token from elsewhere.
+    Link,
+    /// The token's name holds no regular file: a directory, a pipe or a device.
+    Unusual,
+    /// The token's file grants group or others access.
+    Exposed,
+    /// The token's file holds no development token.
+    Spoilt,
+    /// A file or a link is already at the path a token was to be written to.
+    Taken,
+}
+
+impl fmt::Display for Unkept {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NotADirectory => {
+                "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes"
+            }
+            Self::Unreachable => {
+                "the data directory cannot be made, read or written by this user: name with `--data` a directory this user can write"
+            }
+            Self::Shared => {
+                "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`"
+            }
+            Self::Link => {
+                "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there"
+            }
+            Self::Unusual => {
+                "the data directory's `token` is not a regular file: remove it, so that the start makes the token there"
+            }
+            Self::Exposed => {
+                "the data directory's file `token` grants group or others access: make it 0600, or remove it"
+            }
+            Self::Spoilt => {
+                "the data directory's file `token` holds no development token: remove it, so that the start makes one"
+            }
+            Self::Taken => {
+                "a file or a link is already where the token was to be written: remove it, so that the start makes the token there"
+            }
+        })
+    }
 }
 
 impl fmt::Display for Error {
@@ -48,6 +116,10 @@ impl fmt::Display for Error {
                 formatter.write_str("a leaf's thread ended without giving what it ran to")
             }
             Self::Write => formatter.write_str("a stream could not be written"),
+            Self::Random => {
+                formatter.write_str("the system gave no random bytes for a development token")
+            }
+            Self::Kept(why) => write!(formatter, "{why}"),
         }
     }
 }
