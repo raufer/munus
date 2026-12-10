@@ -1,0 +1,10 @@
+[
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\",\"kind\":\"post\",\"text\":\"A quote, please.\",\"reply_by\":\"3600\"}}],\"open\":true}}",
+    "written_back": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\",\"kind\":\"post\"}}]}}"
+  },
+  {
+    "example": "{\"cursor\":{\"kept\":\"4\",\"generation\":\"1\"}}",
+    "written_back": "{\"cursor\":{\"kept\":\"4\"}}"
+  }
+]

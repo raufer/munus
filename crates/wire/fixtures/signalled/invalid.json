@@ -1,0 +1,62 @@
+[
+  {
+    "example": "{}",
+    "because": "What a signal is answered with holds one key, which names the signal.",
+    "rust": "what a signal is answered with holds one key, `pull` or `cursor`"
+  },
+  {
+    "example": "\"nothing\"",
+    "because": "A signal is never answered with nothing: a pull that shows nothing new shows an empty list.",
+    "rust": "expected what a signal is answered with, which is a JSON object of one key, not the text \"nothing\""
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[]},\"cursor\":{\"kept\":\"4\"}}",
+    "because": "A signal is answered for one signal, and holds one key.",
+    "rust": "what a signal is answered with holds one key, `pull` or `cursor`"
+  },
+  {
+    "example": "{\"pull\":{\"shown\":[]}}",
+    "because": "A pull's answer names its turn.",
+    "rust": "missing field `turn`"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\"}}",
+    "because": "A pull's answer lists what it shows, even when that is nothing.",
+    "rust": "missing field `shown`"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\"}}}}",
+    "because": "What a pull shows is a list, even of one.",
+    "rust": "expected a list, not an object"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"message\":{\"author\":\"agent/ana\"}}]}}",
+    "because": "A task shown names the task, by its id.",
+    "rust": "missing field `task`"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\"}]}}",
+    "because": "A task shown carries its message.",
+    "rust": "missing field `message`"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"kind\":\"post\"}}]}}",
+    "because": "A message seen names the seat it was said as.",
+    "rust": "missing field `author`"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\",\"kind\":null}}]}}",
+    "because": "A message's kind, where it is present, is never null.",
+    "rust": "expected a text, not `null`"
+  },
+  {
+    "example": "{\"cursor\":{\"kept\":4}}",
+    "because": "A position travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `4`"
+  },
+  {
+    "example": "{\"cursor\":{\"kept\":null}}",
+    "because": "A position, where it is present, is never null.",
+    "rust": "expected a whole number written as a string, not `null`"
+  }
+]

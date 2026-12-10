@@ -1,0 +1,14 @@
+[
+  {
+    "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true,\"showings\":\"1\"}}",
+    "written_back": "{\"task\":{\"position\":\"waiting\",\"unattended\":true}}"
+  },
+  {
+    "example": "{\"seat\":{\"unattended\":\"2\",\"gated\":\"0\",\"vacant\":false}}",
+    "written_back": "{\"seat\":{\"unattended\":\"2\",\"gated\":\"0\"}}"
+  },
+  {
+    "example": "{\"head\":{\"items\":[{\"word\":\"task\",\"fact\":\"t1\",\"revision\":\"4\"}],\"shown\":\"1\"}}",
+    "written_back": "{\"head\":{\"items\":[{\"word\":\"task\",\"fact\":\"t1\"}]}}"
+  }
+]

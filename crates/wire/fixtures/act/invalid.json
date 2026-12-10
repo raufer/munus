@@ -27,27 +27,52 @@
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"plane\",\"declared\":[]}",
     "because": "The plane is never what an act is made as.",
-    "rust": "expected what an act is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"plane\""
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"plane\""
   },
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"agent/bo\",\"declared\":[]}",
     "because": "An act made as a seat names it under the key `seat`, never as a bare text.",
-    "rust": "expected what an act is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"agent/bo\""
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"agent/bo\""
   },
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"grant\":\"g1\"},\"declared\":[]}",
     "because": "What an act is made as is a seat or the owner, and no other form, a later one included.",
-    "rust": "expected what an act is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not an object of the key `grant`"
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not an object of the key `grant`"
   },
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\",\"grant\":\"g1\"},\"declared\":[]}",
     "because": "An act made as a seat names it under one key.",
-    "rust": "an act made as a seat names it under one key, `seat`"
+    "rust": "what it is made as is `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, and a seat is an object of the one key `seat`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{},\"declared\":[]}",
+    "because": "An act made as a seat names it under the key `seat`, and an object of no key is neither form.",
+    "rust": "what it is made as is `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, and a seat is an object of the one key `seat`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\",\"x\":1},\"declared\":[]}",
+    "because": "An act made as a seat names it under one key, and nothing beside it.",
+    "rust": "what it is made as is `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, and a seat is an object of the one key `seat`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\",\"seat\":\"agent/cy\"},\"declared\":[]}",
+    "because": "An act made as a seat names one seat.",
+    "rust": "what it is made as is `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, and a seat is an object of the one key `seat`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"Owner\",\"declared\":[]}",
+    "because": "The owner is spelt `owner`, in lower case, and no other spelling is read as the owner.",
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"Owner\""
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":\" owner\",\"declared\":[]}",
+    "because": "The owner is spelt `owner` exactly, with no space around it.",
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \" owner\""
   },
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":null,\"declared\":[]}",
     "because": "What an act is made as is never null.",
-    "rust": "expected what an act is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not `null`"
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not `null`"
   },
   {
     "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":{}}",

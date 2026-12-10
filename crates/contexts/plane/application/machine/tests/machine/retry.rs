@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A retry under an act's id, through the machine on the embedded store (§8.1, step 2; §9, clause
 //! 3): a client that lost its answer, by a reply lost on its way back, by its own end or by the
-//! machine's, makes the act again under its id and is answered with the first act; a second act is
-//! never made, whichever of two writers commits first; and another act under the id is refused
+//! machine's, makes the act again under its id and is answered with the first act, its own entry
+//! where it landed a take on its way, and never another author's under the same id; a second act
+//! is never made, whichever of two writers commits first; and another act under the id is refused
 //! `id_conflict`, writing nothing.
 
 use kernel::acts::Made;
-use kernel::shape::ledger::{Digest, Id};
-use kernel::shape::machine::{Referred, Refusal, Values};
+use kernel::shape::act::Act;
+use kernel::shape::ask::Verdict;
+use kernel::shape::ledger::{Digest, Entry, Id, Outcome};
+use kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_machine::{Admission, Failed};
 use store::{Anchor, Error};
 use store_suite::Point as Lost;
 
 use crate::moving::Point;
-use crate::space::{World, agent, answered, declare, lines, made, name, principal, register, send};
+use crate::space::{
+    World, agent, answer, answered, declare, lines, made, name, principal, register, send,
+};
 
 /// A space where the owner declared `agent`, and `bo` and `ana` each took a seat of it.
 fn registered(place: &str) -> World {
@@ -71,6 +76,35 @@ fn made_under(world: &World, id: &str) -> Option<Referred> {
         .effects
         .last()
         .map(|effect| Referred::One(effect.fact.clone()))
+}
+
+/// The ledger's entries under `id`, in revision order.
+fn under(world: &World, id: &str) -> Vec<Entry> {
+    (world.ledger().into_iter())
+        .filter(|entry| entry.id.0 == id)
+        .collect()
+}
+
+/// What a retry is answered with: the act's own entry, `own`, as recorded, and what it answered,
+/// carrying nothing else.
+fn as_recorded(own: Entry, receipt: Option<Receipt>) -> Admission {
+    Admission::Retried {
+        verdict: Box::new(Verdict {
+            due: Vec::new(),
+            landed: None,
+            act: Ok(own),
+            follows: Vec::new(),
+            facts: Vec::new(),
+            measures: Vec::new(),
+            budgets: Vec::new(),
+            heads: Vec::new(),
+            turns: Vec::new(),
+            receipt,
+            signals: Vec::new(),
+            worked: None,
+            retried: true,
+        }),
+    }
 }
 
 /// A send whose answer was lost on its way back is made again under its id and answered with
@@ -258,4 +292,91 @@ fn a_take_made_as_no_seat_is_retried_under_the_seat_it_takes() {
     assert_eq!(retried(&again), made_under(&world, "take-1"));
     assert!(retried(&again).is_some());
     assert_eq!(ids(&world), ["act-1", "take-1"]);
+}
+
+/// An answer that landed a take on its way is retried as the answer: its own entry, never the take
+/// recorded before it under its id, and nothing is written.
+///
+/// Scenario: `ana` sends `status?` to `agent/bo`, which opens `task-1`; `bo` answers `task-1`,
+/// which he has not taken, under `answer-1`, so the answer lands a take of it on its way, both
+/// entries under its key; the store commits it and its answer is lost (the suite's
+/// `BeforeTheAnswer`); `bo` makes the answer again under `answer-1`, with the same digest (§8.1,
+/// step 2; §9, clause 3; §11, P7).
+///
+/// Expected behavior:
+/// - the first is answered unsure, with the store's `Unavailable`;
+/// - the ledger holds a take and then the answer under `answer-1`;
+/// - the retry is answered as a retry with the answer's own entry as the ledger holds it, no
+///   receipt, and nothing else;
+/// - the ledger is as the first left it.
+#[test]
+fn an_answer_that_landed_a_take_is_retried_as_the_answer_and_never_the_take() {
+    let world = registered("answered");
+    let sent = by(&world, "ana", &sending("status?"));
+    assert!(matches!(sent, Ok(Admission::Landed { .. })), "{sent:?}");
+    let answering = Made {
+        digest: Digest("on main".to_owned()),
+        ..made("bo", Some(agent("bo")), "answer-1", answer("task-1"))
+    };
+    world.machine.store().inner().arm(Lost::BeforeTheAnswer);
+
+    let first = by(&world, "bo", &answering);
+    let (ledger, recorded) = (world.ledger(), under(&world, "answer-1"));
+    let again = by(&world, "bo", &answering);
+
+    assert_eq!(first, Err(Failed::Unsure(Error::Unavailable)));
+    let acts: Vec<Act> = recorded.iter().map(|entry| entry.act).collect();
+    assert_eq!(acts, [Act::Take, Act::Answer]);
+    let own = recorded.last().cloned().unwrap();
+    assert_eq!(again, Ok(as_recorded(own, None)));
+    assert_eq!(world.ledger(), ledger);
+}
+
+/// Two authors under one id are two acts, and a retry by one is answered with its own act, never
+/// the other's: a retry reads only the entries recorded under its own key.
+///
+/// Scenario: `ana` sends `status?` to `agent/bo` under `send-1`, which opens `task-1`; `bo` then
+/// sends `and you?` to `agent/ana` under `send-1` too, an id that is his as much as hers; `ana`
+/// makes her send again under `send-1`, with its digest (§8.1, step 2; §9, clause 3; §11, P7: one
+/// act for each author and id).
+///
+/// Expected behavior:
+/// - `bo`'s send lands as an act of its own, opening `task-2`;
+/// - `ana`'s retry is answered as a retry with her own entry under `send-1`, naming `task-1`;
+/// - the ledger is as `bo`'s send left it, with the two sends under `send-1`, hers first.
+#[test]
+fn two_authors_under_one_id_are_two_acts_and_a_retry_is_answered_with_its_own() {
+    let world = registered("two authors");
+    let sent = by(&world, "ana", &sending("status?"));
+    assert!(matches!(sent, Ok(Admission::Landed { .. })), "{sent:?}");
+    let his = Made {
+        digest: Digest("and you?".to_owned()),
+        ..made(
+            "bo",
+            Some(agent("bo")),
+            "send-1",
+            send(agent("ana"), "and you?"),
+        )
+    };
+
+    let other = by(&world, "bo", &his);
+    let ledger = world.ledger();
+    let again = by(&world, "ana", &sending("status?"));
+
+    let Ok(Admission::Landed { verdict, .. }) = other else {
+        panic!("bo's send did not land: {other:?}");
+    };
+    let opened = verdict.receipt.map(|receipt| receipt.refers);
+    assert_eq!(opened, Some(Referred::One(Id("task-2".to_owned()))));
+    let recorded = under(&world, "send-1");
+    let digests: Vec<&str> = (recorded.iter())
+        .map(|entry| entry.digest.0.as_str())
+        .collect();
+    assert_eq!(digests, ["status?", "and you?"]);
+    let hers = Receipt {
+        refers: Referred::One(Id("task-1".to_owned())),
+        outcome: Some(Outcome::Admitted),
+    };
+    assert_eq!(again, Ok(as_recorded(recorded[0].clone(), Some(hers))));
+    assert_eq!(world.ledger(), ledger);
 }

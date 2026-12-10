@@ -1,0 +1,7 @@
+{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}
+{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}
+{"waited":"nothing","seen":[]}
+{"waited":"ended","seen":[{"task":{"position":"closed","ending":"refused","detail":"declined","unattended":false}},{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}
+{"waited":"ended","seen":[]}
+{"waited":"ended","seen":[{"set":{"open":false,"ending":"completed","detail":"line_met"}}]}
+{"waited":"a_later_answer","seen":[{"task":{"position":"taken","unattended":false}}]}

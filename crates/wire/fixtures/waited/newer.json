@@ -1,0 +1,6 @@
+[
+  {
+    "example": "{\"waited\":\"not_ended\",\"seen\":[{\"task\":{\"position\":\"waiting\",\"unattended\":true}}],\"deadline\":\"60\"}",
+    "written_back": "{\"waited\":\"not_ended\",\"seen\":[{\"task\":{\"position\":\"waiting\",\"unattended\":true}}]}"
+  }
+]

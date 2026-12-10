@@ -3,9 +3,10 @@
 //! and then at the time the step made due; a due time it knew has it pass at that time, before the
 //! interval; a lost nudge is made good by its read at the interval; the follower and the loop each
 //! take the one nudge of a step; each time round it passes each space once, read on from where
-//! each call stopped; and a space stuck at what is not built is passed once each time round, the
-//! loop waiting for what falls due after it. The seam is the tests' own, over the store's clock,
-//! which the test moves; the loop is polled by hand, and each poll runs it until it waits.
+//! each call stopped; and a space stuck at what is not built, even at an item due at the time its
+//! round began, is passed once each time round, the loop waiting for what falls due after it. The
+//! seam is the tests' own, over the store's clock, which the test moves; the loop is polled by
+//! hand, and each poll runs it until it waits.
 
 use std::cell::RefCell;
 use std::pin::{Pin, pin};
@@ -368,5 +369,45 @@ fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_come
     let at_5 = reports.since();
 
     assert_eq!(at_4, [vec![pair(PLAY, NOT_BUILT)]]);
+    assert_eq!(at_5, [vec![pair(PLAY, NOT_BUILT), pair("work", "landed")]]);
+}
+
+/// A space stuck at an item due exactly at the time a round began is passed once, and the loop
+/// waits for what falls due after that time rather than going round again at once.
+///
+/// Scenario: `play` is stuck at what is not built, its holds of a prefix ending at 3, and its task
+/// is due at 8; `work`'s task is due at 5; the loop runs over the two from 3, the time `play`'s
+/// holds fall due, on the tests' seam; then the clock moves to 4, and to 5 (§8.2).
+///
+/// Expected behavior:
+/// - at 3 the loop passes `play` once, stopped, and waits, though `play`'s holds are due at the
+///   time the round began;
+/// - at 4 it waits, passing nothing;
+/// - at 5 it lands `work` and passes `play` once more, stopped.
+#[test]
+fn a_space_stuck_at_an_item_due_at_the_round_s_time_is_passed_once_and_the_loop_waits() {
+    let (world, play) = two_at("stuck at its time", Play::Stuck, 5, 8);
+    world.at(3);
+    let bells = Bells::new(world.clock());
+    let reports = Reports::default();
+    let machines = [&world.machine, &play];
+    let mut loop_ = pin!(courier::run(
+        world.machine.store(),
+        &machines,
+        &bells,
+        reports.report()
+    ));
+
+    waits(loop_.as_mut());
+    let at_3 = reports.since();
+    world.at(4);
+    waits(loop_.as_mut());
+    let at_4 = reports.since();
+    world.at(5);
+    waits(loop_.as_mut());
+    let at_5 = reports.since();
+
+    assert_eq!(at_3, [vec![pair(PLAY, NOT_BUILT)]]);
+    assert_eq!(at_4, Vec::<Vec<_>>::new());
     assert_eq!(at_5, [vec![pair(PLAY, NOT_BUILT), pair("work", "landed")]]);
 }

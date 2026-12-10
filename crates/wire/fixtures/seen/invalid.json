@@ -1,0 +1,72 @@
+[
+  {
+    "example": "{}",
+    "because": "What is seen holds one key, which names what was read.",
+    "rust": "what is seen holds one key, `task`, `seat` or `head`"
+  },
+  {
+    "example": "\"nothing\"",
+    "because": "What does not exist is no answer of a read, which is always an object.",
+    "rust": "expected what is seen, which is a JSON object of one key, not the text \"nothing\""
+  },
+  {
+    "example": "{\"task\":{\"position\":\"waiting\"}}",
+    "because": "A task seen says whether it is unattended.",
+    "rust": "missing field `unattended`"
+  },
+  {
+    "example": "{\"task\":{\"unattended\":true}}",
+    "because": "A task seen says its position.",
+    "rust": "missing field `position`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":\"yes\"}}",
+    "because": "Whether a task is unattended is `true` or `false`, never a text.",
+    "rust": "expected `true` or `false`, not the text \"yes\""
+  },
+  {
+    "example": "{\"task\":{\"position\":\"closed\",\"ending\":null,\"unattended\":false}}",
+    "because": "A task's ending, where it is present, is never null.",
+    "rust": "expected a member's name, not `null`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"Closed\",\"unattended\":false}}",
+    "because": "A position is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"set aside\",\"unattended\":false}}",
+    "because": "A word that holds a space travels with `_` in its place.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"seat\":{\"unattended\":2,\"gated\":\"0\"}}",
+    "because": "A count travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `2`"
+  },
+  {
+    "example": "{\"seat\":{\"unattended\":\"02\",\"gated\":\"0\"}}",
+    "because": "A count is written with no leading zero.",
+    "rust": "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+  },
+  {
+    "example": "{\"seat\":{\"unattended\":\"2\"}}",
+    "because": "A seat seen says how many of its tasks are gated.",
+    "rust": "missing field `gated`"
+  },
+  {
+    "example": "{\"head\":[{\"word\":\"task\",\"fact\":\"t1\"}]}",
+    "because": "A head seen is an object that holds its items, never a bare list.",
+    "rust": "expected a head seen, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"head\":{\"items\":[{\"word\":\"task\"}]}}",
+    "because": "A thing served names the fact served.",
+    "rust": "missing field `fact`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true},\"seat\":{\"unattended\":\"0\",\"gated\":\"0\"}}",
+    "because": "A read sees one thing, and holds one key.",
+    "rust": "what is seen holds one key, `task`, `seat` or `head`"
+  }
+]
