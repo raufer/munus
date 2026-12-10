@@ -18,7 +18,8 @@
 //! The reads of what a step carries are each one transaction too: what a seat's head was served,
 //! in the order of its places; how many facts were ever keyed at exactly a region, counted by the
 //! index on the space and the region, so it costs the facts begun there and never every fact; and
-//! when the last work under a hold came. So is the read of one group of a measure over live facts,
+//! when the last work under a hold came; and the content kept with the entry at a place, of that
+//! generation alone. So is the read of one group of a measure over live facts,
 //! which reads what counts in the group and holds each to the window as the reference model holds
 //! it, by the kernel's `ledger::measure::within`: a fact that began after the time read counts, as
 //! the model counts it, which `ledger::measure::holds` for a measure over a window does not. The
@@ -33,8 +34,8 @@ use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::{cover as kept_cover, form};
 use store::{
-    Begun, By, Commit, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, TurnBy,
-    Turns, Work,
+    Begun, By, Commit, Content, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
+    TurnBy, Turns, Work,
 };
 
 use crate::commit::{self, era, head};
@@ -94,6 +95,13 @@ impl<C: Clock> Ledger for Embedded<C> {
         let read = |at: &Transaction<'_>| turns::found_by(at, space, &by);
         let (era, head, turns) = at_head(&mut self.connection(), space, read)?;
         Ok(Turns { era, head, turns })
+    }
+
+    async fn content(&self, space: &Space, at: Bookmark) -> Result<Content, Error> {
+        let place = (number(at.generation.0)?, number(at.revision.0)?);
+        let read = |at: &Transaction<'_>| kept_content(at, space, place);
+        let (era, head, content) = at_head(&mut self.connection(), space, read)?;
+        Ok(Content { era, head, content })
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -241,6 +249,24 @@ fn begun(connection: &mut Connection, space: &Space, region: &Region) -> Result<
         head,
         count: keys::natural(count)?,
     })
+}
+
+/// Reads the content kept with the entry at a place, its generation and its revision: none where
+/// no entry of that generation is at that revision.
+fn kept_content(
+    at: &Transaction<'_>,
+    space: &Space,
+    (generation, revision): (i64, i64),
+) -> Result<Option<Vec<u8>>, Error> {
+    at.query_row(
+        "SELECT content.content FROM entry JOIN content
+             ON content.space = entry.space AND content.revision = entry.revision
+         WHERE entry.space = ?1 AND entry.revision = ?2 AND entry.generation = ?3",
+        params![keys::space(space), revision, generation],
+        |row| row.get::<_, Vec<u8>>(0),
+    )
+    .optional()
+    .map_err(fault)
 }
 
 /// Reads when the last work under a hold came.

@@ -134,8 +134,9 @@ fn every_clause_of_the_courier_holds_in_memory_and_on_a_file() {
 /// Scenario: the storage suite's group of what a step carries, run whole by its name on places in
 /// memory and on places on files: what a step serves to each seat's head, in order; the work
 /// under a hold, which moves the hold's due time; the facts ever keyed at a region, each once; the
-/// bound on the numbers a step's work names; and all three across an export and an import, and
-/// across a backup and a restore (§3.2, §3.3, §4.6).
+/// bound on the numbers a step's work names; all three across an export and an import, and
+/// across a backup and a restore; one act's entries under its author and id; and the content kept
+/// with an entry, read by its place (§1.2, §3.2, §3.3, §4.6).
 ///
 /// Expected behavior:
 /// - in each, no clause breaks;
