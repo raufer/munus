@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what never goes back or changes: the store's time, an entry's time and its
-//! pair of generation and revision, an author's id, and an entry once written.
+//! pair of generation and revision, an author's id, the fact an id names, and an entry once
+//! written.
 
 use kernel::shape::ledger::{Bookmark, Space};
 use kernel::shape::parties::Author;
-use store::{By, Era, Error, Ledger, Step};
+use store::{By, Era, Error, Fact, Keys, Ledger, Step};
 
 use super::Clause;
-use crate::calls::{Clock, commit, entries_read_back, found, head_is, opened, steps, unwritten};
+use crate::calls::{
+    Clock, commit, entries_read_back, found, found_at, head_is, opened, steps, unwritten,
+};
 use crate::factory::again;
 use crate::fixture::{
-    EMPTY, at, at_seat, author, entry, head_after, id, in_capacity, next, owner, step,
+    EMPTY, at, at_seat, author, entry, fact, head_after, id, in_capacity, made, next, owner, space,
+    step,
 };
 use crate::{Broken, Factory, Faults, Point, Ran, judge};
 
@@ -198,6 +202,62 @@ where
             judge::refused(&commit(&store, w.clone()).await, Error::Unavailable)?;
             judge::moved_head(&commit(&store, w).await, next(next(now)))?;
             found(&store, &s, By::Entry(id("w")), &[("w", b"w")]).await?;
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Holds that a fact is made once in its space: a step that makes a fact under an id that already
+/// names a fact of its space is refused, writing nothing, one that moves the fact lands, and
+/// another space makes one under the same id (§1.1; §9, clause 3).
+///
+/// A step makes `task-1`, as a first send opens it, and another moves it. A step that makes
+/// `task-1` again, as a send does after the count of made ids went back, is refused `made_twice`:
+/// the head stays, `task-1` reads as it was moved, and the step's entry is not recorded. The same
+/// step on an older head is told the head moved, and under an id its author already holds is
+/// refused `id_recorded`, since both are checked before it. It lands in another space, and a step
+/// that moves `task-1` in the first lands after it.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_fact_is_made_once_per_space<F: Factory>(factory: &F) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger,
+{
+    let clause = Clause::AFactIsMadeOncePerSpace;
+    clause.judged(
+        async {
+            let (_place, store, s, era) = opened(factory).await?;
+            let (bo, ana, b) = (author("bo"), author("ana"), space("b"));
+            let one = |space: &Space, on, who: &Author, name: &str, task: Fact| {
+                let made = entry(next(on), 1, who, name, name.as_bytes());
+                step(space, era, on, vec![made], vec![task])
+            };
+            let task = |written: &[u8]| fact("task-1", written, Keys::default());
+            let again = |written: &[u8]| made("task-1", written, Keys::default());
+            let opened = one(&s, EMPTY, &bo, "bo-1", again(b"opened"));
+            judge::landed(&commit(&store, opened).await, at(1, 1))?;
+            let moved = one(&s, at(1, 1), &bo, "bo-2", task(b"moved"));
+            judge::landed(&commit(&store, moved).await, at(1, 2))?;
+            let twice = one(&s, at(1, 2), &ana, "ana-2", again(b"made again"));
+            judge::refused(&commit(&store, twice).await, Error::MadeTwice)?;
+            let behind = one(&s, at(1, 1), &ana, "ana-2", again(b"made again"));
+            judge::moved_head(&commit(&store, behind).await, at(1, 2))?;
+            let recorded = one(&s, at(1, 2), &bo, "bo-1", again(b"made again"));
+            judge::refused(&commit(&store, recorded).await, Error::IdRecorded)?;
+            let stands: [(&str, &[u8]); 1] = [("task-1", b"moved")];
+            found_at(&store, &s, By::Fact(id("task-1")), &stands, at(1, 2)).await?;
+            unwritten(&store, &s, &["ana-2"]).await?;
+            let elsewhere = one(&b, EMPTY, &ana, "ana-2", again(b"elsewhere"));
+            judge::landed(&commit(&store, elsewhere).await, at(1, 1))?;
+            let there: [(&str, &[u8]); 1] = [("task-1", b"elsewhere")];
+            found(&store, &b, By::Fact(id("task-1")), &there).await?;
+            let moved_again = one(&s, at(1, 2), &ana, "ana-3", task(b"moved again"));
+            judge::landed(&commit(&store, moved_again).await, at(1, 3))?;
+            let stands: [(&str, &[u8]); 1] = [("task-1", b"moved again")];
+            found_at(&store, &s, By::Fact(id("task-1")), &stands, at(1, 3)).await?;
             Ok(Ran::Held)
         }
         .await,

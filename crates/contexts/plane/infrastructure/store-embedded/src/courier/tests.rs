@@ -167,6 +167,7 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
     let (s, f) = (space(), Id("f".to_owned()));
     let step = made(vec![Fact {
         id: f.clone(),
+        made: false,
         written: b"f".to_vec(),
         keys: Keys {
             due: Some(Time(10)),
@@ -231,6 +232,7 @@ fn what_is_due_asked_with_the_largest_limit_a_machine_has_gives_every_item() {
     let store = place.open().unwrap();
     let fact = |id: &str, due: u64| Fact {
         id: Id(id.to_owned()),
+        made: false,
         written: id.as_bytes().to_vec(),
         keys: Keys {
             due: Some(Time(due)),

@@ -2,9 +2,9 @@
 //! An act decided again from the store's time, where another writer moved what it was decided
 //! on: a read at a moved head, a writer between the time and the first read, an advance of the
 //! anchor that another writer passed; an advance the anchor refuses otherwise, and a commit the
-//! store refuses as of a stale era, which fail; and an act that stops, where the store is not the
-//! one the anchor vouches for: restored under another era, or a space the anchor holds no
-//! generation of.
+//! store refuses as of a stale era or as a fact made twice, which fail; and an act that stops,
+//! where the store is not the one the anchor vouches for: restored under another era, or a space
+//! the anchor holds no generation of.
 
 use kernel::project::Thing;
 use kernel::shape::ledger::{Id, Time};
@@ -239,6 +239,39 @@ fn a_restore_before_the_commit_fails_as_the_store_s_refusal_of_a_stale_era() {
 
     assert_eq!(sent, Err(Failed::Store(Error::StaleEra)));
     assert_eq!(world.ledger(), before);
+}
+
+/// A machine over an anchor whose counts of made ids went back makes an id again, and its act
+/// fails as the store's refusal of a fact made twice, writing nothing: the store puts no fact in
+/// place of another made under the same id.
+///
+/// Scenario: `bo` sends `status?` to `agent/ana`, which opens `task-1`; then a second machine on the
+/// same store, over a fresh anchor that names the space's first generation and no count, takes
+/// `ana`'s send of `and now?` to `agent/bo`, whose message and task it makes under `message-1` and
+/// `task-1` again (§1.1; §9, clause 3).
+///
+/// Expected behavior:
+/// - the send fails as the store's refusal of a fact made twice, and is answered nothing;
+/// - the ledger reads as before, and `task-1` reads as `bo`'s send opened it.
+#[test]
+fn a_fact_made_again_over_an_anchor_that_went_back_fails_as_the_store_s_refusal() {
+    let mut world = seated("forgotten");
+    let opened = world.act("bo", Some(agent("bo")), send(agent("ana"), "status?"));
+    assert!(matches!(opened, Ok(Admission::Landed { .. })), "{opened:?}");
+    let task = || world.read("bo", agent("bo"), Thing::Task(Id("task-1".to_owned())));
+    let before = (world.ledger(), task());
+    let restarted = world.over_a_fresh_anchor();
+    let again = made(
+        "ana",
+        Some(agent("ana")),
+        "ana-2",
+        send(agent("bo"), "and now?"),
+    );
+
+    let sent = answered(restarted.admit(&principal("ana"), &again, b"content"));
+
+    assert_eq!(sent, Err(Failed::Store(Error::MadeTwice)));
+    assert_eq!((world.ledger(), task()), before);
 }
 
 /// A store restored under another era than the anchor's stops each act and each read as not

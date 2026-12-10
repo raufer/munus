@@ -7,7 +7,7 @@ use munus_store::Error;
 use munus_store::kept::export::Kind;
 
 /// Every member with its code, in the order of the sum: the codes a caller and a log rely on.
-const CODES: [(Error, &str); 13] = [
+const CODES: [(Error, &str); 14] = [
     (Error::NotBuilt, "not_built"),
     (Error::Unavailable, "unavailable"),
     (Error::Unreadable, "unreadable"),
@@ -16,6 +16,7 @@ const CODES: [(Error, &str); 13] = [
     (Error::NotNext, "not_next"),
     (Error::TimeBehind, "time_behind"),
     (Error::IdRecorded, "id_recorded"),
+    (Error::MadeTwice, "made_twice"),
     (Error::NotEmpty, "not_empty"),
     (Error::AdvanceBehind, "advance_behind"),
     (Error::TooLarge, "too_large"),
@@ -35,11 +36,12 @@ const fn place(member: Error) -> usize {
         Error::NotNext => 5,
         Error::TimeBehind => 6,
         Error::IdRecorded => 7,
-        Error::NotEmpty => 8,
-        Error::AdvanceBehind => 9,
-        Error::TooLarge => 10,
-        Error::OtherFormat(_) => 11,
-        Error::Incomplete(_) => 12,
+        Error::MadeTwice => 8,
+        Error::NotEmpty => 9,
+        Error::AdvanceBehind => 10,
+        Error::TooLarge => 11,
+        Error::OtherFormat(_) => 12,
+        Error::Incomplete(_) => 13,
     }
 }
 
@@ -49,7 +51,7 @@ const fn place(member: Error) -> usize {
 /// `not_built`).
 ///
 /// Expected behavior:
-/// - the list of every member is the thirteen members, in the order of the sum, each once, each at
+/// - the list of every member is the fourteen members, in the order of the sum, each once, each at
 ///   its place;
 /// - each member's code is the one it has always had.
 #[test]
