@@ -10,8 +10,8 @@ use crate::{Content, Natural, Text, Unknown, expect};
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds.
 ///
 /// On the wire it is an object of one key, `pull` or `cursor`, as the signal
-/// it answers. There is no answer of nothing: a pull that shows nothing new
-/// shows an empty list. A later version may answer another signal: this one
+/// it answers. There is no answer of nothing: a pull that has nothing left to
+/// show shows an empty list. A later version may answer another signal: this one
 /// keeps a key it does not know, as an [`Unknown<Signalled>`], with its value
 /// as it came.
 ///
@@ -62,8 +62,10 @@ crate::open::keyed_sum!(
 
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).
 ///
-/// A task the turn fetched before is not shown again: a pull that fetches
-/// nothing new shows an empty list.
+/// They are every task the turn has fetched, by this pull or one before it,
+/// that a cursor has not marked shown: so a pull whose answer was lost shows
+/// the same tasks when it is made again, and the turn's showing of each still
+/// counts once. The list is empty once a cursor has passed every one.
 ///
 /// # Examples
 ///
@@ -80,7 +82,7 @@ crate::open::keyed_sum!(
 pub struct PullKept {
     /// The turn, by its name (§4.6).
     pub turn: Text,
-    /// The tasks this pull shows, in the order of the seat's head; none where nothing is new.
+    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched that no cursor has marked shown.
     pub shown: Vec<Shown>,
 }
 

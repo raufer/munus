@@ -6,7 +6,7 @@
   },
   {
     "example": "\"nothing\"",
-    "because": "A signal is never answered with nothing: a pull that shows nothing new shows an empty list.",
+    "because": "A signal is never answered with nothing: a pull that has nothing left to show shows an empty list.",
     "rust": "expected what a signal is answered with, which is a JSON object of one key, not the text \"nothing\""
   },
   {

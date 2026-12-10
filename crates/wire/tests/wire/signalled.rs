@@ -21,7 +21,7 @@ written_by_the_library!(Signalled);
 /// pull that shows two, in the head's order, one message of no kind; a pull
 /// that shows one task whose message says a text, and one whose message says
 /// an object, a whole number past 2^53 in it as a string; a pull that shows
-/// nothing new; a cursor that leaves the position 4; a cursor where munus holds
+/// nothing; a cursor that leaves the position 4; a cursor where munus holds
 /// no position; and a heartbeat's answer, which this version does not know
 /// (§1.3, §4.6, §8.3).
 ///

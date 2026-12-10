@@ -55,60 +55,54 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         happened: &D::Happened,
     ) -> Result<Heard, Failed> {
-        let (heard, _) = self
-            .signal_checked::<D>(acting, happened, &|_, _| Ok(()))
-            .await?;
-        Ok(heard)
-    }
-
-    /// Hears the signal `happened` as [`Machine::signal`] does, once `check` has passed what the
-    /// kernel decided and the answers it rested on, before anything is kept; and gives those
-    /// answers beside what it heard. A check that fails writes nothing, so that what a caller's
-    /// translation cannot answer stops before the plane keeps it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Machine::signal`]; and whatever `check` fails with.
-    pub(crate) async fn signal_checked<D: Decider<Output = Heard>>(
-        &self,
-        acting: &Principal,
-        happened: &D::Happened,
-        check: &Check<'_>,
-    ) -> Result<(Heard, Answers), Failed> {
         for _ in 0..AGAIN {
-            match self.hear::<D>(acting, happened, check).await {
+            let kept = match self.decided::<D>(acting, happened).await {
+                Ok(decided) => self.keep_decided(decided).await,
+                Err(halt) => Err(halt),
+            };
+            match kept {
                 Ok(heard) => return Ok(heard),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
         }
-        Err(Failed::Fault(format!(
-            "what the signal rests on moved under {AGAIN} decisions in a row"
-        )))
+        Err(unsettled())
     }
 
-    /// Hears the signal once, from the store's time: a conversation, then the check, then what it
-    /// heard kept, then what followed committed.
-    async fn hear<D: Decider<Output = Heard>>(
+    /// Decides the signal once, from the store's time, and keeps nothing of it: a caller that
+    /// answers in other words looks at what would be kept, and at the head the decision was made
+    /// at, before it keeps it ([`Machine::keep_decided`]).
+    pub(crate) async fn decided<'a, D: Decider<Output = Heard>>(
         &self,
-        acting: &Principal,
+        acting: &'a Principal,
         happened: &D::Happened,
-        check: &Check<'_>,
-    ) -> Result<(Heard, Answers), Halt> {
+    ) -> Result<Decided<'a>, Halt> {
         let now = self.store.time().await?;
         match self.converse::<D>(happened, acting, now).await? {
             Conversed::Gave {
-                output,
-                mut asking,
+                output: heard,
+                asking,
                 known,
-            } => {
-                check(&output, &known).map_err(Halt::Failed)?;
-                self.keep(&output, &mut asking, &known).await?;
-                self.follow(&output, &mut asking, &known).await?;
-                Ok((output, *known))
-            }
+            } => Ok(Decided {
+                heard,
+                asking,
+                known,
+            }),
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
         }
+    }
+
+    /// Keeps what was heard of a signal decided, then commits what followed on its way, and gives
+    /// what was heard.
+    pub(crate) async fn keep_decided(&self, decided: Decided<'_>) -> Result<Heard, Halt> {
+        let Decided {
+            heard,
+            mut asking,
+            known,
+        } = decided;
+        self.keep(&heard, &mut asking, &known).await?;
+        self.follow(&heard, &mut asking, &known).await?;
+        Ok(heard)
     }
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
@@ -262,8 +256,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// What passes a signal's decision, with the answers it rested on, before anything of it is kept.
-pub(crate) type Check<'a> = dyn Fn(&Heard, &Answers) -> Result<(), Failed> + Sync + 'a;
+/// A signal decided and not yet kept.
+pub(crate) struct Decided<'a> {
+    /// What the kernel heard of it.
+    pub(crate) heard: Heard,
+    /// What it was decided at: the time, and the head its reads pinned.
+    pub(crate) asking: Asking<'a>,
+    /// The answers it was decided on.
+    pub(crate) known: Box<Answers>,
+}
+
+/// The fault of a signal whose every decision found what it rests on moved.
+pub(crate) fn unsettled() -> Failed {
+    Failed::Fault(format!(
+        "what the signal rests on moved under {AGAIN} decisions in a row"
+    ))
+}
 
 /// The halt of a keep over what was read: none where it was kept, decided again where what stood
 /// moved, and unsure or the store's error where the call failed.

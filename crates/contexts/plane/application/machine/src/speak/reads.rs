@@ -5,12 +5,14 @@
 //!
 //! A read is made as the seat its `as` names. The kernel's projection reads as a seat, so a read
 //! made as the owner, which holds none, stops as not built, as does one that names a capacity.
-//! What is seen of a task, a seat or a seat's head travels; a read of a message or a set, which
+//! A read of what its reader may not see answers nothing, as an id that names nothing does, so
+//! that no answer says the thing exists; the kernel says which stops those are
+//! (`kernel::project::unseen`). What is seen of a task, a seat or a seat's head travels; a read of a message or a set, which
 //! the wire's `Seen` names no word for in this version, stops as not built before anything is
 //! read, and so does a wait on a set. A wait on a message is answered each task it opened that
 //! the waiter sees (§4.7).
 
-use kernel::project::{Read, Reader, Seen as Shown, Thing as Named};
+use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
 use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
@@ -29,7 +31,8 @@ use crate::wait;
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Reads `read` as the wire carries it, made by the principal named `principal`, through the
     /// kernel's projection ([`Machine::read`]), and answers what is seen in the wire's words; none
-    /// where the projection shows nothing, as for an id that names nothing. It writes nothing.
+    /// where the projection shows nothing, for an id that names nothing and for a thing its reader
+    /// may not see alike. It writes nothing.
     ///
     /// # Errors
     ///
@@ -50,7 +53,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         }
         let (acting, read) = reading(&self.setting.space, principal, read, of)?;
-        seen(&self.read(&acting, &read).await?)
+        match self.read(&acting, &read).await {
+            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
+            shown => seen(&shown?),
+        }
     }
 
     /// Waits as the wire carries `read`, made by the principal named `principal`, until what it

@@ -3,48 +3,39 @@
 //! waiting tasks and of whether a task waits, each made in both spaces and compared.
 
 use kernel::admit::cursor::Sight;
-use kernel::saying::turn::{self, Show};
-use kernel::shape::ledger::{Id, Name, Signalled};
+use kernel::project::{Seen, Thing};
+use kernel::saying::turn::Show;
+use kernel::shape::ledger::{Id, Signalled};
 use kernel::shape::parties::Credential;
+use kernel::shape::turn::Item;
 use kit::{Agent, Answer, Completion, Driver, Ending, Refusal, Task};
 use machine::{Failed, Heard};
 use serde_json::{Value, json};
-use store::{Ledger as _, TurnBy};
 use wire::Open;
 
 use super::{Paired, ShownAs, at, kit_refusal, machine_of, text, unanswered};
-use crate::journeys::driver::{answered, failed, principal, space};
+use crate::journeys::driver::{answered, failed, principal, seat};
 
 impl Paired {
-    /// Pulls in both spaces, comparing what the wire shows with what the turn in process fetched
-    /// anew, and answers what the turn in process fetched.
+    /// Pulls in both spaces, comparing what the wire shows with what the turn in process has
+    /// fetched that no cursor has passed, and answers the tasks the wire shows.
     pub(super) fn pulled(
         &mut self,
         agent: &Agent,
         name: &str,
         tasks: &[Task],
     ) -> Answer<Vec<Task>> {
-        let before = self.fetched_before(name, tasks);
-        let kernel = self.kernel.pull(agent, name, tasks);
+        let kernel = match self.kernel.pull(agent, name, tasks) {
+            Answer::Done(fetched) => self.unshown(agent, &fetched),
+            other @ (Answer::Refused(_)
+            | Answer::Unsure
+            | Answer::Failed(_)
+            | Answer::NotBuilt(_)) => unanswered(&other),
+        };
         let ids: Vec<&str> = tasks.iter().map(|task| task.0.as_str()).collect();
         let line = json!({"pull": {"as": {"seat": at(&agent.0)}, "turn": name, "tasks": ids}});
         let signal: wire::Signal = serde_json::from_value(line).unwrap();
         let wired = answered(machine_of(&self.wired).heard(&text(&agent.0), &signal));
-        let expected: Answer<Vec<ShownAs>> = match &kernel {
-            Answer::Done(fetched) => Answer::Done(
-                (fetched.iter())
-                    .filter(|task| tasks.contains(task) && !before.contains(task))
-                    .map(|task| {
-                        let (sender, said) = self.senders.get(&task.0).cloned().unwrap_or_default();
-                        (task.0.clone(), at(&sender), None, Some(Value::String(said)))
-                    })
-                    .collect(),
-            ),
-            other @ (Answer::Refused(_)
-            | Answer::Unsure
-            | Answer::Failed(_)
-            | Answer::NotBuilt(_)) => unanswered(other),
-        };
         let came: Answer<Vec<ShownAs>> = match wired {
             Ok(Heard::Kept(wire::Signalled::Pull(kept))) => Answer::Done(
                 (kept.shown.iter())
@@ -66,8 +57,16 @@ impl Paired {
             Ok(other) => Answer::Failed(format!("a pull kept {other:?}")),
             Err(error) => failed(error),
         };
-        self.compare(("pull", "pull"), &expected, &came);
-        kernel
+        self.compare(("pull", "pull"), &kernel, &came);
+        match came {
+            Answer::Done(shown) => {
+                Answer::Done(shown.into_iter().map(|(task, ..)| Task(task)).collect())
+            }
+            other @ (Answer::Refused(_)
+            | Answer::Unsure
+            | Answer::Failed(_)
+            | Answer::NotBuilt(_)) => unanswered(&other),
+        }
     }
 
     /// Reports a cursor in both spaces, comparing the position each holds after it, and answers
@@ -90,6 +89,9 @@ impl Paired {
                 },
                 Err(error) => failed(error),
             };
+        if let Answer::Done(Some(position)) = &kernel {
+            self.through.insert(agent.0.clone(), *position);
+        }
         let line = json!({"cursor": {"as": {"seat": at(&agent.0)}, "task": task.0}});
         let signal: wire::Signal = serde_json::from_value(line).unwrap();
         let wired = match answered(machine_of(&self.wired).heard(&text(&agent.0), &signal)) {
@@ -150,20 +152,26 @@ impl Paired {
         wired
     }
 
-    /// The tasks of `tasks` that a turn named `name` fetched in the space in process.
-    fn fetched_before(&self, name: &str, tasks: &[Task]) -> Vec<Task> {
-        let store = machine_of(&self.kernel).store();
-        (tasks.iter())
-            .filter(|task| {
-                let by = TurnBy::Fetched(Id(task.0.clone()));
-                let read = answered(store.turns(&space(), by)).unwrap();
-                read.turns.iter().any(|kept| {
-                    let found = machine::spell::read_turn(&kept.written).unwrap();
-                    turn::key(&found).2 == Name(name.to_owned())
-                })
-            })
-            .cloned()
-            .collect()
+    /// What the wire is to show of the tasks `fetched` a turn of `agent` has fetched in process:
+    /// those its head was served past the position of its last cursor, in the head's order, each
+    /// with its message said as its sender's seat, of no kind, saying the text its sender sent.
+    fn unshown(&self, agent: &Agent, fetched: &[Task]) -> Answer<Vec<ShownAs>> {
+        let head = match self.kernel.read(agent, Thing::Head(seat(&agent.0))) {
+            Ok(Seen::Head(head)) => head,
+            Ok(other) => return Answer::Failed(format!("a head read as {other:?}")),
+            Err(answer) => return answer,
+        };
+        let through = self.through.get(&agent.0).copied().unwrap_or_default();
+        let shown = (1..)
+            .zip(&head)
+            .filter(|(place, served)| *place > through && served.word == Item::Task)
+            .map(|(_, served)| Task(served.fact.0.clone()))
+            .filter(|task| fetched.contains(task))
+            .map(|task| {
+                let (sender, said) = self.senders.get(&task.0).cloned().unwrap_or_default();
+                (task.0, at(&sender), None, Some(Value::String(said)))
+            });
+        Answer::Done(shown.collect())
     }
 
     /// Reads `thing`, as the wire writes it, by `agent` as its own seat, through the wire.

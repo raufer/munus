@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine speaks the wire for reads: each read the first fleet's journeys make, of a task, a
 //! seat and a seat's head, answers in the wire's words what the kernel's read of it shows, and an
-//! id that names nothing answers nothing; what a read is made as, and what stops as not built.
+//! id that names nothing answers nothing, as does what its reader may not see; what a read is made
+//! as, and what stops as not built.
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
@@ -188,24 +189,21 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
 }
 
 /// A read is made as a seat; one made as the owner, in a capacity, of a message, a set or a thing
-/// this version does not know, or by a stranger, stops as not built.
+/// this version does not know stops as not built.
 ///
-/// Scenario: a space where bo took `task-1` and `task-2`, sent by ana, and `cy` holds the seat
-/// `agent/cy`. Through the wire: ana reads `task-1` made as `"owner"`; as `{"seat":"owner"}`; as
-/// her seat in the capacity of `agent/bo`; and as her seat, the message `message-1`, the set
-/// `set-1` and a budget; and `cy`, as `agent/cy`, reads `task-1`, as the kernel's read too.
+/// Scenario: a space where bo took `task-1` and `task-2`, sent by ana. Through the wire: ana reads
+/// `task-1` made as `"owner"`; as `{"seat":"owner"}`; as her seat in the capacity of `agent/bo`;
+/// and as her seat, the message `message-1`, the set `set-1` and a budget.
 ///
 /// Expected behavior:
 /// - made as `"owner"`, it stops as not built: the kernel's projection reads as a seat;
 /// - made as `{"seat":"owner"}`, it is read as a seat, and stops saying how one is written;
 /// - in a capacity, it stops as not built, naming the capacity;
 /// - of a message and of a set it stops as not built, before anything is read, naming what the
-///   wire's `Seen` names; of a budget, naming what the machine reads;
-/// - `cy`'s read stops as not built in the kernel's words, as the kernel's read of it does.
+///   wire's `Seen` names; of a budget, naming what the machine reads.
 #[test]
 fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
-    let mut world = taken("reads-as");
-    assert!(world.act("cy", None, register("cy")).is_ok());
+    let world = taken("reads-as");
 
     let owner = viewed(&world, "ana", r#"{"as":"owner","of":{"task":"task-1"}}"#);
     let a_seat_named_owner = viewed(
@@ -225,8 +223,6 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         "ana",
         &read("ana", r#"{"budget":{"task":"task-1","meter":"money"}}"#),
     );
-    let stranger = viewed(&world, "cy", &read("cy", r#"{"task":"task-1"}"#));
-    let in_process = world.read("cy", agent("cy"), Thing::Task(Id("task-1".to_owned())));
 
     let not_built = |what: &str| Err(Failed::NotBuilt(what.to_owned()));
     assert_eq!(
@@ -249,9 +245,53 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat or a seat's head from the wire, and no other thing")),
         "{budget:?}"
     );
+}
+
+/// A read of what its reader may not see answers what an id that names nothing does, and a read
+/// that stops for another reason still says so.
+///
+/// Scenario: a space where bo took `task-1` and `task-2`, sent by ana, and `cy` holds the seat
+/// `agent/cy`. Through the wire, each beside the same read of what does not exist, `task-9` or the
+/// seat `agent/zed`, which nobody holds: cy, as `agent/cy`, reads `task-1`, bo's seat and bo's
+/// head; ana, as `agent/ana`, bo's seat and bo's head; and bo, as `agent/ana`, a seat he does not
+/// attend, `task-1`. Each of the six is also made as the kernel's read. Then the store is restored
+/// at an era the anchor does not hold, and ana reads `task-1`.
+///
+/// Expected behavior:
+/// - the kernel stops each of the six, so that the machine tells the stop from a thing seen;
+/// - through the wire each is answered nothing, exactly as the read beside it is;
+/// - ana's read of the restored store stops as not built, naming the eras.
+#[test]
+fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
+    let mut world = taken("reads-stranger");
+    assert!(world.act("cy", None, register("cy")).is_ok());
+    let task = || Thing::Task(Id("task-1".to_owned()));
+    let (seat, head) = (|| Thing::Seat(agent("bo")), || Thing::Head(agent("bo")));
+    let (task_1, task_9) = (r#"{"task":"task-1"}"#, r#"{"task":"task-9"}"#);
+    let (bo_seat, no_seat) = (r#"{"seat":"agent/bo"}"#, r#"{"seat":"agent/zed"}"#);
+    let (bo_head, no_head) = (r#"{"head":"agent/bo"}"#, r#"{"head":"agent/zed"}"#);
+    let cases = [
+        ("cy", "cy", task(), task_1, task_9),
+        ("cy", "cy", seat(), bo_seat, no_seat),
+        ("cy", "cy", head(), bo_head, no_head),
+        ("ana", "ana", seat(), bo_seat, no_seat),
+        ("ana", "ana", head(), bo_head, no_head),
+        ("bo", "ana", task(), task_1, task_9),
+    ];
+
+    for (who, reads_as, thing, unseen, nothing) in cases {
+        let stopped = world.read(who, agent(reads_as), thing);
+        let of_what_is = viewed(&world, who, &read(reads_as, unseen));
+        let of_nothing = viewed(&world, who, &read(reads_as, nothing));
+
+        assert!(matches!(stopped, Err(Failed::NotBuilt(_))), "{stopped:?}");
+        assert_eq!(of_what_is, Ok(None), "{who} as {reads_as} of {unseen}");
+        assert_eq!(of_what_is, of_nothing, "{who} as {reads_as} of {unseen}");
+    }
+    world.restored(7);
+    let restored = viewed(&world, "ana", &read("ana", task_1));
     assert!(
-        matches!(&in_process, Err(Failed::NotBuilt(_))),
-        "{in_process:?}"
+        matches!(&restored, Err(Failed::NotBuilt(what)) if what.contains("the store reads at the era 7")),
+        "{restored:?}"
     );
-    assert_eq!(stranger.map(|_| ()), in_process.map(|_| ()));
 }

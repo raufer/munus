@@ -140,7 +140,8 @@ fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`; `cy` takes the seat `agent/cy`; no follower
 /// runs. Through the wire and as the machine's own wait, each polled once: `cy`, as `agent/cy`,
-/// waits on `message-1`; ana, as `agent/ana`, on `task-9`, which names nothing.
+/// waits on `message-1`, on `task-1`, and on `task-9`, which names nothing; ana, as `agent/ana`,
+/// on `task-9`.
 ///
 /// Expected behavior:
 /// - each wire wait is answered at its first poll `{"waited":"nothing","seen":[]}`;
@@ -154,6 +155,16 @@ fn a_wait_in_the_wire_s_words_on_nothing_it_sees_is_answered_nothing_at_once() {
             "cy",
             r#"{"as":{"seat":"agent/cy"},"of":{"message":"message-1"}}"#,
             message(),
+        ),
+        (
+            "cy",
+            r#"{"as":{"seat":"agent/cy"},"of":{"task":"task-1"}}"#,
+            Thing::Task(id("task-1")),
+        ),
+        (
+            "cy",
+            r#"{"as":{"seat":"agent/cy"},"of":{"task":"task-9"}}"#,
+            Thing::Task(id("task-9")),
         ),
         (
             "ana",
@@ -184,7 +195,7 @@ fn a_wait_in_the_wire_s_words_on_nothing_it_sees_is_answered_nothing_at_once() {
             Told::Nothing,
         )
     };
-    assert_eq!(answers, [nothing(), nothing()]);
+    assert_eq!(answers, [nothing(), nothing(), nothing(), nothing()]);
 }
 
 /// A wait is made as a seat, and one on a set, on a seat, or made as the owner stops as not built,

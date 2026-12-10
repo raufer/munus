@@ -5,11 +5,11 @@
 //! contents kept beside them, are compared, and every difference is kept in words. An act is made
 //! in process with the wire's id, digest and content's bytes, which only the wire defines.
 //!
-//! A pull through the wire shows what its turn fetched anew, each task with its message, where
-//! the kit's pull answers every task its turn has fetched; so a pull is compared with what the
-//! in-process turn fetched that no turn of its name had fetched before it, each task with its
-//! message said as its sender's seat, of no kind, saying the text its sender sent, and the journey
-//! is answered what the in-process turn fetched. Every other call is answered from the space reached through the wire.
+//! A pull through the wire shows every task its turn has fetched that no cursor has passed, each
+//! with its message, so it is compared with what the in-process turn has fetched past the last
+//! cursor kept in process, each task with its message said as its sender's seat, of no kind, saying
+//! the text its sender sent. Every call is answered from the space reached through the wire, so a
+//! journey judges what a client of the wire is told.
 
 mod heard;
 
@@ -50,7 +50,7 @@ pub struct Found {
 pub type Notes = Rc<RefCell<Found>>;
 
 /// A driver that makes each call in two spaces, compares them, and answers from the one reached
-/// through the wire, but a pull, answered from the one in process.
+/// through the wire.
 pub struct Paired {
     /// The space reached as the kernel's.
     kernel: InProcess,
@@ -60,6 +60,8 @@ pub struct Paired {
     acts: u64,
     /// The agent that sent each task, and what it said, by the task's id.
     senders: BTreeMap<String, (String, String)>,
+    /// The position of each agent's last cursor kept in process, by the agent's name.
+    through: BTreeMap<String, u64>,
     /// What it found.
     notes: Notes,
 }
@@ -76,6 +78,7 @@ impl Paired {
             wired: InProcess::named(&format!("{name}-wired")),
             acts: 0,
             senders: BTreeMap::new(),
+            through: BTreeMap::new(),
             notes: Rc::clone(notes),
         }
     }
@@ -401,11 +404,12 @@ fn text(value: &str) -> wire::Text {
 ///
 /// Expected behavior:
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
-///   showing through the wire what its turn fetched anew in process, each task with its message
-///   said as its sender's seat and the text its sender sent;
+///   showing through the wire what its turn has fetched in process past its last cursor, each task
+///   with its message said as its sender's seat and the text its sender sent;
 /// - acts, pulls, cursors and the reads of endings, of a seat's waiting tasks and of whether a
 ///   task waits were each made both ways;
-/// - each run comes to what it comes to through the in-process driver alone, and every run holds.
+/// - each run comes to what it comes to through the in-process driver alone, and every run holds,
+///   the question journey's pull made again after its answer was lost among them.
 #[test]
 fn every_call_of_every_journey_answers_through_the_wire_as_in_process() {
     let notes = Notes::default();

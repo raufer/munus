@@ -4,15 +4,15 @@
 //! (`wire::Signalled`), or the plane's refusal with the guard that refused.
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
-//! where it names none (§4.6). It shows the tasks the turn fetched anew, in the order of the
-//! seat's head, so a pull made again shows nothing twice. Each comes with its message as the
-//! puller reads it: the seat it was said as, its kind, and what it says, the content its act
-//! carried read back as JSON, where the puller reads it at the grade of content and the act
-//! carried any. The message of each task a pull names is read before anything is kept, as the
-//! seat the pull is made as: a store that fails stops the pull, a task the reader is shown nothing
-//! of is left to the kernel, which refuses a pull of a task not held there, and a pull the kernel
-//! would keep showing a message the machine could not read, or whose content is no JSON text,
-//! stops as not built and keeps nothing.
+//! where it names none (§4.6). It shows every task its turn has fetched, by this pull or one
+//! before it, that the registration's cursor has not passed, in the order of the seat's head: so
+//! a pull whose answer was lost shows the same tasks when it is made again, until a cursor says
+//! they were shown, and the turn's one showing of each is counted once, the kernel fetching
+//! nothing twice. Each comes with its message as the puller reads it: the seat it was said as, its
+//! kind, and what it says, the content its act carried read back as JSON, where the puller reads
+//! it at the grade of content and the act carried any. Every message is read before anything is
+//! kept, as the seat the pull is made as: one the machine cannot read, or whose content is no JSON
+//! text, stops the pull, which keeps nothing.
 //!
 //! A cursor names no seat in the kernel: the registration that reports it is its principal's at
 //! the seat its task is at (§4.6). It answers the position munus holds after it; or none, where
@@ -28,22 +28,23 @@ use std::collections::BTreeMap;
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
-use kernel::project::{Read, Reader, Seen, Thing};
+use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
-use kernel::shape::ask::{self, Answers, kind};
+use kernel::shape::ask::{self, kind};
 use kernel::shape::envelope::Kind;
 use kernel::shape::ledger::{Id, Name, Signalled as Kept};
 use kernel::shape::parties::{Author, Credential, Principal};
 use kernel::shape::seats::Seat;
-use kernel::shape::turn::Turn;
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, Content, Cursor, CursorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
+    AgentSeat, Content, CursorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
     Signalled, Text,
 };
 
 use super::{forms, reason};
+use crate::converse::{AGAIN, Halt};
 use crate::machine::{Failed, Machine};
+use crate::signal::{Decided, unsettled};
 
 /// What the machine answers a signal the wire carried, in the wire's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,9 +62,9 @@ pub enum Heard {
     },
 }
 
-/// What each task a pull names shows of its message, read before the pull, by its id: what is
-/// seen of it, or why it could not be read.
-type Messages = BTreeMap<Id, Result<MessageSeen, Failed>>;
+/// What each task a pull may show has for a message, by the task's id, as the puller reads it; a
+/// message never changes, so one read is good for every decision of the pull.
+type Messages = BTreeMap<Id, MessageSeen>;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Hears the signal `signal` as the wire carries it, made by the principal named `principal`,
@@ -77,130 +78,147 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// says stops; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
+        let credential = Credential(principal.as_str().to_owned());
+        let space = &self.setting.space;
         if let Signal::Pull(pull) = signal {
-            return self.pulled(principal, &acting, pull).await;
+            let seat = made_as(space, &pull.made_as)?;
+            let pull = Pull {
+                credential,
+                at: match &pull.at {
+                    Some(at) => forms::seat(space, at)?,
+                    None => seat.clone(),
+                },
+                seat,
+                turn: Name(pull.turn.as_str().to_owned()),
+                fetch: (pull.tasks.iter())
+                    .map(|task| Id(task.as_str().to_owned()))
+                    .collect(),
+            };
+            let mut messages = Messages::new();
+            for _ in 0..AGAIN {
+                match self.pulled(&acting, &pull, &mut messages).await {
+                    Err(Halt::Moved) => {}
+                    Err(Halt::Failed(failed)) => return Err(failed),
+                    Ok(heard) => return Ok(heard),
+                }
+            }
+            return Err(unsettled());
         }
         if let Signal::Cursor(cursor) = signal {
-            return self.shown_through(principal, &acting, cursor).await;
+            let seat = made_as(space, &cursor.made_as)?;
+            let show = Show {
+                credential,
+                task: Id(cursor.task.as_str().to_owned()),
+            };
+            for _ in 0..AGAIN {
+                match self.shown_through(&acting, &show, &seat).await {
+                    Err(Halt::Moved) => {}
+                    Err(Halt::Failed(failed)) => return Err(failed),
+                    Ok(heard) => return Ok(heard),
+                }
+            }
+            return Err(unsettled());
         }
         Err(Failed::NotBuilt(format!(
             "the machine hears a pull or a cursor from the wire, and no other signal: {signal:?}"
         )))
     }
 
-    /// Hears a pull, having read the message of each task it names.
+    /// Hears a pull once: decided, the message of each task it shows read into `messages` where it
+    /// was not yet, then kept. Where one was read, the pull is decided again before it is kept,
+    /// since what it rests on may have moved while the store was read.
     async fn pulled(
         &self,
-        principal: &Text,
         acting: &Principal,
-        pull: &wire::Pull,
-    ) -> Result<Heard, Failed> {
-        let space = &self.setting.space;
-        let seat = made_as(space, &pull.made_as)?;
-        let at = match &pull.at {
-            Some(at) => forms::seat(space, at)?,
-            None => seat.clone(),
-        };
-        let fetch: Vec<Id> = (pull.tasks.iter())
-            .map(|task| Id(task.as_str().to_owned()))
+        pull: &Pull,
+        messages: &mut Messages,
+    ) -> Result<Heard, Halt> {
+        let mut decided = self.decided::<Fetch>(acting, pull).await?;
+        let tasks = self.unshown(&mut decided, pull).await?;
+        let unread: Vec<Id> = (tasks.iter())
+            .filter(|task| !messages.contains_key(task))
+            .cloned()
             .collect();
-        let reader = Reader {
-            credential: Credential(principal.as_str().to_owned()),
-            seat: seat.clone(),
-            capacity: None,
-        };
-        let mut messages = Messages::new();
-        for id in &fetch {
-            if !messages.contains_key(id) {
-                let read = self.message_seen(acting, &reader, id).await;
-                messages.insert(id.clone(), stopped(read)?);
+        if !unread.is_empty() {
+            let reader = Reader {
+                credential: pull.credential.clone(),
+                seat: pull.seat.clone(),
+                capacity: None,
+            };
+            for shown in self.read_shown(acting, &reader, &unread).await? {
+                let mut seen = message_of(&shown.message)?;
+                seen.text = said(&shown.message.id, shown.content.as_deref())?;
+                messages.insert(shown.task, seen);
             }
+            return Err(Halt::Moved);
         }
-        let kernel = Pull {
-            credential: reader.credential.clone(),
-            seat,
-            at,
-            turn: Name(pull.turn.as_str().to_owned()),
-            fetch,
-        };
-        let check =
-            |heard: &ask::Heard, known: &Answers| showing(heard, known, &messages).map(|_| ());
-        let (heard, known) = self
-            .signal_checked::<Fetch>(acting, &kernel, &check)
-            .await?;
-        let Some(shown) = showing(&heard, &known, &messages)? else {
-            return answered("pull", &heard);
-        };
-        Ok(Heard::Kept(Signalled::Pull(shown)))
+        let heard = self.keep_decided(decided).await?;
+        if !matches!(heard.kept, Ok(Some(Kept::Pull { .. }))) {
+            return Ok(answered("pull", &heard)?);
+        }
+        let shown = (tasks.iter())
+            .filter_map(|task| messages.get(task).map(|message| (task, message)))
+            .map(|(task, message)| Ok(Shown::new(text(&task.0)?, message.clone())))
+            .collect::<Result<_, Failed>>()?;
+        let turn = text(&pull.turn.0)?;
+        Ok(Heard::Kept(Signalled::Pull(PullKept::new(turn, shown))))
     }
 
-    /// Hears a cursor.
+    /// The tasks a pull decided shows, in the order of the head of the seat it pulls at: those its
+    /// turn holds, whichever of its pulls fetched them, that its registration's cursor at that seat
+    /// has not passed ([`turn::is_shown`]), read at the decision's head; none where it keeps no
+    /// turn.
+    async fn unshown(&self, decided: &mut Decided<'_>, pull: &Pull) -> Result<Vec<Id>, Halt> {
+        let Ok(Some(Kept::Pull {
+            registration,
+            turn: kept,
+            ..
+        })) = &decided.heard.kept
+        else {
+            return Ok(Vec::new());
+        };
+        let key = (registration.clone(), pull.at.clone());
+        self.cursor(&mut decided.asking, &key, &mut decided.known)
+            .await?;
+        let through = (decided.known.get::<kind::Cursor>(&key))
+            .and_then(|(_, shown)| shown.as_ref())
+            .map(|cursor| cursor.position.0);
+        let head = (decided.known.get::<kind::Head>(&pull.at)).map_or(&[][..], Vec::as_slice);
+        let mut unshown: Vec<Id> = (turn::fetched(kept).iter())
+            .map(|fetched| fetched.task.clone())
+            .filter(|task| !turn::is_shown(head, task, through))
+            .collect();
+        unshown.sort_by_key(|task| {
+            (head.iter().position(|served| served.fact == *task)).unwrap_or(head.len())
+        });
+        Ok(unshown)
+    }
+
+    /// Hears a cursor once, made as `seat`: decided, held to be one its seat reports, then kept.
     async fn shown_through(
         &self,
-        principal: &Text,
         acting: &Principal,
-        cursor: &Cursor,
-    ) -> Result<Heard, Failed> {
-        let seat = made_as(&self.setting.space, &cursor.made_as)?;
-        let show = Show {
-            credential: Credential(principal.as_str().to_owned()),
-            task: Id(cursor.task.as_str().to_owned()),
-        };
-        let check = |heard: &ask::Heard, _: &Answers| match &heard.kept {
-            Ok(Some(Kept::Cursor { seat: at, .. })) if *at != seat => {
-                Err(Failed::NotBuilt(format!(
-                    "a cursor made as `{}` of a task at `{}`: a cursor is kept at the seat its \
-                     task is at, and made as that seat",
-                    cursor.made_as.seat.as_str(),
-                    spelled(at)
-                )))
-            }
-            Ok(_) | Err(_) => Ok(()),
-        };
-        let (heard, _) = self.signal_checked::<Sight>(acting, &show, &check).await?;
-        match &heard.kept {
-            Ok(Some(Kept::Cursor { position, .. })) => Ok(Heard::Kept(Signalled::Cursor(
-                CursorKept::new(Some(Natural::from(position.0))),
-            ))),
-            Ok(None) => Ok(Heard::Kept(Signalled::Cursor(CursorKept::new(None)))),
-            Ok(Some(other)) => Err(Failed::Fault(format!("a cursor kept {other:?}"))),
-            Err(_) => answered("cursor", &heard),
+        show: &Show,
+        seat: &Seat,
+    ) -> Result<Heard, Halt> {
+        let decided = self.decided::<Sight>(acting, show).await?;
+        if let Ok(Some(Kept::Cursor { seat: at, .. })) = &decided.heard.kept
+            && at != seat
+        {
+            return Err(Halt::Failed(Failed::NotBuilt(format!(
+                "a cursor made as `{}` of a task at `{}`: a cursor is kept at the seat its task is \
+                 at, and made as that seat",
+                spelled(seat),
+                spelled(at)
+            ))));
         }
-    }
-
-    /// What the message of the task `id` shows to `reader`: the seat it was said as, its kind, and
-    /// what it says where `reader` reads it at the grade of content; read as the task, then as the
-    /// task a pull shows ([`Machine::read_shown`]).
-    async fn message_seen(
-        &self,
-        acting: &Principal,
-        reader: &Reader,
-        id: &Id,
-    ) -> Result<MessageSeen, Failed> {
-        let read = Read {
-            reader: reader.clone(),
-            of: Thing::Task(id.clone()),
+        let heard = self.keep_decided(decided).await?;
+        let position = match &heard.kept {
+            Ok(Some(Kept::Cursor { position, .. })) => Some(Natural::from(position.0)),
+            Ok(None) => None,
+            Ok(Some(_)) | Err(_) => return Ok(answered("cursor", &heard)?),
         };
-        let found = self.read(acting, &read).await?;
-        if !matches!(found, Seen::Task { .. }) {
-            return Err(Failed::NotBuilt(format!(
-                "the task `{}` a pull names reads as {found:?}",
-                id.0
-            )));
-        }
-        let shown = self
-            .read_shown(acting, reader, std::slice::from_ref(id))
-            .await?;
-        let [shown] = shown.as_slice() else {
-            return Err(Failed::Fault(format!(
-                "the task `{}` a pull names read as {} tasks shown",
-                id.0,
-                shown.len()
-            )));
-        };
-        let mut seen = message_of(&shown.message)?;
-        seen.text = said(&shown.message.id, shown.content.as_deref())?;
-        Ok(seen)
+        Ok(Heard::Kept(Signalled::Cursor(CursorKept::new(position))))
     }
 }
 
@@ -247,66 +265,6 @@ fn message_of(message: &kernel::shape::saying::Message) -> Result<MessageSeen, F
     };
     seen.kind = kind.as_ref().map(|kind| text(&kind.0)).transpose()?;
     Ok(seen)
-}
-
-/// Keeps a read of a message that stopped as not built, to be told only where its task is shown,
-/// since a task its reader is shown nothing of is the kernel's to refuse; a fault, the store's
-/// failures, and an answer not given stop the pull before anything is kept.
-fn stopped(read: Result<MessageSeen, Failed>) -> Result<Result<MessageSeen, Failed>, Failed> {
-    match read {
-        Err(failed @ (Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_))) => Err(failed),
-        Ok(_) | Err(Failed::NotBuilt(_)) => Ok(read),
-    }
-}
-
-/// Returns the turn a pull kept, and the tasks it fetched anew, in the turn's order: those the
-/// turn it read before held not; none where it kept no turn.
-fn anew<'a>(heard: &'a ask::Heard, known: &'a Answers) -> Option<(&'a Turn, Vec<&'a Id>)> {
-    let Ok(Some(Kept::Pull { turn: kept, .. })) = &heard.kept else {
-        return None;
-    };
-    let before = (known.get::<kind::Turn>(&turn::key(kept)))
-        .and_then(Option::as_ref)
-        .map_or(&[][..], turn::fetched);
-    let fetched = (turn::fetched(kept).iter())
-        .filter(|fetched| !before.iter().any(|was| was.task == fetched.task))
-        .map(|fetched| &fetched.task)
-        .collect();
-    Some((kept, fetched))
-}
-
-/// Returns what a pull the kernel decided as `heard`, on `known`, keeps in the wire's words: its
-/// turn, and each task it fetched anew with its message from `messages`; none where it kept no
-/// turn.
-///
-/// # Errors
-///
-/// Why a message of a task it fetched anew could not be read, or not built where none was; and a
-/// fault, where an id is no text.
-fn showing(
-    heard: &ask::Heard,
-    known: &Answers,
-    messages: &Messages,
-) -> Result<Option<PullKept>, Failed> {
-    let Some((kept, fetched)) = anew(heard, known) else {
-        return Ok(None);
-    };
-    let mut shown = Vec::new();
-    for id in fetched {
-        let message = match messages.get(id) {
-            Some(Ok(message)) => message.clone(),
-            Some(Err(failed)) => return Err(failed.clone()),
-            None => {
-                return Err(Failed::NotBuilt(format!(
-                    "a pull fetched the task `{}`, which it did not name",
-                    id.0
-                )));
-            }
-        };
-        shown.push(Shown::new(text(&id.0)?, message));
-    }
-    let (_, _, name) = turn::key(kept);
-    Ok(Some(PullKept::new(text(&name.0)?, shown)))
 }
 
 /// Returns the wire's answer to a signal named `what` the kernel heard as `heard`, which kept no
