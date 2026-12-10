@@ -168,6 +168,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
             receipt: None,
             signals: Vec::new(),
             worked: None,
+            retried: false,
         }
     );
 }

@@ -2,7 +2,9 @@
 //! The verdict an act's checks end in (§1.1, §8.1, step 6): its entries, each stamped with the
 //! revision after the one before it, from the one its answers were read at, or its refusal,
 //! which makes none; and the plane's own entry for a reaction the act makes true, with the id
-//! derived for it (§8.2).
+//! derived for it (§8.2). A retry under an act's id that finds it recorded ends in [`retry`].
+
+pub mod retry;
 
 use alloc::format;
 use alloc::vec::Vec;
@@ -173,7 +175,18 @@ pub fn admitted(
         receipt,
         signals: Vec::new(),
         worked: None,
+        retried: false,
     }
+}
+
+/// The verdict of a retry that found its act recorded under its key with the same digest (§8.1,
+/// step 2): `entry`, the act's own entry as recorded, and `receipt`, what it answered; it appends
+/// nothing and carries nothing else.
+#[must_use]
+pub fn retried(entry: Entry, receipt: Option<Receipt>) -> Verdict {
+    let mut verdict = admitted(entry, Vec::new(), Vec::new(), receipt);
+    verdict.retried = true;
+    verdict
 }
 
 /// The verdict of an act refused with `code`, under the guard `rule` where one refused it
@@ -210,5 +223,6 @@ pub fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
         receipt: None,
         signals: Vec::new(),
         worked: None,
+        retried: false,
     }
 }

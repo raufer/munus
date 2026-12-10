@@ -433,7 +433,9 @@ pub struct Reacted {
 /// What a decider of an act decided: what fell due on the way, the take the act lands first, and
 /// the act's entry or its refusal, with the plane's reactions that follow it, the facts it makes
 /// or moves, what it serves to heads, the turns it moves, its receipt and the signals it rested
-/// on. It holds everything decided, so that applying it computes nothing.
+/// on. It holds everything decided, so that applying it computes nothing. A retry under the act's
+/// id that finds the act recorded is a read: its verdict holds the act's entry as recorded and
+/// what it answered, and appends nothing (§8.1, step 2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verdict {
     /// What fell due on the way: the plane's own entries, which stay when the act is refused
@@ -467,16 +469,26 @@ pub struct Verdict {
     /// capacity or its custody: kept beside the ledger by its commit, with the hold's next due
     /// time (§3.2).
     pub worked: Option<crate::shape::seats::Worked>,
+    /// Whether the act is a retry that found its act recorded under its key with the same digest
+    /// (§8.1, step 2; §9, clause 3): then `act` is the act's entry as recorded, `receipt` what it
+    /// answered, and nothing else is decided, so the verdict appends nothing.
+    pub retried: bool,
 }
 
 impl Verdict {
     /// Returns every entry the verdict appends, in the order of their revisions: what fell due,
-    /// the take the act lands, the act's own entry, and what follows it.
+    /// the take the act lands, the act's own entry, and what follows it; for a retry, none, its
+    /// act's entry being recorded already.
     pub fn entries(&self) -> impl Iterator<Item = &Entry> {
+        let act = if self.retried {
+            None
+        } else {
+            self.act.as_ref().ok()
+        };
         self.due
             .iter()
             .chain(self.landed.iter())
-            .chain(self.act.iter())
+            .chain(act)
             .chain(self.follows.iter())
     }
 }

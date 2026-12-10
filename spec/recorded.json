@@ -10249,6 +10249,14 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_records_nothing_of_what_is_due",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_records_nothing_of_what_is_due.1": 7,
+   "test_which_refusal__test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_records_nothing_of_what_is_due.2": 10
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies",
   "status": "recorded",
   "vectors": {

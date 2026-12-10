@@ -96,6 +96,7 @@ pub fn refused_whole(code: &str, rule: Option<&str>) -> Verdict {
         turns: Vec::new(),
         signals: Vec::new(),
         worked: None,
+        retried: false,
     }
 }
 
