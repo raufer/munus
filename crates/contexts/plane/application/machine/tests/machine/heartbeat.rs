@@ -127,6 +127,18 @@ fn ends(came: Result<Pass, Failed>) -> Vec<(String, String, Outcome)> {
         .collect()
 }
 
+/// Whether the task `id` waits with the plane at its seat, as its sender `ana` reads it.
+fn waits(world: &World, id: &str) -> bool {
+    let read = world.read("ana", agent("ana"), Thing::Task(Id(id.to_owned())));
+    matches!(
+        read,
+        Ok(Seen::Task {
+            task: Task::Waiting(_),
+            ..
+        })
+    )
+}
+
 /// The word of a hold's end lapsed by its lease, as a pass's entry states it.
 fn lapsed() -> String {
     r#"Name(Name("lapsed"))"#.to_owned()
@@ -215,8 +227,9 @@ fn a_runtime_whose_heartbeats_stop_is_lapsed_at_its_last_heartbeat_and_its_silen
     world.at(160);
     let lapse = ends(world.react());
     let (ended, listed) = (hold(&world, bo), due(&world));
-    let returned = world.read("ana", agent("ana"), Thing::Task(Id("task-1".to_owned())));
+    let returned = waits(&world, "task-1");
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "and this?")));
+    let sent = waits(&world, "task-2");
     let before = world.ledger();
     let refused = world.act("bo", Some(agent("bo")), take("task-2"));
     let late = kept(beat(&world, "bo", bo));
@@ -229,16 +242,7 @@ fn a_runtime_whose_heartbeats_stop_is_lapsed_at_its_last_heartbeat_and_its_silen
     assert_eq!(lapse, [(format!("end:{}:1", bo.0), lapsed(), at(150))]);
     assert!(matches!(ended, Hold::Ended(ended) if ended.ended == Time(150)));
     assert_eq!(listed, [(ana.0.clone(), 210)]);
-    assert!(
-        matches!(
-            &returned,
-            Ok(Seen::Task {
-                task: Task::Waiting(_),
-                ..
-            })
-        ),
-        "{returned:?}"
-    );
+    assert_eq!((returned, sent), (true, true));
     let code = match refused {
         Ok(Admission::Refused {
             verdict, at: None, ..
