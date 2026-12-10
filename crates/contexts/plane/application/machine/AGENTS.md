@@ -15,6 +15,7 @@ The crate `machine`, the plane's first of `application`: it imports `kernel` and
 - **The anchor moves past each id a decision made, and past the step's last revision, before the commit,** so that an id is never made twice, whether or not a commit whose answer was lost landed. Held by `tests/machine/admit.rs`.
 - **An answer given by construction holds only while no act the machine takes makes its state:** `Revoked` and `Offered` are `false`, `Door`, `OpenTurn` and `Turn` none, `Shown` empty. An act that makes an offer stops at its spelling (`tests/machine/admit.rs`); one that makes a turn stops at the step; no act of the kernel revokes a principal or opens a door.
 - **A refusal is counted under the act's author as the kernel names it (`Made::author`),** the seat a take takes where it is made as none, never under an author the machine chooses. Held by `tests/machine/admit.rs`.
+- **A retry under an act's id is a read: it writes and counts nothing,** the kernel having found the act under its key (`Made::key`), so that a client whose answer was lost, or whose send raced its own, is told the one act. Held by `tests/machine/retry.rs`.
 - **The machine answers an act only once the store answers its commit,** which a store does only once the step is durable (§8.1, step 6); a commit whose answer is lost is answered unsure. A store with no failover gives no more than that.
 - **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`, which reads back each spelled kind in each case.
 - **One value has one spelling, and spelling 1 does not change under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against `tests/machine/spell/spelling-1.txt`.
@@ -29,7 +30,7 @@ Owns:
 - **setting**: the space a machine serves, as a value given at its making: its name, its owner and the lines that stand.
 - **standing**: of a line of §6.7, that it holds in the space; a line that does not stand is not named.
 - **conversation**: the rounds of one decider over the store's reads at one head (`converse`), from an empty table; the kernel's word is a round.
-- **admission**: what the machine answers an act it took to its end (`Admission`), landed or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
+- **admission**: what the machine answers an act it took to its end (`Admission`), landed, retried or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
 - **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
 - **passes**: what one call of the courier's loop over the spaces came to (`courier::Passes`): each space's pass, and the item it stopped at, where it stopped short of the list's end.
 - **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.

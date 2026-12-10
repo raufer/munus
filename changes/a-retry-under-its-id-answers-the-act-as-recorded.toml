@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "P7 holds one act for each author and id, its entries in their order, and a retry under the id is a read: it returns the act as recorded and writes nothing, what is due included, and another act under the id is refused `id_conflict` with the act as its retry would see it (§8.1, step 2; §9, clause 3); the model answers a retry of a send with a budget or under a judged clause before anything is due, as a plain send's, and the kit gains the two vectors of its test."

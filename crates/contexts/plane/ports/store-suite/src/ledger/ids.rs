@@ -125,8 +125,9 @@ where
 /// another chain of holds, is the same. The scope's owner is an author of its own: an id held by
 /// the principal at a seat lands for it as the owner, and one held by it as the owner lands for
 /// it at a seat. An id held by one author lands for another, and is refused for the first, in
-/// another capacity, as the owner again, across steps and twice in one step; a read by the id
-/// finds each author's entry. Behind [`Faults`], a commit faulted before it reaches the
+/// another capacity and as the owner again, in a later step; a read by the id finds each author's
+/// entry. Several entries of one author under one id in one step are one act's, which the group
+/// of what a step carries holds. Behind [`Faults`], a commit faulted before it reaches the
 /// store lands when it is made again; one faulted after it and before its answer is told the
 /// head moved when it is made again, and its entry is found by its id, once.
 ///
@@ -142,7 +143,7 @@ where
         async {
             let (_place, handle, s, era) = opened(factory).await?;
             let store = Faults::new(handle);
-            let (first, second, third) = (author("p"), author("q"), author("r"));
+            let (first, second) = (author("p"), author("q"));
             let one = |on, who: &Author, name, written: &[u8]| {
                 step(
                     &s,
@@ -173,17 +174,6 @@ where
                 let again = commit(&store, one(now, who, "x", b"again")).await;
                 judge::refused(&again, Error::IdRecorded)?;
             }
-            let twice = step(
-                &s,
-                era,
-                now,
-                vec![
-                    entry(next(now), 1, &third, "y", b"1"),
-                    entry(next(next(now)), 1, &third, "y", b"2"),
-                ],
-                Vec::new(),
-            );
-            judge::refused(&commit(&store, twice).await, Error::IdRecorded)?;
             let x = [
                 ("x", b"first".as_slice()),
                 ("x", b"other"),
@@ -193,7 +183,6 @@ where
             found(&store, &s, By::Entry(id("x")), &x).await?;
             let v = [("v", b"owner's v".as_slice()), ("v", b"p's v")];
             found(&store, &s, By::Entry(id("v")), &v).await?;
-            unwritten(&store, &s, &["y"]).await?;
             store.arm(Point::BeforeTheCommit);
             judge::refused(
                 &commit(&store, one(now, &first, "z", b"z")).await,

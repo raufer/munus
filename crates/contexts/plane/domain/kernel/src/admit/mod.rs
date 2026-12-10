@@ -2,9 +2,10 @@
 //! Admission (§8.1): an act's checks in the specification's order, and its verdict.
 //!
 //! [`Admit`] is the decider of an act, in two halves. Its first half names every read that what
-//! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
+//! is known lets it name: the principal, then the entry under the act's key alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
-//! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
+//! read taken with [`Round::need`]: the steps every act shares here, with a retry that finds its
+//! act recorded under its key answered in `entry::retry`, and each act's own in its
 //! module: `rule`, `take` of a seat, with an `assign` of one in `take`'s `offer`, `send`, with a
 //! send that a rule gates, an approval of a gated act and its pass beside it (§5), and an `ask`,
 //! what adds to it and what answers it beside it (§4.7), and `hold`, and
@@ -22,8 +23,9 @@
 //! a pull, [`cursor`] for a cursor.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
-//! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
-//! cannot yet decide it, and nothing is admitted on a check that nobody made.
+//! not built ([`NotBuilt`](crate::shape::ask::NotBuilt)), and never passes it: so a vector is out
+//! of scope where the kernel cannot yet decide it, and nothing is admitted on a check that nobody
+//! made.
 
 mod attend;
 pub mod beat;
@@ -43,10 +45,11 @@ pub(crate) mod task;
 
 use crate::acts::{
     Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
+    recorded_under,
 };
 use crate::parties::acting;
-use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::Time;
+use crate::shape::ask::{Decider, Fault, Round, Stop, Verdict, kind};
+use crate::shape::ledger::{Entry, Time};
 use crate::shape::parties::{Author, Principal};
 
 /// The decider of an act (§8.1).
@@ -61,10 +64,14 @@ impl Decider for Admit {
         let Some((principal, _)) = round.read::<kind::Principal>(made.credential.clone()) else {
             return;
         };
-        // §8.1, step 2: once the principal is known, the entry under the act's id, and nothing
-        // else, so that the id decides before anything is read for the rest.
-        let key = (principal.clone(), made.seat.clone(), made.id.clone());
-        if round.read::<kind::Entry>(key).is_none() {
+        // §8.1, step 2: once the principal is known, the entry under the act's key, and nothing
+        // else, so that the id decides before anything is read for the rest; a retry that finds
+        // its act recorded reads what its answer rests on, and nothing of the act's own checks.
+        let Some(recorded) = round.read::<kind::Entry>(made.key(principal)) else {
+            return;
+        };
+        if recorded.is_some() {
+            entry::retry::reads(made, round);
             return;
         }
         if let Some(act) = owed::owner::Seatless::of(made) {
@@ -120,9 +127,13 @@ impl Decider for Admit {
     }
 
     fn checks(made: &Made, now: Time, round: &mut Round<'_>) -> Result<Verdict, Stop> {
-        let principal = shared(made, round)?;
+        let (principal, recorded) = shared(made, round)?;
+        if let Some(first) = recorded {
+            return entry::retry::checks(made, principal, first, round);
+        }
         let verdict = decided(made, principal, now, round)?;
         written(&verdict, round)?;
+        keyed_alike(made, principal, &verdict)?;
         Ok(verdict)
     }
 }
@@ -234,16 +245,33 @@ fn written(verdict: &Verdict, round: &mut Round<'_>) -> Result<(), Stop> {
     acting::written(role.as_ref())
 }
 
-/// Makes the steps every act shares, and returns the act's principal: the identity seam's
-/// answer (§8.1, step 1), and no entry under the act's id (step 2).
-fn shared<'a>(made: &Made, round: &mut Round<'a>) -> Result<&'a Principal, Stop> {
+/// Makes the steps every act shares, and returns the act's principal, the identity seam's answer
+/// (§8.1, step 1), with the entry recorded under the act's key, which `Made::key` gives, where
+/// one is (step 2).
+fn shared<'a>(
+    made: &Made,
+    round: &mut Round<'a>,
+) -> Result<(&'a Principal, Option<&'a Entry>), Stop> {
     let (principal, _) = round.need::<kind::Principal>(made.credential.clone())?;
-    let recorded =
-        round.need::<kind::Entry>((principal.clone(), made.seat.clone(), made.id.clone()))?;
-    if recorded.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act under an id already recorded",
-        )));
+    let recorded = round.need::<kind::Entry>(made.key(principal))?;
+    Ok((principal, recorded.as_ref()))
+}
+
+/// Holds that each entry an act records as its own, the take it lands and its own entry, carries
+/// the key its retry looks it up by (§9, clause 3): what fell due on its way and what follows it
+/// are the plane's, keyed by the ids derived for them.
+///
+/// # Errors
+///
+/// [`Stop::Fault`] where one is recorded under another key.
+fn keyed_alike(made: &Made, principal: &Principal, verdict: &Verdict) -> Result<(), Stop> {
+    let key = made.key(principal);
+    let mut own = verdict.landed.iter().chain(verdict.act.as_ref().ok());
+    if own.all(|entry| recorded_under(entry).as_ref() == Some(&key)) {
+        Ok(())
+    } else {
+        Err(Stop::Fault(Fault(
+            "an act's entry recorded under another key than its retry looks it up by",
+        )))
     }
-    Ok(principal)
 }

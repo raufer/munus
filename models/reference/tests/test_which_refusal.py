@@ -458,6 +458,44 @@ def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_t
     assert (again, S.send(left, "ana", ANA, BO, "work", id="j1")[1]) == (budgeted, judged)
 
 
+
+def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_records_nothing_of_what_is_due():
+    """A retry under its id of a send with a budget, or of a send that a judged clause covers, is a read, as a plain
+    send's retry is: it records nothing, what has fallen due on its author's own chain included.
+
+    Scenario: `agent` is declared with a term of 5 seconds, and ana, bo and cy take their agents' seats; ana sends bo a
+    task with a budget of 5 under the id `b1`. Beside it, the same space with a judged kind and a judged clause over
+    sends, where ana sends bo a task under the id `j1`, which the clause covers. In each, the clock passes 10 seconds,
+    so ana's registration has come to its term with no act to record its end, and ana sends again under the same id
+    (§8.1, step 2; §9, clause 3).
+
+    Expected behavior:
+    - each retry is answered with the task its first send opened;
+    - each records no entry: the end of ana's registration is left for the courier or her next act.
+    """
+    def termed():
+        w = World()
+        w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", term=5)
+        for p in ("ana", "bo", "cy"):
+            w, _ = H.take(w, p, "agent", p)
+        return w
+
+    w = termed()
+    w, budgeted = S.send(w, "ana", ANA, BO, "work", budget={"money": 5}, id="b1")
+    w = H.tick(w, 10)
+    before = len(w.entries)
+    w, again = S.send(w, "ana", ANA, BO, "work", budget={"money": 5}, id="b1")
+    budget_case = (again, len(w.entries) - before)
+    w = termed()
+    w = S.rule(w, "owner", "role", "judge", eligible="any")
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w = S.rule(w, "owner", "judged clause", "c", kind="safe", reads_for="gate", accepts={"m1": 0.5})
+    w, judged = S.send(w, "ana", ANA, BO, "work", id="j1")
+    w = H.tick(w, 10)
+    before = len(w.entries)
+    w, again = S.send(w, "ana", ANA, BO, "work", id="j1")
+    assert (budget_case, (again, len(w.entries) - before)) == ((budgeted, 0), (judged, 0))
+
 # ---- an answer naming a set, as a seat not attended or one that lapses on its way, is refused for the seat (§8.1) ----
 def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_not_holder():
     """An answer naming a set checks the seat it is made as first, as every act does, and tells nothing of the set:

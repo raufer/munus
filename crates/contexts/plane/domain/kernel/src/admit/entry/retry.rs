@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A retry under an act's id (§8.1, step 2; §9, clause 3): an act whose key, as `Made::key`
+//! gives it, already has an entry is answered from what is recorded under that key, and nothing
+//! else is decided. As the same act under the digest it was recorded with, it is the act as
+//! recorded, its outcome and what it answered, and the verdict appends nothing; as another, it is
+//! refused `id_conflict`, carrying what the act recorded refers to. A retry is a read: it records
+//! nothing, what is due included.
+//!
+//! What the act answered is read again from its own entry, which names the facts it named and
+//! then those it made, in their order (§1.1), by the function that made the first answer: a send
+//! its message and then its tasks and their set, a take the hold or the task it took. Where the
+//! entries do not say it, the retry stops as not built: a gated act, which may have passed
+//! since; a message that joined a task, whose entry names the task and not the message; an ask;
+//! and another act under the id of one that answered with no fact, whose refusal would name
+//! that nothing, which a refusal's values do not say.
+
+use alloc::vec::Vec;
+
+use crate::acts::{Asking, Made, Stated, Taking, recorded_under};
+use crate::admit::custody;
+use crate::admit::entry::{refusal, retried};
+use crate::admit::send::opens;
+use crate::shape::act::Act;
+use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ledger::{Entry, Id, Outcome};
+use crate::shape::machine::{Receipt, Referred, Values};
+use crate::shape::parties::Principal;
+
+/// The words of a retry of a gated act, whose answer is what has become of it since.
+const GATED: &str = "a retry of a gated act, which may have passed since (§8.1, step 2)";
+
+/// The words of a retry of a message that joined a task, whose entry names the task alone.
+const JOINED: &str = "a retry of a message that joined a task, whose entry names the task and \
+                      not the message it answered with";
+
+/// The words of another act under the id of one that answered with no fact: the refusal names
+/// what that act refers to (§8.1, step 2), and a refusal's values here say no such nothing.
+const NOTHING: &str = "another act under the id of an act that answered with no fact, whose \
+                       refusal names what that act refers to";
+
+/// The words of a retry of an ask or an addition to one.
+const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
+
+/// Names the reads a retry rests on, once its act is found recorded: every entry under its id,
+/// and, for a take of a task, the task, which says what the take answered.
+pub fn reads(made: &Made, round: &mut Round<'_>) {
+    round.read::<kind::Entries>(made.id.clone());
+    // `answered` names every act and needs the task of a take of one; it is named here early.
+    if let Stated::Take(Taking::Task(id) | Taking::Amendment(id)) = &made.stated {
+        round.read::<kind::Task>(id.clone());
+    }
+}
+
+/// Returns the verdict of the act `made`, by `principal`, found recorded under its key, whose
+/// first entry is `first` (§8.1, step 2; §9, clause 3): as the same act under the same digest, its
+/// own entry as recorded and what it answered, appending nothing; otherwise `id_conflict`, with
+/// what the act recorded refers to.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the entries under its id, or the task a take names, are not known;
+/// [`Stop::NotBuilt`] where what the act answered, or refers to, cannot be read again from its
+/// entries, or refers to nothing; and
+/// [`Stop::Fault`] where the entries under its id hold none under its key, or its own is the
+/// plane's.
+pub fn checks(
+    made: &Made,
+    principal: &Principal,
+    first: &Entry,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let key = made.key(principal);
+    let entries = round.need::<kind::Entries>(made.id.clone())?;
+    let record: Vec<&Entry> = (entries.iter())
+        .filter(|entry| recorded_under(entry).as_ref() == Some(&key))
+        .collect();
+    let Some(own) = record.last() else {
+        return Err(Stop::Fault(Fault(
+            "an entry under an act's key that the entries under its id do not hold",
+        )));
+    };
+    if record.iter().any(|entry| entry.outcome == Outcome::Gated) {
+        return Err(Stop::NotBuilt(NotBuilt(GATED)));
+    }
+    // The act's word is part of what its digest binds (§9, clause 3), and is compared apart as
+    // well, so that an act of another word is never answered as this one's retry, whatever a
+    // caller's digest leaves out.
+    if first.digest != made.digest || own.act != made.stated.act() {
+        return match refers(own)? {
+            Some(recorded) => Ok(refusal("id_conflict", None, Values::Recorded(recorded))),
+            None => Err(Stop::NotBuilt(NotBuilt(NOTHING))),
+        };
+    }
+    let receipt = answered(made, own, round)?;
+    Ok(retried((*own).clone(), receipt))
+}
+
+/// Returns what the act whose own entry is `own` refers to, as its answer named it: the hold or
+/// the task a take took, the task a send to one seat opened; none for an act that answered with
+/// nothing (§8.1, step 2).
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a send whose entry does not say which one fact it answered with, or an
+/// ask; [`Stop::Fault`] for an entry of the plane's.
+fn refers(own: &Entry) -> Result<Option<Id>, Stop> {
+    match own.act {
+        Act::Take => Ok(own.effects.first().map(|effect| effect.fact.clone())),
+        Act::Send => match own.effects.as_slice() {
+            [_message, task] => Ok(Some(task.fact.clone())),
+            [] | [_] => Err(Stop::NotBuilt(NotBuilt(JOINED))),
+            [_, _, _, ..] => Err(Stop::NotBuilt(NotBuilt(
+                "a refusal of another act under the id of a send that opened several tasks",
+            ))),
+        },
+        Act::Ask => Err(Stop::NotBuilt(NotBuilt(ASKED))),
+        Act::Hand
+        | Act::Promise
+        | Act::Assign
+        | Act::Amend
+        | Act::Release
+        | Act::Refuse
+        | Act::Answer
+        | Act::Report
+        | Act::Attend
+        | Act::Cancel
+        | Act::Revoke
+        | Act::Post
+        | Act::Witness
+        | Act::Apply
+        | Act::Watch
+        | Act::Rule
+        | Act::Grant
+        | Act::Open
+        | Act::Redact => Ok(None),
+        Act::Reaction(_) => Err(Stop::Fault(Fault(
+            "an act's own entry recorded as the plane's reaction",
+        ))),
+    }
+}
+
+/// Returns what the act `made` answered its author, read again from `own`, its own entry, by the
+/// function that made its first answer: a send's tasks and their set, the hold a take of a seat
+/// began, the task a take of one took with how the send that opened it was recorded; nothing for
+/// every other act the kernel takes (§13).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the task a take names is not known; [`Stop::NotBuilt`] for a message that
+/// joined a task, or an ask; [`Stop::Fault`] for a take recorded of nothing, or of a task the
+/// plane does not have.
+fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
+    match &made.stated {
+        Stated::Send(send) => {
+            let Some((_message, made_facts)) = own.effects.split_first() else {
+                return Err(Stop::NotBuilt(NotBuilt(JOINED)));
+            };
+            let mut ids: Vec<Id> = made_facts.iter().map(|made| made.fact.clone()).collect();
+            let set = send.set.as_ref().and_then(|_| ids.pop());
+            if ids.is_empty() {
+                return Err(Stop::NotBuilt(NotBuilt(JOINED)));
+            }
+            Ok(Some(opens::receipt(&ids, set.as_ref(), &send.to)))
+        }
+        Stated::Take(Taking::Seat(_)) => match own.effects.first() {
+            Some(hold) => Ok(Some(Receipt {
+                refers: Referred::One(hold.fact.clone()),
+                outcome: None,
+            })),
+            None => Err(Stop::Fault(Fault("a take of a seat recorded of no hold"))),
+        },
+        Stated::Take(Taking::Task(id) | Taking::Amendment(id)) => {
+            match round.need::<kind::Task>(id.clone())? {
+                Some(task) => Ok(Some(custody::receipt(id, task))),
+                None => Err(Stop::Fault(Fault(
+                    "a take recorded of a task the plane does not have",
+                ))),
+            }
+        }
+        Stated::Ask(Asking::Ask(_) | Asking::Addition(_)) => Err(Stop::NotBuilt(NotBuilt(ASKED))),
+        Stated::Rule(_)
+        | Stated::Report(_)
+        | Stated::Answer(_)
+        | Stated::Refuse(_)
+        | Stated::Cancel(_)
+        | Stated::Amend(_)
+        | Stated::Attend(_)
+        | Stated::Witness(_)
+        | Stated::Assign(_)
+        | Stated::Release(_)
+        | Stated::Revoke(_) => Ok(None),
+    }
+}

@@ -136,16 +136,15 @@ fn changed(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, E
     Ok(changed)
 }
 
-/// Says whether an entry's author already holds its id in the space, or holds it twice in the
-/// step.
+/// Says whether an entry's author already holds its id in the space, from an earlier step: the
+/// entries the step holds under one author and id are one act's, and only the first, which
+/// opens it, is looked for (§9, clause 3).
 fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Result<bool, Error> {
-    if form::twice(entries) {
-        return Ok(true);
-    }
     let mut held = commit
         .prepare("SELECT 1 FROM entry WHERE space = ?1 AND id = ?2 AND author = ?3")
         .map_err(fault)?;
-    for entry in entries {
+    let opening = (entries.iter().zip(form::places(entries))).filter(|(_, place)| *place == 0);
+    for (entry, _) in opening {
         let author = keys::author(&entry.author);
         if held
             .exists(params![keys::space(space), entry.id.0, author])
@@ -177,7 +176,7 @@ fn write(
     let mut content = commit
         .prepare("INSERT INTO content (space, revision, content) VALUES (?1, ?2, ?3)")
         .map_err(fault)?;
-    for made in &step.entries {
+    for (made, place) in step.entries.iter().zip(form::places(&step.entries)) {
         let at = number(made.at.revision.0)?;
         entry
             .execute(params![
@@ -185,7 +184,7 @@ fn write(
                 at,
                 number(made.at.generation.0)?,
                 number(made.time.0)?,
-                keys::author(&made.author),
+                keys::entry_author(&made.author, place),
                 made.id.0,
                 made.written
             ])

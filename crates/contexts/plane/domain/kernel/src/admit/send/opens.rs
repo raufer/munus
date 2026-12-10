@@ -288,7 +288,7 @@ fn declared(made: &Made, frozen: Option<&Selection>) -> Declared {
 /// Returns a send's receipt (§4.7, §13): its set under a line, its one task, or its tasks in order;
 /// with the outcome recorded for the set or the one task of a send to one seat, and none for its
 /// copies apart, nor for what a selection opened.
-fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
+pub(crate) fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
     let (refers, recorded) = match (set, ids) {
         (Some(set), _) => (Referred::One(set.clone()), true),
         (None, [one]) => (Referred::One(one.clone()), true),
