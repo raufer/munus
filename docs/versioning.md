@@ -4,7 +4,7 @@ What a version of munus promises, and how each change is recorded.
 
 ## What the number tracks
 
-The number is the program's, `munus`. It tracks the command line, the wire and the two crates that promise a stable interface: `munus-wire`, and `munus-client`, which is not written yet.
+The number is the program's, `munus`. It tracks the command line, the wire and the two crates that promise a stable interface: `munus-wire` and `munus-client`.
 
 The program `munus` and those two crates carry the program's version. Every other crate is internal and is numbered `0.0.N`, where N rises at every release. Cargo treats each `0.0.N` as incompatible with the last, so nobody floats onto a break. A break inside an internal crate then never forces a breaking bump on the two stable crates, and an internal crate needs no exact pin on another.
 
@@ -34,7 +34,7 @@ What is not on this list promises nothing.
 | `description.v1` | what `munus describe` returns, `crates/wire/schemas/description.v1.json` | stable |
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
 | `munus-wire` | the crate of the published language | stable |
-| `munus-client` | the client crate, not written yet | stable |
+| `munus-client` | the client crate | stable |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
 | every other crate | each crate that `internal-crates` of `packaging/release.toml` lists | internal |

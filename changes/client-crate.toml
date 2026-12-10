@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client"]
+text = "The crate `munus-client` speaks the wire over HTTP to a munus server: an act answered with its receipt and tried again under its id, a signal with what munus kept, a read with what is seen, and a wait held until what it names has ended; a call with no typed answer fails refused, unauthenticated, for want of a whole answer, or as not its shape, and an act left unsure hands back its id and its literal retry."
