@@ -15,6 +15,12 @@ mod ideal;
 #[cfg(test)]
 mod invariant;
 #[cfg(test)]
+mod question;
+#[cfg(test)]
 mod retry;
 #[cfg(test)]
 mod scoreboard;
+#[cfg(test)]
+mod taken;
+#[cfg(test)]
+mod tell;

@@ -3,11 +3,16 @@
 //! them says; and the first rung's part of a floor, counted by vector and by scenario over the
 //! vectors in the first rung's slice. The kit reads the floors; the replayers write and hold them.
 //!
-//! A vector is in the **first rung's slice** when every step is one the first rung's journeys
-//! make: a rule that declares a role or a limit; a `take`, `send`, `answer`, `release`, `refuse`,
-//! `attend` or `cancel`; a `pull`, `cursor` or `heartbeat`; or a `time`, `courier`, `door`,
-//! `card`, `reply` or `unsent` step; and every send names one seat and states none of the fields
-//! of a wider send ([`WIDER`]). So judged records, sets, gates, grants and plans are out.
+//! A vector is in the **first rung's slice** when every step is of a form the first rung's
+//! messaging makes: a rule that declares a role or a limit; a `take`, `send`, `answer`,
+//! `release`, `refuse`, `attend` or `cancel`; a `pull`, `cursor` or `heartbeat`; or a `time`,
+//! `courier`, `door`, `card`, `reply` or `unsent` step; and every send names one seat and states
+//! none of the fields of a wider send ([`WIDER`]). So judged records, sets, gates, grants and
+//! plans are out. The rule reads a step's act and fields, not the journeys: a send that names a
+//! `parent` or a `reply_by`, and a take that states `amend`, stay in the slice though no journey
+//! makes them yet, since they are forms of the first rung's messaging that its journeys will
+//! reach. A vector whose head names no scenario, or a line of which is not JSON, is a failure to
+//! read ([`Unread`]), never counted in or out.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -79,6 +84,15 @@ pub fn listed(text: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+/// Why a vector could not be read for the first rung's slice.
+#[derive(Debug)]
+pub enum Unread {
+    /// A line of it is not JSON.
+    NotJson(serde_json::Error),
+    /// It has no head, or its head names no scenario it was recorded from.
+    NoScenario,
+}
+
 /// Returns whether one step of a vector is one the first rung's journeys make.
 fn in_rung(step: &Map<String, Value>) -> bool {
     let word = |key: &str| step.get(key).and_then(Value::as_str).unwrap_or_default();
@@ -113,22 +127,19 @@ fn inputs(line: &str) -> Result<Map<String, Value>, serde_json::Error> {
 ///
 /// # Errors
 ///
-/// The JSON library's, where a line of the vector is not JSON.
-pub fn first_rung(vector: &str) -> Result<Option<String>, serde_json::Error> {
+/// [`Unread::NoScenario`] where the vector has no head or its head names no scenario, and
+/// [`Unread::NotJson`] where a line it reads is not JSON.
+pub fn first_rung(vector: &str) -> Result<Option<String>, Unread> {
     let mut lines = vector.lines().filter(|line| !line.trim().is_empty());
-    let Some(head) = lines.next() else {
-        return Ok(None);
-    };
-    let head: Map<String, Value> = serde_json::from_str(head)?;
+    let head = lines.next().ok_or(Unread::NoScenario)?;
+    let head: Map<String, Value> = serde_json::from_str(head).map_err(Unread::NotJson)?;
+    let scenario = (head.get("scenario").and_then(Value::as_str)).ok_or(Unread::NoScenario)?;
     for line in lines {
-        if !in_rung(&inputs(line)?) {
+        if !in_rung(&inputs(line).map_err(Unread::NotJson)?) {
             return Ok(None);
         }
     }
-    Ok(head
-        .get("scenario")
-        .and_then(Value::as_str)
-        .map(str::to_owned))
+    Ok(Some(scenario.to_owned()))
 }
 
 /// Returns the first rung's part of the floor that `passed` names, over `vectors`, each a
@@ -136,11 +147,11 @@ pub fn first_rung(vector: &str) -> Result<Option<String>, serde_json::Error> {
 ///
 /// # Errors
 ///
-/// The JSON library's, where a line of a vector is not JSON.
+/// [`Unread`], where a vector cannot be read, as [`first_rung`] says.
 pub fn slice<'a>(
     vectors: impl IntoIterator<Item = (&'a str, &'a str)>,
     passed: &BTreeSet<&str>,
-) -> Result<Slice, serde_json::Error> {
+) -> Result<Slice, Unread> {
     let mut counted = Floor { passed: 0, of: 0 };
     let mut scenarios: BTreeMap<String, bool> = BTreeMap::new();
     for (name, text) in vectors {

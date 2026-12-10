@@ -195,6 +195,73 @@ fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
     );
 }
 
+/// The journey of a question shown and answered holds in process, with no fault and under each
+/// fault armed at the pull's keep and again at the answer's commit.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` and `bo` register,
+/// `ana` sends `bo` a question that may stay open fifteen minutes, `bo` takes the task and pulls
+/// it into the turn `work`, `ana` reads her endings, and `bo` answers under the id `bo-1`. Under
+/// each fault, the fault is armed for the pull's keep, and the pull is made again; then armed for
+/// the answer's commit, `ana` reads her endings, and the answer is made again under its id.
+///
+/// Expected behavior:
+/// - each of the three runs holds: the turn has fetched the task alone, once, after the pull or
+///   the pull made again; `ana` is served no ending while it is shown; between the faulted answer
+///   and its retry she is served the ending completed by the answer where the write landed, and
+///   nothing where it failed; and after the answer she is served that ending, once.
+#[test]
+fn the_question_journey_holds_in_process_with_no_fault_and_under_each_fault() {
+    assert_eq!(
+        came("question", "a-question-shown-and-answered"),
+        [
+            Under::Nothing,
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| (under, Came::Held))
+    );
+}
+
+/// The journey of a tell attended holds in process: an attend completes the tell only once a
+/// cursor has shown it.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` tells `bo` that the
+/// build is green; `bo` takes the task, pulls it into the turn `first` and attends it with no
+/// cursor; pulls into `first` again; pulls it into the turn `second`, reports the cursor shown
+/// through it, and attends `second`; `ana` reads her endings after each turn and after the
+/// cursor.
+///
+/// Expected behavior:
+/// - the run holds: each turn has fetched the task alone, once; after `first` is attended, and
+///   after the cursor, `ana` is served nothing; the pull into `first` once it has ended is refused
+///   `turn_ended`; after `second` is attended she is served the ending completed by attention,
+///   once.
+#[test]
+fn the_tell_journey_holds_in_process_once_a_cursor_has_shown_the_task() {
+    assert_eq!(
+        came("tell", "a-tell-attended"),
+        [(Under::Nothing, Came::Held)]
+    );
+}
+
+/// The journey of a task taken and never shown holds in process: it expires at its deadline.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` sends `bo` a task that
+/// may stay open fifteen minutes; `bo` takes it and never pulls it; the courier passes a second
+/// before the deadline, and again past it.
+///
+/// Expected behavior:
+/// - the run holds: one task waits at `bo` before the take and after it; `ana` is served nothing
+///   after the take and after the pass before the deadline; after the pass past it she is served
+///   `expired`, once, and nothing waits at `bo`.
+#[test]
+fn the_taken_journey_holds_in_process_and_the_task_expires_at_its_deadline() {
+    assert_eq!(
+        came("taken", "taken-never-shown"),
+        [(Under::Nothing, Came::Held)]
+    );
+}
+
 /// The kit's line, in both forms, is what its two files hold.
 ///
 /// Scenario: every journey run in process, as the test above runs them, folded with the floors

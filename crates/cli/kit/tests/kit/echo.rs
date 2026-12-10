@@ -108,3 +108,29 @@ fn a_line_that_refuses_one_side_only_breaks_the_echo_loop() {
         "{what}"
     );
 }
+
+/// A new send merged into an open task breaks the journey too, at the first reply past the line:
+/// the driver's limit for a pair counts tasks, and a merged send opens none.
+///
+/// Scenario: the driver in memory that answers a new send to a recipient holding an open task of
+/// the same sender with that task, opening none; the retry journeys hold its own test.
+///
+/// Expected behavior:
+/// - the run breaks at the reply past the line: message 21 was done, naming the first task, where
+///   its refusal was due.
+#[test]
+fn a_new_send_merged_into_an_open_task_breaks_the_echo_loop_too() {
+    let Came::Broke { step, what } = ran(Flaw::MergesSends) else {
+        panic!("not broken");
+    };
+
+    assert_eq!(step, "a reply past the line");
+    assert!(
+        what.starts_with("Done(Sent { task: Task(\"task-1\") })"),
+        "{what}"
+    );
+    assert!(
+        what.ends_with("where a refusal of message 21 by `limit for a pair` was due"),
+        "{what}"
+    );
+}
