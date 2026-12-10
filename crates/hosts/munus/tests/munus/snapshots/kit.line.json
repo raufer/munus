@@ -87,7 +87,16 @@
   "machine_floor": {
     "passed": 120,
     "of": 2901,
-    "first_rung": "not yet counted"
+    "first_rung": {
+      "vectors": {
+        "passed": 91,
+        "of": 730
+      },
+      "scenarios": {
+        "passed": 77,
+        "of": 403
+      }
+    }
   },
   "kernel_floor": {
     "passed": 1269,

@@ -4,9 +4,13 @@
 //! through one started again over the same store (`retry-after-a-restart`).
 //!
 //! Either way the retry is answered with the one act: one task waits at the recipient, a second
-//! retry names the same task, and the same id with other content is refused `id_conflict`. Where
-//! the write was lost before it landed, the retry lands it; where its answer was lost after it
-//! landed, the retry finds it.
+//! retry names the same task, which is the one that waits, and the same id with other content is
+//! refused `id_conflict`. Where the write was lost before it landed, nothing waits before the
+//! retry, and the retry lands it; where its answer was lost after it landed, the task waits
+//! already, and the retry finds it. A client is unsure either way, so only the implementation can
+//! answer the read in between. The journey through a restart makes a send that lands before the
+//! fault, and reads at its end that it still waits, so that a restart that loses the counts of
+//! made ids breaks it whichever write was lost.
 
 use crate::driver::{Agent, Driver, Fault, Said, Task};
 use crate::invariant::Invariant;
@@ -28,7 +32,7 @@ pub const AFTER_A_LOST_ANSWER: Journey = Journey {
 /// The journey through an implementation started again between the write and its answer.
 pub const AFTER_A_RESTART: Journey = Journey {
     word: "retry-after-a-restart",
-    says: "A sender's send is lost after its write or with it, and what serves the space is ended and started again over the same store; its client sends again under the same id, and is answered with the one act: one task waits, a second retry names it, and a send under a new id opens a second task.",
+    says: "After a send that lands, a sender's send is lost after its write or with it, and what serves the space is ended and started again over the same store; its client sends again under the same id, and is answered with the one act: one task waits, a second retry names it, a send under a new id opens a second task, and the send that landed first still waits.",
     holds: &[Invariant::NothingLost, Invariant::OneActPerId],
     under: &[
         Under::Fault(Fault::LoseTheNextAnswer),
@@ -73,15 +77,17 @@ fn opened(driver: &mut dyn Driver, ana: &Agent, bo: &Agent) -> Result<(), Came> 
 }
 
 /// Makes the first send under `under`: answered with its task where no fault is armed, and none
-/// where the armed fault met it.
+/// where the armed fault met it; then holds that one task waits at the recipient where the write
+/// landed, and none where it failed.
 fn first(
     driver: &mut dyn Driver,
     ana: &Agent,
+    bo: &Agent,
     said: &Said,
     under: Under,
 ) -> Result<Option<Task>, Came> {
-    match under {
-        Under::Nothing => Ok(Some(done("send", driver.send(ana, said))?.task)),
+    let (sent, landed) = match under {
+        Under::Nothing => (Some(done("send", driver.send(ana, said))?.task), 1),
         Under::Fault(fault) => {
             done("arm the fault", driver.arm(fault))?;
             let sent = driver.send(ana, said);
@@ -90,13 +96,19 @@ fn first(
                 sent,
                 || Ok(ANSWERED_OVER.to_owned()),
             )?;
-            Ok(None)
+            let landed = match fault {
+                Fault::LoseTheNextAnswer => 1,
+                Fault::FailTheNextCommit => 0,
+            };
+            (None, landed)
         }
-    }
+    };
+    waiting("read after the send", driver, bo, landed)?;
+    Ok(sent)
 }
 
 /// Retries the send, and holds that it is answered with the task `first` named, where it named
-/// one, and that a second retry names the same.
+/// one, that a second retry names the same, and that the task named is one that waits.
 fn retried(
     driver: &mut dyn Driver,
     ana: &Agent,
@@ -114,7 +126,19 @@ fn retried(
             step: "retry again",
             what: format!("the second retry named {again:?} where the first named {task:?}"),
         }),
-        Some(_) | None => Ok(task),
+        Some(_) | None => {
+            let step = "read the task the retries name";
+            if done(step, driver.waits(ana, &task))? {
+                Ok(task)
+            } else {
+                Err(Came::Broke {
+                    step,
+                    what: format!(
+                        "the retries named {task:?}, which does not wait at the recipient"
+                    ),
+                })
+            }
+        }
     }
 }
 
@@ -152,7 +176,7 @@ fn second(driver: &mut dyn Driver, ana: &Agent, bo: &Agent, said: Said) -> Resul
 fn lost_answer(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     let (ana, bo, said) = cast();
     opened(driver, &ana, &bo)?;
-    let sent = first(driver, &ana, &said, under)?;
+    let sent = first(driver, &ana, &bo, &said, under)?;
     retried(driver, &ana, &said, sent)?;
     waiting("read after the retries", driver, &bo, 1)?;
     let other = Said {
@@ -173,9 +197,17 @@ fn lost_answer(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
 fn restart(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     let (ana, bo, said) = cast();
     opened(driver, &ana, &bo)?;
-    let sent = first(driver, &ana, &said, under)?;
+    let earlier = Said {
+        to: ana.clone(),
+        text: "hello".to_owned(),
+        within: 3_600,
+        id: "bo-1".to_owned(),
+    };
+    done("an earlier send that lands", driver.send(&bo, &earlier))?;
+    let sent = first(driver, &ana, &bo, &said, under)?;
     done("restart", driver.restart())?;
     retried(driver, &ana, &said, sent)?;
     waiting("read after the retries", driver, &bo, 1)?;
-    second(driver, &ana, &bo, said)
+    second(driver, &ana, &bo, said)?;
+    waiting("read the earlier send's recipient", driver, &ana, 1)
 }

@@ -41,8 +41,20 @@ impl Scoreboard {
             rung.join(", ")
         ));
         let (machine, kernel) = (self.floors.machine, self.floors.kernel);
+        let first_rung = self.floors.first_rung.map_or_else(
+            || format!("its first-rung part {NOT_YET_COUNTED}"),
+            |slice| {
+                format!(
+                    "in the first rung's slice {} of {} vectors and {} of {} scenarios",
+                    slice.vectors.passed,
+                    slice.vectors.of,
+                    slice.scenarios.passed,
+                    slice.scenarios.of
+                )
+            },
+        );
         parts.push(format!(
-            "machine floor {} of {} vectors, its first-rung part {NOT_YET_COUNTED}",
+            "machine floor {} of {} vectors, {first_rung}",
             machine.passed, machine.of
         ));
         parts.push(format!(
@@ -93,7 +105,17 @@ impl Scoreboard {
         let (machine, kernel) = (self.floors.machine, self.floors.kernel);
         top.insert(
             "machine_floor".to_owned(),
-            json!({"passed": machine.passed, "of": machine.of, "first_rung": NOT_YET_COUNTED}),
+            json!({
+                "passed": machine.passed,
+                "of": machine.of,
+                "first_rung": self.floors.first_rung.map_or_else(
+                    || json!(NOT_YET_COUNTED),
+                    |slice| json!({
+                        "vectors": {"passed": slice.vectors.passed, "of": slice.vectors.of},
+                        "scenarios": {"passed": slice.scenarios.passed, "of": slice.scenarios.of},
+                    }),
+                ),
+            }),
         );
         top.insert(
             "kernel_floor".to_owned(),

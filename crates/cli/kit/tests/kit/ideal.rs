@@ -2,7 +2,8 @@
 //! A driver in memory that does what the kit expects of an implementation, or fails in the one way
 //! its [`Flaw`] names, so that each branch of a journey is reached with no implementation. It
 //! keeps an act by its author and id, stands the default limit for a pair, twenty, and keeps what
-//! it holds across a restart.
+//! it holds across a restart. Each answer it gives a journey is read from what it holds, but where
+//! a flaw says it answers from what it told a journey before.
 
 use munus_kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
 
@@ -37,6 +38,25 @@ pub enum Flaw {
     ForgetsOnRestart,
     /// Nothing ever falls due: its courier writes nothing.
     NeverDue,
+    /// It answers how many tasks wait from the sends it answered, not from what it holds.
+    WaitingFromMemory,
+    /// It answers a send under an id it answered before from that answer, whatever it holds.
+    RetryFromMemory,
+    /// Its limit for a pair refuses only the agent registered first.
+    OneSideOnly,
+    /// It answers a retry with the act as recorded, and also opens a second task.
+    HiddenSecondTask,
+    /// It starts its count of made task ids again from nothing when it is started again.
+    ResetsCountsOnRestart,
+    /// It refuses an id sent again with other content as a repeat, not `id_conflict`.
+    RefusesAsRepeat,
+    /// It answers a new send to a recipient that holds an open task of the same sender with that
+    /// task, and opens none.
+    MergesSends,
+    /// It answers a retry with the message the act said, not the task it opened.
+    NamesTheMessage,
+    /// It reads every task it holds as one that waits, ended or not.
+    EverythingWaits,
 }
 
 /// The limit for a pair at its default.
@@ -54,6 +74,14 @@ struct Kept {
     ending: Option<Ending>,
 }
 
+/// A send the driver answered: by whom, under what id, to whom, and the task it named.
+struct Told {
+    from: Agent,
+    id: String,
+    to: Agent,
+    task: Task,
+}
+
 /// The driver.
 pub struct Ideal {
     flaw: Flaw,
@@ -61,6 +89,10 @@ pub struct Ideal {
     agents: Vec<Agent>,
     tasks: Vec<Kept>,
     armed: Option<Fault>,
+    /// The task ids made, whose count names the next.
+    made: usize,
+    /// The sends it answered, which only a flaw answers from.
+    told: Vec<Told>,
 }
 
 impl Ideal {
@@ -72,6 +104,64 @@ impl Ideal {
             agents: Vec::new(),
             tasks: Vec::new(),
             armed: None,
+            made: 0,
+            told: Vec::new(),
+        }
+    }
+
+    /// Opens a task for `said` from `from`, under `id`, under the next task id made; where a task
+    /// already holds that id, as after its count was reset, it takes that task's place.
+    fn open_task(&mut self, from: &Agent, said: &Said, id: Option<String>) -> Task {
+        self.made += 1;
+        let task = Task(format!("task-{}", self.made));
+        let kept = Kept {
+            task: task.clone(),
+            id,
+            text: said.text.clone(),
+            sender: from.clone(),
+            to: said.to.clone(),
+            deadline: self.now + said.within,
+            ending: None,
+        };
+        match self.tasks.iter_mut().find(|held| held.task == task) {
+            Some(held) => *held = kept,
+            None => self.tasks.push(kept),
+        }
+        task
+    }
+
+    /// What it answers a send: the act as recorded, a refusal, or a new task; the answer lost or
+    /// the write failed, where a fault is armed.
+    fn decide(&mut self, from: &Agent, said: &Said) -> Answer<Sent> {
+        if !self.agents.contains(from) || !self.agents.contains(&said.to) {
+            return Answer::Failed("an agent that did not register".to_owned());
+        }
+        if let Some(answer) = self.retried(from, said) {
+            if self.flaw == Flaw::HiddenSecondTask && matches!(answer, Answer::Done(_)) {
+                self.open_task(from, said, None);
+            }
+            return answer;
+        }
+        if let Some(refused) = self.past_the_line(from, &said.to) {
+            return refused;
+        }
+        if self.flaw == Flaw::MergesSends
+            && let Some(kept) = (self.tasks.iter())
+                .find(|kept| kept.sender == *from && kept.to == said.to && kept.ending.is_none())
+        {
+            return Answer::Done(Sent {
+                task: kept.task.clone(),
+            });
+        }
+        let armed = self.armed.take();
+        if armed == Some(Fault::FailTheNextCommit) {
+            return Answer::Unsure;
+        }
+        let task = self.open_task(from, said, Some(said.id.clone()));
+        if armed == Some(Fault::LoseTheNextAnswer) {
+            Answer::Unsure
+        } else {
+            Answer::Done(Sent { task })
         }
     }
 
@@ -108,9 +198,18 @@ impl Ideal {
             .iter()
             .find(|kept| kept.sender == *from && kept.id.as_deref() == Some(said.id.as_str()))?;
         Some(
-            if kept.text == said.text || self.flaw == Flaw::NoIdConflict {
+            if self.flaw == Flaw::NamesTheMessage && kept.text == said.text {
+                Answer::Done(Sent {
+                    task: Task(kept.task.0.replace("task", "message")),
+                })
+            } else if kept.text == said.text || self.flaw == Flaw::NoIdConflict {
                 Answer::Done(Sent {
                     task: kept.task.clone(),
+                })
+            } else if self.flaw == Flaw::RefusesAsRepeat {
+                Answer::Refused(Refusal {
+                    code: "repeat".to_owned(),
+                    rule: Some("repeats".to_owned()),
                 })
             } else {
                 Answer::Refused(Refusal {
@@ -135,7 +234,9 @@ impl Ideal {
         } else {
             "limit for a pair"
         };
-        (exchanged >= PAIR && self.flaw != Flaw::NoLine).then(|| {
+        let stands = self.flaw != Flaw::NoLine
+            && (self.flaw != Flaw::OneSideOnly || self.agents.first() == Some(from));
+        (exchanged >= PAIR && stands).then(|| {
             Answer::Refused(Refusal {
                 code: "pair".to_owned(),
                 rule: Some(rule.to_owned()),
@@ -155,34 +256,24 @@ impl Driver for Ideal {
     }
 
     fn send(&mut self, from: &Agent, said: &Said) -> Answer<Sent> {
-        if !self.agents.contains(from) || !self.agents.contains(&said.to) {
-            return Answer::Failed("an agent that did not register".to_owned());
+        if self.flaw == Flaw::RetryFromMemory
+            && let Some(told) =
+                (self.told.iter()).find(|told| told.from == *from && told.id == said.id)
+        {
+            return Answer::Done(Sent {
+                task: told.task.clone(),
+            });
         }
-        if let Some(answer) = self.retried(from, said) {
-            return answer;
+        let answer = self.decide(from, said);
+        if let Answer::Done(sent) = &answer {
+            self.told.push(Told {
+                from: from.clone(),
+                id: said.id.clone(),
+                to: said.to.clone(),
+                task: sent.task.clone(),
+            });
         }
-        if let Some(refused) = self.past_the_line(from, &said.to) {
-            return refused;
-        }
-        let armed = self.armed.take();
-        if armed == Some(Fault::FailTheNextCommit) {
-            return Answer::Unsure;
-        }
-        let task = Task(format!("task-{}", self.tasks.len() + 1));
-        self.tasks.push(Kept {
-            task: task.clone(),
-            id: Some(said.id.clone()),
-            text: said.text.clone(),
-            sender: from.clone(),
-            to: said.to.clone(),
-            deadline: self.now + said.within,
-            ending: None,
-        });
-        if armed == Some(Fault::LoseTheNextAnswer) {
-            Answer::Unsure
-        } else {
-            Answer::Done(Sent { task })
-        }
+        answer
     }
 
     fn advance(&mut self, seconds: u64) -> Answer<()> {
@@ -228,12 +319,29 @@ impl Driver for Ideal {
     }
 
     fn waiting(&mut self, agent: &Agent) -> Answer<usize> {
+        if self.flaw == Flaw::WaitingFromMemory {
+            let mut told: Vec<&Task> = (self.told.iter())
+                .filter(|told| told.to == *agent)
+                .map(|told| &told.task)
+                .collect();
+            told.sort();
+            told.dedup();
+            return Answer::Done(told.len());
+        }
         Answer::Done(
             self.tasks
                 .iter()
                 .filter(|kept| kept.to == *agent && kept.ending.is_none())
                 .count(),
         )
+    }
+
+    fn waits(&mut self, sender: &Agent, task: &Task) -> Answer<bool> {
+        Answer::Done(self.tasks.iter().any(|kept| {
+            kept.task == *task
+                && kept.sender == *sender
+                && (kept.ending.is_none() || self.flaw == Flaw::EverythingWaits)
+        }))
     }
 
     fn arm(&mut self, fault: Fault) -> Answer<()> {
@@ -251,6 +359,9 @@ impl Driver for Ideal {
             for kept in &mut self.tasks {
                 kept.id = None;
             }
+        }
+        if self.flaw == Flaw::ResetsCountsOnRestart {
+            self.made = 0;
         }
         Answer::Done(())
     }

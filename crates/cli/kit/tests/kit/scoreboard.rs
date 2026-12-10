@@ -4,15 +4,16 @@
 //! none.
 
 use munus_kit::Fault;
-use munus_kit::floor::{Floor, Floors};
+use munus_kit::floor::{Floor, Floors, Slice};
 use munus_kit::journey::{Came, JOURNEYS, Under};
 use munus_kit::scoreboard::{Run, Scoreboard, Tier};
 use serde_json::{Value, json};
 
-/// Floors of 7 and 5 of 10 vectors.
+/// Floors of 7 and 5 of 10 vectors, with the first rung's part not counted.
 const FLOORS: Floors = Floors {
     kernel: Floor { passed: 7, of: 10 },
     machine: Floor { passed: 5, of: 10 },
+    first_rung: None,
 };
 
 /// The first rung's invariants that the expiry journey does not hold, in the list's order.
@@ -256,5 +257,50 @@ fn a_run_through_a_running_munus_is_counted_and_shows_its_invariants_there() {
     assert_eq!(
         json["first_rung"]["shown_through_a_running_munus"],
         json!(["nothing-lost", "endings-reach-the-sender"])
+    );
+}
+
+/// The first rung's part of the machine's floor, where it was counted, is written by vector and
+/// by scenario in both forms.
+///
+/// Scenario: a scoreboard of no run, with floors of 7 and 5 of 10 vectors, and the first rung's
+/// part of the machine's counted: 3 of 4 vectors, and 2 of 3 scenarios.
+///
+/// Expected behavior:
+/// - the line says the machine floor is 5 of 10 vectors, in the first rung's slice 3 of 4
+///   vectors and 2 of 3 scenarios;
+/// - the JSON's machine floor holds the same, the slice's vectors and scenarios each as passed
+///   and of.
+#[test]
+fn the_first_rung_s_part_of_the_machine_floor_is_written_by_vector_and_by_scenario() {
+    let board = Scoreboard {
+        runs: Vec::new(),
+        floors: Floors {
+            first_rung: Some(Slice {
+                vectors: Floor { passed: 3, of: 4 },
+                scenarios: Floor { passed: 2, of: 3 },
+            }),
+            ..FLOORS
+        },
+    };
+    let json: Value = serde_json::from_str(&board.json().unwrap()).unwrap();
+
+    assert!(
+        board.text().contains(
+            " · machine floor 5 of 10 vectors, in the first rung's slice 3 of 4 vectors and 2 of 3 scenarios · "
+        ),
+        "{}",
+        board.text()
+    );
+    assert_eq!(
+        json["machine_floor"],
+        json!({
+            "passed": 5,
+            "of": 10,
+            "first_rung": {
+                "vectors": {"passed": 3, "of": 4},
+                "scenarios": {"passed": 2, "of": 3},
+            },
+        })
     );
 }
