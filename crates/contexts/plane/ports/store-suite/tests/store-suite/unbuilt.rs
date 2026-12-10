@@ -18,8 +18,8 @@ use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Counted, Courier,
-    Due, Era, Error, Feed, Followers, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store,
-    Summed, Supply, Work,
+    Due, Era, Error, Feed, Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step,
+    Store, Summed, Supply, Turn, TurnBy, Turns, Work,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -227,6 +227,10 @@ impl Ledger for Nothing {
         self.not_built("counted")
     }
 
+    fn turns(&self, _: &Space, _: TurnBy) -> impl Future<Output = Result<Turns, Error>> + Send {
+        self.not_built("turns")
+    }
+
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.not_built("time")
     }
@@ -246,6 +250,26 @@ impl Beside for Nothing {
         _: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         self.not_built("keep")
+    }
+
+    fn pull(
+        &self,
+        _: &Space,
+        _: Turn,
+        _: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.not_built("pull")
+    }
+
+    fn keep_over(
+        &self,
+        _: &Space,
+        _: (Signal, &Id),
+        _: Kept,
+        _: Bookmark,
+        _: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.not_built("keep_over")
     }
 
     fn signal(

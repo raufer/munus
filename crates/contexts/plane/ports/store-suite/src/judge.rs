@@ -46,6 +46,9 @@ pub(crate) fn described(answer: &Result<Commit, Error>) -> String {
         Ok(Commit::Moved(Moved::Signal { changed })) => {
             format!("`Moved` on the signals {changed:?}")
         }
+        Ok(Commit::Moved(Moved::Turn { changed })) => {
+            format!("`Moved` on the turns {changed:?}")
+        }
         Err(error) => format!("`{}`", error.code()),
     }
 }
@@ -77,6 +80,18 @@ pub(crate) fn moved_head(answer: &Answered, now: Bookmark) -> Result<(), String>
 /// Holds that a commit found these signals changed, and no other, in this order.
 pub(crate) fn moved_signals(answer: &Answered, changed: Vec<(Signal, Id)>) -> Result<(), String> {
     answered(answer, &Ok(Commit::Moved(Moved::Signal { changed })))
+}
+
+/// Holds that a commit found these turns moved, and no other, in this order.
+pub(crate) fn moved_turns(
+    answer: &Answered,
+    changed: Vec<(
+        Id,
+        kernel::shape::ledger::Generation,
+        kernel::shape::ledger::Name,
+    )>,
+) -> Result<(), String> {
+    answered(answer, &Ok(Commit::Moved(Moved::Turn { changed })))
 }
 
 /// Holds that a commit was refused with the error given.

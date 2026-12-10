@@ -21,7 +21,8 @@
 //! when the last work under a hold came. So is the read of one group of a measure over live facts,
 //! which reads what counts in the group and holds each to the window as the reference model holds
 //! it, by the kernel's `ledger::measure::within`: a fact that began after the time read counts, as
-//! the model counts it, which `ledger::measure::holds` for a measure over a window does not.
+//! the model counts it, which `ledger::measure::holds` for a measure over a window does not. The
+//! read of the turns is `turns`'.
 
 use std::collections::BTreeSet;
 
@@ -32,14 +33,15 @@ use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::{cover as kept_cover, form};
 use store::{
-    Begun, By, Commit, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work,
+    Begun, By, Commit, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, TurnBy,
+    Turns, Work,
 };
 
 use crate::commit::{self, era, head};
 use crate::fault::fault;
 use crate::keys::{self, number};
 use crate::{Clock, Embedded};
-use crate::{courier, cover};
+use crate::{courier, cover, turns};
 
 #[expect(
     clippy::unused_async_trait_impl,
@@ -83,6 +85,15 @@ impl<C: Clock> Ledger for Embedded<C> {
     ) -> Result<Counted, Error> {
         let mut connection = self.connection();
         counted(&mut connection, space, group, (window, now), without)
+    }
+
+    async fn turns(&self, space: &Space, by: TurnBy) -> Result<Turns, Error> {
+        if let TurnBy::Key(_, incarnation, _) = &by {
+            number(incarnation.0)?;
+        }
+        let read = |at: &Transaction<'_>| turns::found_by(at, space, &by);
+        let (era, head, turns) = at_head(&mut self.connection(), space, read)?;
+        Ok(Turns { era, head, turns })
     }
 
     async fn time(&self) -> Result<Time, Error> {

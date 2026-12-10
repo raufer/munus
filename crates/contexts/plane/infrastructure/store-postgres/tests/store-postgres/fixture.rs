@@ -61,6 +61,8 @@ pub fn step(after: u64, ids: &[&str]) -> Step {
         measures: Vec::new(),
         heads: Vec::new(),
         worked: None,
+        turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 

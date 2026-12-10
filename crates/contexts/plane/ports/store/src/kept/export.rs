@@ -3,10 +3,10 @@
 //! in a fixed order, and their bytes. It names no database, so that one store's export is
 //! another's import; each store fills it from its tables and builds them again from it.
 //!
-//! The bytes open with `munus export` and a line feed, then the format's number, 3, which may
+//! The bytes open with `munus export` and a line feed, then the format's number, 4, which may
 //! change until the first release (2 added what a step serves, the work under a hold and the
 //! holds begun at a region, which 1 did not hold, and what a store does not keep,
-//! and 3 what a fact counts in), and hold the records of [`Kind::ALL`] in the port's form of
+//! 3 what a fact counts in, and 4 the turns and what each fetched), and hold the records of [`Kind::ALL`] in the port's form of
 //! records' bytes, [`crate::records`]: their fields, and an end record with their count and a hash
 //! that finds an export torn, cut or changed by accident.
 
@@ -19,7 +19,7 @@ use crate::records::{self, Field, Format, Shape};
 /// The opening of an export's bytes, and the number of its format.
 const EXPORT: Format = Format {
     opening: b"munus export\n",
-    number: 3,
+    number: 4,
 };
 
 impl records::Kind for Kind {
@@ -43,6 +43,8 @@ impl records::Kind for Kind {
             Self::Refusal => &[Text, Text, Text, Text, Number],
             Self::LastAble => &[Text, Number],
             Self::Counted => &[Text, Text, Text, Text, Text, Number],
+            Self::Turn => &[Text, Text, Number, Text, Number, Bytes],
+            Self::Fetched => &[Text, Text, Number, Text, Text, Number],
             Self::Cursor => &[Text, Text, Number, Number],
             Self::Served => &[Text, Text, Number, Text, Text],
         }

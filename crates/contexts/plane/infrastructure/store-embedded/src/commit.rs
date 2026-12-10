@@ -6,13 +6,14 @@
 //! point of an interval a fact covers among them, and a step that names a greater one is refused
 //! whole. Then it checks in the port's order, and writes nothing on any answer but a landing: the
 //! era, compared in the statement that reads the space's head; the head against the one the step
-//! expects; each signal the step rests on, every changed one named in the step's order; then the
+//! expects; each signal the step rests on, by its time and then by its value, every changed one
+//! named in the step's order; each turn it writes over the turn it was read at; then the
 //! step's form, one check at a time over the whole step: an entry, each entry next, no time
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
 //! the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
 //! step adds to each measure, what it serves to each seat's head, the work under a hold it is,
-//! which moves the hold's due time, the regions its facts are first keyed at, and last the space's
-//! head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
+//! which moves the hold's due time, the regions its facts are first keyed at, its turns (`turns`),
+//! and last the space's head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
 //! step's form but the id recorded are the port's `kept::form`, which every store shares.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
@@ -29,6 +30,7 @@ use store::{Commit, Era, Error, Moved, Recorded, Step};
 use crate::cover::{Cover, Covering};
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
+use crate::turns;
 
 /// The rows of each region of each fact of a step, in the order of the facts.
 type Regions = Vec<Vec<Cover>>;
@@ -63,9 +65,14 @@ pub(crate) fn committed(
     if now.at != step.expected {
         return Ok(Commit::Moved(Moved::Head { now: now.at }));
     }
-    let changed = changed(&commit, step)?;
+    let mut changed = changed(&commit, step)?;
+    changed.extend(revalued(&commit, step)?);
     if !changed.is_empty() {
         return Ok(Commit::Moved(Moved::Signal { changed }));
+    }
+    let turned = turns::moved(&commit, &step.space, &step.turns)?;
+    if !turned.is_empty() {
+        return Ok(Commit::Moved(Moved::Turn { changed: turned }));
     }
     let last = form::checked(step, &now)?;
     if recorded(&commit, &step.space, &step.entries)? {
@@ -136,6 +143,32 @@ fn changed(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, E
     Ok(changed)
 }
 
+/// Returns each signal whose last value the step rests on by its bytes and that is not those bytes,
+/// or is one where none was read, in the order the step names them.
+fn revalued(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, Error> {
+    let mut value = commit
+        .prepare("SELECT value FROM signal WHERE space = ?1 AND signal = ?2 AND about = ?3")
+        .map_err(fault)?;
+    let mut changed = Vec::new();
+    for over in &step.values {
+        let kept: Option<Vec<u8>> = value
+            .query_row(
+                params![
+                    keys::space(&step.space),
+                    keys::signal(over.signal),
+                    over.about.0
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fault)?;
+        if kept != over.read {
+            changed.push((over.signal, over.about.clone()));
+        }
+    }
+    Ok(changed)
+}
+
 /// Says whether an entry's author already holds its id in the space, from an earlier step: the
 /// entries the step holds under one author and id are one act's, and only the first, which
 /// opens it, is looked for (§9, clause 3).
@@ -157,8 +190,8 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
 }
 
 /// Writes what a step holds but the head: its entries and their content, its facts with their
-/// rows, what it adds to each measure, what it serves, the work it is and the regions its facts
-/// are first keyed at.
+/// rows, what it adds to each measure, what it serves, the work it is, the regions its facts are
+/// first keyed at, and its turns.
 fn write(
     commit: &Transaction<'_>,
     step: &Step,
@@ -198,7 +231,12 @@ fn write(
     counted(commit, step)?;
     served(commit, step)?;
     worked(commit, step, revision)?;
-    begun(commit, step)
+    begun(commit, step)?;
+    turns::write(
+        commit,
+        &step.space,
+        step.turns.iter().map(|over| &over.turn),
+    )
 }
 
 /// Writes what each fact of the step counts in, in place of what it counted in before.

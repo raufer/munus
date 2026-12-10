@@ -75,6 +75,8 @@ fn step(revision: u64, time: u64, facts: Vec<Fact>) -> Step {
             at: Time(time),
             due: None,
         }),
+        turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 

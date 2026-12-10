@@ -75,7 +75,13 @@ pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
             "SELECT space, follower, generation, revision FROM {s}.cursor
              ORDER BY space, follower"
         }
-        Kind::Served | Kind::Worked | Kind::Begun | Kind::Lacks | Kind::Counted => return None,
+        Kind::Served
+        | Kind::Worked
+        | Kind::Begun
+        | Kind::Lacks
+        | Kind::Counted
+        | Kind::Turn
+        | Kind::Fetched => return None,
     })
 }
 
@@ -127,7 +133,9 @@ const fn filled(kind: Kind) -> Option<&'static str> {
         | Kind::Worked
         | Kind::Begun
         | Kind::Lacks
-        | Kind::Counted => return None,
+        | Kind::Counted
+        | Kind::Turn
+        | Kind::Fetched => return None,
         Kind::Appended => {
             "INSERT INTO {s}.appended (space, revision, place, measure, grouped, time, amount)
              SELECT * FROM unnest($1::bytea[], $2::bigint[], $3::bigint[], $4::bytea[],
@@ -366,7 +374,9 @@ impl Filled {
             | Kind::Worked
             | Kind::Begun
             | Kind::Lacks
-            | Kind::Counted => return Err(Error::Unreadable),
+            | Kind::Counted
+            | Kind::Turn
+            | Kind::Fetched => return Err(Error::Unreadable),
         };
         // jscpd:ignore-end
         self.covers

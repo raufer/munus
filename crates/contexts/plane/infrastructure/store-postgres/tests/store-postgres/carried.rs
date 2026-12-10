@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a step carries that this store does not keep until it builds its reads: what a step
-//! serves to a seat's head, the work under a hold, the holds begun at a region, and what a fact
-//! counts in. Each read answers not built; a step that serves, carries work or states what a fact
-//! counts in, and an import that holds any of the four, are refused as not built and write nothing.
+//! serves to a seat's head, the work under a hold, the holds begun at a region, what a fact
+//! counts in, and the turns. Each read answers not built; a step that serves, carries work or a
+//! turn or states what a fact counts in, and an import that holds any of them, are refused as not
+//! built and write nothing.
 //! So is a step that holds one act's several entries under its author and id.
 //! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
-//! backup say that this store keeps none of the four, and a store that does refuses them.
+//! backup say that this store keeps none of them, and a store that does refuses them.
 
-use kernel::shape::ledger::{Grouped, Id, Measure, Name, Time};
+use kernel::shape::ledger::{Generation, Grouped, Id, Measure, Name, Signal, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::{Region, Worked};
 use kernel::shape::turn::{Item, Served};
 use store::kept::export::{self, Kind, Record};
 use store::records::Field;
-use store::{By, Commit, Counts, Era, Error, Keys, Ledger, Operator, Sink, Supply};
+use store::{
+    Beside, By, Commit, Counts, Era, Error, Kept, Keys, Ledger, Operator, Sink, Supply, Turn,
+    TurnBy, TurnOver, ValueOver,
+};
 
 use crate::factory::{opened, runtime};
 use crate::fixture::{fact, head, home, seat, step};
@@ -185,8 +189,8 @@ fn an_import_that_holds_work_or_a_hold_begun_is_refused_as_not_built_and_writes_
 /// backup restored into a third (§3.3, rule 3; §9, clause 4).
 ///
 /// Expected behavior:
-/// - the export ends with what this store lacks, the items served, the work, the holds begun and
-///   what facts count in,
+/// - the export ends with what this store lacks, the items served, the work, the holds begun,
+///   what facts count in, the turns and what they fetched,
 ///   and says so to a store that keeps each, which refuses it as incomplete;
 /// - the export holds no fact begun;
 /// - the second store takes the export and the third the backup, each at the head of the step.
@@ -212,7 +216,14 @@ fn an_export_and_a_backup_say_what_is_not_kept_and_this_store_takes_them_back() 
         let taken = into.import(&mut exported, Era(1)).await;
         let restored = back.restore(&mut backed, Era(1)).await;
 
-        let lacked = [Kind::Served, Kind::Worked, Kind::Begun, Kind::Counted];
+        let lacked = [
+            Kind::Served,
+            Kind::Worked,
+            Kind::Begun,
+            Kind::Counted,
+            Kind::Turn,
+            Kind::Fetched,
+        ];
         let lacked = export::lacking(&lacked);
         assert!(records.ends_with(&lacked), "{records:?}");
         assert!(records.iter().all(|record| record.kind != Kind::Begun));
@@ -292,6 +303,95 @@ fn what_a_fact_counts_in_is_not_kept_here_yet_and_is_refused_as_not_built() {
             (refused, landed),
             (Err(Error::NotBuilt), Ok(Commit::Landed(head(1))))
         );
+        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+    });
+}
+
+/// The turns are not kept here yet: each read, a pull's keep and a keep over a value read answer
+/// not built, and a step that carries a turn, one that rests on a value by its bytes and an import
+/// that holds a turn are refused as not built, writing nothing.
+///
+/// Scenario: on a store with no entry, the turns are read by a key, by a task and by a
+/// registration, a pull keeps a turn, and a cursor's value is kept over none; a step that carries
+/// the turn, and one that rests on the cursor's value, are committed on the empty head, and then
+/// the same step with neither; an export of the store's time and a turn is imported into a second
+/// store (§4.6).
+///
+/// Expected behavior:
+/// - each read, the pull and the keep over a value answer `not_built`;
+/// - the step that carries the turn and the one that rests on a value answer `not_built`, and the
+///   step that does neither lands at revision 1;
+/// - the import answers `not_built`, and the second store's head stays empty.
+#[test]
+fn the_turns_are_not_kept_here_yet_and_are_refused_as_not_built() {
+    runtime().block_on(async {
+        let (_place, store) = opened("turns").await;
+        let (_other, into) = opened("turns into").await;
+        let (registration, name) = (Id("r1".to_owned()), Name("u".to_owned()));
+        let turn = Turn {
+            registration: registration.clone(),
+            incarnation: Generation(1),
+            name: name.clone(),
+            open: true,
+            fetched: Vec::new(),
+            written: b"u".to_vec(),
+        };
+        let by = [
+            TurnBy::Key(registration.clone(), Generation(1), name),
+            TurnBy::Fetched(Id("t".to_owned())),
+            TurnBy::Open(registration),
+        ];
+        let mut asked = Vec::new();
+        for each in by {
+            asked.push(store.turns(&home(), each).await.err());
+        }
+        asked.push(store.pull(&home(), turn.clone(), None).await.err());
+        let kept = Kept {
+            at: Time(1),
+            value: b"3".to_vec(),
+            due: None,
+        };
+        let cursor = (Signal::Cursor, &Id("c".to_owned()));
+        let over = store.keep_over(&home(), cursor, kept, head(0), None).await;
+        asked.push(over.err());
+        let mut turning = step(0, &["turns"]);
+        turning.turns = vec![TurnOver { turn, read: None }];
+        let mut resting = step(0, &["turns"]);
+        resting.values = vec![ValueOver {
+            signal: Signal::Cursor,
+            about: Id("c".to_owned()),
+            read: None,
+        }];
+        let refused = [store.commit(turning).await, store.commit(resting).await];
+        let landed = store.commit(step(0, &["turns"])).await;
+        let text = |value: &str| Field::Text(value.to_owned());
+        let records = [
+            Record {
+                kind: Kind::Time,
+                fields: vec![Field::Number(1)],
+            },
+            Record {
+                kind: Kind::Turn,
+                fields: vec![
+                    text("a"),
+                    text("r1"),
+                    Field::Number(1),
+                    text("u"),
+                    Field::Number(1),
+                    Field::Bytes(b"u".to_vec()),
+                ],
+            },
+        ];
+        let bytes = export::written(&records).unwrap();
+        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
+        let into_head = into
+            .read(&home(), By::Fact(Id("t".to_owned())))
+            .await
+            .map(|read| read.head);
+
+        assert_eq!(asked, [Some(Error::NotBuilt); 5]);
+        assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
+        assert_eq!(landed, Ok(Commit::Landed(head(1))));
         assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
     });
 }
