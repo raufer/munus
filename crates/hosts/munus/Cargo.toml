@@ -18,6 +18,15 @@ workspace = true
 [dependencies]
 cli.workspace = true
 
+# The kit's journeys run against the program's own crates: in process, through
+# the machine over the embedded store opened in memory, behind the storage
+# suite's wrapper that injects faults. No program ships them.
 [dev-dependencies]
+kernel.workspace = true
+kit.workspace = true
+machine.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+store.workspace = true
+store-embedded.workspace = true
+store-suite.workspace = true
 wire.workspace = true

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-kit"
+description = "The kit: journeys of an agent fleet's use, each run through a driver under injected faults, mapped to the invariants it holds, and the scoreboard of what came."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+# The scoreboard's JSON form is written in one order of keys: `preserve_order`
+# keeps an object's fields in the order they are put, in every build.
+[dependencies]
+serde_json = { version = "1.0.154", default-features = false, features = ["std", "preserve_order"] }

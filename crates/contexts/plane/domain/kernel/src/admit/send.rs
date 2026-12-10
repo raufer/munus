@@ -39,7 +39,7 @@ pub mod ask;
 mod gated;
 mod joined;
 mod lent;
-mod opens;
+pub(crate) mod opens;
 mod pass;
 pub(crate) mod sight;
 mod under;

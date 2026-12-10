@@ -25,7 +25,7 @@ use crate::seats::offer::Assign;
 use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Digest, Id, Name, Space};
+use crate::shape::ledger::{Digest, Entry, Id, Name, Space};
 use crate::shape::parties::{Author, Capacity, Credential, Principal};
 use crate::shape::seats::Seat;
 
@@ -172,21 +172,51 @@ impl Made {
     /// follows it, are the plane's.
     #[must_use]
     pub fn author(&self, principal: &Principal) -> Author {
-        match (&self.seat, &self.stated) {
-            (Some(seat), _) => Author::Principal {
-                principal: principal.clone(),
-                seat: seat.clone(),
-                capacity: self.capacity.clone(),
+        match self.key(principal) {
+            (principal, Some(seat), _) => Author::Principal {
+                principal,
+                seat,
+                capacity: self.seat.as_ref().and(self.capacity.clone()),
                 chain: Vec::new(),
             },
-            (None, Stated::Take(Taking::Seat(take))) => Author::Principal {
-                principal: principal.clone(),
-                seat: take.seat.clone(),
-                capacity: None,
-                chain: Vec::new(),
-            },
-            (None, _) => Author::Owner(principal.clone()),
+            (principal, None, _) => Author::Owner(principal),
         }
+    }
+
+    /// Returns the key the act is looked up under, made by `principal`, and that each entry it
+    /// records carries (§8.1, step 2; §9, clause 3): the principal; the seat it is made as, or for
+    /// a take of a seat made as none the seat it takes, or none; and its id. It is the one
+    /// function of both, and [`Made::author`] is read off it, so that a retry finds its act where
+    /// its first attempt recorded it.
+    #[must_use]
+    pub fn key(&self, principal: &Principal) -> Key {
+        let seat = match (&self.seat, &self.stated) {
+            (Some(seat), _) => Some(seat.clone()),
+            (None, Stated::Take(Taking::Seat(take))) => Some(take.seat.clone()),
+            (None, _) => None,
+        };
+        (principal.clone(), seat, self.id.clone())
+    }
+}
+
+/// The key an act is recorded under (§9, clause 3): the principal, the seat it acted as or none
+/// for the scope's owner, and the id its client made.
+pub type Key = (Principal, Option<Seat>, Id);
+
+/// Returns the key an entry is recorded under (§9, clause 3): its author's principal and the
+/// seat it acted as, never its capacity or its chain, or no seat for the scope's owner, and its
+/// id; none for the plane's, whose reactions are keyed by the ids derived for them alone.
+#[must_use]
+pub fn recorded_under(entry: &Entry) -> Option<Key> {
+    match &entry.author {
+        Author::Principal {
+            principal,
+            seat,
+            capacity: _,
+            chain: _,
+        } => Some((principal.clone(), Some(seat.clone()), entry.id.clone())),
+        Author::Owner(principal) => Some((principal.clone(), None, entry.id.clone())),
+        Author::Plane(_) => None,
     }
 }
 

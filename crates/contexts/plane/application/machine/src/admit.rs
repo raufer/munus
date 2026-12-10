@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act admitted through the store (§8.1): the store's time, a conversation with the kernel's
 //! `Admit`, and the verdict committed as one step, or counted where it refuses, under the act's
-//! author as the kernel names it (`Made::author`). The machine
+//! author as the kernel names it (`Made::author`); or, where the kernel found the act recorded
+//! under its key, a retry answered with the act as recorded, writing nothing. The machine
 //! decides nothing: the verdict is the kernel's, each fact's keys are the kernel's
 //! (`ledger::keys::of`), and the step lands only where the store says the head and each signal it
 //! rests on are the ones read. A read, an advance of the anchor or a commit that finds them moved
@@ -81,7 +82,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Commits a verdict's step, where it has an entry, and counts a refusal once its step, if
-    /// any, has landed.
+    /// any, has landed; answers a retry that found its act recorded, writing and counting
+    /// nothing (§8.1, step 2).
     async fn settle(
         &self,
         made: &Made,
@@ -90,6 +92,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         known: &kernel::shape::ask::Answers,
         content: &[u8],
     ) -> Result<Admission, Halt> {
+        if verdict.retried {
+            return Ok(Admission::Retried {
+                verdict: Box::new(verdict),
+            });
+        }
         let at = if verdict.entries().next().is_some() {
             let step = self.step(&verdict, asking, known, content).await?;
             Some(self.landing(asking, step).await?)

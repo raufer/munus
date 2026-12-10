@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kit's journeys against the program's own crates, in process, through the driver of
+//! `journeys/driver.rs`; and the kit's line, `kit.line.txt` and `kit.line.json` in
+//! `snapshots/`, held both ways: a journey that stops holding fails, and so does one that newly
+//! holds until the line is written again. The floors the line reports are read from their files,
+//! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
+//! any of them is a change to the line. `SNAPSHOTS=overwrite` writes the line again from the
+//! runs, on purpose; `verify` never does.
+
+mod driver;
+
+use std::path::{Path, PathBuf};
+
+use kit::floor::{self, Floor, Floors};
+use kit::journey::{Came, Under};
+use kit::scoreboard::{self, Scoreboard, Tier};
+
+use driver::InProcess;
+
+/// The floor's file of the kernel's driver, joined to the crate's folder so that `verify` sees
+/// that these tests read it.
+fn kernel_floor() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/passed.txt")
+}
+
+/// The floor's file of the machine, joined as [`kernel_floor`] says.
+fn machine_floor() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/machine-passed.txt")
+}
+
+/// The folder of the conformance vectors, joined as [`kernel_floor`] says.
+fn vectors() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/vectors")
+}
+
+/// The folder of the line's two files.
+fn snapshots() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/munus/snapshots")
+}
+
+/// The floors, as their files say: the names each holds, of the vectors in the folder.
+fn floors() -> Floors {
+    let of = std::fs::read_dir(vectors())
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .is_ok_and(|entry| entry.path().extension().is_some_and(|it| it == "jsonl"))
+        })
+        .count();
+    let passed = |path: PathBuf| floor::names(&std::fs::read_to_string(path).unwrap());
+    Floors {
+        kernel: Floor {
+            passed: passed(kernel_floor()),
+            of,
+        },
+        machine: Floor {
+            passed: passed(machine_floor()),
+            of,
+        },
+    }
+}
+
+/// Every journey's runs in process, each through a fresh driver whose store is named for
+/// `test`, the journey and what the run is made under.
+fn in_process(test: &str) -> Vec<scoreboard::Run> {
+    scoreboard::run_each(Tier::InProcess, |journey, under| {
+        InProcess::named(&format!("{test}-{}-{}", journey.word, under.word()))
+    })
+}
+
+/// The journey of an expiry to an absent sender holds in process, with no fault and under each
+/// fault armed at the courier's write.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` and `bo` register,
+/// `ana` sends `bo` a message that may stay open 300 seconds, and nobody comes; the courier
+/// passes a second before the deadline; the clock moves past it and the courier passes, then
+/// passes again. The run is made three times: with no fault; with the answer to the first pass
+/// after the deadline lost after its write landed; and with that write failed before it landed.
+///
+/// Expected behavior:
+/// - each of the three runs holds: before the deadline, and after the pass a second before it,
+///   `ana` is served no ending; after the first pass past it she is served `expired` once where
+///   its write landed and nothing where it failed; after the next pass she is served `expired`
+///   exactly once.
+#[test]
+fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
+    let came: Vec<(&str, Under, Came)> = in_process("holds")
+        .into_iter()
+        .map(|run| (run.journey.word, run.under, run.came))
+        .collect();
+
+    assert_eq!(
+        came,
+        [
+            Under::Nothing,
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| ("expiry-to-an-absent-sender", under, Came::Held))
+    );
+}
+
+/// The kit's line, in both forms, is what its two files hold.
+///
+/// Scenario: every journey run in process, as the test above runs them, folded with the floors
+/// read from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors` into the
+/// scoreboard; `SNAPSHOTS` not set to `overwrite`.
+///
+/// Expected behavior:
+/// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;
+/// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
+#[test]
+fn the_kit_s_line_is_what_its_two_files_hold() {
+    let board = Scoreboard {
+        runs: in_process("line"),
+        floors: floors(),
+    };
+    let forms = [
+        ("kit.line.txt", board.text()),
+        ("kit.line.json", board.json().unwrap()),
+    ];
+    let overwrite = std::env::var("SNAPSHOTS").is_ok_and(|value| value == "overwrite");
+
+    let mut differ = Vec::new();
+    for (file, written) in forms {
+        let path = snapshots().join(file);
+        if overwrite {
+            std::fs::write(&path, &written).unwrap();
+        } else if std::fs::read_to_string(&path).ok().as_deref() != Some(written.as_str()) {
+            differ.push(format!("{file}, which the runs now write as:\n{written}"));
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "The kit's line differs from its files: {differ:#?}. Read the change, then run `SNAPSHOTS=overwrite cargo nextest run -p munus journeys` to write them again."
+    );
+}
