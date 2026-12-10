@@ -3,7 +3,7 @@
 //! the anchor holds from before its first step (§1.1), and the lines of §6.7 that a send meets,
 //! each standing at its default.
 
-use kernel::rules::guards::{Guard, SEND};
+use kernel::rules::guards::Guard;
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Line, Share};
@@ -37,41 +37,28 @@ impl Standing {
     /// gated; and a principal's share of each, one half.
     #[must_use]
     pub fn defaults() -> Vec<Self> {
-        (SEND.into_iter())
-            .filter_map(|guard| {
-                default(guard).map(|bound| Self {
-                    guard: Name(guard.name().to_owned()),
-                    line: Line { bound },
-                })
+        let per = |count, window| Bound::PerWindow {
+            count,
+            window: Time(window),
+        };
+        [
+            (Guard::Hops, Some(Bound::Count(4))),
+            (Guard::Repeats, Some(Bound::Length(Time(DAY)))),
+            (Guard::Rate, Some(per(30, 3_600))),
+            (Guard::Burst, Some(per(10, 60))),
+            (Guard::Pair, Some(per(20, DAY))),
+            (Guard::Unattended, Some(Bound::Count(20))),
+            (Guard::Gated, Some(Bound::Count(100))),
+            (Guard::Share, Share::new(1, 2).map(Bound::Share)),
+        ]
+        .into_iter()
+        .filter_map(|(guard, bound)| {
+            bound.map(|bound| Self {
+                guard: Name(guard.name().to_owned()),
+                line: Line { bound },
             })
-            .collect()
-    }
-}
-
-/// Returns the default of the line of `guard` (§6.7), for a guard a send meets; none for another.
-fn default(guard: Guard) -> Option<Bound> {
-    let per = |count, window| Bound::PerWindow {
-        count,
-        window: Time(window),
-    };
-    match guard {
-        Guard::Hops => Some(Bound::Count(4)),
-        Guard::Repeats => Some(Bound::Length(Time(DAY))),
-        Guard::Rate => Some(per(30, 3_600)),
-        Guard::Burst => Some(per(10, 60)),
-        Guard::Pair => Some(per(20, DAY)),
-        Guard::Unattended => Some(Bound::Count(20)),
-        Guard::Gated => Some(Bound::Count(100)),
-        Guard::Share => Share::new(1, 2).map(Bound::Share),
-        Guard::Selections
-        | Guard::Showings
-        | Guard::Releases
-        | Guard::Turns
-        | Guard::Unfetched
-        | Guard::Wakes
-        | Guard::Fold
-        | Guard::WakesShare
-        | Guard::SpendOnWakes => None,
+        })
+        .collect()
     }
 }
 
