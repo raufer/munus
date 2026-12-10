@@ -108,6 +108,11 @@ impl Ideal {
         if self.flaw != Flaw::CursorKeepsNothing && self.held(agent, task).is_some() {
             self.cursors.push((agent.clone(), task.clone()));
         }
+        if self.flaw == Flaw::CursorIsDone
+            && let Some(kept) = self.held(agent, task)
+        {
+            kept.ending = Some(Ending::Completed(Completion::Attention));
+        }
         Answer::Done(())
     }
 
@@ -137,6 +142,7 @@ impl Ideal {
     /// the answer completes the open task, refused where it has ended.
     pub(super) fn answer_task(&mut self, agent: &Agent, task: &Task, id: &str) -> Answer<()> {
         let retried = self.flaw != Flaw::RefusesAnAnswerMadeAgain;
+        let over = self.flaw == Flaw::AnswersOverTheFault;
         let Some(kept) =
             (self.tasks.iter_mut()).find(|kept| kept.task == *task && kept.to == *agent)
         else {
@@ -148,7 +154,7 @@ impl Ideal {
         if kept.ending.is_some() {
             return refusal("task_ended");
         }
-        match self.armed.take() {
+        match self.armed.take().filter(|_| !over) {
             Some(Fault::FailTheNextCommit) => Answer::Unsure,
             armed @ (Some(Fault::LoseTheNextAnswer) | None) => {
                 kept.answers.push(id.to_owned());

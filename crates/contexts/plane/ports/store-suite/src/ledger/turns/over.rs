@@ -220,7 +220,9 @@ async fn keeps<B: Beside>(
 /// decided there, due at 150, is kept over none, and `h` falls due by 150. A second step moves `h`
 /// to 200 at (1, 2). A heartbeat decided at (1, 1), due at 300, kept over the first, finds `h`
 /// moved and writes nothing: the first is still kept, and `h` falls due by 200. One decided at
-/// (1, 2), due at 250, is kept, and `h` falls due by 250. Progress about `h` decided at (1, 1),
+/// (1, 2), due at 250, is kept, and `h` falls due by 250. One decided at (1, 9), past the head, a
+/// place the space does not hold, due at 400, finds `h` moved, as decided on what is gone, and
+/// writes nothing: the one decided at (1, 2) is still kept. Progress about `h` decided at (1, 1),
 /// stating no due time, is kept over none, since it says nothing of when `h` falls due; and a
 /// heartbeat about `ghost`, which no fact is, stating 5, is kept over none and moves nothing.
 ///
@@ -275,6 +277,15 @@ where
             )
             .await?;
             due_by(&store, &a, 250).await?;
+            let past = (at(1, 9), Some(&b"30"[..]), Keep::Moved);
+            let what = (&a, "a heartbeat decided past the head");
+            keeps(&store, what, beat, (60, Some(400)), past).await?;
+            let last = answered("signal", store.signal(&a, Signal::Heartbeat, &h).await)?;
+            judge::equal(
+                "the heartbeat still kept",
+                &last,
+                &Some(came(30, Some(250))),
+            )?;
             let progress = (Signal::Progress, &h);
             let none = (at(1, 1), None, Keep::Kept);
             keeps(

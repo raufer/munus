@@ -114,3 +114,18 @@ fn a_pull_that_ends_the_task_or_an_ending_from_the_deadline_breaks_the_journey()
         [("broke", "read after the attend")]
     );
 }
+
+/// A cursor that ends the task by itself breaks the journey at the read after the cursor.
+///
+/// Scenario: the driver in memory whose cursor ends its task, completed by attention, before the
+/// second turn is attended.
+///
+/// Expected behavior:
+/// - the run breaks at the read after the cursor, which is served an ending where none was due.
+#[test]
+fn a_cursor_that_ends_the_task_breaks_the_journey_at_the_read_after_the_cursor() {
+    assert_eq!(
+        ran(tell(), Flaw::CursorIsDone),
+        [("broke", "read after the cursor")]
+    );
+}
