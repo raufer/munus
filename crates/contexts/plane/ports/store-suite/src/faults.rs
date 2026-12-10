@@ -204,6 +204,7 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         }
     }
 
+    // jscpd:ignore-start: a wrapper names each call as the port states it
     fn keep_over(
         &self,
         space: &Space,
@@ -217,6 +218,7 @@ impl<S: Beside + Sync> Beside for Faults<S> {
                 .keep_over(space, (signal, about), kept, decided, read)
         })
     }
+    // jscpd:ignore-end
 
     fn signal(
         &self,

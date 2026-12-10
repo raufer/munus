@@ -148,17 +148,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         {
             return Err(Halt::Moved);
         }
-        let (_, decided) = self.pinned(asking).await?;
-        let value = store::Kept {
-            at: kept.at,
-            value: spell::beat(kept.at),
-            due: kept.due,
-        };
-        let read = standing.as_ref().map(|standing| standing.value.as_slice());
-        let kept = (self.store)
-            .keep_over(space, (Signal::Heartbeat, hold), value, decided, read)
-            .await;
-        moved(kept)
+        let value = spell::beat(kept.at);
+        self.keep_over(
+            asking,
+            (Signal::Heartbeat, hold),
+            (kept, value),
+            standing.as_ref(),
+        )
+        .await
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the
@@ -188,15 +185,35 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 ));
             }
         }
+        let value = spell::position(position);
+        self.keep_over(
+            asking,
+            (Signal::Cursor, &about),
+            (kept, value),
+            standing.as_ref(),
+        )
+        .await
+    }
+
+    /// Keeps what the plane kept of a signal about `about`, its bytes `value`, at the place in the
+    /// order the conversation read at, over the value `standing` it found kept; one kept over a
+    /// value another moved since is decided again.
+    async fn keep_over(
+        &self,
+        asking: &mut Asking<'_>,
+        (signal, about): (Signal, &Id),
+        (kept, value): (kernel::shape::ledger::Kept, Vec<u8>),
+        standing: Option<&store::Kept>,
+    ) -> Result<(), Halt> {
         let (_, decided) = self.pinned(asking).await?;
         let value = store::Kept {
             at: kept.at,
-            value: spell::position(position),
+            value,
             due: kept.due,
         };
-        let read = standing.as_ref().map(|standing| standing.value.as_slice());
+        let read = standing.map(|standing| standing.value.as_slice());
         let kept = (self.store)
-            .keep_over(space, (Signal::Cursor, &about), value, decided, read)
+            .keep_over(&self.setting.space, (signal, about), value, decided, read)
             .await;
         moved(kept)
     }
