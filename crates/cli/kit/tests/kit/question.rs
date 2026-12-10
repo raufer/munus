@@ -175,3 +175,26 @@ fn a_fault_never_injected_leaves_the_faulted_runs_not_built() {
         ]
     );
 }
+
+/// An answer that never meets the fault armed for it leaves each faulted run not built at the
+/// answer under the fault.
+///
+/// Scenario: the driver in memory whose answer lands and is answered as done over a fault armed
+/// for it, while its pull meets the fault armed for the pull; the journey run under each
+/// condition.
+///
+/// Expected behavior:
+/// - with no fault, the run holds;
+/// - under each fault, the pull meets it and is made again, and the run is not built at the
+///   answer under the fault, which was answered.
+#[test]
+fn an_answer_that_never_meets_its_fault_leaves_the_faulted_runs_not_built_at_the_answer() {
+    assert_eq!(
+        ran(question(), Flaw::AnswersOverTheFault),
+        [
+            ("held", ""),
+            ("not built", "answer under the fault"),
+            ("not built", "answer under the fault")
+        ]
+    );
+}
