@@ -168,6 +168,7 @@ fn a_seat_numbered_past_2_63_is_kept_and_found_by_itself_and_its_prefixes_and_by
     both.facts = [("past", &past), ("largest", &largest)]
         .map(|(id, region)| Fact {
             id: Id(id.to_owned()),
+            made: false,
             written: id.as_bytes().to_vec(),
             keys: Keys {
                 regions: vec![region.clone()],
@@ -281,6 +282,7 @@ fn a_read_by_id_answers_what_its_own_space_holds_under_the_id_and_nothing_of_ano
         made.entries[0].written = written.as_bytes().to_vec();
         made.facts = vec![Fact {
             id: Id("f".to_owned()),
+            made: false,
             written: written.as_bytes().to_vec(),
             keys: Keys::default(),
         }];

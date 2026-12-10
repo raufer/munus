@@ -231,6 +231,25 @@ fn an_id_is_held_once_per_author() {
     assert_eq!(ran, Ok(Ran::Held));
 }
 
+/// A step that makes a fact under an id that already names a fact of its space is refused,
+/// writing nothing, one that moves the fact lands, and another space makes one under the same id
+/// (§1.1; §9, clause 3).
+///
+/// Scenario: the storage suite's clause `a_fact_is_made_once_per_space`, of its group of a step,
+/// run alone by its member through `ledger::run` on places that are each a file whose clock runs
+/// back on every read.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn a_fact_is_made_once_per_space() {
+    let factory = Files::named(word(Clause::AFactIsMadeOncePerSpace));
+
+    let ran = drive(ledger::run(Clause::AFactIsMadeOncePerSpace, &factory));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
 /// An entry never changes, whatever is committed after it (§1.1).
 ///
 /// Scenario: the storage suite's clause `an_entry_never_changes`, of its group of a step, run alone

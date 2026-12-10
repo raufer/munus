@@ -11,14 +11,16 @@
 //! moved; no lock of the session and no advisory lock is taken. Then, each statement after the move
 //! and so after any wait on it: the era, with the head as it stands and the time of the entry the
 //! step follows; each signal the step rests on, `FOR SHARE`, so that no keep changes it before the
-//! commit ends; and whether an author already holds an id of the step.
+//! commit ends; whether an author already holds an id of the step; and, where the step makes a
+//! fact, whether one is under an id that already names a fact.
 //!
 //! The checks are then made in the port's order on what the flight read: the era, the head, each
 //! signal, every changed one named in the step's order, and the step's form, one check at a time
-//! over the whole step: an entry, each entry next, no time behind, no id recorded (§9, clauses 2,
-//! 3 and 9). The bound, the rows a fact covers, the head as a store keeps it and the checks of the
-//! step's form but the id recorded are the port's `kept::form`, which every store shares. On any
-//! answer but a landing the transaction is rolled back, and nothing is written.
+//! over the whole step: an entry, each entry next, no time behind, no id recorded, no fact made
+//! twice (§1.1; §9, clauses 2, 3 and 9). The bound, the rows a fact covers, the head as a store
+//! keeps it and the checks of the step's form but the id recorded and the fact made twice are the
+//! port's `kept::form`, which every store shares. On any answer but a landing the transaction is
+//! rolled back, and nothing is written.
 //!
 //! The second flight writes the step, a statement a table over arrays: the entries and their
 //! content, the facts with their due times, a fact named twice at its last state, their rows by
@@ -75,6 +77,10 @@ const GUARDS: &str = "SELECT signal, about, at FROM {s}.signal
 /// Whether an author already holds an id of a step's entries.
 const IDS: &str = "SELECT EXISTS (SELECT 1 FROM {s}.entry
     WHERE space = $1 AND (id, author) IN (SELECT * FROM unnest($2::bytea[], $3::bytea[])))";
+
+/// Whether a fact a step makes is under an id that already names a fact of the space.
+const MADE: &str =
+    "SELECT EXISTS (SELECT 1 FROM {s}.fact WHERE space = $1 AND id = ANY($2::bytea[]))";
 
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged. A step that
@@ -141,8 +147,8 @@ pub(crate) async fn rolled_back(client: &Client, open: &mut Open<'_>) -> Result<
 }
 
 /// Holds what the first flight read: the era, the head as it stands, whether the head moved from
-/// the one the step expects, the time of the entry the step follows, each signal's last time, and
-/// whether an id is recorded.
+/// the one the step expects, the time of the entry the step follows, each signal's last time,
+/// whether an id is recorded, and whether a fact the step makes is held already.
 struct Looked {
     /// The store's era, read after the head's move.
     era: Era,
@@ -157,6 +163,8 @@ struct Looked {
     signals: BTreeMap<(Vec<u8>, Vec<u8>), i64>,
     /// Whether an author already holds an id of the step.
     recorded: bool,
+    /// Whether a fact the step makes is under an id that already names a fact of the space.
+    made_twice: bool,
 }
 
 /// Holds the keys of a step's first flight as the statements take them.
@@ -175,6 +183,8 @@ struct Named {
     ids: Vec<Vec<u8>>,
     /// Each entry's author, in its kept form.
     authors: Vec<Vec<u8>>,
+    /// The id of each fact the step makes.
+    made: Vec<Vec<u8>>,
 }
 
 impl Named {
@@ -218,12 +228,19 @@ impl Named {
                 .iter()
                 .map(|entry| keys::author(&entry.author).into_bytes())
                 .collect(),
+            made: step
+                .facts
+                .iter()
+                .filter(|fact| fact.made)
+                .map(|fact| fact.id.0.as_bytes().to_vec())
+                .collect(),
         })
     }
 }
 
 /// Opens the transaction by `opening` and reads, in one flight: the head moved where the step has
-/// an entry, then the era and the head, the step's signals and whether its ids are recorded.
+/// an entry, then the era and the head, the step's signals, whether its ids are recorded and
+/// whether a fact it makes is held already.
 async fn looked(
     store: &Postgres,
     client: &Client,
@@ -232,7 +249,7 @@ async fn looked(
 ) -> Result<Looked, Error> {
     let named = Named::of(step)?;
     let (first, moving, look) = (store.sql(FIRST), store.sql(MOVE), store.sql(LOOK));
-    let (guards, ids) = (store.sql(GUARDS), store.sql(IDS));
+    let (guards, ids, made) = (store.sql(GUARDS), store.sql(IDS), store.sql(MADE));
     let (generation, revision, time) = named.landing.unwrap_or_default();
     let (expected_generation, expected_revision) = named.expected;
     let from_empty: [(&(dyn ToSql + Sync), Type); 4] = [
@@ -263,6 +280,10 @@ async fn looked(
         (&named.ids, Type::BYTEA_ARRAY),
         (&named.authors, Type::BYTEA_ARRAY),
     ];
+    let by_made: [(&(dyn ToSql + Sync), Type); 2] = [
+        (&named.space, Type::BYTEA),
+        (&named.made, Type::BYTEA_ARRAY),
+    ];
     let lands = named.landing.is_some();
     let mut flight = vec![fixed(client, opening)];
     if lands {
@@ -276,6 +297,11 @@ async fn looked(
     flight.push(typed(client, &guards, &by_guards));
     if lands {
         flight.push(typed(client, &ids, &by_ids));
+    }
+    // A step that makes no fact reads nothing of the table of facts, as one that moves none writes
+    // nothing to it.
+    if lands && !named.made.is_empty() {
+        flight.push(typed(client, &made, &by_made));
     }
     let mut answers = all(flight)
         .await
@@ -292,15 +318,16 @@ async fn looked(
     let look = answers.next().unwrap_or_default();
     let signals = answers.next().unwrap_or_default();
     let recorded = answers.next().unwrap_or_default();
-    read(&look, &signals, &recorded, moved_from)
+    let twice = answers.next().unwrap_or_default();
+    read(&look, &signals, (&recorded, &twice), moved_from)
 }
 
 /// Returns what the first flight's answers say: the era, the head and the time it follows, each
-/// signal's last time, and whether an id is recorded.
+/// signal's last time, whether an id is recorded, and whether a fact made is held already.
 fn read(
     look: &[Row],
     signals: &[Row],
-    recorded: &[Row],
+    (recorded, twice): (&[Row], &[Row]),
     moved_from: Option<bool>,
 ) -> Result<Looked, Error> {
     let Some(look) = look.first() else {
@@ -323,6 +350,10 @@ fn read(
         Some(row) => column(row, 0)?,
         None => false,
     };
+    let made_twice = match twice.first() {
+        Some(row) => column(row, 0)?,
+        None => false,
+    };
     Ok(Looked {
         era,
         now: standing(kept)?,
@@ -330,6 +361,7 @@ fn read(
         followed: followed.map(natural).transpose()?.map(Time),
         signals: last,
         recorded,
+        made_twice,
     })
 }
 
@@ -343,7 +375,7 @@ enum Decided<'a> {
 }
 
 /// Checks in the port's order what the first flight read: the era, the head, each signal, then
-/// the step's form and its ids.
+/// the step's form, its ids and the facts it makes.
 fn decided<'a>(step: &'a Step, looked: &Looked) -> Result<Decided<'a>, Error> {
     if looked.era != step.era {
         return Err(Error::StaleEra);
@@ -374,6 +406,9 @@ fn decided<'a>(step: &'a Step, looked: &Looked) -> Result<Decided<'a>, Error> {
     let last = form::checked(step, &expected)?;
     if looked.recorded {
         return Err(Error::IdRecorded);
+    }
+    if looked.made_twice {
+        return Err(Error::MadeTwice);
     }
     Ok(Decided::Lands(last))
 }

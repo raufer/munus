@@ -108,12 +108,21 @@ pub(crate) fn entry(
     }
 }
 
-/// Returns a fact at a state, found by the keys given.
+/// Returns a fact a step moves to a state, found by the keys given.
 pub(crate) fn fact(id: &str, written: &[u8], keys: Keys) -> Fact {
     Fact {
         id: Id(id.to_owned()),
+        made: false,
         written: written.to_vec(),
         keys,
+    }
+}
+
+/// Returns a fact a step makes at a state, found by the keys given.
+pub(crate) fn made(id: &str, written: &[u8], keys: Keys) -> Fact {
+    Fact {
+        made: true,
+        ..fact(id, written, keys)
     }
 }
 

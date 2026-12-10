@@ -61,6 +61,7 @@ fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
         }],
         facts: vec![Fact {
             id: Id("f".to_owned()),
+            made: false,
             written: id.as_bytes().to_vec(),
             keys: Keys {
                 parties: vec![party.clone()],

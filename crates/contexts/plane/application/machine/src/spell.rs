@@ -63,9 +63,9 @@ pub fn read_entry(bytes: &[u8]) -> Result<Entry, Unread> {
 }
 
 /// Returns the fact the store is given of `fact`: the id it is found under, its bytes in the
-/// spelling [`SPELLING`], and `keys`, as they are given. The keys are the kernel's to give
-/// (`kernel::ledger::keys::of`); nothing here makes them, and nothing here holds that a caller
-/// did not.
+/// spelling [`SPELLING`], and `keys`, as they are given, as a fact a step moves: the step says
+/// which of its facts it makes. The keys are the kernel's to give (`kernel::ledger::keys::of`);
+/// nothing here makes them, and nothing here holds that a caller did not.
 ///
 /// # Errors
 ///
@@ -88,6 +88,7 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
     };
     Ok(store::Fact {
         id,
+        made: false,
         written: written(kind, value),
         keys,
     })

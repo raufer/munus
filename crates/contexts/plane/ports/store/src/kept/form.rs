@@ -5,8 +5,9 @@
 //! order (§9, clauses 2, 3 and 9).
 //!
 //! A store checks the bound before any statement, and the step's form once the era, the head and
-//! the signals are checked: no entry, then each entry next, then no time behind, here, and last no
-//! id recorded, which a store asks of what it holds and of the step itself, by [`twice`].
+//! the signals are checked: no entry, then each entry next, then no time behind, here; then no id
+//! recorded, which a store asks of what it holds and of the step itself, by [`twice`]; and last no
+//! fact made twice, which a store asks of the facts it holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -33,6 +33,7 @@ fn lock(point: &str) -> Seat {
 fn hold(written: &str, regions: Vec<Region>) -> Fact {
     Fact {
         id: Id("h".to_owned()),
+        made: false,
         written: written.as_bytes().to_vec(),
         keys: Keys {
             regions,

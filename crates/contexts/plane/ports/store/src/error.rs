@@ -48,6 +48,10 @@ pub enum Error {
     /// seat it named, the scope's owner, or the plane, and never the capacity or the chain of holds
     /// it named; the owner is an author apart from the same principal at a seat.
     IdRecorded,
+    /// A fact the step makes is under an id that already names a fact of its space (§1.1; §9,
+    /// clause 3): an id names one thing, so a count of made ids that went back, or any fault that
+    /// makes an id twice, is refused, and the fact the id names stands as it was.
+    MadeTwice,
     /// An import was asked of a store that already holds a ledger.
     NotEmpty,
     /// An advance or a record names a value of the anchor that is not after the one it holds.
@@ -75,6 +79,7 @@ impl Error {
         Self::NotNext,
         Self::TimeBehind,
         Self::IdRecorded,
+        Self::MadeTwice,
         Self::NotEmpty,
         Self::AdvanceBehind,
         Self::TooLarge,
@@ -101,6 +106,7 @@ impl Error {
             Self::NotNext => "not_next",
             Self::TimeBehind => "time_behind",
             Self::IdRecorded => "id_recorded",
+            Self::MadeTwice => "made_twice",
             Self::NotEmpty => "not_empty",
             Self::AdvanceBehind => "advance_behind",
             Self::TooLarge => "too_large",
@@ -124,6 +130,7 @@ impl Error {
             Self::IdRecorded => {
                 "an entry of the step is recorded under an id its author already has an entry under"
             }
+            Self::MadeTwice => "a fact the step makes is under an id that already names a fact",
             Self::NotEmpty => "an import was asked of a store that already holds a ledger",
             Self::AdvanceBehind => "a value of the anchor would not move forward",
             Self::TooLarge => "the call names a number past what a store's integer holds",
@@ -149,6 +156,7 @@ impl fmt::Display for Error {
             | Self::NotNext
             | Self::TimeBehind
             | Self::IdRecorded
+            | Self::MadeTwice
             | Self::NotEmpty
             | Self::AdvanceBehind
             | Self::TooLarge => Ok(()),
