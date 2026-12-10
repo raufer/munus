@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the machine answers in the wire's words an act the plane refused, with its reason and the
-//! guard that refused; one refused with a code the wire's registry does not hold, which stops; and
-//! a retry under an act's id, answered the receipt the act was recorded with.
+//! guard that refused, once what fell due on its author's own facts is recorded; one refused with
+//! a code the wire's registry does not hold, which stops; and a retry under an act's id, answered
+//! the receipt the act was recorded with.
 
-use kernel::shape::ledger::Time;
+use kernel::acts::Stated;
+use kernel::shape::ledger::{Outcome, Time};
+use kernel::shape::parties::Author;
 use kernel::shape::rules::{Bound, Line};
 use munus_machine::{Acted, Admission, Failed, Standing};
 use store::Error;
@@ -11,14 +14,14 @@ use store_suite::Point as Lost;
 use wire::{Refusal, Text};
 
 use super::{Names, receipt, spoken};
-use crate::space::{DAY, World, declare, name, register};
+use crate::space::{DAY, World, agent, attend, declare, declare_for, name, register};
 
-/// A space whose owner declared `agent`, where `bo` and `ana` each took a seat, with the lines
-/// `standing`.
-fn registered(place: &str, standing: Vec<Standing>) -> World {
+/// A space whose owner declared `agent` as `declared` states it, where `bo` and `ana` each took a
+/// seat, with the lines `standing`.
+fn declared_as(place: &str, standing: Vec<Standing>, declared: Stated) -> World {
     let mut world = World::new(place, standing);
     for (who, stated) in [
-        ("owner", declare()),
+        ("owner", declared),
         ("bo", register("bo")),
         ("ana", register("ana")),
     ] {
@@ -30,21 +33,25 @@ fn registered(place: &str, standing: Vec<Standing>) -> World {
     world
 }
 
-/// The lines of a space where the limit for a pair is one message a day, and `repeats` stands at
-/// its default.
-fn one_a_day() -> Vec<Standing> {
+/// A space whose owner declared `agent`, where `bo` and `ana` each took a seat, with the lines
+/// `standing`.
+fn registered(place: &str, standing: Vec<Standing>) -> World {
+    declared_as(place, standing, declare())
+}
+
+/// The lines of a space where the guard named `guard` allows one message in `window`, and
+/// `repeats` stands at its default.
+fn one_in(guard: &str, window: u64) -> Vec<Standing> {
     (Standing::defaults().into_iter())
-        .filter(|standing| {
-            standing.guard == name("repeats") || standing.guard == name("limit for a pair")
-        })
+        .filter(|standing| standing.guard == name("repeats") || standing.guard == name(guard))
         .map(|standing| {
-            if standing.guard == name("limit for a pair") {
+            if standing.guard == name(guard) {
                 Standing {
                     guard: standing.guard,
                     line: Line {
                         bound: Bound::PerWindow {
                             count: 1,
-                            window: Time(DAY),
+                            window: Time(window),
                         },
                     },
                 }
@@ -73,12 +80,14 @@ fn sending(id: &str, text: &str) -> String {
 /// - the first send is answered its receipt, naming `task-1`, admitted;
 /// - the second is refused `pair`, of the code `refused`, by the guard `limit for a pair`;
 /// - the third is refused `id_conflict`, by no guard: another act under an id one is recorded
-///   under (§8.1, step 2);
+///   under, naming under `recorded` the task `task-1` that act opened, as a retry of it would see
+///   it (§8.1, step 2; §9, clause 3);
 /// - the attend is refused `turn_ended`, by no guard;
-/// - each refusal carries the wire's message and fix of its reason.
+/// - each refusal carries the wire's message and fix of its reason;
+/// - the details of the `id_conflict` are `{"recorded":"task-1"}` alone.
 #[test]
 fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
-    let world = registered("spoken-refused", one_a_day());
+    let world = registered("spoken-refused", one_in("limit for a pair", DAY));
     let first = sending("a1", "one");
 
     let sent = spoken(&world, "ana", &first);
@@ -108,7 +117,7 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
     assert_eq!(
         conflict,
         Ok(Acted::Refused {
-            refusal: Refusal::id_conflict(),
+            refusal: Refusal::id_conflict(&Text::new("task-1").unwrap()),
             rule: None,
         })
     );
@@ -137,25 +146,36 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
             wire::Reason::Pair.fix()
         )
     );
+    let Ok(Acted::Refused { refusal, .. }) = &conflict else {
+        panic!("the third send was not refused: {conflict:?}");
+    };
+    assert_eq!(
+        serde_json::to_value(refusal.details()).unwrap(),
+        serde_json::json!({ "recorded": "task-1" })
+    );
 }
 
 /// An act the plane refused with a code the wire's registry does not hold stops as not built,
-/// naming the code, and writes nothing to the ledger.
+/// naming the code, once the plane counted it.
 ///
 /// Scenario: through the machine, where the owner declared `agent` and bo and ana registered, bo
 /// attends, as `{"seat":"agent/bo"}`, the turn `u`, which he never opened: the kernel refuses it
-/// `no_such_turn` (§8.1), a code the wire's registry does not hold.
+/// `no_such_turn` (§8.1), by no guard, a code the wire's registry does not hold; nothing has fallen
+/// due on bo's facts. Then bo makes the same attend by hand, under another id.
 ///
 /// Expected behavior:
 /// - the attend stops as not built, naming the code `no_such_turn` and saying the wire's registry
 ///   does not hold it;
-/// - the ledger holds the three entries before it, and nothing else.
+/// - the one made by hand is refused `no_such_turn`, the second refusal of its code and author
+///   counted, so the first was counted too;
+/// - the ledger holds the three entries before them, and nothing else.
 #[test]
 fn a_refusal_whose_code_the_wire_s_registry_does_not_hold_stops_as_not_built() {
-    let world = registered("spoken-unregistered", crate::space::lines());
-    let attend = r#"{"id":"b1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
+    let mut world = registered("spoken-unregistered", crate::space::lines());
+    let attend_u = r#"{"id":"b1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
 
-    let stopped = spoken(&world, "bo", attend);
+    let stopped = spoken(&world, "bo", attend_u);
+    let by_hand = world.act("bo", Some(agent("bo")), attend("u"));
 
     assert_eq!(
         stopped,
@@ -164,7 +184,142 @@ fn a_refusal_whose_code_the_wire_s_registry_does_not_hold_stops_as_not_built() {
                 .to_owned()
         ))
     );
+    let Ok(Admission::Refused {
+        verdict, counted, ..
+    }) = by_hand
+    else {
+        panic!("the attend made by hand was not refused: {by_hand:?}");
+    };
+    let code = (verdict.act.err()).map(|refusal| refusal.code.0);
+    assert_eq!((code.as_deref(), counted), (Some("no_such_turn"), 2));
     assert_eq!(world.ledger().len(), 3);
+}
+
+/// An act refused by a guard with a code the wire's registry does not hold stops as not built,
+/// naming the code and the guard.
+///
+/// Scenario: through the machine, in a space whose rate is one message an hour (§6.7), where the
+/// owner declared `agent` and bo and ana registered: ana sends `one` to `agent/bo` under `a1`, then
+/// `two` under `a2`; the kernel refuses the second `rate`, by the guard `rate`, a code the wire's
+/// registry does not hold.
+///
+/// Expected behavior:
+/// - the first send is answered its receipt, naming `task-1`, admitted;
+/// - the second stops as not built, naming the code `rate`, saying the wire's registry does not
+///   hold it, and naming the guard `rate`.
+#[test]
+fn a_refusal_by_a_guard_whose_code_the_wire_s_registry_does_not_hold_names_the_guard() {
+    let world = registered("spoken-unregistered-guard", one_in("rate", 3_600));
+    let first = sending("a1", "one");
+
+    let sent = spoken(&world, "ana", &first);
+    let past = spoken(&world, "ana", &sending("a2", "two"));
+
+    assert_eq!(
+        sent,
+        Ok(Acted::Receipt(receipt(&first, Names::Task("task-1"))))
+    );
+    assert_eq!(
+        past,
+        Err(Failed::NotBuilt(
+            "the plane refused the act `rate`, a code the wire's registry does not hold, by the guard `rate`"
+                .to_owned()
+        ))
+    );
+}
+
+/// A message that repeats one still unattended is refused `repeat`, by the guard `repeats`.
+///
+/// Scenario: through the machine, in a space where `repeats` stands at its default, a window of a
+/// day (§6.7), where the owner declared `agent` and bo and ana registered: ana sends `status?` to
+/// `agent/bo` under `a1`, then sends it again under `a2`, as a client that resends under another
+/// id does, while the first is still unattended.
+///
+/// Expected behavior:
+/// - the first is answered its receipt, naming `task-1`, admitted;
+/// - the second is refused `repeat`, of the code `refused`, by the guard `repeats`, with the
+///   wire's message and fix of its reason;
+/// - the ledger holds the first send's entry, after the three before it, and none of the second.
+#[test]
+fn a_message_that_repeats_one_still_unattended_is_refused_repeat_by_the_guard_repeats() {
+    let world = registered("spoken-repeat", crate::space::lines());
+    let first = sending("a1", "status?");
+
+    let sent = spoken(&world, "ana", &first);
+    let again = spoken(&world, "ana", &sending("a2", "status?"));
+
+    assert_eq!(
+        sent,
+        Ok(Acted::Receipt(receipt(&first, Names::Task("task-1"))))
+    );
+    assert_eq!(
+        again,
+        Ok(Acted::Refused {
+            refusal: Refusal::repeat(),
+            rule: Some(Text::new("repeats").unwrap()),
+        })
+    );
+    let Ok(Acted::Refused { refusal, .. }) = &again else {
+        panic!("the resend was not refused: {again:?}");
+    };
+    assert_eq!(
+        (refusal.code(), refusal.message(), refusal.fix()),
+        (
+            wire::Code::Refused,
+            wire::Reason::Repeat.message(),
+            wire::Reason::Repeat.fix()
+        )
+    );
+    let ids: Vec<String> = (world.ledger().iter())
+        .map(|entry| entry.id.0.clone())
+        .collect();
+    assert_eq!(ids.len(), 4);
+    assert_eq!(ids.last().map(String::as_str), Some("a1"));
+}
+
+/// An act refused once its author's own hold ended on its way records that end and not the act,
+/// and is answered its refusal.
+///
+/// Scenario: through the machine, where the owner declared `agent` with holds that end 100 after
+/// their take, and bo and ana registered at 0; at 200, when bo's hold has ended and no entry yet
+/// says so, bo attends, as `{"seat":"agent/bo"}`, the turn `u`.
+///
+/// Expected behavior:
+/// - the attend is refused `not_holder`, by no guard;
+/// - the ledger holds the three entries before it, then the plane's end of bo's hold `hold-1`,
+///   due at 100, which fell due on his own facts on the act's way (§8.1, step 4), and no entry of
+///   the attend.
+#[test]
+fn an_act_refused_once_its_author_s_hold_ended_records_that_end_and_not_the_act() {
+    let world = declared_as(
+        "spoken-lapsed",
+        crate::space::lines(),
+        declare_for(Some(100)),
+    );
+    world.at(200);
+    let attend_u = r#"{"id":"b1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
+
+    let refused = spoken(&world, "bo", attend_u);
+
+    assert_eq!(
+        refused,
+        Ok(Acted::Refused {
+            refusal: Refusal::not_holder(),
+            rule: None,
+        })
+    );
+    let ledger = world.ledger();
+    let recorded: Vec<(&str, Outcome, bool)> = (ledger.iter().skip(3))
+        .map(|entry| {
+            let plane = matches!(entry.author, Author::Plane(_));
+            (entry.id.0.as_str(), entry.outcome, plane)
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        [("end:hold-1:1", Outcome::Applied { due: Time(100) }, true)]
+    );
+    assert_eq!(ledger.len(), 4);
 }
 
 /// A retry under an act's id is answered the receipt the act was recorded with, whether its first

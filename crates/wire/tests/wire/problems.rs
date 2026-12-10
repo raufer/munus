@@ -133,9 +133,11 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::TimedOut => Some(Refusal::timed_out()),
             Reason::InvalidSetting => Some(Refusal::invalid_setting(&one, &one, &one)),
             Reason::InternalError => Some(Refusal::internal_error()),
-            Reason::IdConflict => Some(Refusal::id_conflict()),
+            Reason::IdConflict => Some(Refusal::id_conflict(&one)),
             Reason::Pair => Some(Refusal::pair()),
             Reason::TurnEnded => Some(Refusal::turn_ended()),
+            Reason::Repeat => Some(Refusal::repeat()),
+            Reason::NotHolder => Some(Refusal::not_holder()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

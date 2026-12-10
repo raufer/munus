@@ -61,6 +61,10 @@ pub enum Reason {
     Pair,
     /// The act or the pull named a turn that has ended.
     TurnEnded,
+    /// A message would repeat one from the same seat to the same address that is still unattended.
+    Repeat,
+    /// The act's principal does not attend the seat it is made as, or does not hold the hold it names.
+    NotHolder,
 }
 
 impl Reason {
@@ -85,6 +89,8 @@ impl Reason {
         Self::IdConflict,
         Self::Pair,
         Self::TurnEnded,
+        Self::Repeat,
+        Self::NotHolder,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -109,6 +115,8 @@ impl Reason {
             Self::IdConflict => "id_conflict",
             Self::Pair => "pair",
             Self::TurnEnded => "turn_ended",
+            Self::Repeat => "repeat",
+            Self::NotHolder => "not_holder",
         }
     }
 
@@ -133,7 +141,9 @@ impl Reason {
             Self::UnknownName => Code::NotFound,
             Self::TimedOut => Code::Transient,
             Self::InternalError => Code::Generic,
-            Self::IdConflict | Self::Pair | Self::TurnEnded => Code::Refused,
+            Self::IdConflict | Self::Pair | Self::TurnEnded | Self::Repeat | Self::NotHolder => {
+                Code::Refused
+            }
         }
     }
 
@@ -166,6 +176,12 @@ impl Reason {
             Self::IdConflict => "Another act of the author is recorded under the act's id.",
             Self::Pair => "A message would pass the limit on exchanges between two parties.",
             Self::TurnEnded => "The act or the pull named a turn that has ended.",
+            Self::Repeat => {
+                "A message would repeat one from the same seat to the same address that is still unattended."
+            }
+            Self::NotHolder => {
+                "The act's principal does not attend the seat it is made as, or does not hold the hold it names."
+            }
         }
     }
 
@@ -214,6 +230,12 @@ impl Reason {
             }
             Self::TurnEnded => {
                 "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again."
+            }
+            Self::Repeat => {
+                "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default."
+            }
+            Self::NotHolder => {
+                "The registration by which the principal attended the seat ended, by its release, its term or its lease, or was never taken; a principal other than the scope's owner made the act as `owner`, or the owner made as `owner` an act that only a seat makes, such as a `send`; or the hold the act names is another's, or has ended."
             }
         }
     }
@@ -265,6 +287,12 @@ impl Reason {
             Self::TurnEnded => {
                 "Open another turn by a pull that names a turn not named before, and name that turn from then on."
             }
+            Self::Repeat => {
+                "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
+            }
+            Self::NotHolder => {
+                "Take the seat the act is made as, then make the act again; or make it as a seat that the principal attends, naming a hold of its own."
+            }
         }
     }
 
@@ -306,7 +334,9 @@ impl Reason {
             | Self::InternalError
             | Self::IdConflict
             | Self::Pair
-            | Self::TurnEnded => &[],
+            | Self::TurnEnded
+            | Self::Repeat
+            | Self::NotHolder => &[],
         }
     }
 }
@@ -387,9 +417,11 @@ mod tests {
             Reason::TimedOut => Refusal::timed_out(),
             Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
             Reason::InternalError => Refusal::internal_error(),
-            Reason::IdConflict => Refusal::id_conflict(),
+            Reason::IdConflict => Refusal::id_conflict(&text("t")),
             Reason::Pair => Refusal::pair(),
             Reason::TurnEnded => Refusal::turn_ended(),
+            Reason::Repeat => Refusal::repeat(),
+            Reason::NotHolder => Refusal::not_holder(),
         }
     }
 
@@ -467,12 +499,12 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the twelve reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the fourteen reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
-    ///   `generic`; and the plane's `id_conflict`, `pair` and `turn_ended` the
-    ///   code `refused`.
+    ///   `generic`; and the plane's `id_conflict`, `pair`, `turn_ended`,
+    ///   `repeat` and `not_holder` the code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -494,6 +526,8 @@ mod tests {
                 ("id_conflict", Code::Refused),
                 ("pair", Code::Refused),
                 ("turn_ended", Code::Refused),
+                ("repeat", Code::Refused),
+                ("not_holder", Code::Refused),
             ]
         );
     }
@@ -505,8 +539,9 @@ mod tests {
     /// each given texts of one letter, through a match that the compiler holds whole.
     ///
     /// Expected behavior:
-    /// - the refusal's details hold its reason's declared keys, in their order, and
-    ///   no other;
+    /// - the refusal's details hold its reason's declared keys, in their order, then
+    ///   those its constructor names beyond them, `recorded` for `id_conflict`
+    ///   alone, and no other;
     /// - the refusal's code is its reason's;
     /// - the refusal's message and fix are its reason's.
     #[test]
@@ -514,8 +549,11 @@ mod tests {
         for reason in Reason::ALL {
             let refusal = made(*reason);
             let keys: Vec<&String> = refusal.details().keys().collect();
-            let declared: Vec<&str> = reason.details().iter().map(|(key, _)| *key).collect();
-            assert_eq!(keys, declared, "{reason:?}");
+            let mut carried: Vec<&str> = reason.details().iter().map(|(key, _)| *key).collect();
+            if *reason == Reason::IdConflict {
+                carried.push("recorded");
+            }
+            assert_eq!(keys, carried, "{reason:?}");
             assert_eq!(refusal.code(), reason.code());
             assert_eq!(
                 (refusal.message(), refusal.fix()),

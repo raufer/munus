@@ -3,14 +3,16 @@
 //! the one its type derives, a client written against it reads what the type
 //! describes, the registry's file is the registry, and every example is read,
 //! and written back byte for byte, or refused; the digests of the kernel's
-//! words are the known answers; and a problem carries the refusal it was made
-//! from. Every file is read at compile time.
+//! words are the known answers; a problem carries the refusal it was made
+//! from; and each act's form that the plane reads has its examples. Every file
+//! is read at compile time.
 
 mod breaks;
 mod compat;
 mod derived;
 mod digests;
 mod fixtures;
+mod forms;
 mod problems;
 mod reads;
 mod registry;

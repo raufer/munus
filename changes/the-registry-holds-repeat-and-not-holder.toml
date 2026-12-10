@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "The registry holds the plane's reasons `repeat`, a message that repeats one from the same seat to the same address that is still unattended, refused by the guard `repeats`, and `not_holder`, an act whose principal does not attend the seat it is made as or does not hold the hold it names, each under the code `refused`; and the description of an act's `declared` says the forms a fact, a time and the pairs take, and the form of each act the plane reads."

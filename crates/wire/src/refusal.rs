@@ -10,10 +10,11 @@ use crate::{Code, Open, Reason, Text};
 /// A refusal is made by the constructor of its reason, such as
 /// [`Refusal::unknown_option`], which takes the values its details carry, so
 /// that its message and its fix are always the plane's own text and its
-/// details hold the keys that the reason declares. One read from the wire
-/// holds what the line carried: its code is always its reason's, but its
-/// message and its fix may be a later version's wording. Its fields are read
-/// through methods.
+/// details hold the keys that the reason declares, and only the key beyond them
+/// that its constructor names, as [`Refusal::id_conflict`] names `recorded`.
+/// One read from the wire holds what the line carried: its code is always its
+/// reason's, but its message and its fix may be a later version's wording. Its
+/// fields are read through methods.
 ///
 /// # Examples
 ///
@@ -148,12 +149,14 @@ impl Refusal {
     }
 }
 
-/// The constructors of a refusal, one for each reason, each taking the values of the keys its reason declares.
+/// The constructors of a refusal, one for each reason, each taking the values of the keys its reason declares, and of a key beyond them that it names.
 ///
 /// One constructor for each reason, and not one that takes a reason and a map,
 /// so that a refusal of a known reason cannot be made with other keys, and no
 /// call can fail at run time over them. Each value is a [`Text`], which holds
-/// at least one character, as every value of a declared key does.
+/// at least one character, as every value of a declared key does. A key beyond
+/// those a reason declares, as `recorded` of `id_conflict`, is one that every
+/// reader accepts and none requires, so adding it breaks no reader.
 impl Refusal {
     /// Returns the refusal of a line that called a path that no command of the tree has.
     ///
@@ -299,21 +302,33 @@ impl Refusal {
         Self::new(Reason::InternalError, &[])
     }
 
-    /// Returns the plane's refusal of an act made under an id that another act of its author is recorded under; it declares no key.
+    /// Returns the plane's refusal of an act made under an id that another act of its author is recorded under; it declares no key, and names under `recorded` what the act recorded refers to.
     ///
     /// A retry of the act recorded, the same act under the same id, is
     /// answered as it was recorded, and never refused so (§8.1, step 2).
+    /// Another act under the id is told the act recorded under it, as a retry
+    /// would see it (§9, clause 3): `recorded` is the id of the fact that act
+    /// opened or holds, such as the task a send opened or the hold a take
+    /// began, which its receipt named. The key is one the reason does not
+    /// declare, which every reader accepts.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Code, Refusal};
+    /// use munus_wire::{Code, Refusal, Text};
     ///
-    /// assert_eq!(Refusal::id_conflict().code(), Code::Refused);
+    /// let refusal = Refusal::id_conflict(&Text::new("task-1")?);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["recorded"], "task-1");
+    /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn id_conflict() -> Self {
-        Self::new(Reason::IdConflict, &[])
+    pub fn id_conflict(recorded: &Text) -> Self {
+        let mut refusal = Self::new(Reason::IdConflict, &[]);
+        refusal
+            .details
+            .insert("recorded".to_owned(), Value::from(recorded.as_str()));
+        refusal
     }
 
     /// Returns the plane's refusal of a message past the limit for a pair; it declares no key.
@@ -345,6 +360,37 @@ impl Refusal {
     #[must_use]
     pub fn turn_ended() -> Self {
         Self::new(Reason::TurnEnded, &[])
+    }
+
+    /// Returns the plane's refusal of a message that repeats one from the same seat to the same address that is still unattended; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `repeats`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::repeat().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn repeat() -> Self {
+        Self::new(Reason::Repeat, &[])
+    }
+
+    /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, or does not hold the hold it names; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::not_holder().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn not_holder() -> Self {
+        Self::new(Reason::NotHolder, &[])
     }
 }
 

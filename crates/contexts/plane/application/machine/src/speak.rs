@@ -12,14 +12,21 @@
 //! made as the owner stops, a registration saying the seat it takes. What each act states is read
 //! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
-//! capacity or states a generation stop as not built, writing nothing; so does a refusal whose code
-//! the wire's registry does not hold, after it was counted.
+//! capacity or states a generation stop as not built before the plane reads them, writing nothing.
+//!
+//! A refusal is answered once the plane has counted it and committed what fell due on its author's
+//! own facts on its way, such as the end of a hold of its author's whose term ran out (§8.1, step
+//! 4): as the refusal of the reason its code names, where the wire's registry holds one, and as a
+//! stop as not built otherwise, naming the code and the guard that refused, where one did. Such a
+//! stop is no promise that nothing was written.
 
 mod forms;
+#[cfg(test)]
+mod tests;
 
 use kernel::acts::{Made, Stated, Taking};
 use kernel::shape::ledger::{Digest, Id, Outcome, Space};
-use kernel::shape::machine::{self, Referred};
+use kernel::shape::machine::{self, Referred, Values};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, Ledger};
@@ -52,7 +59,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the machine does not read the act from the wire, as
-    /// [`made`] says, or the plane refused it with a code the wire's registry does not hold; and
+    /// [`made`] says, writing nothing; or where the plane refused it with a code the wire's
+    /// registry does not hold, once it was counted and what fell due on its way committed; and
     /// whatever [`Machine::admit`] fails with.
     pub async fn act(&self, principal: &Text, act: &Act) -> Result<Acted, Failed> {
         let made = made(&self.setting.space, principal, act)?;
@@ -155,7 +163,7 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
     let Some(answered) = answered else {
         return Ok(receipt);
     };
-    let Some(kind) = opens(&made.stated) else {
+    let Some(kind) = opens(&made.stated, answered.outcome) else {
         return Err(Failed::Fault(
             "the kernel answered a receipt for an act that opens and holds nothing".to_owned(),
         ));
@@ -179,11 +187,13 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
     Ok(receipt)
 }
 
-/// Returns the kind of what an act that states `stated` opens or holds, which its receipt refers
-/// to: a send's tasks, or its set where it states a line; the hold a take of a seat begins; the
-/// task a take of one takes; none for any other act (§13).
-const fn opens(stated: &Stated) -> Option<FactKind> {
+/// Returns the kind of what an act that states `stated` and was recorded with `outcome` opens or
+/// holds, which its receipt refers to: the gated act a send gated at its admission waits as (§5);
+/// a send's tasks, or its set where it states a line; the hold a take of a seat begins; the task a
+/// take of one takes; none for any other act (§13).
+const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
     match stated {
+        Stated::Send(_) if matches!(outcome, Some(Outcome::Gated)) => Some(FactKind::GatedAct),
         Stated::Send(send) if send.set.is_some() => Some(FactKind::Set),
         Stated::Send(_) | Stated::Take(Taking::Task(_) | Taking::Amendment(_)) => {
             Some(FactKind::Task)
@@ -204,23 +214,50 @@ const fn opens(stated: &Stated) -> Option<FactKind> {
     }
 }
 
-/// A code of the kernel's refusals, with the wire's refusal of the reason it names.
-type Reasoned = (&'static str, fn() -> Refusal);
+/// A code of the kernel's refusals, with what makes the wire's refusal of the reason it names
+/// from the values the kernel's refusal carries.
+type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 
-/// Each code of the kernel's refusals that the wire's registry holds, with the refusal it makes.
-const REASONS: [Reasoned; 3] = [
-    ("id_conflict", Refusal::id_conflict),
-    ("pair", Refusal::pair),
-    ("turn_ended", Refusal::turn_ended),
+/// Each code of the kernel's refusals that the wire's registry holds, with what makes its refusal.
+const REASONS: [Reasoned; 5] = [
+    ("id_conflict", conflict),
+    ("pair", |_| Ok(Refusal::pair())),
+    ("turn_ended", |_| Ok(Refusal::turn_ended())),
+    ("repeat", |_| Ok(Refusal::repeat())),
+    ("not_holder", |_| Ok(Refusal::not_holder())),
 ];
+
+/// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which
+/// the kernel's refusal carries, as a retry would see it (§8.1, step 2; §9, clause 3).
+fn conflict(values: &Values) -> Result<Refusal, Failed> {
+    match values {
+        Values::Recorded(id) => Text::new(&id.0)
+            .map(|recorded| Refusal::id_conflict(&recorded))
+            .map_err(|error| Failed::Fault(format!("a recorded fact's id `{}`: {error}", id.0))),
+        Values::None | Values::Nearest(_) | Values::Left(_) | Values::Holders(_) => {
+            Err(Failed::Fault(
+                "the kernel refused an act `id_conflict` that names nothing recorded under its id"
+                    .to_owned(),
+            ))
+        }
+    }
+}
 
 /// Returns the wire's answer to an act the kernel refused with `refusal`: the refusal of the
 /// reason the kernel's code names, and the guard that refused, where one did.
+///
+/// # Errors
+///
+/// Not built, naming the code and the guard that refused, where one did, for a code the wire's
+/// registry does not hold: the plane has counted the refusal by then, and committed what fell due
+/// on its author's own facts.
 fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
     let code = refusal.code.0.as_str();
     let Some((_, made)) = REASONS.iter().find(|(known, _)| *known == code) else {
+        let by = (refusal.rule.as_ref())
+            .map_or_else(String::new, |rule| format!(", by the guard `{}`", rule.0));
         return Err(Failed::NotBuilt(format!(
-            "the plane refused the act `{code}`, a code the wire's registry does not hold"
+            "the plane refused the act `{code}`, a code the wire's registry does not hold{by}"
         )));
     };
     let rule = match &refusal.rule {
@@ -231,7 +268,7 @@ fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
         None => None,
     };
     Ok(Acted::Refused {
-        refusal: made(),
+        refusal: made(&refusal.values)?,
         rule,
     })
 }

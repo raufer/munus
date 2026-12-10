@@ -19,6 +19,10 @@
 //! | `refuse` | none | `reason`, where it gives one, and `task` |
 //!
 //! Any other act, and any other form of these, stops as not built, naming the form it reads.
+//!
+//! The wire publishes these forms, in the description of an act's `declared` and in its
+//! `fixtures/act/forms.json`, with examples of each and of forms the machine does not read; the
+//! machine's tests hold this table to that file, word for word.
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
