@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who made an act: the capacity it was made in, and an entry's author.
+//! Who made an act: what it is made as, the capacity it was made in, and an entry's author.
 
 // jscpd:ignore-start: a sum read as an object of one key needs the imports that `Description` needs
 use std::borrow::Cow;
@@ -15,6 +15,123 @@ use serde_json::Value;
 use crate::expect::{self, Kind, Plain};
 // jscpd:ignore-end
 use crate::{Name, Text, Unknown};
+
+/// The two forms of what an act is made as, as a reader names them when it refuses another.
+pub(crate) const FORMS: &str = r#"`{"seat":"<role>/<key>"}` or `"owner"`"#;
+
+/// What an act is made as (§2): an agent's seat that its principal attends, or no seat, for the scope's owner (§1.1).
+///
+/// On the wire it is the act's `as`: an object of one key, `seat`, whose
+/// value is the seat, or the text `owner`. The choice is closed on the wire as
+/// it is in code: a reader refuses any other form, and names the two, so that
+/// no act is read as the owner's that did not say so. The plane is never what
+/// an act is made as.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{MadeAs, Text};
+///
+/// let made_as: MadeAs = serde_json::from_str(r#"{"seat":"agent/bo"}"#)?;
+/// assert_eq!(made_as, MadeAs::Seat(Text::new("agent/bo")?));
+/// assert_eq!(serde_json::to_string(&MadeAs::Owner)?, r#""owner""#);
+/// assert!(serde_json::from_str::<MadeAs>(r#""plane""#).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MadeAs {
+    /// An agent's seat that the act's principal attends (§2).
+    Seat(Text),
+    /// No seat: the scope's owner, named when the space is made (§1.1).
+    Owner,
+}
+
+impl MadeAs {
+    /// The key of a seat.
+    pub const SEAT: &'static str = "seat";
+    /// The text of the scope's owner.
+    pub const OWNER: &'static str = "owner";
+}
+
+impl Serialize for MadeAs {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Seat(seat) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry(Self::SEAT, seat)?;
+                map.end()
+            }
+            Self::Owner => serializer.serialize_str(Self::OWNER),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for MadeAs {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Plain::new(MadeAsForms, &[Kind::Text, Kind::Object]))
+    }
+}
+
+/// Reads what an act is made as: the text `owner`, or an object of the one key `seat`; and refuses any other form.
+struct MadeAsForms;
+
+impl<'de> Visitor<'de> for MadeAsForms {
+    type Value = MadeAs;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "{self}")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<MadeAs, E> {
+        if text == MadeAs::OWNER {
+            Ok(MadeAs::Owner)
+        } else {
+            Err(expect::refuse(&self, &expect::quoted(text)))
+        }
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<MadeAs, A::Error> {
+        let one = "an act made as a seat names it under one key, `seat`";
+        crate::open::one_key(access, one, |key, access| {
+            if key == MadeAs::SEAT {
+                Ok(MadeAs::Seat(access.next_value()?))
+            } else {
+                let came = format!("an object of the key `{key}`");
+                Err(expect::refuse(&Self, &came))
+            }
+        })
+    }
+}
+
+/// Names what the reader expects: the two forms.
+impl fmt::Display for MadeAsForms {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "what an act is made as, {FORMS}")
+    }
+}
+
+impl JsonSchema for MadeAs {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("MadeAs")
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let seat = generator.subschema_for::<Text>();
+        json_schema!({
+            "description": "What an act is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": { Self::SEAT: seat },
+                    "required": [Self::SEAT],
+                    "additionalProperties": false
+                },
+                { "type": "string", "const": Self::OWNER }
+            ]
+        })
+    }
+}
 
 /// What an act is made in beside the seat it is made as: another seat that seat holds, or a grant made to it (§2).
 ///

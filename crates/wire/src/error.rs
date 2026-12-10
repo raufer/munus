@@ -37,6 +37,8 @@ pub enum Error {
     NotADigest,
     /// A value holds a number that its hashed form cannot write exactly.
     NotHashable,
+    /// A number is not the status of an HTTP answer that refuses.
+    NotAStatus,
 }
 
 impl fmt::Display for Error {
@@ -61,6 +63,9 @@ impl fmt::Display for Error {
             }
             Self::NotHashable => {
                 "a value holds a whole number past 9007199254740991 or below -9007199254740991, which its hashed form cannot write exactly; such a number travels as a string"
+            }
+            Self::NotAStatus => {
+                "a number is not the status of an HTTP answer that refuses, which is from 400 to 599"
             }
         })
     }

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire", "registry.v1"]
+text = "An act says what it is made as in `as`, the closed choice of `{\"seat\": \"<role>/<key>\"}` or `\"owner\"`, where it named a seat, and its digest covers `as`, in the act's schema of version 2; an HTTP answer carries a refusal as RFC 9457's problem, `Problem`, with its schema; and the registry holds the plane's reasons `id_conflict`, `pair` and `turn_ended`, under the code `refused`."

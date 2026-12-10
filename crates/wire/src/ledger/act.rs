@@ -1,34 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act, as a client sends it, and the act's digest.
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ledger::content::check_numbers;
 use crate::ledger::digest::{self, Digest};
-use crate::{ActName, Capacity, Content, Error, Natural, Open, Text, expect};
+use crate::ledger::party::FORMS;
+use crate::{ActName, Capacity, Content, Error, MadeAs, Natural, Open, Text, expect};
 
 /// An act, as its author's client sends it (§7, §8.1).
 ///
 /// Its fields are the id its client made before it sent it, the word of
-/// the act, the seat it is made as, the capacity it names, the generation it
+/// the act, what it is made as, `as`, the capacity it names, the generation it
 /// read of the fact it moves, what it states, in order and then by name, and
 /// its content. Every value of `declared` is free, as is `content`: each
 /// whole number in them lies within ±9007199254740991, and a number of 64
-/// bits, a typed field's value among them, travels as a string.
+/// bits, a typed field's value among them, travels as a string. An act that
+/// does not say what it is made as is refused when it is read, and never read
+/// as the owner's.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Act, ActName, Content, Text};
+/// use munus_wire::{Act, ActName, Content, MadeAs, Text};
 /// use serde_json::json;
 ///
-/// let mut act = Act::new(Text::new("a1")?, ActName::Send, Text::new("agent/bo")?);
+/// let mut act = Act::new(Text::new("a1")?, ActName::Send, MadeAs::Seat(Text::new("agent/bo")?));
 /// act.declared = vec![json!("agent/cy"), json!(["deadline", "1209600"])];
 /// act.content = Some(Content::new(json!("A quote, please.")));
 /// let line = serde_json::to_string(&act)?;
-/// assert_eq!(line, r#"{"id":"a1","act":"send","seat":"agent/bo","declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please."}"#);
+/// assert_eq!(line, r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please."}"#);
 /// assert_eq!(serde_json::from_str::<Act>(&line)?, act);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -40,8 +43,9 @@ pub struct Act {
     pub id: Text,
     /// The act: one word of §7's closed set.
     pub act: Open<ActName>,
-    /// The agent's seat it is made as (§2).
-    pub seat: Text,
+    /// What it is made as: an agent's seat, or no seat, for the scope's owner (§2, §1.1).
+    #[serde(rename = "as")]
+    pub made_as: MadeAs,
     /// The capacity it names, where it names one (§2).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capacity: Option<Capacity>,
@@ -57,14 +61,21 @@ pub struct Act {
 
 /// An act, as it travels: read here, then checked.
 #[derive(Deserialize, JsonSchema)]
-#[schemars(rename = "Act")]
+#[schemars(rename = "Act", transform = made_as_required)]
 struct ActLine {
     /// The id its author's client made before it sent the act, scoped to its author (§9, clause 3).
     id: Text,
     /// The act: one word of §7's closed set.
     act: Open<ActName>,
-    /// The agent's seat it is made as (§2).
-    seat: Text,
+    /// What it is made as: an agent's seat, or no seat, for the scope's owner (§2, §1.1).
+    #[serde(
+        rename = "as",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "MadeAs")]
+    made_as: Option<MadeAs>,
     /// The capacity it names, where it names one (§2).
     #[serde(
         default,
@@ -96,15 +107,29 @@ struct ActLine {
 
 expect::own_object!(Act, checked ActLine, "an act, which is a JSON object");
 
+/// Lists `as` among the fields an act requires, after `act`: the reader takes the field as optional only to refuse its absence in its own words, which name the two forms.
+fn made_as_required(schema: &mut Schema) {
+    if let Some(Value::Array(required)) = schema.get_mut("required") {
+        let at = required
+            .iter()
+            .position(|name| name == "act")
+            .map_or(0, |act| act + 1);
+        required.insert(at, Value::from("as"));
+    }
+}
+
 impl TryFrom<ActLine> for Act {
     type Error = String;
 
     fn try_from(line: ActLine) -> Result<Self, String> {
+        let made_as = line
+            .made_as
+            .ok_or_else(|| format!("missing field `as`: an act is made as {FORMS}"))?;
         line.declared.iter().try_for_each(check_numbers)?;
         Ok(Self {
             id: line.id,
             act: line.act,
-            seat: line.seat,
+            made_as,
             capacity: line.capacity,
             generation: line.generation,
             declared: line.declared,
@@ -125,8 +150,9 @@ struct Wrapped<'a> {
 struct Parts<'a> {
     /// The word of the act.
     act: &'a Open<ActName>,
-    /// The seat it is made as.
-    seat: &'a Text,
+    /// What it is made as.
+    #[serde(rename = "as")]
+    made_as: &'a MadeAs,
     /// The capacity it names.
     #[serde(skip_serializing_if = "Option::is_none")]
     capacity: Option<&'a Capacity>,
@@ -141,23 +167,23 @@ struct Parts<'a> {
 }
 
 impl Act {
-    /// Returns the act `act`, with the id `id`, made as `seat`, that names no capacity, read no generation, states nothing and has no content.
+    /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing and has no content.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Act, ActName, Text};
+    /// use munus_wire::{Act, ActName, MadeAs, Text};
     ///
-    /// let act = Act::new(Text::new("a1")?, ActName::Attend, Text::new("agent/bo")?);
+    /// let act = Act::new(Text::new("a1")?, ActName::Rule, MadeAs::Owner);
     /// assert!(act.declared.is_empty() && act.content.is_none());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn new(id: Text, act: ActName, seat: Text) -> Self {
+    pub fn new(id: Text, act: ActName, made_as: MadeAs) -> Self {
         Self {
             id,
             act: Open::Known(act),
-            seat,
+            made_as,
             capacity: None,
             generation: None,
             declared: Vec::new(),
@@ -174,8 +200,10 @@ impl Act {
     /// act's author stated but the id, the principal being part of the key:
     /// `_with_id` of `models/reference/kernel/surface.py` for every act, and
     /// `act_digest` of `judge_send` in `models/reference/kernel/tasks.py` for
-    /// a send. The content enters by its digest, so that the act's digest
-    /// still holds once `redact` has removed the content.
+    /// a send. What the act is made as enters as `as` is written, so that an
+    /// act made as a seat and the same act made as the owner differ. The
+    /// content enters by its digest, so that the act's digest still holds once
+    /// `redact` has removed the content.
     ///
     /// # Errors
     ///
@@ -184,10 +212,10 @@ impl Act {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Act, ActName, Text};
+    /// use munus_wire::{Act, ActName, MadeAs, Text};
     ///
-    /// let act = Act::new(Text::new("a1")?, ActName::Attend, Text::new("agent/bo")?);
-    /// assert_eq!(act.hashed()?, r#"{"act":{"act":"attend","declared":[],"seat":"agent/bo"}}"#);
+    /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Seat(Text::new("agent/bo")?));
+    /// assert_eq!(act.hashed()?, r#"{"act":{"act":"attend","as":{"seat":"agent/bo"},"declared":[]}}"#);
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     pub fn hashed(&self) -> Result<String, Error> {
@@ -195,7 +223,7 @@ impl Act {
         digest::hashed(&Wrapped {
             act: Parts {
                 act: &self.act,
-                seat: &self.seat,
+                made_as: &self.made_as,
                 capacity: self.capacity.as_ref(),
                 generation: self.generation.as_ref(),
                 declared: &self.declared,
@@ -213,10 +241,11 @@ impl Act {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Act, ActName, Text};
+    /// use munus_wire::{Act, ActName, MadeAs, Text};
     ///
-    /// let first = Act::new(Text::new("a1")?, ActName::Attend, Text::new("agent/bo")?);
-    /// let retry = Act::new(Text::new("a2")?, ActName::Attend, Text::new("agent/bo")?);
+    /// let seat = MadeAs::Seat(Text::new("agent/bo")?);
+    /// let first = Act::new(Text::new("a1")?, ActName::Attend, seat.clone());
+    /// let retry = Act::new(Text::new("a2")?, ActName::Attend, seat);
     /// assert_eq!(first.digest()?, retry.digest()?);
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
