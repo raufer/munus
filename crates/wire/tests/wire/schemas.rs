@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::{compat, derived, registry};
 
 /// Each published shape's committed schema, by the name of its file.
-const COMMITTED: [(&str, &str); 11] = [
+const COMMITTED: [(&str, &str); 12] = [
     (
         "output.v1.json",
         include_str!("../../schemas/output.v1.json"),
@@ -38,6 +38,10 @@ const COMMITTED: [(&str, &str); 11] = [
         "signal.v1.json",
         include_str!("../../schemas/signal.v1.json"),
     ),
+    (
+        "signalled.v1.json",
+        include_str!("../../schemas/signalled.v1.json"),
+    ),
     ("read.v1.json", include_str!("../../schemas/read.v1.json")),
     ("seen.v1.json", include_str!("../../schemas/seen.v1.json")),
     (
@@ -52,17 +56,17 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 /// Every published shape has one committed schema, and the crate gives it.
 ///
 /// Scenario: the committed schemas, `schemas/<shape>.v<major>.json`, by the
-/// name of their shape, beside the eleven published shapes, `output`,
+/// name of their shape, beside the twelve published shapes, `output`,
 /// `description`, `act`, `entry`, `receipt`, `field`, `problem`, `signal`,
-/// `read`, `seen` and `waited`, and the crate's `OUTPUT_SCHEMA`,
+/// `signalled`, `read`, `seen` and `waited`, and the crate's `OUTPUT_SCHEMA`,
 /// `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`, `ENTRY_SCHEMA`, `RECEIPT_SCHEMA`,
-/// `FIELD_SCHEMA`, `PROBLEM_SCHEMA`, `SIGNAL_SCHEMA`, `READ_SCHEMA`,
-/// `SEEN_SCHEMA` and `WAITED_SCHEMA`.
+/// `FIELD_SCHEMA`, `PROBLEM_SCHEMA`, `SIGNAL_SCHEMA`, `SIGNALLED_SCHEMA`,
+/// `READ_SCHEMA`, `SEEN_SCHEMA` and `WAITED_SCHEMA`.
 ///
 /// Expected behavior:
 /// - the committed schemas are the files of the published shapes, one each and
 ///   in order, each of major version 1 but the act's, of 2;
-/// - each of the crate's eleven constants is the committed text of its shape,
+/// - each of the crate's twelve constants is the committed text of its shape,
 ///   in that order.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
@@ -83,6 +87,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             "field.v1.json",
             "problem.v1.json",
             "signal.v1.json",
+            "signalled.v1.json",
             "read.v1.json",
             "seen.v1.json",
             "waited.v1.json",
@@ -99,6 +104,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             munus_wire::FIELD_SCHEMA,
             munus_wire::PROBLEM_SCHEMA,
             munus_wire::SIGNAL_SCHEMA,
+            munus_wire::SIGNALLED_SCHEMA,
             munus_wire::READ_SCHEMA,
             munus_wire::SEEN_SCHEMA,
             munus_wire::WAITED_SCHEMA,

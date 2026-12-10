@@ -6,7 +6,7 @@
 
 use munus_wire::{
     Act, Code, CodeEntry, Description, Entry, Field, Output, Problem, Read, Reason, ReasonEntry,
-    Receipt, Seen, Signal, Waited,
+    Receipt, Seen, Signal, Signalled, Waited,
 };
 use schemars::generate::SchemaSettings;
 use schemars::transform::transform_subschemas;
@@ -14,7 +14,7 @@ use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
 
 /// The published shapes, each by its name and the major version of its committed file, `schemas/<name>.v<major>.json`: 1, but for a shape that a decided break raised.
-pub const NAMES: [(&str, u32); 11] = [
+pub const NAMES: [(&str, u32); 12] = [
     ("output", 1),
     ("description", 1),
     ("act", 2),
@@ -23,6 +23,7 @@ pub const NAMES: [(&str, u32); 11] = [
     ("field", 1),
     ("problem", 1),
     ("signal", 1),
+    ("signalled", 1),
     ("read", 1),
     ("seen", 1),
     ("waited", 1),
@@ -45,6 +46,7 @@ pub fn schema(name: &str) -> Option<Value> {
         "field" => Some(derive::<Field>()),
         "problem" => Some(derive::<Problem>()),
         "signal" => Some(derive::<Signal>()),
+        "signalled" => Some(derive::<Signalled>()),
         "read" => Some(derive::<Read>()),
         "seen" => Some(derive::<Seen>()),
         "waited" => Some(derive::<Waited>()),

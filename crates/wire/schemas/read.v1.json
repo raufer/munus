@@ -1,10 +1,9 @@
 {
   "type": "object",
   "properties": {
-    "seat": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The seat its reader reads as (§2, §8.3)."
+    "as": {
+      "$ref": "#/$defs/MadeAs",
+      "description": "What it is made as: an agent's seat its reader attends, or no seat, for the scope's owner (§2, §8.3)."
     },
     "capacity": {
       "$ref": "#/$defs/Capacity",
@@ -16,13 +15,35 @@
     }
   },
   "required": [
-    "seat",
+    "as",
     "of"
   ],
-  "description": "A read: the seat its reader reads as, the capacity it names, and the thing it reads (§8.3).",
+  "description": "A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).",
   "title": "Read",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "MadeAs": {
+      "description": "What an act is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "string",
+          "const": "owner"
+        }
+      ]
+    },
     "Capacity": {
       "description": "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
       "anyOf": [

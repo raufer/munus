@@ -1,5 +1,5 @@
-{"pull":{"seat":"agent/bo","turn":"u1","tasks":["t1"]}}
-{"pull":{"seat":"agent/bo","turn":"u1","tasks":["t3","t1"]}}
-{"pull":{"seat":"agent/bo","turn":"u2","tasks":[]}}
-{"cursor":{"task":"t1"}}
-{"heartbeat":{"hold":"r1","incarnation":"2"}}
+{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"]}}
+{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t3","t1"]}}
+{"pull":{"as":{"seat":"agent/bo"},"turn":"u2","tasks":[]}}
+{"cursor":{"as":{"seat":"agent/bo"},"task":"t1"}}
+{"heartbeat":{"as":{"seat":"agent/bo"},"hold":"r1","incarnation":"2"}}

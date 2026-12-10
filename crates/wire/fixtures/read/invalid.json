@@ -1,41 +1,61 @@
 [
   {
     "example": "{\"of\":{\"task\":\"t1\"}}",
-    "because": "A read names the seat its reader reads as.",
-    "rust": "missing field `seat`"
+    "because": "A read says what it is made as, and one that does not is never read as the owner's.",
+    "rust": "missing field `as`: a read is made as `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`"
   },
   {
-    "example": "{\"seat\":\"agent/bo\"}",
+    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":\"t1\"}}",
+    "because": "A read says what it is made as in `as`, never in a bare `seat`.",
+    "rust": "missing field `as`: a read is made as `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`"
+  },
+  {
+    "example": "{\"as\":\"plane\",\"of\":{\"task\":\"t1\"}}",
+    "because": "The plane is never what a read is made as.",
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"plane\""
+  },
+  {
+    "example": "{\"as\":\"Owner\",\"of\":{\"task\":\"t1\"}}",
+    "because": "The owner is spelt `owner`, in lower case.",
+    "rust": "expected what it is made as, `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, not the text \"Owner\""
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\",\"x\":1},\"of\":{\"task\":\"t1\"}}",
+    "because": "A read made as a seat names it under one key.",
+    "rust": "what it is made as is `{\"seat\":\"<role>/<key>\"}` or `\"owner\"`, and a seat is an object of the one key `seat`"
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"}}",
     "because": "A read names what it reads.",
     "rust": "missing field `of`"
   },
   {
-    "example": "{\"seat\":\"agent/bo\",\"of\":\"t1\"}",
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":\"t1\"}",
     "because": "What a read names is an object of one key, which says what it is.",
     "rust": "expected a thing read, which is a JSON object of one key, not the text \"t1\""
   },
   {
-    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":\"t1\",\"seat\":\"agent/bo\"}}",
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":\"t1\",\"seat\":\"agent/bo\"}}",
     "because": "A read names one thing.",
     "rust": "a thing read holds one key, `task`, `message`, `set`, `seat` or `head`"
   },
   {
-    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":5}}",
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":5}}",
     "because": "A task's id is a text, never a number.",
     "rust": "expected a text, not the number `5`"
   },
   {
-    "example": "{\"seat\":\"agent/bo\",\"capacity\":null,\"of\":{\"task\":\"t1\"}}",
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"capacity\":null,\"of\":{\"task\":\"t1\"}}",
     "because": "A read's capacity, where it is present, is never null.",
     "rust": "expected a capacity, which is a JSON object of one key, not `null`"
   },
   {
-    "example": "{\"seat\":\"\",\"of\":{\"task\":\"t1\"}}",
+    "example": "{\"as\":{\"seat\":\"\"},\"of\":{\"task\":\"t1\"}}",
     "because": "A seat holds at least one character.",
     "rust": "a text is empty, and every text holds at least one character"
   },
   {
-    "example": "{\"seat\":\"agent/bo\",\"of\":{\"Task\":\"t1\"}}",
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"Task\":\"t1\"}}",
     "because": "What a read names is spelt as a member's name is, in lower case.",
     "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
   }

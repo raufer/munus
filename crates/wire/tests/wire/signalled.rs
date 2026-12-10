@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a signal is answered with, and what a read and a signal are made as: the examples of an answer, the closed forms of `as`, and the compatibility rule on their schemas.
+
+use munus_wire::{AgentSeat, MadeAs, Read, Signal, Signalled, Text, Thing};
+use serde_json::json;
+
+use crate::derived;
+use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
+use crate::shapes::shape_breaks;
+
+const SIGNALLED_VALID: &str = include_str!("../../fixtures/signalled/valid.ndjson");
+const SIGNALLED_NEWER: &str = include_str!("../../fixtures/signalled/newer.json");
+const SIGNALLED_INVALID: &str = include_str!("../../fixtures/signalled/invalid.json");
+
+written_by_the_library!(Signalled);
+
+/// Every valid answer of a signal is written back byte for byte, and each of its forms is there.
+///
+/// Scenario: what every language reads as valid of what a signal is answered
+/// with, one a line: a pull that shows one task, whose message is a `post`; a
+/// pull that shows two, in the head's order, one message of no kind; a pull
+/// that shows nothing new; a cursor that leaves the position 4; a cursor where
+/// munus holds no position; and a heartbeat's answer, which this version does
+/// not know (§1.3, §4.6).
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - the answers are, in order, three pulls', two cursors' and the key
+///   `heartbeat`, kept with its value;
+/// - the pulls show, in order, `t1`; `t3` and `t1`; and nothing, each in the
+///   turn `u1`;
+/// - the shown messages are said as `agent/ana`, `agent/ana` and `agent/cy`,
+///   of the kinds `post`, none and `quote_request`;
+/// - the cursors keep the position 4 and none.
+#[test]
+fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
+    let answers: Vec<Signalled> = written_back(SIGNALLED_VALID).unwrap();
+    let keys: Vec<&str> = answers
+        .iter()
+        .map(|answer| match answer {
+            Signalled::Pull(_) => Signalled::PULL,
+            Signalled::Cursor(_) => Signalled::CURSOR,
+            Signalled::Unknown(key, _) => key.as_str(),
+            _ => "an answer that this test does not name",
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        ["pull", "pull", "pull", "cursor", "cursor", "heartbeat"]
+    );
+    let pulls: Vec<_> = answers
+        .iter()
+        .filter_map(|answer| {
+            let Signalled::Pull(kept) = answer else {
+                return None;
+            };
+            Some(kept)
+        })
+        .collect();
+    let turns: Vec<&str> = pulls.iter().map(|kept| kept.turn.as_str()).collect();
+    assert_eq!(turns, ["u1", "u1", "u1"]);
+    let shown: Vec<Vec<&str>> = pulls
+        .iter()
+        .map(|kept| kept.shown.iter().map(|shown| shown.task.as_str()).collect())
+        .collect();
+    assert_eq!(shown, [vec!["t1"], vec!["t3", "t1"], Vec::new()]);
+    let messages: Vec<(&str, &str)> = pulls
+        .iter()
+        .flat_map(|kept| &kept.shown)
+        .map(|shown| {
+            let kind = shown.message.kind.as_ref().map_or("", Text::as_str);
+            (shown.message.author.as_str(), kind)
+        })
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            ("agent/ana", "post"),
+            ("agent/ana", ""),
+            ("agent/cy", "quote_request")
+        ]
+    );
+    let kept: Vec<Option<u64>> = answers
+        .iter()
+        .filter_map(|answer| {
+            let Signalled::Cursor(kept) = answer else {
+                return None;
+            };
+            Some(kept.kept.as_ref().map(munus_wire::Natural::get))
+        })
+        .collect();
+    assert_eq!(kept, [Some(4), None]);
+}
+
+/// Every answer of a signal that a later version wrote is written back without what it added, and every invalid one is refused in the words its example states.
+///
+/// Scenario: two answers that carry fields a later version added, a message's
+/// text and time to reply by among them, each with the line that this version
+/// writes back; and the answers that every language must refuse, each with
+/// `because` and `rust`: among them an object of no key or of two, the text
+/// `nothing`, a pull's answer without its turn or its list, a task shown
+/// without its id or its message, a message without its author, and a position
+/// given as a JSON number or as `null`.
+///
+/// Expected behavior:
+/// - each of the two newer lines differs from its line written back, is read,
+///   and is written back as that line, which is itself written back byte for
+///   byte;
+/// - each of the 12 invalid examples has a `because` that ends with a full
+///   stop, and is refused, the reader's words, without the place in the line,
+///   being its `rust`.
+#[test]
+fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
+    assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(2));
+    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(12));
+}
+
+/// A read is made as a seat or as the scope's owner, as an act is, and a signal as an agent's seat alone.
+///
+/// Scenario: a read of a seat made as the owner; a read with no `as`; a pull
+/// and a cursor made as the owner, and a pull made as `agent/bo`; and the
+/// schemas that the types of a read and of a signal derive (§2, §4.6, §8.3).
+///
+/// Expected behavior:
+/// - the owner's read is read as made as the owner, and written back as it came;
+/// - the read with no `as` is refused, in words that name the two forms;
+/// - the pull and the cursor made as the owner are each refused, in words that
+///   say a signal is never made as the owner, and why;
+/// - the pull made as `agent/bo` is read as made as that seat;
+/// - the read's `as` is the act's closed choice, `MadeAs`, and is required;
+/// - a signal's `as` is an object of the one key `seat`, required, with no other
+///   key and no other form.
+#[test]
+fn a_read_is_made_as_a_seat_or_the_owner_and_a_signal_as_an_agent_s_seat_alone() {
+    let owner = r#"{"as":"owner","of":{"seat":"agent/bo"}}"#;
+    let read: Read = serde_json::from_str(owner).unwrap();
+    assert_eq!(
+        read,
+        Read::new(MadeAs::Owner, Thing::Seat(Text::new("agent/bo").unwrap()))
+    );
+    assert_eq!(serde_json::to_string(&read).unwrap(), owner);
+    let unsaid = serde_json::from_str::<Read>(r#"{"of":{"task":"t1"}}"#).unwrap_err();
+    assert!(
+        unsaid
+            .to_string()
+            .contains(r#"`{"seat":"<role>/<key>"}` or `"owner"`"#)
+    );
+    for signal in [
+        r#"{"pull":{"as":"owner","turn":"u1","tasks":["t1"]}}"#,
+        r#"{"cursor":{"as":"owner","task":"t1"}}"#,
+    ] {
+        let refused = serde_json::from_str::<Signal>(signal)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains(r#"never as `"owner"`: only a runtime at an agent's seat signals"#),
+            "{refused}"
+        );
+    }
+    let pull = r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"]}}"#;
+    let bo = AgentSeat::new(Text::new("agent/bo").unwrap());
+    let pulled = serde_json::from_str::<Signal>(pull).unwrap();
+    assert!(matches!(&pulled, Signal::Pull(pull) if pull.made_as == bo));
+    let read = derived::schema("read").unwrap();
+    assert_eq!(read["properties"]["as"]["$ref"], json!("#/$defs/MadeAs"));
+    assert_eq!(read["required"], json!(["as", "of"]));
+    let signal = derived::schema("signal").unwrap();
+    let agent_seat = &signal["$defs"]["AgentSeat"];
+    assert_eq!(
+        (
+            &agent_seat["type"],
+            &agent_seat["properties"],
+            &agent_seat["required"],
+            &agent_seat["additionalProperties"],
+        ),
+        (
+            &json!("object"),
+            &json!({ "seat": { "type": "string", "minLength": 1 } }),
+            &json!(["seat"]),
+            &json!(false),
+        )
+    );
+    assert!(agent_seat.get("oneOf").is_none() && agent_seat.get("anyOf").is_none());
+    for shape in ["Pull", "Cursor"] {
+        let required = signal["$defs"][shape]["required"].as_array().unwrap();
+        assert!(required.contains(&json!("as")), "{shape}");
+    }
+}
+
+/// A schema of a signal's answer, and of what a signal is made as, changes only in a way that an older client can read (OUT-003).
+///
+/// Scenario: the schemas that the types of what a signal is answered with and
+/// of a signal derive, each held by the crate's one compatibility test against
+/// itself after one change: a task shown no longer requires its id; a signal's
+/// `as` admits the text `owner` beside the seat; and the answer, open on the
+/// wire, gains a member `heartbeat`.
+///
+/// Expected behavior:
+/// - the answer breaks once, as a task shown's `task` is no longer required;
+/// - the signal breaks, as `as` gains a form an older client refuses;
+/// - the member added does not break.
+#[test]
+fn a_schema_of_a_signal_s_answer_changes_only_as_an_older_client_reads() {
+    assert_eq!(
+        shape_breaks("signalled", |schema| {
+            let required = schema["$defs"]["Shown"]["required"].as_array_mut().unwrap();
+            required.retain(|name| name != "task");
+        }),
+        Some(vec![
+            "the shape#`pull`.pull.shown[]: the field `task` was required and is no longer, so an older client may miss it.".to_owned()
+        ])
+    );
+    let owner = shape_breaks("signal", |schema| {
+        let seat = schema["$defs"]["AgentSeat"].take();
+        schema["$defs"]["AgentSeat"] = json!({
+            "oneOf": [seat, { "type": "string", "const": "owner" }]
+        });
+    });
+    assert!(owner.is_some_and(|breaks| !breaks.is_empty()));
+    assert_eq!(
+        shape_breaks("signalled", |schema| {
+            let members = schema["anyOf"][0]["oneOf"].as_array_mut().unwrap();
+            members.push(json!({
+                "type": "object",
+                "properties": { "heartbeat": { "type": "object" } },
+                "required": ["heartbeat"],
+                "additionalProperties": false
+            }));
+        }),
+        Some(Vec::new())
+    );
+}

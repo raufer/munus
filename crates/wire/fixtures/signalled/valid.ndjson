@@ -1,0 +1,6 @@
+{"pull":{"turn":"u1","shown":[{"task":"t1","message":{"author":"agent/ana","kind":"post"}}]}}
+{"pull":{"turn":"u1","shown":[{"task":"t3","message":{"author":"agent/ana"}},{"task":"t1","message":{"author":"agent/cy","kind":"quote_request"}}]}}
+{"pull":{"turn":"u1","shown":[]}}
+{"cursor":{"kept":"4"}}
+{"cursor":{}}
+{"heartbeat":{"due":"120"}}

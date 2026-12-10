@@ -16,3 +16,4 @@ mod reads;
 mod registry;
 mod schemas;
 mod shapes;
+mod signalled;

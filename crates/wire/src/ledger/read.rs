@@ -1,74 +1,111 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A read, as a client sends it: who reads, and what.
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Capacity, Text, Unknown, expect};
+use crate::ledger::party::FORMS;
+use crate::{Capacity, MadeAs, Text, Unknown, expect};
 
-/// A read: the seat its reader reads as, the capacity it names, and the thing it reads (§8.3).
+/// A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).
 ///
 /// A reader reads as the seat it attends, and as a seat that seat holds in
-/// the capacity it names (§2). A read writes nothing and takes no revision.
-/// A wait sends a read too: it names the thing whose ending it waits on
-/// (§1.3).
+/// the capacity it names (§2), or as the scope's owner, as an act is made: its
+/// `as` is the same closed choice, and a read that does not say it is refused,
+/// never read as the owner's. A read writes nothing and takes no revision. A
+/// wait sends a read too: it names the thing whose ending it waits on (§1.3).
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Read, Text, Thing};
+/// use munus_wire::{MadeAs, Read, Text, Thing};
 ///
-/// let read = Read::new(Text::new("agent/bo")?, Thing::Task(Text::new("t1")?));
+/// let read = Read::new(MadeAs::Seat(Text::new("agent/bo")?), Thing::Task(Text::new("t1")?));
 /// let line = serde_json::to_string(&read)?;
-/// assert_eq!(line, r#"{"seat":"agent/bo","of":{"task":"t1"}}"#);
+/// assert_eq!(line, r#"{"as":{"seat":"agent/bo"},"of":{"task":"t1"}}"#);
 /// assert_eq!(serde_json::from_str::<Read>(&line)?, read);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(try_from = "ReadLine")]
 #[non_exhaustive]
 pub struct Read {
-    /// The seat its reader reads as (§2, §8.3).
-    pub seat: Text,
+    /// What it is made as: an agent's seat its reader attends, or no seat, for the scope's owner (§2, §8.3).
+    #[serde(rename = "as")]
+    pub made_as: MadeAs,
     /// The capacity it names, where it names one (§2).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Capacity")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub capacity: Option<Capacity>,
     /// What it reads.
     pub of: Thing,
 }
 
-/// How a read's fields are read.
-#[derive(Deserialize)]
-#[serde(remote = "Read")]
-struct ReadFields {
-    /// The seat it reads as.
-    seat: Text,
-    /// The capacity it names, where it names one.
-    #[serde(default, deserialize_with = "expect::present")]
+/// A read, as it travels: read here, then checked.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "Read", transform = made_as_required)]
+struct ReadLine {
+    /// What it is made as: an agent's seat its reader attends, or no seat, for the scope's owner (§2, §8.3).
+    #[serde(
+        rename = "as",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "MadeAs")]
+    made_as: Option<MadeAs>,
+    /// The capacity it names, where it names one (§2).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Capacity")]
     capacity: Option<Capacity>,
     /// What it reads.
     of: Thing,
 }
 
-expect::own_object!(Read, fields ReadFields, "a read, which is a JSON object");
+expect::own_object!(Read, checked ReadLine, "a read, which is a JSON object");
+
+/// Lists `as` first among the fields a read requires: the reader takes the field as optional only to refuse its absence in its own words, which name the two forms.
+fn made_as_required(schema: &mut Schema) {
+    if let Some(Value::Array(required)) = schema.get_mut("required") {
+        required.insert(0, Value::from("as"));
+    }
+}
+
+impl TryFrom<ReadLine> for Read {
+    type Error = String;
+
+    fn try_from(line: ReadLine) -> Result<Self, String> {
+        let made_as = line
+            .made_as
+            .ok_or_else(|| format!("missing field `as`: a read is made as {FORMS}"))?;
+        Ok(Self {
+            made_as,
+            capacity: line.capacity,
+            of: line.of,
+        })
+    }
+}
 
 impl Read {
-    /// Returns the read of `of` as `seat`, naming no capacity.
+    /// Returns the read of `of`, made as `made_as`, naming no capacity.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Read, Text, Thing};
+    /// use munus_wire::{MadeAs, Read, Text, Thing};
     ///
-    /// let read = Read::new(Text::new("agent/bo")?, Thing::Head(Text::new("agent/bo")?));
+    /// let read = Read::new(MadeAs::Owner, Thing::Head(Text::new("agent/bo")?));
     /// assert!(read.capacity.is_none());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub const fn new(seat: Text, of: Thing) -> Self {
+    pub const fn new(made_as: MadeAs, of: Thing) -> Self {
         Self {
-            seat,
+            made_as,
             capacity: None,
             of,
         }

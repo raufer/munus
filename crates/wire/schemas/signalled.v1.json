@@ -1,0 +1,123 @@
+{
+  "description": "What a signal is answered with: an object of one key, `pull` or `cursor`, as the signal it answers.",
+  "anyOf": [
+    {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "pull": {
+              "$ref": "#/$defs/PullKept"
+            }
+          },
+          "required": [
+            "pull"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "$ref": "#/$defs/CursorKept"
+            }
+          },
+          "required": [
+            "cursor"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "not": {
+          "enum": [
+            "pull",
+            "cursor"
+          ]
+        }
+      }
+    }
+  ],
+  "title": "Signalled",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PullKept": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The turn, by its name (§4.6)."
+        },
+        "shown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shown"
+          },
+          "description": "The tasks this pull shows, in the order of the seat's head; none where nothing is new."
+        }
+      },
+      "required": [
+        "turn",
+        "shown"
+      ],
+      "description": "What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6)."
+    },
+    "Shown": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task, by its id."
+        },
+        "message": {
+          "$ref": "#/$defs/MessageSeen",
+          "description": "The message it is the copy of, as its receiver may see it."
+        }
+      },
+      "required": [
+        "task",
+        "message"
+      ],
+      "description": "A task a pull shows, by its id, with its message as the task's receiver may see it (§4.1, §4.6)."
+    },
+    "MessageSeen": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it was said as (§4.1)."
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its kind: `answer`, `post` or a declared kind's name, where it has one (§4.1, §6.6)."
+        }
+      },
+      "required": [
+        "author"
+      ],
+      "description": "What a reader sees of a message: the seat it was said as, and its kind (§4.1; §13, the read `{message}`)."
+    },
+    "CursorKept": {
+      "type": "object",
+      "properties": {
+        "kept": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The position held, on the seat's head, where munus holds one."
+        }
+      },
+      "description": "What a cursor kept: the position on the seat's head that munus holds as shown through, for the reporter's registration at that seat, once the cursor is kept (§4.6)."
+    }
+  }
+}

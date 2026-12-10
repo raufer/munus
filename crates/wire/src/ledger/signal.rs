@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A signal, as a runtime sends it: a pull or a cursor.
+//! A signal, as a runtime sends it: a pull or a cursor, each made as an agent's seat.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::fmt;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::de::{MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use crate::expect::{Kind, Plain};
 use crate::{Text, Unknown, expect};
 
 /// What a runtime tells the plane that moves a time, a count or a cursor and changes no fact (§1.3): a pull or a cursor.
@@ -18,15 +24,15 @@ use crate::{Text, Unknown, expect};
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Cursor, Signal, Text};
+/// use munus_wire::{AgentSeat, Cursor, Signal, Text};
 ///
-/// let signal: Signal = serde_json::from_str(r#"{"pull":{"seat":"agent/bo","turn":"u1","tasks":["t1"]}}"#)?;
+/// let signal: Signal = serde_json::from_str(r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"]}}"#)?;
 /// let Signal::Pull(pull) = &signal else {
 ///     return Err("the signal is a pull".into());
 /// };
 /// assert_eq!(pull.tasks, [Text::new("t1")?]);
-/// let cursor = Signal::Cursor(Cursor::new(Text::new("t1")?));
-/// assert_eq!(serde_json::to_string(&cursor)?, r#"{"cursor":{"task":"t1"}}"#);
+/// let cursor = Signal::Cursor(Cursor::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("t1")?));
+/// assert_eq!(serde_json::to_string(&cursor)?, r#"{"cursor":{"as":{"seat":"agent/bo"},"task":"t1"}}"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,17 +73,19 @@ crate::open::keyed_sum!(
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Pull, Text};
+/// use munus_wire::{AgentSeat, Pull, Text};
 ///
-/// let pull = Pull::new(Text::new("agent/bo")?, Text::new("u1")?, vec![Text::new("t1")?, Text::new("t2")?]);
-/// assert_eq!(serde_json::to_string(&pull)?, r#"{"seat":"agent/bo","turn":"u1","tasks":["t1","t2"]}"#);
+/// let bo = AgentSeat::new(Text::new("agent/bo")?);
+/// let pull = Pull::new(bo, Text::new("u1")?, vec![Text::new("t1")?, Text::new("t2")?]);
+/// assert_eq!(serde_json::to_string(&pull)?, r#"{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1","t2"]}"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Pull {
     /// The agent's seat it is made as, whose registration's the turn is (§2, §4.6).
-    pub seat: Text,
+    #[serde(rename = "as")]
+    pub made_as: AgentSeat,
     /// The turn it names, by its name (§4.6).
     pub turn: Text,
     /// The tasks it fetches, by their ids, in the order named (§4.6).
@@ -89,7 +97,8 @@ pub struct Pull {
 #[serde(remote = "Pull")]
 struct PullFields {
     /// The seat it is made as.
-    seat: Text,
+    #[serde(rename = "as")]
+    made_as: AgentSeat,
     /// The turn it names.
     turn: Text,
     /// The tasks it fetches, from a list.
@@ -100,37 +109,44 @@ struct PullFields {
 expect::own_object!(Pull, fields PullFields, "a pull, which is a JSON object");
 
 impl Pull {
-    /// Returns the pull made as `seat` into the turn named `turn`, fetching `tasks`.
+    /// Returns the pull made as `made_as` into the turn named `turn`, fetching `tasks`.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Pull, Text};
+    /// use munus_wire::{AgentSeat, Pull, Text};
     ///
-    /// let pull = Pull::new(Text::new("agent/bo")?, Text::new("u1")?, Vec::new());
+    /// let pull = Pull::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("u1")?, Vec::new());
     /// assert!(pull.tasks.is_empty());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub const fn new(seat: Text, turn: Text, tasks: Vec<Text>) -> Self {
-        Self { seat, turn, tasks }
+    pub const fn new(made_as: AgentSeat, turn: Text, tasks: Vec<Text>) -> Self {
+        Self {
+            made_as,
+            turn,
+            tasks,
+        }
     }
 }
 
-/// A cursor shown through: a runtime reports that it has shown the task it names to its agent, after the showing (§4.6).
+/// A cursor shown through, made as an agent's seat: its runtime reports that it has shown the task it names to its agent, after the showing (§4.6).
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Cursor, Text};
+/// use munus_wire::{AgentSeat, Cursor, Text};
 ///
-/// let cursor: Cursor = serde_json::from_str(r#"{"task":"t1"}"#)?;
-/// assert_eq!(cursor, Cursor::new(Text::new("t1")?));
+/// let cursor: Cursor = serde_json::from_str(r#"{"as":{"seat":"agent/bo"},"task":"t1"}"#)?;
+/// assert_eq!(cursor, Cursor::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("t1")?));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Cursor {
+    /// The agent's seat it is made as, whose registration reports it (§2, §4.6).
+    #[serde(rename = "as")]
+    pub made_as: AgentSeat,
     /// The task shown, by its id.
     pub task: Text,
 }
@@ -139,6 +155,9 @@ pub struct Cursor {
 #[derive(Deserialize)]
 #[serde(remote = "Cursor")]
 struct CursorFields {
+    /// The seat it is made as.
+    #[serde(rename = "as")]
+    made_as: AgentSeat,
     /// The task shown.
     task: Text,
 }
@@ -146,18 +165,140 @@ struct CursorFields {
 expect::own_object!(Cursor, fields CursorFields, "a cursor, which is a JSON object");
 
 impl Cursor {
-    /// Returns the cursor shown through `task`.
+    /// Returns the cursor made as `made_as`, shown through `task`.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Cursor, Text};
+    /// use munus_wire::{AgentSeat, Cursor, Text};
     ///
-    /// assert_eq!(Cursor::new(Text::new("t1")?).task.as_str(), "t1");
+    /// let cursor = Cursor::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("t1")?);
+    /// assert_eq!(cursor.task.as_str(), "t1");
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub const fn new(task: Text) -> Self {
-        Self { task }
+    pub const fn new(made_as: AgentSeat, task: Text) -> Self {
+        Self { made_as, task }
+    }
+}
+
+/// What a signal is made as: an agent's seat, the one form of `as` that a signal takes, since only a runtime at an agent's seat signals (§2, §4.6).
+///
+/// On the wire it is an object of one key, `seat`, as an act's or a read's
+/// `as` is when made as a seat. A reader refuses any other form, and refuses
+/// `"owner"` saying why: the scope's owner makes no signal.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{AgentSeat, Text};
+///
+/// let seat: AgentSeat = serde_json::from_str(r#"{"seat":"agent/bo"}"#)?;
+/// assert_eq!(seat, AgentSeat::new(Text::new("agent/bo")?));
+/// assert!(serde_json::from_str::<AgentSeat>(r#""owner""#).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AgentSeat {
+    /// The seat.
+    pub seat: Text,
+}
+
+impl AgentSeat {
+    /// The key of the seat.
+    pub const SEAT: &'static str = "seat";
+
+    /// Returns the agent's seat `seat`, as a signal is made as it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{AgentSeat, Text};
+    ///
+    /// assert_eq!(AgentSeat::new(Text::new("agent/bo")?).seat.as_str(), "agent/bo");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn new(seat: Text) -> Self {
+        Self { seat }
+    }
+}
+
+/// The one form of what a signal is made as, as a reader names it when it refuses another.
+const FORM: &str = r#"`{"seat":"<role>/<key>"}`"#;
+
+/// What a reader says of `"owner"` where a signal's `as` is due: the form, and why.
+const NOT_THE_OWNER: &str = r#"a signal is made as an agent's seat, `{"seat":"<role>/<key>"}`, and never as `"owner"`: only a runtime at an agent's seat signals, and the scope's owner holds none"#;
+
+/// What a reader says of an object that is not the one key `seat`.
+const ONE_SEAT: &str =
+    r#"a signal is made as `{"seat":"<role>/<key>"}`, an object of the one key `seat`"#;
+
+impl Serialize for AgentSeat {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(1))?;
+        map.serialize_entry(Self::SEAT, &self.seat)?;
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentSeat {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Plain::new(AgentSeats, &[Kind::Text, Kind::Object]))
+    }
+}
+
+/// Reads what a signal is made as: an object of the one key `seat`; and refuses any other form, `"owner"` with its reason.
+struct AgentSeats;
+
+impl<'de> Visitor<'de> for AgentSeats {
+    type Value = AgentSeat;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "{self}")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<AgentSeat, E> {
+        if text == crate::MadeAs::OWNER {
+            Err(E::custom(NOT_THE_OWNER))
+        } else {
+            Err(expect::refuse(&self, &expect::quoted(text)))
+        }
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<AgentSeat, A::Error> {
+        crate::open::one_key(access, ONE_SEAT, |key, access| {
+            if key == AgentSeat::SEAT {
+                Ok(AgentSeat::new(access.next_value()?))
+            } else {
+                let came = format!("an object of the key `{key}`");
+                Err(expect::refuse(&Self, &came))
+            }
+        })
+    }
+}
+
+/// Names what the reader expects: the one form.
+impl fmt::Display for AgentSeats {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "what a signal is made as, {FORM}")
+    }
+}
+
+impl JsonSchema for AgentSeat {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("AgentSeat")
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let seat = generator.subschema_for::<Text>();
+        json_schema!({
+            "description": "What a signal is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends; never `owner`, and no other form.",
+            "type": "object",
+            "properties": { Self::SEAT: seat },
+            "required": [Self::SEAT],
+            "additionalProperties": false
+        })
     }
 }

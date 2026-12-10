@@ -2,7 +2,8 @@
 //! The wire's read side as it travels: the examples of a signal, a read, what is seen and what a wait answers, the spelling of the sums they name, and the compatibility rule on their schemas.
 
 use munus_wire::{
-    Capacity, Detail, Ending, Item, Open, Position, Read, Seen, Signal, Thing, Waited,
+    AgentSeat, Capacity, Detail, Ending, Item, MadeAs, Open, Position, Read, Seen, Signal, Text,
+    Thing, Waited,
 };
 use serde_json::{Value, json};
 
@@ -37,17 +38,18 @@ fn seen_key(seen: &Seen) -> &str {
 
 /// Every valid signal is written back byte for byte, and each of its forms is there.
 ///
-/// Scenario: the signals that every language reads as valid, one a line: a
-/// pull of one task, a pull that names two out of the head's order, a pull
-/// that names none, which the plane refuses and the reader does not, a cursor
-/// shown through a task, and a heartbeat, a signal this version does not know
-/// (§1.3, §4.6).
+/// Scenario: the signals that every language reads as valid, one a line, each
+/// made as `agent/bo`: a pull of one task, a pull that names two out of the
+/// head's order, a pull that names none, which the plane refuses and the
+/// reader does not, a cursor shown through a task, and a heartbeat, a signal
+/// this version does not know (§1.3, §4.6).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the signals are, in order, three pulls, a cursor and the key `heartbeat`,
 ///   kept with its value;
-/// - the pulls fetch, in order, one task, two in the order named, and none.
+/// - the pulls fetch, in order, one task, two in the order named, and none;
+/// - each pull and the cursor is made as the agent's seat `agent/bo`.
 #[test]
 fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
     let signals: Vec<Signal> = written_back(SIGNAL_VALID).unwrap();
@@ -71,19 +73,35 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
         })
         .collect();
     assert_eq!(fetched, [vec!["t1"], vec!["t3", "t1"], Vec::new()]);
+    let bo = AgentSeat::new(Text::new("agent/bo").unwrap());
+    let made_as: Vec<&AgentSeat> = signals
+        .iter()
+        .filter_map(|signal| {
+            if let Signal::Pull(pull) = signal {
+                Some(&pull.made_as)
+            } else if let Signal::Cursor(cursor) = signal {
+                Some(&cursor.made_as)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(made_as, [&bo, &bo, &bo, &bo]);
 }
 
 /// Every valid read is written back byte for byte, and each thing it names is there.
 ///
 /// Scenario: the reads that every language reads as valid, one a line: of a
 /// task, of a seat's head, of a seat, of a message, of a set in a capacity
-/// named, and of a budget, a thing this version does not know (§8.3, §13).
+/// named, of a seat made as the scope's owner, and of a budget, a thing this
+/// version does not know; each but the owner's made as a seat (§8.3, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the things read are, in order, a task, a head, a seat, a message, a set
-///   and the key `budget`, kept with its value;
-/// - one read names a seat as its capacity, and the others none.
+/// - the things read are, in order, a task, a head, a seat, a message, a set,
+///   a seat and the key `budget`, kept with its value;
+/// - one read names a seat as its capacity, and the others none;
+/// - the sixth read is made as the owner, and each other as a seat.
 #[test]
 fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
     let reads: Vec<Read> = written_back(READ_VALID).unwrap();
@@ -99,12 +117,20 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
             _ => "a thing that this test does not name",
         })
         .collect();
-    assert_eq!(things, ["task", "head", "seat", "message", "set", "budget"]);
+    assert_eq!(
+        things,
+        ["task", "head", "seat", "message", "set", "seat", "budget"]
+    );
     let capacities: Vec<bool> = reads
         .iter()
         .map(|read| matches!(read.capacity, Some(Capacity::Seat(_))))
         .collect();
-    assert_eq!(capacities, [false, false, false, false, true, false]);
+    assert_eq!(capacities, [false, false, false, false, true, false, false]);
+    let owners: Vec<bool> = reads
+        .iter()
+        .map(|read| read.made_as == MadeAs::Owner)
+        .collect();
+    assert_eq!(owners, [false, false, false, false, false, true, false]);
 }
 
 /// Every valid thing seen is written back byte for byte, and each of its forms is there.
@@ -248,17 +274,18 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// crate's reader says: among them an object of no key or of two, a member
 /// spelt in capitals or with a space, a count given as a JSON number, whether a
 /// task is unattended given as a text, an optional field given as `null`, the
-/// text `nothing` where an object is due, and an answer `nothing` that sees
-/// something. What varies is the shape.
+/// text `nothing` where an object is due, an answer `nothing` that sees
+/// something, a read or a signal that does not say what it is made as, a read
+/// made as the plane, and a signal made as the owner. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 10, 8, 14 and 8.
+///   are its `rust`, as many for each shape as it holds: 16, 12, 14 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
-    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(10));
-    assert_eq!(refused::<Read>(READ_INVALID), Ok(8));
+    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(16));
+    assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
     assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(14));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
 }

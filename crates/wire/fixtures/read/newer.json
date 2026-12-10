@@ -1,6 +1,6 @@
 [
   {
-    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":\"t1\"},\"grade\":\"envelope\"}",
-    "written_back": "{\"seat\":\"agent/bo\",\"of\":{\"task\":\"t1\"}}"
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":\"t1\"},\"grade\":\"envelope\"}",
+    "written_back": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":\"t1\"}}"
   }
 ]

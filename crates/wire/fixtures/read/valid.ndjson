@@ -1,6 +1,7 @@
-{"seat":"agent/bo","of":{"task":"t1"}}
-{"seat":"agent/bo","of":{"head":"agent/bo"}}
-{"seat":"agent/bo","of":{"seat":"agent/bo"}}
-{"seat":"agent/ana","of":{"message":"m1"}}
-{"seat":"agent/ana","capacity":{"seat":"lock/r"},"of":{"set":"s1"}}
-{"seat":"agent/bo","of":{"budget":{"task":"t1","meter":"money"}}}
+{"as":{"seat":"agent/bo"},"of":{"task":"t1"}}
+{"as":{"seat":"agent/bo"},"of":{"head":"agent/bo"}}
+{"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"}}
+{"as":{"seat":"agent/ana"},"of":{"message":"m1"}}
+{"as":{"seat":"agent/ana"},"capacity":{"seat":"lock/r"},"of":{"set":"s1"}}
+{"as":"owner","of":{"seat":"agent/bo"}}
+{"as":{"seat":"agent/bo"},"of":{"budget":{"task":"t1","meter":"money"}}}

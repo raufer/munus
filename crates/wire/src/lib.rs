@@ -26,10 +26,11 @@
 //! [`Content`]'s, which the guard on repeats compares; each is a [`Digest`]
 //! of a hashed form, RFC 8785, typed by what it is the digest of.
 //!
-//! Beside its acts, a client sends a [`Signal`], a pull or a cursor, and a
-//! [`Read`] of a [`Thing`], which is answered with what it has [`Seen`]; a
-//! wait sends a read too, and is answered [`Waited`], with what is seen. Each
-//! has its schema.
+//! Beside its acts, a client sends a [`Signal`], a pull or a cursor, made as
+//! an [`AgentSeat`] and answered with what munus [`Signalled`]; and a [`Read`]
+//! of a [`Thing`], which is answered with what it has [`Seen`]; a wait sends a
+//! read too, and is answered [`Waited`], with what is seen. Each has its
+//! schema.
 //!
 //! # Examples
 //!
@@ -70,9 +71,10 @@ pub use error::Error;
 pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
-    Act, ActName, ActOutcome, Author, Capacity, Content, Cursor, Detail, Digest, Ending, Entry,
-    Fact, FactKind, Field, FieldType, HeadSeen, Item, MadeAs, Position, Problem, Pull, Read,
-    Receipt, SeatSeen, Seen, Served, Signal, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
+    Act, ActName, ActOutcome, AgentSeat, Author, Capacity, Content, Cursor, CursorKept, Detail,
+    Digest, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, Item, MadeAs, MessageSeen,
+    Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen, Seen, Served, Shown, Signal,
+    Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
@@ -173,6 +175,17 @@ pub const PROBLEM_SCHEMA: &str = include_str!("../schemas/problem.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const SIGNAL_SCHEMA: &str = include_str!("../schemas/signal.v1.json");
+
+/// The committed JSON Schema of what a signal is answered with, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::SIGNALLED_SCHEMA)?;
+/// assert_eq!(schema["title"], "Signalled");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const SIGNALLED_SCHEMA: &str = include_str!("../schemas/signalled.v1.json");
 
 /// The committed JSON Schema of a read, version 1, as its file holds it.
 ///
