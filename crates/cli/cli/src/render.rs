@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one renderer: an output made readable for a person, from the output's
-//! value and from nothing else.
+//! The one renderer: an output, or an event of a server's log, made readable
+//! for a person, from its value and from nothing else.
 //!
 //! Each field of the output is a line, `key: value`, in the output's own
 //! order, and a field that holds an object or a list holds its own lines,
@@ -59,6 +59,9 @@ const RESET: &str = "\u{1b}[0m";
 /// The field that the rendering gives last, written out.
 const NEXT_ACTIONS: &str = "next_actions";
 
+/// The field that holds an event's name, which its rendering gives first.
+const EVENT: &str = "event";
+
 /// Returns `text` painted with `paint`, when `colour` is on.
 fn painted(text: &str, paint: Paint, colour: Colour) -> String {
     match colour {
@@ -77,6 +80,33 @@ pub(crate) fn render(output: &Output, colour: Colour) -> Result<String, Error> {
         return Err(Error::Json);
     };
     Ok(top(&fields, colour))
+}
+
+/// Returns the rendering of `event`, an event of a server's log as its line
+/// carries it, painted when `colour` is on: its name, bold, then each other
+/// field on a line of its own, indented, as an output's fields are.
+///
+/// # Errors
+///
+/// [`Error::Json`] when the value carries no name under `event`, a fault of the program.
+pub(crate) fn event(
+    event: &serde_json::Map<String, Value>,
+    colour: Colour,
+) -> Result<String, Error> {
+    let name = event
+        .get(EVENT)
+        .and_then(Value::as_str)
+        .ok_or(Error::Json)?;
+    let mut text = String::new();
+    push(
+        &mut text,
+        0,
+        &[&painted(&escaped(name), Paint::Bold, colour)],
+    );
+    for (key, value) in event.iter().filter(|(key, _)| *key != EVENT) {
+        field(&mut text, 1, &escaped(key), value);
+    }
+    Ok(text)
 }
 
 /// Returns the rendering of `fields`, an output's own fields, each key escaped and painted.

@@ -54,7 +54,7 @@ fn every_clause_of_what_a_step_carries_fails_against_a_store_that_has_built_noth
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the seven names are each distinct.
+/// - the eight names are each distinct.
 #[test]
 fn each_clause_of_what_a_step_carries_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -67,7 +67,7 @@ fn each_clause_of_what_a_step_carries_run_alone_fails_under_its_own_name_and_sen
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 7);
+    assert_eq!(names.len(), 8);
 }
 
 /// A store that lacks a backup is not run on the restore's clause of what a step carries, and

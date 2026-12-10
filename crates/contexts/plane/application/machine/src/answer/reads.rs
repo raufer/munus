@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store's reads the answers rest on, each pinning its head: a fact by its id, the facts an
 //! index finds, the entries recorded under an id; and the answers that are such a read and a
-//! filter by the kernel's own predicates: an entry by its author, a role by its name, and the
-//! tasks a message opened.
+//! filter by the kernel's own predicates: an entry by its author, a role by its name, the tasks a
+//! message opened, and the entry of the act that made a message.
 
+use kernel::acts;
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, kind};
 use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name};
 use kernel::shape::parties::{Author, Principal};
+use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, By, Era, Ledger, Row};
 
@@ -119,6 +121,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         known.put::<kind::Copies>(id.clone(), copies);
         Ok(())
+    }
+
+    /// The act's own entry of the act that made `message`: of the entries recorded under the key
+    /// of its source, its author and its act's id, the last, after any take the act landed on its
+    /// way (§9, clause 3), as a retry reads it; the one its content is kept with. None where the
+    /// plane made it.
+    pub(crate) async fn own_entry(
+        &self,
+        asking: &mut Asking<'_>,
+        message: &Message,
+    ) -> Result<Option<Entry>, Halt> {
+        let source = &message.envelope.source;
+        let Some(key) = acts::keyed(&source.author, &source.act) else {
+            return Ok(None);
+        };
+        let entries = self.entries(asking, &source.act).await?;
+        Ok((entries.into_iter()).rfind(|entry| acts::recorded_under(entry).as_ref() == Some(&key)))
     }
 
     /// The entries recorded under `id`, of whichever author, each read back from its bytes.

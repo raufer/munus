@@ -7,6 +7,11 @@ result:
       -
         path: describe
         description: Describes a command of the tree, a reason, a code or a word of the specification.
+      -
+        path: serve
+        description: Checks a development server's start, on this machine's loopback address alone, and makes its token, kept with `--data`; serving it is not built.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals
+  munus describe serve
+    Describe `serve`: its form, its options and its refusals

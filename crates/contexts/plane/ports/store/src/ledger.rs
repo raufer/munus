@@ -3,7 +3,8 @@
 //! as it was read; the read of one group of a measure over a window; the reads of what a step
 //! carries beside its entries and facts, what was served to a seat's head, the last work under a
 //! hold and how many holds began at a region; the read of one group of a measure over live facts;
-//! the read of the turns by one of their keys; the store's time; and the one conditional commit,
+//! the read of the turns by one of their keys; the read of an entry's content, kept apart from
+//! it; the store's time; and the one conditional commit,
 //! the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
@@ -18,9 +19,13 @@ use kernel::shape::ledger::{
 };
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::seats::{Region, Seat, Worked};
-use kernel::shape::turn::{Fetched, Served};
+use kernel::shape::turn::Served;
 
 use crate::{Era, Error};
+
+mod turns;
+
+pub use turns::{Turn, TurnBy, Turns};
 
 // The keys a fact is found by are the kernel's to decide (`kernel::ledger::keys`); the port keeps
 // them as the kernel gives them.
@@ -165,6 +170,26 @@ pub trait Ledger {
         by: TurnBy,
     ) -> impl Future<Output = Result<Turns, Error>> + Send {
         let _ = (space, by);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Reads the content kept apart with the entry at a place in the space's order, byte for byte
+    /// as its step gave it, and says the era and the space's head it was read at: none where no
+    /// entry of that generation is at that place (§1.2). Whose content a reader may read is the
+    /// plane's to say (§8.3); the store keeps it and gives it back.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when the place's generation or revision is not below 2^63;
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
+    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
+    /// is what a store answers that does not build it.
+    fn content(
+        &self,
+        space: &Space,
+        at: Bookmark,
+    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        let _ = (space, at);
         std::future::ready(Err(Error::NotBuilt))
     }
 
@@ -318,47 +343,6 @@ pub struct ValueOver {
     pub read: Option<Vec<u8>>,
 }
 
-/// Names one of the three keys a turn is read by (§4.6).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TurnBy {
-    /// Its own key: the registration that pulled it, that registration's incarnation, and its
-    /// name.
-    Key(Id, Generation, Name),
-    /// A task it fetched: the turns that showed the task.
-    Fetched(Id),
-    /// The registration that pulled it: its turns open as they were last kept.
-    Open(Id),
-}
-
-/// Holds a turn as a step or a pull gives it, with what it is found by (§4.6, §10). A turn is no
-/// fact: it takes no revision of its own, and what it is found by is its caller's to state.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Turn {
-    /// The registration that pulled it.
-    pub registration: Id,
-    /// That registration's incarnation.
-    pub incarnation: Generation,
-    /// Its name.
-    pub name: Name,
-    /// Whether it is open as written: ended by nothing yet.
-    pub open: bool,
-    /// Each task it fetched, with the revision the pull that fetched it saw.
-    pub fetched: Vec<Fetched>,
-    /// The bytes the plane wrote of it.
-    pub written: Vec<u8>,
-}
-
-/// Holds the turns one read found, with the era and the head it was read at.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Turns {
-    /// The store's era.
-    pub era: Era,
-    /// The space's head: the bookmark of its last entry.
-    pub head: Bookmark,
-    /// Each turn found, once, in the read's order.
-    pub turns: Vec<Turn>,
-}
-
 /// Holds what was served to one seat's head, with the era and the head it was read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatHead {
@@ -368,6 +352,17 @@ pub struct SeatHead {
     pub head: Bookmark,
     /// Every item served to the seat's head, in the order served.
     pub served: Vec<Served>,
+}
+
+/// Holds the content kept with one entry, with the era and the head it was read at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Content {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// The content kept apart with the entry at the place read, or none where no entry is there.
+    pub content: Option<Vec<u8>>,
 }
 
 /// Holds how many facts were ever keyed at one region, with the era and the head it was read at.

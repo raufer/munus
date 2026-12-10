@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The one writer: the only code that writes to standard output or standard
-//! error (OUT-001).
+//! error (OUT-001): a command's output, and a development server's events.
 //!
 //! In the form of JSON, the output is one line on standard output, and
 //! nothing is written to standard error. In the readable form, a success is
@@ -20,7 +20,8 @@ use std::process::ExitCode;
 use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
 use crate::answer::retry;
-use crate::render::render;
+use crate::render::{self, render};
+use crate::serve::Event;
 use crate::shell::PROGRAM;
 use crate::{
     Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, answer, read, tree,
@@ -90,6 +91,44 @@ pub fn print(answered: &Answered, streams: &mut Streams<'_>) -> Result<(), Error
             stream.flush()?;
         }
     }
+    Ok(())
+}
+
+/// Writes `event`, an event of a development server's log, to standard
+/// output in `form`: its one line, or its rendering, made from that line's
+/// value alone. A server's log is a run of such lines, so a failed loop goes
+/// to standard output too.
+///
+/// # Errors
+///
+/// [`Error::Write`] when the stream could not be written; [`Error::Json`]
+/// when the event did not become its line, a fault of the program.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::{Event, Why};
+///
+/// let (mut out, mut err) = (Vec::new(), Vec::new());
+/// let mut streams = munus_cli::Streams::new((&mut out, munus_cli::Colour::Off), (&mut err, munus_cli::Colour::Off));
+/// munus_cli::log(&Event::Stopped(Why::Terminated), munus_cli::Form::Human, &mut streams)?;
+/// drop(streams);
+/// assert_eq!(String::from_utf8(out)?, "server.stopped\n  why: terminated\n");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn log(event: &Event, form: Form, streams: &mut Streams<'_>) -> Result<(), Error> {
+    let line = event.line()?;
+    match form {
+        Form::Json => writeln!(streams.stdout.0, "{line}")?,
+        Form::Human => {
+            let serde_json::Value::Object(value) = serde_json::from_str(&line)? else {
+                return Err(Error::Json);
+            };
+            let rendered = render::event(&value, streams.stdout.1)?;
+            streams.stdout.0.write_all(rendered.as_bytes())?;
+        }
+    }
+    streams.stdout.0.flush()?;
     Ok(())
 }
 

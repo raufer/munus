@@ -2,9 +2,9 @@
 //! The command tree: each leaf as its description declares it, with how its words become arguments and how it runs.
 
 use serde_json::{Map, Value};
-use wire::{Leaf, NextAction, Outcome, Reason, Refusal, Text};
+use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
 
-use crate::{Error, describe};
+use crate::Error;
 
 /// The reasons that every leaf lists and that no line of a leaf's own
 /// provokes: a fault of the program, the time limit, and a setting the
@@ -81,6 +81,46 @@ impl Command {
             run,
             refusing: Vec::new(),
         }
+    }
+
+    /// Returns the leaf that `leaf` declares, whose words `resolve` reads and
+    /// which `run` runs, listing the reason of each of `refusing` and then
+    /// [`SHARED_REASONS`] as its errors, with each line of `refusing` as the
+    /// line that provokes its reason.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] when a line is one that the wire refuses, a fault of the program.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wire::Reason;
+    ///
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let refusing = [(Reason::UnknownName, "munus describe refsued".to_owned())];
+    /// let again = munus_cli::Command::listing(describe.leaf().clone(), describe.resolver(), describe.runner(), &refusing)?;
+    /// assert_eq!((again.leaf().errors.len(), again.refusing_lines().len()), (4, 1));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn listing(
+        mut leaf: Leaf,
+        resolve: Resolve,
+        run: Run,
+        refusing: &[(Reason, String)],
+    ) -> Result<Self, Error> {
+        leaf.errors = refusing
+            .iter()
+            .map(|(reason, _)| *reason)
+            .chain(SHARED_REASONS)
+            .map(LeafError::from)
+            .collect();
+        let mut command = Self::new(leaf, resolve, run);
+        for (reason, line) in refusing {
+            command = command.refusing(*reason, Text::new(line)?);
+        }
+        Ok(command)
     }
 
     /// Returns the leaf with `line`, a literal command, as the line that provokes `reason`.
@@ -173,7 +213,7 @@ impl Command {
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(paths, ["describe"]);
+/// assert_eq!(paths, ["describe", "serve"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -189,7 +229,7 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 1);
+    /// assert_eq!(again.commands().len(), 2);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
@@ -243,20 +283,4 @@ impl Tree {
             .iter()
             .find(|command| command.leaf.path.as_str() == path)
     }
-}
-
-/// Returns the program's tree: every leaf that exists today.
-///
-/// # Errors
-///
-/// [`Error`] when a leaf's declaration is one that the wire refuses, which is a fault of the program.
-///
-/// # Examples
-///
-/// ```
-/// assert!(munus_cli::tree()?.command("describe").is_some());
-/// # Ok::<(), munus_cli::Error>(())
-/// ```
-pub fn tree() -> Result<Tree, Error> {
-    Ok(Tree::new(vec![describe::command()?]))
 }

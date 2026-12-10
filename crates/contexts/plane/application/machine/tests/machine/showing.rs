@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The showing through the machine: a task pulled and shown before it is answered, a tell shown
 //! and attended, and a task taken and never shown; each journey's test names the invariants it
-//! holds, in the kit's words.
+//! holds, in the kit's words. What a shown message says, and who reads it, is `content`'s.
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
@@ -13,6 +13,8 @@ use kernel::shape::turn::{self, Ended, Fetched, Item, Open, Served, Turn};
 use munus_machine::{Admission, Failed};
 
 use crate::space::{DAY, World, agent, answer, attend, declare, lines, register, send, take};
+
+mod content;
 
 /// The verdict of an act that landed; a failure names what it came to.
 pub fn landed(came: Result<Admission, Failed>) -> Verdict {
