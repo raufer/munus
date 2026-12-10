@@ -14,9 +14,10 @@ use crate::{Broken, Factory, Ran, judge};
 ///
 /// In the space `a`, a first step holds two entries of `r` under `y`, as a take an act lands on
 /// its way and the act's own entry, and one of `q` under `y`: it lands, and the read by `y`
-/// finds all three in their order. A step of one more entry of `r` under `y` is refused, and so
-/// is one that holds two entries of `r` under `w` and one more under `y`, whole: nothing under `w`
-/// is written. A step of three entries of `r` under `w` then lands, and the read by `w` finds the
+/// finds all three in their order. A step of one more entry of `r` under `y` is refused; so is one
+/// that holds an entry of `s` under `y` and then one more of `q`, whose place among its own
+/// entries is still the first, whatever `s` holds; and so is one that holds two entries of `r`
+/// under `w` and one more under `y`, whole: nothing under `w` is written. A step of three entries of `r` under `w` then lands, and the read by `w` finds the
 /// three.
 ///
 /// # Errors
@@ -49,6 +50,13 @@ where
             let later = vec![entry(at(1, 4), 2, &actor, "y", b"later")];
             let later = commit(&store, step(&s, era, at(1, 3), later, Vec::new())).await;
             judge::refused(&later, Error::IdRecorded)?;
+            let crossed = vec![
+                entry(at(1, 4), 2, &author("s"), "y", b"third"),
+                entry(at(1, 5), 2, &other, "y", b"again"),
+            ];
+            let crossed = commit(&store, step(&s, era, at(1, 3), crossed, Vec::new())).await;
+            judge::refused(&crossed, Error::IdRecorded)?;
+            found(&store, &s, By::Entry(id("y")), &under_y).await?;
             let beside = vec![
                 entry(at(1, 4), 2, &actor, "w", b"w1"),
                 entry(at(1, 5), 2, &actor, "w", b"w2"),
