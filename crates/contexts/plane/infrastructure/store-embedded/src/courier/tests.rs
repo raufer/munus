@@ -75,6 +75,15 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         let searching: Vec<String> = columns.iter().map(ToString::to_string).collect();
         Some((table.to_owned(), index.to_owned(), searching))
     };
+    let by_keys = || {
+        vec![
+            key("fact", "PRIMARY KEY", &["space", "id"]),
+            None,
+            key("entry", "PRIMARY KEY", &["space", "revision"]),
+            None,
+            key("entry", "PRIMARY KEY", &["space", "revision"]),
+        ]
+    };
     let written = [
         (DUE, vec![key("fact", "fact_due", &["due"])]),
         (
@@ -85,26 +94,8 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
             DUE_IN_SPACE,
             vec![key("fact", "fact_space_due", &["space", "due"])],
         ),
-        (
-            MOVES,
-            vec![
-                key("fact", "PRIMARY KEY", &["space", "id"]),
-                None,
-                key("entry", "PRIMARY KEY", &["space", "revision"]),
-                None,
-                key("entry", "PRIMARY KEY", &["space", "revision"]),
-            ],
-        ),
-        (
-            MOVED,
-            vec![
-                key("fact", "PRIMARY KEY", &["space", "id"]),
-                None,
-                key("entry", "PRIMARY KEY", &["space", "revision"]),
-                None,
-                key("entry", "PRIMARY KEY", &["space", "revision"]),
-            ],
-        ),
+        (MOVES, by_keys()),
+        (MOVED, by_keys()),
     ];
 
     for (query, due) in written {

@@ -4,11 +4,11 @@
 //! and one that states a due time, kept only where the fact it names has not moved since.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Signal, Space, Time};
-use store::{Beside, By, Era, Keep, Kept, Keys, Ledger, Step, Turns, ValueOver};
+use store::{Beside, Era, Keep, Kept, Keys, Ledger, Step, Turns, ValueOver};
 
 use super::kept::turning;
 use super::{Clause, ended, key, pulled, read, turn, written_over};
-use crate::calls::{commit, found, opened};
+use crate::calls::{commit, due_by, opened};
 use crate::factory::answered;
 use crate::fixture::{EMPTY, at, author, entry, fact, step};
 use crate::{Broken, Factory, Ran, judge};
@@ -184,13 +184,6 @@ fn holding(s: &Space, era: Era, on: Bookmark, name: &str, due: u64) -> Step {
         vec![entry(next, 1, &author("p"), name, name.as_bytes())],
         vec![fact("h", b"h", keys)],
     )
-}
-
-/// Holds that the fact `h` of a space falls due by `by` and not by the time before it.
-async fn due_by<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> {
-    found(store, s, By::Due(Time(by)), &[("h", b"h")]).await?;
-    found(store, s, By::Due(Time(by - 1)), &[]).await?;
-    Ok(())
 }
 
 /// The value that came at `when`, its bytes its time, stating the due time `due` or none.
