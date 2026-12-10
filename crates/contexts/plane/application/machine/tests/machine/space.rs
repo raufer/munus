@@ -26,6 +26,7 @@ use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
 use kernel::shape::turn::Turn;
 use munus_machine::courier::{self, Passes};
+use munus_machine::follow::Nudge;
 use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
 use store::{
     Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Ledger, Operator, Sink, Supply, TurnBy,
@@ -149,6 +150,26 @@ impl World {
             standing: lines(),
         };
         Machine::new(self.place.open().unwrap(), anchor, setting)
+    }
+
+    /// Another machine on the same store and anchor, serving the same space, which nudges its
+    /// space through `nudge` for each step it lands.
+    pub fn nudged<N: Nudge + std::marker::Send + Sync + 'static>(
+        &self,
+        nudge: N,
+    ) -> Machine<Store, Shared> {
+        let setting = Setting {
+            space: space(),
+            owner: principal("owner"),
+            standing: lines(),
+        };
+        let store = Moving::new(Faults::new(self.place.open().unwrap()));
+        Machine::new(store, self.anchor.clone(), setting).nudging(nudge)
+    }
+
+    /// The clock the store reads.
+    pub fn clock(&self) -> Hands {
+        self.hands.clone()
     }
 
     /// Sets the clock to `at`.

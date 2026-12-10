@@ -89,7 +89,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers the tasks a message opened, in the order the entry that made it names them: the
     /// entry of the message's act, by its author, and each fact among its effects that is a task
     /// of the message (§4.7).
-    pub(super) async fn copies(
+    pub(crate) async fn copies(
         &self,
         asking: &mut Asking<'_>,
         id: &Id,
