@@ -49,19 +49,8 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
             _ => "an answer that this test does not name",
         })
         .collect();
-    assert_eq!(
-        keys,
-        [
-            "pull",
-            "pull",
-            "pull",
-            "pull",
-            "pull",
-            "cursor",
-            "cursor",
-            "heartbeat"
-        ]
-    );
+    let due = [&["pull"; 5][..], &["cursor"; 2], &["heartbeat"]].concat();
+    assert_eq!(keys, due);
     let pulls: Vec<_> = answers
         .iter()
         .filter_map(|answer| {
@@ -72,21 +61,19 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         })
         .collect();
     let turns: Vec<&str> = pulls.iter().map(|kept| kept.turn.as_str()).collect();
-    assert_eq!(turns, ["u1", "u1", "u1", "u1", "u1"]);
+    assert_eq!(turns, ["u1"; 5]);
     let shown: Vec<Vec<&str>> = pulls
         .iter()
         .map(|kept| kept.shown.iter().map(|shown| shown.task.as_str()).collect())
         .collect();
-    assert_eq!(
-        shown,
-        [
-            vec!["t1"],
-            vec!["t3", "t1"],
-            vec!["t1"],
-            vec!["t2"],
-            Vec::new()
-        ]
-    );
+    let due: [Vec<&str>; 5] = [
+        vec!["t1"],
+        vec!["t3", "t1"],
+        vec!["t1"],
+        vec!["t2"],
+        Vec::new(),
+    ];
+    assert_eq!(shown, due);
     let messages: Vec<(&str, &str)> = pulls
         .iter()
         .flat_map(|kept| &kept.shown)
@@ -111,16 +98,8 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         .map(|shown| shown.message.text.as_ref().map(munus_wire::Content::value))
         .collect();
     let object = json!({"lines": ["a", "b"], "count": "9007199254740992", "weight": 1.5});
-    assert_eq!(
-        said,
-        [
-            None,
-            None,
-            None,
-            Some(&json!("A quote, please.")),
-            Some(&object)
-        ]
-    );
+    let quote = json!("A quote, please.");
+    assert_eq!(said, [None, None, None, Some(&quote), Some(&object)]);
     let kept: Vec<Option<u64>> = answers
         .iter()
         .filter_map(|answer| {

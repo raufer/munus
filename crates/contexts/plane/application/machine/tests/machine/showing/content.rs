@@ -33,13 +33,14 @@ fn seated(name: &str) -> World {
 }
 
 /// Sends, as `who` at its own seat, under the act id `act`, to `agent/<to>`, the content
-/// [`said`] of `act`; returns the verdict.
+/// [`said`] of `<act> by <who>`; returns the verdict.
 fn send_as(world: &World, who: &str, act: &str, to: &str) -> Verdict {
     let made = made(who, Some(agent(who)), act, send(agent(to), act));
+    let content = said(&format!("{act} by {who}"));
     landed(answered(world.machine.admit(
         &principal(who),
         &made,
-        &said(act),
+        &content,
     )))
 }
 
@@ -102,8 +103,8 @@ fn a_receiver_reads_what_a_message_says_and_its_sender_reads_its_own() {
     let by_ana = content(&world, "ana", &message.id);
     let seen = world.read("bo", agent("bo"), Thing::Message(message.id.clone()));
 
-    assert_eq!(by_bo, Ok(Some(said("ask"))));
-    assert_eq!(by_ana, Ok(Some(said("ask"))));
+    assert_eq!(by_bo, Ok(Some(said("ask by ana"))));
+    assert_eq!(by_ana, Ok(Some(said("ask by ana"))));
     assert_eq!(seen, Ok(Seen::Message(message)));
 }
 
@@ -171,8 +172,8 @@ fn each_message_reads_what_its_own_act_carried() {
     assert_eq!(
         read,
         [
-            Ok(Some(said("ask"))),
-            Ok(Some(said("ask"))),
+            Ok(Some(said("ask by ana"))),
+            Ok(Some(said("ask by cy"))),
             Ok(Some(said("reply")))
         ]
     );
@@ -211,12 +212,12 @@ fn a_pull_shows_each_task_with_its_message_and_what_it_says() {
             Shown {
                 task: id("task-1"),
                 message: first,
-                content: Some(said("first")),
+                content: Some(said("first by ana")),
             },
             Shown {
                 task: id("task-2"),
                 message: second,
-                content: Some(said("second")),
+                content: Some(said("second by cy")),
             },
         ])
     );
@@ -257,10 +258,8 @@ fn a_writer_between_the_projection_and_the_content_makes_the_read_again() {
     let second = content(&world, "bo", &message.id);
     let again = store.reads() - before;
 
-    assert_eq!(
-        (first, second),
-        (Ok(Some(said("ask"))), Ok(Some(said("ask"))))
-    );
+    let due = Ok(Some(said("ask by ana")));
+    assert_eq!((first, second), (due.clone(), due));
     assert!(again > reads, "{again} reads, against {reads}");
     assert!(
         world.ledger().iter().any(|entry| entry.id == id("between")),

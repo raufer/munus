@@ -17,6 +17,7 @@ use kernel::shape::ledger::{Bookmark, Id};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::Principal;
 use kernel::shape::saying::Message;
+use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
@@ -89,11 +90,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             let found = self
                 .read(acting, &as_reader(Thing::Task(id.clone())))
                 .await?;
-            let read = as_reader(Thing::Message(message_id(id, found)?));
+            let read = as_reader(Thing::Message(message_id(id, &found)?));
             let (seen, content) = self.projected(acting, &read, Fill::Content).await?;
             shown.push(Shown {
                 task: id.clone(),
-                message: message(id, seen)?,
+                message: message(id, &seen)?,
                 content,
             });
         }
@@ -173,39 +174,49 @@ enum Fill {
     Content,
 }
 
+/// What a read showed, of the two things a pull's showing reads.
+enum Shows<'a> {
+    /// A task.
+    Task(&'a Task),
+    /// A message.
+    Message(&'a Message),
+    /// Anything else.
+    Else,
+}
+
+/// Returns what `seen` shows, of a task and a message.
+const fn shows(seen: &Seen) -> Shows<'_> {
+    match seen {
+        Seen::Task { task, .. } => Shows::Task(task),
+        Seen::Message(message) => Shows::Message(message),
+        Seen::Set(_)
+        | Seen::Gated(_)
+        | Seen::Turn { .. }
+        | Seen::Budget(_)
+        | Seen::Head(_)
+        | Seen::Seat { .. }
+        | Seen::Hold { .. }
+        | Seen::Nothing => Shows::Else,
+    }
+}
+
 /// The message `seen` shows at the grade of content, where it shows one so (§8.3): a message the
 /// projection shows, at the grade the kernel says its reader reads it.
 const fn at_content(seen: &Seen) -> Option<&Message> {
-    match seen {
-        Seen::Message(message) => match project::grade(message) {
+    match shows(seen) {
+        Shows::Message(message) => match project::grade(message) {
             Grade::Content => Some(message),
             Grade::Existence | Grade::Envelope => None,
         },
-        Seen::Nothing
-        | Seen::Hold { .. }
-        | Seen::Seat { .. }
-        | Seen::Head(_)
-        | Seen::Task { .. }
-        | Seen::Budget(_)
-        | Seen::Turn { .. }
-        | Seen::Gated(_)
-        | Seen::Set(_) => None,
+        Shows::Task(_) | Shows::Else => None,
     }
 }
 
 /// The id of the message of the task `id`, as `found` shows the task.
-fn message_id(id: &Id, found: Seen) -> Result<Id, Failed> {
-    match found {
-        Seen::Task { task: found, .. } => Ok(task::message(&found).clone()),
-        Seen::Nothing
-        | Seen::Hold { .. }
-        | Seen::Seat { .. }
-        | Seen::Head(_)
-        | Seen::Message(_)
-        | Seen::Budget(_)
-        | Seen::Turn { .. }
-        | Seen::Gated(_)
-        | Seen::Set(_) => Err(Failed::Fault(format!(
+fn message_id(id: &Id, found: &Seen) -> Result<Id, Failed> {
+    match shows(found) {
+        Shows::Task(found) => Ok(task::message(found).clone()),
+        Shows::Message(_) | Shows::Else => Err(Failed::Fault(format!(
             "the task `{}` a pull shows reads as no task",
             id.0
         ))),
@@ -213,18 +224,10 @@ fn message_id(id: &Id, found: Seen) -> Result<Id, Failed> {
 }
 
 /// The message of the task `id`, as `seen` shows it.
-fn message(id: &Id, seen: Seen) -> Result<Message, Failed> {
-    match seen {
-        Seen::Message(message) => Ok(message),
-        Seen::Nothing
-        | Seen::Hold { .. }
-        | Seen::Seat { .. }
-        | Seen::Head(_)
-        | Seen::Task { .. }
-        | Seen::Budget(_)
-        | Seen::Turn { .. }
-        | Seen::Gated(_)
-        | Seen::Set(_) => Err(Failed::Fault(format!(
+fn message(id: &Id, seen: &Seen) -> Result<Message, Failed> {
+    match shows(seen) {
+        Shows::Message(message) => Ok(message.clone()),
+        Shows::Task(_) | Shows::Else => Err(Failed::Fault(format!(
             "the message of the task `{}` a pull shows reads as no message",
             id.0
         ))),
