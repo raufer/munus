@@ -203,3 +203,18 @@ fn a_courier_that_ends_a_task_early_breaks_the_journey_at_the_pass_before_the_de
         })
     );
 }
+
+/// A driver that reads an ended task as one that waits breaks the journey at its last read.
+///
+/// Scenario: the driver in memory that reads every task it holds as one that waits, ended or
+/// not; each run under each condition.
+///
+/// Expected behavior:
+/// - each run breaks at the read of whether the ended task waits.
+#[test]
+fn an_ended_task_read_as_waiting_breaks_the_journey_at_its_last_read() {
+    assert_eq!(
+        ran(Flaw::EverythingWaits).each_ref().map(at),
+        [("broke", "read whether the ended task waits"); 3]
+    );
+}

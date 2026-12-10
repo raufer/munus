@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The journey `expiry-to-an-absent-sender`: a sender sends with a deadline and goes away, no
 //! one comes, and when the courier passes after the deadline the task ends `expired`, once, and
-//! the sender is served that ending when it comes back. A pass a second before the deadline ends
-//! nothing, so that a task that ends early breaks the journey.
+//! the sender is served that ending when it comes back, and the task no longer waits. A pass a
+//! second before the deadline ends nothing, so that a task that ends early breaks the journey.
 //!
 //! Under a fault, the fault is armed for the courier's first pass after the deadline. Where the
 //! pass's answer is lost, its end has landed, and the next pass adds none; where its write
@@ -17,7 +17,7 @@ use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell};
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "expiry-to-an-absent-sender",
-    says: "A sender sends with a deadline and goes away; no one comes; a courier's pass before the deadline ends nothing, and once the courier passes after it, the task has ended expired exactly once, and the sender is served that ending.",
+    says: "A sender sends with a deadline and goes away; no one comes; a courier's pass before the deadline ends nothing, and once the courier passes after it, the task has ended expired exactly once, the sender is served that ending, and the task no longer waits.",
     holds: &[Invariant::NothingLost, Invariant::EndingsReachTheSender],
     under: &[
         Under::Nothing,
@@ -92,7 +92,16 @@ fn steps(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         "read after the next pass",
         driver.endings(&ana, &task),
         &[Ending::Expired],
-    )
+    )?;
+    let step = "read whether the ended task waits";
+    if done(step, driver.waits(&ana, &task))? {
+        Err(Came::Broke {
+            step,
+            what: "the ended task reads as one that waits".to_owned(),
+        })
+    } else {
+        Ok(())
+    }
 }
 
 /// Holds that the sender was served `due` at `step`.

@@ -124,6 +124,10 @@ pub trait Driver {
     /// Returns how many tasks wait at `agent`'s address that no one has taken or seen to.
     fn waiting(&mut self, agent: &Agent) -> Answer<usize>;
 
+    /// Returns whether `task`, read by `sender`, is a task that waits at its recipient's address,
+    /// open and not yet taken or seen to.
+    fn waits(&mut self, sender: &Agent, task: &Task) -> Answer<bool>;
+
     /// Arms `fault` for the next write the implementation makes durable, and for it alone.
     fn arm(&mut self, fault: Fault) -> Answer<()>;
 
