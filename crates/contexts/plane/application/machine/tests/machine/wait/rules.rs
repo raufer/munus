@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a wait holds to beside its journeys: it writes and keeps nothing; it reads again after it
 //! is held, so that an ending landed in between is not missed; only the waits on a fact an entry
-//! names are woken; a message with two copies has ended once each has; and no wait is held past
-//! five minutes.
+//! names are woken; a message with two copies has ended once each has; no wait is held past five
+//! minutes; and one woken and held again is answered at its deadline.
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -281,5 +281,46 @@ fn a_wait_asked_for_longer_than_five_minutes_is_held_five_minutes() {
     assert_eq!(
         at_the_ceiling,
         Told::NotEnded(vec![task_1(Position::Waiting, None)])
+    );
+}
+
+/// A wait woken by an entry that names its task, and held again, is answered at its deadline, not
+/// at the follower's next read after it.
+///
+/// Scenario: `ana` waits on `message-1` at 0, with no length stated, the follower running; at 55
+/// `bo` takes `task-1`, which wakes the wait, and it is held again; the clock moves to 60, the
+/// follower polled.
+///
+/// Expected behavior:
+/// - the wait is held after the take;
+/// - at 60 it answers "not ended", with `task-1` taken.
+#[test]
+fn a_wait_woken_and_held_again_is_answered_at_its_deadline() {
+    let (world, machine, bells) = sent("woken, then its deadline", None);
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let ana = principal("ana");
+    let read = reading("ana", message());
+    let mut wait = pin!(machine.wait(&ana, &read, None));
+    held(wait.as_mut());
+
+    world.at(55);
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    follows(follower.as_mut());
+    let taken = told(poll(wait.as_mut()));
+    world.at(60);
+    follows(follower.as_mut());
+    let at_its_deadline = told(poll(wait.as_mut()));
+
+    assert_eq!(taken, Told::Held);
+    assert_eq!(
+        at_its_deadline,
+        Told::NotEnded(vec![task_1(Position::Taken, None)])
     );
 }

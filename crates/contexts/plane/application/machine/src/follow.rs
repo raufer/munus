@@ -82,7 +82,7 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// reads the feed on.
     async fn followed(&self, nudge: &impl Nudge) -> Result<(), Failed> {
         let now = self.store.time().await.map_err(Failed::Store)?;
-        let by = self.follower.by(Time(now.0.saturating_add(EVERY.0)));
+        let by = (self.follower).by(now, Time(now.0.saturating_add(EVERY.0)));
         nudge.nudged(&self.setting.space, by).await;
         let now = self.store.time().await.map_err(Failed::Store)?;
         self.follower.reached(now);

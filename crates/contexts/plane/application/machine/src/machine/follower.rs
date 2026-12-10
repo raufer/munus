@@ -74,12 +74,14 @@ impl Follower {
         }
     }
 
-    /// Returns the earlier of `at` and the earliest deadline of a wait held and not woken.
-    pub(crate) fn by(&self, at: Time) -> Time {
+    /// Returns the earlier of `at` and the earliest deadline of a wait held that is still to come
+    /// after `now`; one that has come was woken, so that the time returned is never one that has
+    /// passed.
+    pub(crate) fn by(&self, now: Time, at: Time) -> Time {
         let state = self.state();
         (state.listeners.values())
-            .filter(|listener| !listener.woken)
             .map(|listener| listener.deadline)
+            .filter(|deadline| *deadline > now)
             .fold(at, Time::min)
     }
 
