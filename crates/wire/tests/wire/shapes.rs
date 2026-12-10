@@ -40,13 +40,14 @@ pub fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
 /// `attend` that states nothing, a `rule` made as the scope's owner, a `send`
 /// with its content, one that names a seat as its capacity and the generation
 /// it read, a `witness` under a grant, a `take` under a capacity of a key this
-/// version does not know, and an act of a word this version does not know,
-/// whose content is `null`; each but the `rule` made as a seat (§7, §2, §1.1).
+/// version does not know, an act of a word this version does not know, whose
+/// content is `null`, and an `attend` made as a seat whose text is `owner`;
+/// each but the `rule` made as a seat (§7, §2, §1.1).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what the acts are made as is, in order, a seat, the owner, and a seat for
-///   each of the five others;
+///   each of the six others, the seat `owner` among them;
 /// - the lines hold a capacity of each form, a seat, a grant and one of a key
 ///   this version does not know;
 /// - they hold a generation, a content, and an act of a word this version does
@@ -64,7 +65,9 @@ fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         made_as,
-        ["seat", "owner", "seat", "seat", "seat", "seat", "seat"]
+        [
+            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat"
+        ]
     );
     let capacities: Vec<&str> = acts
         .iter()
@@ -245,15 +248,16 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// in a content, a digest that is not SHA-256's in lower case, a member spelt
 /// in capitals, an optional field given as `null`, and an act that does not
 /// say what it is made as, or says it in a form that is neither a seat nor the
-/// owner, the plane's among them. What varies is the shape.
+/// owner: the plane's, the owner spelt `Owner` or ` owner`, and an object of no
+/// key, of two or of one seat given twice among them. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 20, 11, 5 and 4.
+///   are its `rust`, as many for each shape as it holds: 25, 11, 5 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
-    assert_eq!(refused::<Act>(ACT_INVALID), Ok(20));
+    assert_eq!(refused::<Act>(ACT_INVALID), Ok(25));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(11));
     assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(5));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
@@ -261,16 +265,20 @@ fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
 
 /// What an act is made as is a closed choice, on the wire as in code: a seat, or the scope's owner.
 ///
-/// Scenario: an `attend` made as `agent/bo`, and a `rule` made as the owner;
-/// the `attend` with `as` left out, and given as the plane, as a bare seat, as
-/// an object of the key `grant` and as `null`; and the schema that the act's
-/// type derives, once as it is and once with a third form of `as`, the text
-/// `plane`, added (§2, §1.1).
+/// Scenario: an `attend` made as `agent/bo`, a `rule` made as the owner, and an
+/// `attend` made as a seat whose text is `owner`; the `attend` with `as` left
+/// out, and given as the plane, as a bare seat, as an object of the key
+/// `grant`, as `null`, as `Owner`, as ` owner`, as an object of no key, as a
+/// seat beside another key, as a seat beside a grant and as one seat given
+/// twice; and the schema that the act's type derives, once as it is and once
+/// with a third form of `as`, the text `plane`, added (§2, §1.1).
 ///
 /// Expected behavior:
 /// - the first two are read as made as the seat and as the owner, and written
 ///   back as they came;
-/// - each of the five others is refused, in words that name the two forms;
+/// - the third is read as made as the seat `owner`, never as the owner, and
+///   its digest is not the digest of the same `attend` made as the owner;
+/// - each of the eleven others is refused, in words that name the two forms;
 /// - the schema of `as` is `oneOf` an object of the one key `seat` and the text
 ///   `owner`, with no member for the unknown;
 /// - the third form breaks a client written against the schema.
@@ -284,6 +292,13 @@ fn what_an_act_is_made_as_is_a_closed_choice_of_a_seat_or_the_owner() {
         assert_eq!(act.made_as, made_as);
         assert_eq!(serde_json::to_string(&act).unwrap(), line);
     }
+    let named = r#"{"id":"a1","act":"attend","as":{"seat":"owner"},"declared":[]}"#;
+    let named: Act = serde_json::from_str(named).unwrap();
+    let owner_seat = MadeAs::Seat(munus_wire::Text::new("owner").unwrap());
+    assert_eq!(named.made_as, owner_seat);
+    let mut as_owner = named.clone();
+    as_owner.made_as = MadeAs::Owner;
+    assert_ne!(named.digest().unwrap(), as_owner.digest().unwrap());
     let forms = r#"`{"seat":"<role>/<key>"}` or `"owner"`"#;
     let given = [
         "",
@@ -291,6 +306,12 @@ fn what_an_act_is_made_as_is_a_closed_choice_of_a_seat_or_the_owner() {
         r#""as":"agent/bo","#,
         r#""as":{"grant":"g1"},"#,
         r#""as":null,"#,
+        r#""as":"Owner","#,
+        r#""as":" owner","#,
+        r#""as":{},"#,
+        r#""as":{"seat":"agent/bo","x":1},"#,
+        r#""as":{"seat":"agent/bo","grant":"g1"},"#,
+        r#""as":{"seat":"agent/bo","seat":"agent/cy"},"#,
     ];
     for given in given {
         let line = format!(r#"{{"id":"a1","act":"attend",{given}"declared":[]}}"#);
