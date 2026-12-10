@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what a step carries beside its entries and facts, and the reads that give it
 //! back: what it serves to each seat's head (§4.6), the work under a hold it is (§3.2), and the
-//! holds begun at a region, which a hold's generation counts (§3.3, rule 3; §9, clause 3); and
-//! the several entries one act's step holds under its author and id (§9, clause 3).
+//! holds begun at a region, which a hold's generation counts (§3.3, rule 3; §9, clause 3); the
+//! several entries one act's step holds under its author and id (§9, clause 3); and the content
+//! each entry carries, kept apart from it (§1.2).
 //!
 //! They are a group of their own, run by [`every`] and called by name, so that a store that has
 //! not built these yet is not run on them by its call of the step's group.
@@ -15,11 +16,13 @@
 //! | `bound` | a number past what a store's integer holds, in a step's work and in a region read |
 //! | `across` | what steps carried, across an export and an import, and across a restore |
 //! | `acts` | one act's several entries under its author and id, in one step and in no later one |
+//! | `content` | the content kept with an entry, by its place, in its space and generation alone |
 
 mod across;
 mod acts;
 mod begun;
 mod bound;
+mod content;
 mod served;
 mod worked;
 
@@ -30,6 +33,7 @@ pub use across::{
 pub use acts::one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one;
 pub use begun::the_facts_ever_keyed_at_a_region_are_counted_each_once;
 pub use bound::a_number_past_a_store_s_integer_in_what_a_step_carries_is_refused_whole;
+pub use content::the_content_kept_with_an_entry_reads_back_by_its_place;
 pub use served::what_a_step_serves_reads_back_in_order_at_each_seat;
 pub use worked::the_work_under_a_hold_reads_back_and_moves_the_hold_s_due_time;
 
@@ -52,7 +56,7 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::WhatAStepServesReadsBackInOrderAtEachSeat.name(),
 ///     "what_a_step_serves_reads_back_in_order_at_each_seat"
 /// );
-/// assert_eq!(Clause::ALL.len(), 7);
+/// assert_eq!(Clause::ALL.len(), 8);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -70,6 +74,8 @@ pub enum Clause {
     ARestoreKeepsWhatStepsCarriedUpToItsBackup,
     /// [`one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one`].
     OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne,
+    /// [`the_content_kept_with_an_entry_reads_back_by_its_place`].
+    TheContentKeptWithAnEntryReadsBackByItsPlace,
 }
 
 impl Clause {
@@ -82,6 +88,7 @@ impl Clause {
         Self::AnExportAndAnImportKeepWhatStepsCarried,
         Self::ARestoreKeepsWhatStepsCarriedUpToItsBackup,
         Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne,
+        Self::TheContentKeptWithAnEntryReadsBackByItsPlace,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -108,6 +115,9 @@ impl Clause {
             }
             Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
                 "one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one"
+            }
+            Self::TheContentKeptWithAnEntryReadsBackByItsPlace => {
+                "the_content_kept_with_an_entry_reads_back_by_its_place"
             }
         }
     }
@@ -143,6 +153,11 @@ impl Clause {
             Self::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
                 "the entries one step holds under one author and id land as one act's, read back \
                  by the id in their order, and no later step adds to them (§9, clause 3; P7, §11)"
+            }
+            Self::TheContentKeptWithAnEntryReadsBackByItsPlace => {
+                "the content kept apart with an entry reads back by its place, byte for byte, at \
+                 the head read; a place that holds no entry, or one of another generation, reads \
+                 none, in each space apart; and a place past 2^63 is refused as `too_large` (§1.2)"
             }
         }
     }
@@ -186,6 +201,9 @@ where
         Clause::OneActSEntriesUnderItsAuthorAndIdLandInOneStepAndInNoLaterOne => {
             one_act_s_entries_under_its_author_and_id_land_in_one_step_and_in_no_later_one(factory)
                 .await
+        }
+        Clause::TheContentKeptWithAnEntryReadsBackByItsPlace => {
+            the_content_kept_with_an_entry_reads_back_by_its_place(factory).await
         }
     }
 }
