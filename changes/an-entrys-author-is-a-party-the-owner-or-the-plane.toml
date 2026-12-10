@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire"]
+text = "An entry's author is `{\"party\": {\"principal\", \"seat\"}}`, with the capacity it named where it named one, `{\"owner\": {\"principal\"}}` for the scope's owner acting with no seat, or `\"plane\"`, in the entry's schema of version 2, and a reader keeps a later version's author by its text or by its key with its value."
