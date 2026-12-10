@@ -8,8 +8,8 @@
 //! A pull through the wire shows what its turn fetched anew, each task with its message, where
 //! the kit's pull answers every task its turn has fetched; so a pull is compared with what the
 //! in-process turn fetched that no turn of its name had fetched before it, each task with its
-//! message said as its sender's seat, of no kind, and the journey is answered what the in-process
-//! turn fetched. Every other call is answered from the space reached through the wire.
+//! message said as its sender's seat, of no kind, saying the text its sender sent, and the journey
+//! is answered what the in-process turn fetched. Every other call is answered from the space reached through the wire.
 
 mod heard;
 
@@ -58,14 +58,14 @@ pub struct Paired {
     wired: InProcess,
     /// The acts the driver made, which name the ids of those its journey gives none.
     acts: u64,
-    /// The agent that sent each task, by the task's id.
-    senders: BTreeMap<String, String>,
+    /// The agent that sent each task, and what it said, by the task's id.
+    senders: BTreeMap<String, (String, String)>,
     /// What it found.
     notes: Notes,
 }
 
-/// What a task a pull showed is seen as: its id, its message's author and its kind.
-type ShownAs = (String, String, Option<String>);
+/// What a task a pull showed is seen as: its id, its message's author, its kind and its text.
+type ShownAs = (String, String, Option<String>, Option<Value>);
 
 impl Paired {
     /// A driver whose two stores in memory are named after `name`, keeping what it finds in
@@ -253,7 +253,8 @@ impl Driver for Paired {
             Answer::Done(Acted::Receipt(receipt)) => match receipt.opened.as_slice() {
                 [one] => {
                     let task = one.fact.as_str().to_owned();
-                    self.senders.insert(task.clone(), from.0.clone());
+                    self.senders
+                        .insert(task.clone(), (from.0.clone(), said.text.clone()));
                     Answer::Done(Sent { task: Task(task) })
                 }
                 other => {
@@ -401,7 +402,7 @@ fn text(value: &str) -> wire::Text {
 /// Expected behavior:
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
 ///   showing through the wire what its turn fetched anew in process, each task with its message
-///   said as its sender's seat;
+///   said as its sender's seat and the text its sender sent;
 /// - acts, pulls, cursors and the reads of endings, of a seat's waiting tasks and of whether a
 ///   task waits were each made both ways;
 /// - each run comes to what it comes to through the in-process driver alone, and every run holds.

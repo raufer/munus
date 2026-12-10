@@ -103,10 +103,21 @@ fn fetched(decided: &Decided) -> Vec<String> {
     }
 }
 
-/// A pull's answer, of the turn `u`, showing each task of `tasks`, each a message from ana.
+/// A pull's answer, of the turn `u`, showing each task of `tasks`, each a message from ana with
+/// what it says.
 fn showing(tasks: &[&str]) -> String {
+    let text = |task: &str| {
+        if task == "task-1" {
+            "status?"
+        } else {
+            "a report, please"
+        }
+    };
     let shown: Vec<String> = (tasks.iter())
-        .map(|task| format!(r#"{{"task":"{task}","message":{{"author":"agent/ana"}}}}"#))
+        .map(|task| {
+            let text = text(task);
+            format!(r#"{{"task":"{task}","message":{{"author":"agent/ana","text":"{text}"}}}}"#)
+        })
         .collect();
     format!(r#"{{"pull":{{"turn":"u","shown":[{}]}}}}"#, shown.join(","))
 }
@@ -121,7 +132,8 @@ fn showing(tasks: &[&str]) -> String {
 ///
 /// Expected behavior:
 /// - the first shows `task-1`, the second `task-2` alone, and the third nothing, each task with
-///   its message said as `agent/ana`, of no kind, written as the wire writes it;
+///   its message said as `agent/ana`, of no kind, and what it says, its send's content, written
+///   as the wire writes it;
 /// - the kernel's turn has fetched `task-1`, then `task-1` and `task-2`, then the same; what the
 ///   wire showed each time is what that pull's turn holds that the one before did not;
 /// - the turns kept that fetched each task, and the two ledgers, are the same in both spaces.

@@ -35,8 +35,8 @@ impl Paired {
                 (fetched.iter())
                     .filter(|task| tasks.contains(task) && !before.contains(task))
                     .map(|task| {
-                        let sender = self.senders.get(&task.0).map_or("", String::as_str);
-                        (task.0.clone(), at(sender), None)
+                        let (sender, said) = self.senders.get(&task.0).cloned().unwrap_or_default();
+                        (task.0.clone(), at(&sender), None, Some(Value::String(said)))
                     })
                     .collect(),
             ),
@@ -55,7 +55,8 @@ impl Paired {
                             .as_ref()
                             .map(|kind| kind.as_str().to_owned());
                         let author = shown.message.author.as_str().to_owned();
-                        (shown.task.as_str().to_owned(), author, kind)
+                        let said = shown.message.text.as_ref().map(|text| text.value().clone());
+                        (shown.task.as_str().to_owned(), author, kind, said)
                     })
                     .collect(),
             ),

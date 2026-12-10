@@ -5,11 +5,13 @@
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
 //! where it names none (§4.6). It shows the tasks the turn fetched anew, in the order of the
-//! seat's head, each with its message as the puller reads it: the seat it was said as, and its
-//! kind; so a pull made again shows nothing twice. The message of each task a pull names is read
-//! before anything is kept, as the seat the pull is made as: a store that fails stops the pull,
-//! a task the reader is shown nothing of is left to the kernel, which refuses a pull of a task
-//! not held there, and a pull the kernel would keep showing a message the machine could not read
+//! seat's head, so a pull made again shows nothing twice. Each comes with its message as the
+//! puller reads it: the seat it was said as, its kind, and what it says, the content its act
+//! carried read back as JSON, where the puller reads it at the grade of content and the act
+//! carried any. The message of each task a pull names is read before anything is kept, as the
+//! seat the pull is made as: a store that fails stops the pull, a task the reader is shown nothing
+//! of is left to the kernel, which refuses a pull of a task not held there, and a pull the kernel
+//! would keep showing a message the machine could not read, or whose content is no JSON text,
 //! stops as not built and keeps nothing.
 //!
 //! A cursor names no seat in the kernel: the registration that reports it is its principal's at
@@ -27,7 +29,6 @@ use std::collections::BTreeMap;
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
 use kernel::project::{Read, Reader, Seen, Thing};
-use kernel::saying::task;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::shape::ask::{self, Answers, kind};
 use kernel::shape::envelope::Kind;
@@ -37,7 +38,7 @@ use kernel::shape::seats::Seat;
 use kernel::shape::turn::Turn;
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, Cursor, CursorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
+    AgentSeat, Content, Cursor, CursorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
     Signalled, Text,
 };
 
@@ -167,34 +168,60 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
     }
 
-    /// What the message of the task `id` shows to `reader`: the seat it was said as, and its kind;
-    /// read as the task, then its message.
+    /// What the message of the task `id` shows to `reader`: the seat it was said as, its kind, and
+    /// what it says where `reader` reads it at the grade of content; read as the task, then as the
+    /// task a pull shows ([`Machine::read_shown`]).
     async fn message_seen(
         &self,
         acting: &Principal,
         reader: &Reader,
         id: &Id,
     ) -> Result<MessageSeen, Failed> {
-        let read = |of| Read {
+        let read = Read {
             reader: reader.clone(),
-            of,
+            of: Thing::Task(id.clone()),
         };
-        let found = self.read(acting, &read(Thing::Task(id.clone()))).await?;
-        let Seen::Task { task, .. } = &found else {
+        let found = self.read(acting, &read).await?;
+        if !matches!(found, Seen::Task { .. }) {
             return Err(Failed::NotBuilt(format!(
                 "the task `{}` a pull names reads as {found:?}",
                 id.0
             )));
-        };
-        let of = Thing::Message(task::message(task).clone());
-        let found = self.read(acting, &read(of)).await?;
-        let Seen::Message(message) = &found else {
-            return Err(Failed::NotBuilt(format!(
-                "the message of the task `{}` a pull names reads as {found:?}",
-                id.0
+        }
+        let shown = self
+            .read_shown(acting, reader, std::slice::from_ref(id))
+            .await?;
+        let [shown] = shown.as_slice() else {
+            return Err(Failed::Fault(format!(
+                "the task `{}` a pull names read as {} tasks shown",
+                id.0,
+                shown.len()
             )));
         };
-        message_of(message)
+        let mut seen = message_of(&shown.message)?;
+        seen.text = said(&shown.message.id, shown.content.as_deref())?;
+        Ok(seen)
+    }
+}
+
+/// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store
+/// keeps with the act that made it: the content the act carried, as the JSON library wrote it,
+/// read back by the wire's reader of a content; none where its reader reads it below the grade of
+/// content, and none where the act carried no content, which the store keeps as no bytes.
+///
+/// # Errors
+///
+/// Not built, where the bytes are not a JSON text the wire's content reads, such as bytes an act
+/// made other than through the wire carried.
+fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
+    match content {
+        None | Some([]) => Ok(None),
+        Some(bytes) => serde_json::from_slice(bytes).map(Some).map_err(|error| {
+            Failed::NotBuilt(format!(
+                "the content kept with the message `{}` is no JSON text the wire carries: {error}",
+                id.0
+            ))
+        }),
     }
 }
 
