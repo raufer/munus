@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The machine speaks the wire for signals: a pull, answered the tasks its turn fetched anew, each
+//! with its message as the puller reads it, at the seat its `at` names or the one it is made as;
+//! a cursor, answered the position munus holds, or none; what each is made as; and a refusal.
+//! Each is made in one space through the wire and in another as the kernel's signal, over the
+//! same acts, and the two compared.
+
+use kernel::admit::pull::Fetch;
+use kernel::saying::turn::{self, Pull};
+use kernel::shape::ask::Heard as Decided;
+use kernel::shape::ledger::{Id, Name, Signal as Kind, Signalled as KernelKept};
+use kernel::shape::parties::Credential;
+use kernel::shape::seats::Seat;
+use kernel::shape::turn::Head;
+use munus_machine::{Failed, Heard, spell};
+use store::Beside;
+use wire::{Refusal, Signal, Signalled};
+
+use super::spoken;
+use crate::space::{World, agent, answered, lines, principal, space};
+
+/// The owner's `rule` of the role `agent`.
+pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
+/// Bo's registration, which begins `hold-1`.
+pub const BO: &str = r#"{"id":"b1","act":"take","as":{"seat":"agent/bo"},"declared":["agent/bo"]}"#;
+/// Ana's registration, which begins `hold-2`.
+pub const ANA: &str =
+    r#"{"id":"n1","act":"take","as":{"seat":"agent/ana"},"declared":["agent/ana"]}"#;
+/// Ana's send to `agent/bo`, which opens `task-1`.
+const FIRST: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
+/// Ana's second send to `agent/bo`, which opens `task-2`.
+const SECOND: &str = r#"{"id":"a2","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"a report, please"}"#;
+/// Bo's take of `task-1`.
+const TAKE_1: &str =
+    r#"{"id":"b2","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#;
+/// Bo's take of `task-2`.
+const TAKE_2: &str =
+    r#"{"id":"b3","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#;
+
+/// A space where, each act made through the wire, the owner declared `agent`, bo and ana
+/// registered, ana sent bo `task-1` and `task-2`, and bo took both.
+pub fn taken(place: &str) -> World {
+    let world = World::new(place, lines());
+    for (by, line) in [
+        ("owner", RULE),
+        ("bo", BO),
+        ("ana", ANA),
+        ("ana", FIRST),
+        ("ana", SECOND),
+        ("bo", TAKE_1),
+        ("bo", TAKE_2),
+    ] {
+        assert!(spoken(&world, by, line).is_ok(), "{line}");
+    }
+    world
+}
+
+/// What the machine answers the signal `line` carries, made by `by`, through `world`'s machine;
+/// the line read, and written back byte for byte.
+pub fn signalled(world: &World, by: &str, line: &str) -> Result<Heard, Failed> {
+    let signal: Signal = serde_json::from_str(line).unwrap();
+    assert_eq!(serde_json::to_string(&signal).unwrap(), line);
+    answered(world.machine.heard(&super::who(by), &signal))
+}
+
+/// The line of what munus kept of a signal; a failure names what the signal came to.
+pub fn kept(heard: Result<Heard, Failed>) -> String {
+    match heard {
+        Ok(Heard::Kept(kept)) => {
+            let line = serde_json::to_string(&kept).unwrap();
+            assert_eq!(serde_json::from_str::<Signalled>(&line).unwrap(), kept);
+            line
+        }
+        other => panic!("the signal kept nothing: {other:?}"),
+    }
+}
+
+/// The kernel's pull by `who`, made as `seat` and at `at`, into `turn`, fetching `fetch`.
+fn pull_at(
+    world: &World,
+    who: &str,
+    (seat, at): (Seat, Seat),
+    turn: &str,
+    fetch: &[&str],
+) -> Decided {
+    let pull = Pull {
+        credential: Credential(who.to_owned()),
+        seat,
+        at,
+        turn: Name(turn.to_owned()),
+        fetch: fetch.iter().map(|id| Id((*id).to_owned())).collect(),
+    };
+    answered(world.machine.signal::<Fetch>(&principal(who), &pull)).unwrap()
+}
+
+/// The tasks the turn a pull kept has fetched, in its order; a failure names what it kept.
+fn fetched(decided: &Decided) -> Vec<String> {
+    match &decided.kept {
+        Ok(Some(KernelKept::Pull { turn: kept, .. })) => (turn::fetched(kept).iter())
+            .map(|fetched| fetched.task.0.clone())
+            .collect(),
+        other => panic!("the pull kept no turn: {other:?}"),
+    }
+}
+
+/// A pull's answer, of the turn `u`, showing each task of `tasks`, each a message from ana.
+fn showing(tasks: &[&str]) -> String {
+    let shown: Vec<String> = (tasks.iter())
+        .map(|task| format!(r#"{{"task":"{task}","message":{{"author":"agent/ana"}}}}"#))
+        .collect();
+    format!(r#"{{"pull":{{"turn":"u","shown":[{}]}}}}"#, shown.join(","))
+}
+
+/// A pull in the wire's words shows the tasks its turn fetched anew, in the head's order, each
+/// with its message, and keeps the turn the kernel's pull keeps.
+///
+/// Scenario: two spaces, each where, through the wire, ana sent bo `task-1` and `task-2` and bo
+/// took both. In one, bo pulls through the wire, as `{"seat":"agent/bo"}`, into the turn `u`:
+/// `task-1`; then `task-2` and `task-1`; then `task-1` and `task-2` again. In the other, bo makes
+/// the same three pulls as the kernel's.
+///
+/// Expected behavior:
+/// - the first shows `task-1`, the second `task-2` alone, and the third nothing, each task with
+///   its message said as `agent/ana`, of no kind, written as the wire writes it;
+/// - the kernel's turn has fetched `task-1`, then `task-1` and `task-2`, then the same; what the
+///   wire showed each time is what that pull's turn holds that the one before did not;
+/// - the turns kept that fetched each task, and the two ledgers, are the same in both spaces.
+#[test]
+fn a_pull_in_the_wire_s_words_shows_what_its_turn_fetched_anew() {
+    let wired = taken("signals-pull-wire");
+    let kernel = taken("signals-pull-kernel");
+    let bo = || (agent("bo"), agent("bo"));
+    let lines = [
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1"]}}"#,
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-2","task-1"]}}"#,
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1","task-2"]}}"#,
+    ];
+    let fetches: [&[&str]; 3] = [&["task-1"], &["task-2", "task-1"], &["task-1", "task-2"]];
+
+    let mut answers = Vec::new();
+    let mut turns = Vec::new();
+    for (line, fetch) in lines.iter().zip(fetches) {
+        answers.push(kept(signalled(&wired, "bo", line)));
+        turns.push(fetched(&pull_at(&kernel, "bo", bo(), "u", fetch)));
+    }
+
+    assert_eq!(
+        answers,
+        [showing(&["task-1"]), showing(&["task-2"]), showing(&[])]
+    );
+    assert_eq!(
+        turns,
+        [
+            vec!["task-1"],
+            vec!["task-1", "task-2"],
+            vec!["task-1", "task-2"]
+        ]
+    );
+    for task in ["task-1", "task-2"] {
+        assert_eq!(wired.shown(task), kernel.shown(task), "{task}");
+    }
+    assert_eq!(wired.ledger(), kernel.ledger());
+}
+
+/// A pull's `at` names the seat its tasks are at, and one that names none is at the seat it is
+/// made as.
+///
+/// Scenario: two spaces where bo took `task-1` and `task-2`. In one, bo pulls through the wire
+/// into `u` with `at` `agent/bo`, his own seat, fetching `task-1`; into `v` with no `at`,
+/// fetching `task-1`; into `w` with `at` `agent/ana`, where neither task is; and into `x` with
+/// `at` `desk`, a seat not written `<role>/<key>`. In the other, the first three as the kernel's.
+///
+/// Expected behavior:
+/// - the pulls at `agent/bo`, named or not, each show `task-1`, as the kernel's keep it;
+/// - the pull at `agent/ana` stops as not built, naming the kernel's refusal `not_held`, a code
+///   the wire's registry does not hold, which the kernel's pull at that seat is refused;
+/// - the pull at `desk` stops as not built, saying how a seat is written;
+/// - no turn named `w` fetched anything, and the two ledgers are the same.
+#[test]
+fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_as() {
+    let wired = taken("signals-at-wire");
+    let kernel = taken("signals-at-kernel");
+    let at = |turn: &str, at: Option<&str>| {
+        let at = at.map_or_else(String::new, |at| format!(r#""at":"{at}","#));
+        format!(
+            r#"{{"pull":{{"as":{{"seat":"agent/bo"}},{at}"turn":"{turn}","tasks":["task-1"]}}}}"#
+        )
+    };
+
+    let named = kept(signalled(&wired, "bo", &at("u", Some("agent/bo"))));
+    let unnamed = kept(signalled(&wired, "bo", &at("v", None)));
+    let elsewhere = signalled(&wired, "bo", &at("w", Some("agent/ana")));
+    let unwritten = signalled(&wired, "bo", &at("x", Some("desk")));
+    let in_process = [
+        fetched(&pull_at(
+            &kernel,
+            "bo",
+            (agent("bo"), agent("bo")),
+            "u",
+            &["task-1"],
+        )),
+        fetched(&pull_at(
+            &kernel,
+            "bo",
+            (agent("bo"), agent("bo")),
+            "v",
+            &["task-1"],
+        )),
+    ];
+    let refused = pull_at(&kernel, "bo", (agent("bo"), agent("ana")), "w", &["task-1"]);
+
+    let shows =
+        |turn: &str| showing(&["task-1"]).replace(r#""turn":"u""#, &format!(r#""turn":"{turn}""#));
+    assert_eq!((named, unnamed), (shows("u"), shows("v")));
+    assert_eq!(in_process, [vec!["task-1"], vec!["task-1"]]);
+    assert_eq!(
+        refused.kept.map_err(|refusal| refusal.code.0),
+        Err("not_held".to_owned())
+    );
+    assert_eq!(
+        elsewhere,
+        Err(Failed::NotBuilt(
+            "the plane refused the signal `not_held`, a code the wire's registry does not hold"
+                .to_owned()
+        ))
+    );
+    assert_eq!(
+        unwritten,
+        Err(Failed::NotBuilt(
+            "a seat is written `<role>/<key>`, which `desk` is not".to_owned()
+        ))
+    );
+    let named_w = |turns: Vec<kernel::shape::turn::Turn>| {
+        turns
+            .iter()
+            .filter(|kept| turn::key(kept).2 == Name("w".to_owned()))
+            .count()
+    };
+    assert_eq!(named_w(wired.shown("task-1")), 0);
+    assert_eq!(wired.ledger(), kernel.ledger());
+}
+
+/// A pull and a cursor are made as an agent's seat: `"owner"` is refused at the door, a seat
+/// whose text is `owner` is a seat, and a seat its principal does not attend keeps nothing.
+///
+/// Scenario: a space where bo took `task-1` and `task-2`. Bo signals through the wire a pull into
+/// `u` and a cursor of `task-1`, each made as `"owner"`; each made as `{"seat":"owner"}`; a pull
+/// made as `{"seat":"agent/ana"}`, a seat he does not attend; then he pulls `task-1` into `u` as
+/// his own seat, and reports a cursor of it made as `{"seat":"agent/ana"}`, then as his own.
+///
+/// Expected behavior:
+/// - the pull and the cursor made as `"owner"` are refused by the wire's reader, saying that only
+///   a runtime at an agent's seat signals;
+/// - each made as `{"seat":"owner"}` is read as the seat `owner`, and stops as not built, saying
+///   how a seat is written;
+/// - the pull made as `agent/ana` stops as not built, naming the kernel's refusal `not_holder`;
+/// - the cursor made as `agent/ana` stops as not built, naming both seats, and keeps nothing:
+///   munus holds no position for bo's registration at `agent/bo` after it;
+/// - the cursor made as his own seat is kept, through the head's first item.
+#[test]
+fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
+    let world = taken("signals-as");
+    let owner = [
+        r#"{"pull":{"as":"owner","turn":"u","tasks":["task-1"]}}"#,
+        r#"{"cursor":{"as":"owner","task":"task-1"}}"#,
+    ];
+    let refused: Vec<String> = (owner.iter())
+        .map(|line| {
+            serde_json::from_str::<Signal>(line)
+                .unwrap_err()
+                .to_string()
+        })
+        .collect();
+    let a_seat_named_owner = [
+        signalled(
+            &world,
+            "bo",
+            r#"{"pull":{"as":{"seat":"owner"},"turn":"u","tasks":["task-1"]}}"#,
+        ),
+        signalled(
+            &world,
+            "bo",
+            r#"{"cursor":{"as":{"seat":"owner"},"task":"task-1"}}"#,
+        ),
+    ];
+    let not_attended = signalled(
+        &world,
+        "bo",
+        r#"{"pull":{"as":{"seat":"agent/ana"},"turn":"u","tasks":["task-1"]}}"#,
+    );
+    kept(signalled(
+        &world,
+        "bo",
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1"]}}"#,
+    ));
+    let as_ana = signalled(
+        &world,
+        "bo",
+        r#"{"cursor":{"as":{"seat":"agent/ana"},"task":"task-1"}}"#,
+    );
+    let about = spell::cursor(&Id("hold-1".to_owned()), &agent("bo"));
+    let held = answered(world.machine.store().signal(&space(), Kind::Cursor, &about)).unwrap();
+    let as_bo = kept(signalled(
+        &world,
+        "bo",
+        r#"{"cursor":{"as":{"seat":"agent/bo"},"task":"task-1"}}"#,
+    ));
+
+    for words in &refused {
+        assert!(
+            words.contains("never as `\"owner\"`: only a runtime at an agent's seat signals"),
+            "{words}"
+        );
+    }
+    let unwritten = || {
+        Err(Failed::NotBuilt(
+            "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
+        ))
+    };
+    assert_eq!(a_seat_named_owner, [unwritten(), unwritten()]);
+    assert_eq!(
+        not_attended,
+        Err(Failed::NotBuilt(
+            "the plane refused the signal `not_holder`, a code the wire's registry does not hold"
+                .to_owned()
+        ))
+    );
+    assert_eq!(
+        as_ana,
+        Err(Failed::NotBuilt(
+            "a cursor made as `agent/ana` of a task at `agent/bo`: a cursor is kept at the seat \
+             its task is at, and made as that seat"
+                .to_owned()
+        ))
+    );
+    assert_eq!(held, None);
+    assert_eq!(as_bo, r#"{"cursor":{"kept":"1"}}"#);
+}
+
+/// A cursor answers the position munus holds after it, as the kernel's cursor keeps it, and none
+/// where the plane keeps nothing of it.
+///
+/// Scenario: two spaces where bo took `task-1` and `task-2` and pulled `task-1` into `u`. In one,
+/// through the wire: bo reports a cursor of `task-2` as `{"seat":"agent/bo"}`, and one of
+/// `task-9`, which names nothing; and ana, as `{"seat":"agent/ana"}`, a cursor of `task-1`, which
+/// she does not hold. In the other, the same three as the kernel's.
+///
+/// Expected behavior:
+/// - bo's cursor of `task-2` is answered `{"cursor":{"kept":"2"}}`, through the head's second
+///   item, where the kernel's keeps it;
+/// - the cursor of `task-9` and ana's are answered `{"cursor":{}}`, as the kernel keeps nothing of
+///   either.
+#[test]
+fn a_cursor_answers_the_position_munus_holds_or_none() {
+    let wired = taken("signals-cursor-wire");
+    let kernel = taken("signals-cursor-kernel");
+    let pull = r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1"]}}"#;
+    kept(signalled(&wired, "bo", pull));
+    kernel.pull("bo", agent("bo"), "u", &["task-1"]).unwrap();
+    let cursor = |seat: &str, task: &str| {
+        format!(r#"{{"cursor":{{"as":{{"seat":"{seat}"}},"task":"{task}"}}}}"#)
+    };
+
+    let through_2 = kept(signalled(&wired, "bo", &cursor("agent/bo", "task-2")));
+    let unknown = kept(signalled(&wired, "bo", &cursor("agent/bo", "task-9")));
+    let anas = kept(signalled(&wired, "ana", &cursor("agent/ana", "task-1")));
+    let in_process: Vec<Option<Head>> = [("bo", "task-2"), ("bo", "task-9"), ("ana", "task-1")]
+        .iter()
+        .map(|(who, task)| match kernel.show(who, task).unwrap().kept {
+            Ok(Some(KernelKept::Cursor { position, .. })) => Some(position),
+            Ok(None) => None,
+            other => panic!("a cursor kept {other:?}"),
+        })
+        .collect();
+
+    assert_eq!(through_2, r#"{"cursor":{"kept":"2"}}"#);
+    assert_eq!(in_process, [Some(Head(2)), None, None]);
+    assert_eq!(
+        (unknown, anas),
+        (r#"{"cursor":{}}"#.to_owned(), r#"{"cursor":{}}"#.to_owned())
+    );
+}
+
+/// A pull of a turn that has ended is answered its refusal, `turn_ended`, as the kernel's pull is
+/// refused, and keeps nothing.
+///
+/// Scenario: two spaces where bo took `task-1` and `task-2`, pulled `task-1` into `u` and attended
+/// `u`, each through the wire. Bo pulls `task-2` into `u` again: through the wire in one, as the
+/// kernel's in the other.
+///
+/// Expected behavior:
+/// - the wire's pull is answered the refusal `turn_ended`, naming no rule;
+/// - the kernel's is refused `turn_ended`;
+/// - the two ledgers are the same, and no turn fetched `task-2`.
+#[test]
+fn a_pull_of_a_turn_that_has_ended_is_answered_its_refusal() {
+    let wired = taken("signals-ended-wire");
+    let kernel = taken("signals-ended-kernel");
+    let attend = r#"{"id":"b9","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
+    for world in [&wired, &kernel] {
+        kept(signalled(
+            world,
+            "bo",
+            r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1"]}}"#,
+        ));
+        assert!(spoken(world, "bo", attend).is_ok());
+    }
+
+    let again = signalled(
+        &wired,
+        "bo",
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-2"]}}"#,
+    );
+    let decided = pull_at(&kernel, "bo", (agent("bo"), agent("bo")), "u", &["task-2"]);
+
+    assert_eq!(
+        again,
+        Ok(Heard::Refused {
+            refusal: Refusal::turn_ended(),
+            rule: None
+        })
+    );
+    assert_eq!(
+        decided.kept.map_err(|refusal| refusal.code.0),
+        Err("turn_ended".to_owned())
+    );
+    assert_eq!(wired.ledger(), kernel.ledger());
+    assert_eq!(wired.shown("task-2"), Vec::new());
+}
+
+/// A pull naming a task its puller is shown nothing of is the kernel's to refuse, and keeps
+/// nothing.
+///
+/// Scenario: two spaces where bo took `task-1` and `task-2`. Bo pulls into `u` `task-9`, which
+/// names nothing, and `task-1`: through the wire, as `{"seat":"agent/bo"}`, in one, and as the
+/// kernel's in the other.
+///
+/// Expected behavior:
+/// - the kernel's pull is refused `not_held`;
+/// - the wire's stops as not built, naming that refusal, a code the wire's registry does not
+///   hold, and not the read of `task-9`;
+/// - no turn fetched `task-1`, and the two ledgers are the same.
+#[test]
+fn a_pull_of_a_task_its_puller_is_shown_nothing_of_is_the_kernel_s_to_refuse() {
+    let wired = taken("signals-nothing-wire");
+    let kernel = taken("signals-nothing-kernel");
+    let line = r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-9","task-1"]}}"#;
+
+    let through = signalled(&wired, "bo", line);
+    let decided = pull_at(
+        &kernel,
+        "bo",
+        (agent("bo"), agent("bo")),
+        "u",
+        &["task-9", "task-1"],
+    );
+
+    assert_eq!(
+        decided.kept.map_err(|refusal| refusal.code.0),
+        Err("not_held".to_owned())
+    );
+    assert_eq!(
+        through,
+        Err(Failed::NotBuilt(
+            "the plane refused the signal `not_held`, a code the wire's registry does not hold"
+                .to_owned()
+        ))
+    );
+    assert_eq!(wired.shown("task-1"), Vec::new());
+    assert_eq!(wired.ledger(), kernel.ledger());
+}

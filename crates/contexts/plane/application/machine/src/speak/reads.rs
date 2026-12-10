@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A read as the wire carries it (`wire::Read`), read as the kernel's through `Project` (§8.3) and
+//! answered in the wire's words: what is seen (`wire::Seen`), or nothing, as for an id that names
+//! nothing; and a wait, the same read held open (§1.3), answered `wire::Waited`.
+//!
+//! A read is made as the seat its `as` names. The kernel's projection reads as a seat, so a read
+//! made as the owner, which holds none, stops as not built, as does one that names a capacity.
+//! What is seen of a task, a seat or a seat's head travels; a read of a message or a set, which
+//! the wire's `Seen` names no word for in this version, stops as not built before anything is
+//! read, and so does a wait on a set. A wait on a message is answered each task it opened that
+//! the waiter sees (§4.7).
+
+use kernel::project::{Read, Reader, Seen as Shown, Thing as Named};
+use kernel::saying::task::Position as Stands;
+use kernel::shape::ledger::{Id, Name, Space, Time};
+use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::task::{By, Canceled, Ending as Ended, Reason, Task};
+use kernel::shape::turn::{Item as Word, Served as Given};
+use store::{Anchor, Beside, Ledger};
+use wire::{
+    Detail, Ending, HeadSeen, Item, MadeAs, Natural, Open, Position, SeatSeen, Seen, Served,
+    TaskSeen, Text, Thing, Waited,
+};
+
+use super::forms;
+use crate::machine::{Failed, Machine};
+use crate::wait;
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Reads `read` as the wire carries it, made by the principal named `principal`, through the
+    /// kernel's projection ([`Machine::read`]), and answers what is seen in the wire's words; none
+    /// where the projection shows nothing, as for an id that names nothing. It writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, for a read made as the owner, in a capacity, of a message, a set or
+    /// a thing this version does not know, and a seat not written `<role>/<key>`; and whatever
+    /// [`Machine::read`] fails with.
+    pub async fn viewed(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+    ) -> Result<Option<Seen>, Failed> {
+        let of = named(&self.setting.space, &read.of)?;
+        if let Named::Message(_) | Named::Set(_) = &of {
+            return Err(Failed::NotBuilt(
+                "the wire's `Seen` names a task, a seat or a seat's head; a message and a set are \
+                 a later version's"
+                    .to_owned(),
+            ));
+        }
+        let (acting, read) = reading(&self.setting.space, principal, read, of)?;
+        seen(&self.read(&acting, &read).await?)
+    }
+
+    /// Waits as the wire carries `read`, made by the principal named `principal`, until what it
+    /// names has ended, or `seconds` have passed, as [`Machine::wait`] holds it, and answers in the
+    /// wire's words. It writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, for a wait made as the owner, in a capacity, on a set or a thing
+    /// this version does not know, and a seat not written `<role>/<key>`; and whatever
+    /// [`Machine::wait`] fails with.
+    pub async fn waited(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+        seconds: Option<u64>,
+    ) -> Result<Waited, Failed> {
+        let of = named(&self.setting.space, &read.of)?;
+        if let Named::Set(_) = &of {
+            return Err(Failed::NotBuilt(
+                "a wait on a set: the wire's `Seen` names no set in this version".to_owned(),
+            ));
+        }
+        let (acting, read) = reading(&self.setting.space, principal, read, of)?;
+        let waited = self.wait(&acting, &read, seconds.map(Time)).await?;
+        Ok(match waited {
+            wait::Waited::Ended(seen) => Waited::Ended(each(&seen)?),
+            wait::Waited::NotEnded(seen) => Waited::NotEnded(each(&seen)?),
+            wait::Waited::Nothing => Waited::Nothing,
+        })
+    }
+}
+
+/// Returns the principal named `principal` and the kernel's read of `of` it makes as `read` says.
+///
+/// # Errors
+///
+/// Not built, for a read made as the owner or in a capacity, and a seat not written
+/// `<role>/<key>`.
+fn reading(
+    space: &Space,
+    principal: &Text,
+    read: &wire::Read,
+    of: Named,
+) -> Result<(Principal, Read), Failed> {
+    if read.capacity.is_some() {
+        return Err(Failed::NotBuilt(
+            "the machine reads no read from the wire that names a capacity".to_owned(),
+        ));
+    }
+    let MadeAs::Seat(seat) = &read.made_as else {
+        return Err(Failed::NotBuilt(
+            "the kernel's projection reads as a seat (§8.3), and a read made as the owner holds \
+             none"
+                .to_owned(),
+        ));
+    };
+    let reader = Reader {
+        credential: Credential(principal.as_str().to_owned()),
+        seat: forms::seat(space, seat)?,
+        capacity: None,
+    };
+    let acting = Principal(Name(principal.as_str().to_owned()));
+    Ok((acting, Read { reader, of }))
+}
+
+/// Returns the kernel's thing that the wire's `thing` names in `space`.
+///
+/// # Errors
+///
+/// Not built, for a thing this version does not know, and a seat not written `<role>/<key>`.
+fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
+    let id = |id: &Text| Id(id.as_str().to_owned());
+    if let Thing::Task(task) = thing {
+        return Ok(Named::Task(id(task)));
+    }
+    if let Thing::Message(message) = thing {
+        return Ok(Named::Message(id(message)));
+    }
+    if let Thing::Set(set) = thing {
+        return Ok(Named::Set(id(set)));
+    }
+    if let Thing::Seat(seat) = thing {
+        return forms::seat(space, seat).map(Named::Seat);
+    }
+    if let Thing::Head(seat) = thing {
+        return forms::seat(space, seat).map(Named::Head);
+    }
+    Err(Failed::NotBuilt(format!(
+        "the machine reads a task, a message, a set, a seat or a seat's head from the wire, and \
+         no other thing: {thing:?}"
+    )))
+}
+
+/// Returns what each of `seen` is in the wire's words, each a task.
+///
+/// # Errors
+///
+/// A fault, where one is nothing or no task, a seat or a head.
+fn each(sights: &[Shown]) -> Result<Vec<Seen>, Failed> {
+    (sights.iter())
+        .map(|one| {
+            seen(one)?
+                .ok_or_else(|| Failed::Fault("a wait saw nothing among what it names".to_owned()))
+        })
+        .collect()
+}
+
+/// Returns what `seen` is in the wire's words; none, for nothing.
+///
+/// # Errors
+///
+/// A fault, where it is what no read the wire names shows, or a count is negative.
+fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
+    Ok(Some(match seen {
+        Shown::Nothing => return Ok(None),
+        Shown::Task {
+            task,
+            position,
+            unattended,
+            showings: _,
+        } => {
+            let mut seen = task_seen(task, *position);
+            seen.unattended = *unattended;
+            Seen::Task(seen)
+        }
+        Shown::Seat {
+            unattended,
+            gated,
+            vacant: _,
+        } => Seen::Seat(SeatSeen::new(count(*unattended)?, count(*gated)?)),
+        Shown::Head(served) => Seen::Head(HeadSeen::new(
+            served.iter().map(given).collect::<Result<_, _>>()?,
+        )),
+        other @ (Shown::Hold { .. }
+        | Shown::Message(_)
+        | Shown::Budget(_)
+        | Shown::Turn { .. }
+        | Shown::Gated(_)
+        | Shown::Set(_)) => {
+            return Err(Failed::Fault(format!(
+                "a read the wire names showed {other:?}"
+            )));
+        }
+    }))
+}
+
+/// Returns what is seen of `task` at `position`, and how it ended where it has, not unattended.
+fn task_seen(task: &Task, position: Stands) -> TaskSeen {
+    let mut seen = TaskSeen::new(match position {
+        Stands::Gated => Position::Gated,
+        Stands::Waiting => Position::Waiting,
+        Stands::Taken => Position::Taken,
+        Stands::Working => Position::Working,
+        Stands::InputRequired => Position::InputRequired,
+        Stands::SetAside => Position::SetAside,
+        Stands::Closed => Position::Closed,
+    });
+    if let Task::Closed(closed) = task {
+        let (ending, detail) = ended(closed.ending);
+        seen.ending = Some(Open::Known(ending));
+        seen.detail = detail.map(Open::Known);
+    }
+    seen
+}
+
+/// Returns how a task ended, and its detail where it has one, in the wire's words (§4.5).
+const fn ended(ending: Ended) -> (Ending, Option<Detail>) {
+    match ending {
+        Ended::Completed(By::Answer) => (Ending::Completed, Some(Detail::Answer)),
+        Ended::Completed(By::Report) => (Ending::Completed, Some(Detail::Report)),
+        Ended::Completed(By::Attention) => (Ending::Completed, Some(Detail::Attention)),
+        Ended::Refused(Reason::Declined) => (Ending::Refused, Some(Detail::Declined)),
+        Ended::Refused(Reason::Failed) => (Ending::Refused, Some(Detail::Failed)),
+        Ended::Refused(Reason::Gone) => (Ending::Refused, Some(Detail::Gone)),
+        Ended::Canceled(Canceled::Party) => (Ending::Canceled, None),
+        Ended::Canceled(Canceled::Close) => (Ending::Canceled, Some(Detail::AtTheClose)),
+        Ended::Expired => (Ending::Expired, None),
+    }
+}
+
+/// Returns one thing served to a head in the wire's words.
+fn given(served: &Given) -> Result<Served, Failed> {
+    let word = match served.word {
+        Word::Task => Item::Task,
+        Word::Joined => Item::Joined,
+        Word::Ending => Item::Ending,
+        Word::Crossing => Item::Crossing,
+        Word::Aside => Item::Aside,
+        Word::Unreached => Item::Unreached,
+        Word::Ask => Item::Ask,
+        Word::JudgedGate => Item::JudgedGate,
+        Word::Unanswered => Item::Unanswered,
+        Word::RecordBelowFloor => Item::RecordBelowFloor,
+        Word::Notice => Item::Notice,
+    };
+    let fact = Text::new(&served.fact.0)
+        .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", served.fact.0)))?;
+    Ok(Served::new(word, fact))
+}
+
+/// Returns a count of a seat's tasks as the wire writes it.
+fn count(count: i64) -> Result<Natural, Failed> {
+    u64::try_from(count)
+        .map(Natural::from)
+        .map_err(|_| Failed::Fault(format!("a seat counts {count} tasks")))
+}

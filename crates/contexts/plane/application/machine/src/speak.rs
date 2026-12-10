@@ -14,8 +14,15 @@
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
 //! capacity or states a generation stop as not built, writing nothing; so does a refusal whose code
 //! the wire's registry does not hold, after it was counted.
+//!
+//! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`; a read and a
+//! wait in `speak/reads.rs`.
 
 mod forms;
+mod reads;
+mod signals;
+
+pub use signals::Heard;
 
 use kernel::acts::{Made, Stated, Taking};
 use kernel::shape::ledger::{Digest, Id, Outcome, Space};
@@ -217,10 +224,25 @@ const REASONS: [Reasoned; 3] = [
 /// Returns the wire's answer to an act the kernel refused with `refusal`: the refusal of the
 /// reason the kernel's code names, and the guard that refused, where one did.
 fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
+    let (refusal, rule) = reason("act", refusal)?;
+    Ok(Acted::Refused { refusal, rule })
+}
+
+/// Returns the wire's refusal of the reason the kernel's code in `refusal` names, made of what is
+/// named `what`, an act or a signal, and the guard that refused, where one did.
+///
+/// # Errors
+///
+/// Not built, naming the code, where the wire's registry does not hold it; a fault, where the
+/// rule is no text.
+pub(super) fn reason(
+    what: &str,
+    refusal: &machine::Refusal,
+) -> Result<(Refusal, Option<Text>), Failed> {
     let code = refusal.code.0.as_str();
     let Some((_, made)) = REASONS.iter().find(|(known, _)| *known == code) else {
         return Err(Failed::NotBuilt(format!(
-            "the plane refused the act `{code}`, a code the wire's registry does not hold"
+            "the plane refused the {what} `{code}`, a code the wire's registry does not hold"
         )));
     };
     let rule = match &refusal.rule {
@@ -230,8 +252,5 @@ fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
         ),
         None => None,
     };
-    Ok(Acted::Refused {
-        refusal: made(),
-        rule,
-    })
+    Ok((made(), rule))
 }

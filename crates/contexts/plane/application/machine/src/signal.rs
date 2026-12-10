@@ -55,8 +55,28 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         happened: &D::Happened,
     ) -> Result<Heard, Failed> {
+        let (heard, _) = self
+            .signal_checked::<D>(acting, happened, &|_, _| Ok(()))
+            .await?;
+        Ok(heard)
+    }
+
+    /// Hears the signal `happened` as [`Machine::signal`] does, once `check` has passed what the
+    /// kernel decided and the answers it rested on, before anything is kept; and gives those
+    /// answers beside what it heard. A check that fails writes nothing, so that what a caller's
+    /// translation cannot answer stops before the plane keeps it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::signal`]; and whatever `check` fails with.
+    pub(crate) async fn signal_checked<D: Decider<Output = Heard>>(
+        &self,
+        acting: &Principal,
+        happened: &D::Happened,
+        check: &Check<'_>,
+    ) -> Result<(Heard, Answers), Failed> {
         for _ in 0..AGAIN {
-            match self.hear::<D>(acting, happened).await {
+            match self.hear::<D>(acting, happened, check).await {
                 Ok(heard) => return Ok(heard),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -67,13 +87,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         )))
     }
 
-    /// Hears the signal once, from the store's time: a conversation, then what it heard kept, then
-    /// what followed committed.
+    /// Hears the signal once, from the store's time: a conversation, then the check, then what it
+    /// heard kept, then what followed committed.
     async fn hear<D: Decider<Output = Heard>>(
         &self,
         acting: &Principal,
         happened: &D::Happened,
-    ) -> Result<Heard, Halt> {
+        check: &Check<'_>,
+    ) -> Result<(Heard, Answers), Halt> {
         let now = self.store.time().await?;
         match self.converse::<D>(happened, acting, now).await? {
             Conversed::Gave {
@@ -81,9 +102,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 mut asking,
                 known,
             } => {
+                check(&output, &known).map_err(Halt::Failed)?;
                 self.keep(&output, &mut asking, &known).await?;
                 self.follow(&output, &mut asking, &known).await?;
-                Ok(output)
+                Ok((output, *known))
             }
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
         }
@@ -239,6 +261,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 }
+
+/// What passes a signal's decision, with the answers it rested on, before anything of it is kept.
+pub(crate) type Check<'a> = dyn Fn(&Heard, &Answers) -> Result<(), Failed> + Sync + 'a;
 
 /// The halt of a keep over what was read: none where it was kept, decided again where what stood
 /// moved, and unsure or the store's error where the call failed.
