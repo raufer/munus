@@ -1230,6 +1230,7 @@ dependencies = [
  "munus-store",
  "munus-store-embedded",
  "munus-store-suite",
+ "munus-wire",
  "serde_json",
 ]
 

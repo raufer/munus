@@ -18,6 +18,8 @@
 //! until what it names has ended or its deadline passes, and [`follow::follow`] wakes the waits as
 //! the space's ledger is committed, at each nudge of the host's seam, [`follow::Nudge`], and at
 //! least every [`follow::EVERY`].
+//! [`Machine::act`] admits an act as the wire carries it, read as the kernel's ([`speak::made`]),
+//! and answers it in the wire's words ([`Acted`]).
 //! A question it has not built stops the act as not built, and writes nothing. [`spell`] holds how
 //! it spells what the store holds, an entry and a fact, as bytes.
 
@@ -30,8 +32,10 @@ mod machine;
 mod project;
 mod react;
 mod signal;
+pub mod speak;
 pub mod spell;
 pub mod wait;
 
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
+pub use speak::Acted;
 pub use wait::Waited;

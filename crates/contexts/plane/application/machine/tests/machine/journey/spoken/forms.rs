@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What an act the wire carries is read as: what it is made as, a seat or the owner, and a
+//! registration's take; each form an act of the journeys states; and what the machine does not
+//! read, which stops as not built in its own words and writes nothing.
+
+use kernel::acts::rule::Rule;
+use kernel::acts::{Canceling, Made, Releasing, Stated, Taking};
+use kernel::saying::on::{Refuse, Report};
+use kernel::saying::parent::Said as Turned;
+use kernel::seats::declare::Declaration;
+use kernel::seats::end::Release;
+use kernel::seats::take::Take;
+use kernel::shape::ledger::{Digest, Id};
+use kernel::shape::parties::{Author, Credential};
+use kernel::shape::seats::Seat;
+use munus_machine::{Failed, speak};
+
+use super::{act, send, spoken, who};
+use crate::space::{
+    World, agent, answer, attend, declare, lines, name, principal, register, space, take,
+};
+
+/// What the act `line` carries, made by `by`, is read as.
+fn read(by: &str, line: &str) -> Result<Made, Failed> {
+    speak::made(&space(), &who(by), &act(line))
+}
+
+/// The kernel's act `stated` by `by`, as `seat`, under the id and digest of the act `line` carries.
+fn expected(by: &str, seat: Option<Seat>, line: &str, stated: Stated) -> Made {
+    let act = act(line);
+    Made {
+        credential: Credential(by.to_owned()),
+        space: space(),
+        seat,
+        capacity: None,
+        id: Id(act.id.as_str().to_owned()),
+        digest: Digest(act.digest().unwrap().as_str().to_owned()),
+        stated,
+    }
+}
+
+/// Reads each line of `forms` as its act's maker, the owner where it is made as `"owner"` and bo
+/// otherwise, and asserts it is read as the kernel's act that states what it pairs it with.
+fn each_read_as(forms: Vec<(&str, Stated)>) {
+    for (line, stated) in forms {
+        let (by, seat) = if line.contains(r#""as":"owner""#) {
+            ("owner", None)
+        } else {
+            ("bo", Some(agent("bo")))
+        };
+        assert_eq!(
+            read(by, line),
+            Ok(expected(by, seat, line, stated)),
+            "{line}"
+        );
+    }
+}
+
+/// The seat of the role `lock` at `point`.
+fn lock(point: &str) -> Seat {
+    Seat {
+        space: space(),
+        role: name("lock"),
+        point: name(point),
+    }
+}
+
+/// An act made as a seat is made as that seat; one made as the owner, as no seat; and a
+/// registration's take, made as the seat it takes, as no seat, keyed under the seat taken.
+///
+/// Scenario: acts as the wire carries them, each read as the kernel's act in the space `work`: bo's
+/// send made as `{"seat":"agent/bo"}`; the owner's `rule` made as `"owner"`; bo's take of
+/// `agent/bo` made as `{"seat":"agent/bo"}`, a registration in his own name (§3.3); bo's take of
+/// `lock/r` made as `{"seat":"agent/bo"}`, a binding taken as his seat; and the owner's take of
+/// `agent/bo` made as `"owner"`.
+///
+/// Expected behavior:
+/// - the send is made as the seat `agent/bo`, and its author is bo at that seat;
+/// - the rule is made as no seat, and its author is the owner acting with no seat;
+/// - the registration is made as no seat, and is keyed and authored under the seat it takes;
+/// - the take of `lock/r` is made as `agent/bo`, the seat its `as` names;
+/// - the owner's take of a seat stops as not built, saying a take of a seat is made as the seat it
+///   takes.
+#[test]
+fn an_act_is_made_as_the_seat_or_the_owner_its_as_names_and_a_registration_as_the_seat_it_takes() {
+    let to_ana = r#"{"id":"s1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana"],"content":"hi"}"#;
+    let ruled = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent"]}"#;
+    let registered = r#"{"id":"r1","act":"take","as":{"seat":"agent/bo"},"declared":["agent/bo"]}"#;
+    let bound = r#"{"id":"r2","act":"take","as":{"seat":"agent/bo"},"declared":["lock/r"]}"#;
+    let owned = r#"{"id":"r3","act":"take","as":"owner","declared":["agent/bo"]}"#;
+    let bo = principal("bo");
+
+    let send = read("bo", to_ana).unwrap();
+    let rule = read("owner", ruled).unwrap();
+    let registration = read("bo", registered).unwrap();
+
+    assert_eq!(
+        send,
+        expected(
+            "bo",
+            Some(agent("bo")),
+            to_ana,
+            super::send(agent("ana"), to_ana, None)
+        )
+    );
+    assert!(matches!(send.author(&bo), Author::Principal { seat, .. } if seat == agent("bo")));
+    let declared = Stated::Rule(Rule::Role {
+        name: name("agent"),
+        declaration: Declaration {
+            keys: None,
+            eligible: None,
+            places: None,
+            carries: Vec::new(),
+            lease: None,
+            term: None,
+            delay: None,
+            matching: None,
+            keepalive: None,
+        },
+    });
+    assert_eq!(rule, expected("owner", None, ruled, declared));
+    assert_eq!(
+        rule.author(&principal("owner")),
+        Author::Owner(principal("owner"))
+    );
+    assert_eq!(
+        registration,
+        expected("bo", None, registered, register("bo"))
+    );
+    assert_eq!(
+        registration.key(&bo),
+        (bo.clone(), Some(agent("bo")), Id("r1".to_owned()))
+    );
+    assert!(
+        matches!(registration.author(&bo), Author::Principal { seat, .. } if seat == agent("bo"))
+    );
+    let binding = Stated::Take(Taking::Seat(Take {
+        seat: lock("r"),
+        incarnation: None,
+    }));
+    assert_eq!(
+        read("bo", bound),
+        Ok(expected("bo", Some(agent("bo")), bound, binding))
+    );
+    assert_eq!(
+        read("owner", owned),
+        Err(Failed::NotBuilt(
+            r#"a take of a seat is made as the seat it takes, `{"seat":"<role>/<key>"}`, never as `owner`"#
+                .to_owned()
+        ))
+    );
+}
+
+/// Each form of a `rule`, a `take` and a `send` the journeys state is read as the kernel states it.
+///
+/// Scenario: one act of the wire for each form: the owner's `rule`, made as `"owner"`, declaring
+/// `agent` with its eligibility and scope; and, made by bo as `{"seat":"agent/bo"}`, a `take` of a
+/// task, a `send` with a deadline and a turn, and one under `turn: none`.
+///
+/// Expected behavior:
+/// - each is read as the kernel's act that states the same, made as bo's seat, or as no seat for
+///   the owner's, under the line's id and digest.
+#[test]
+fn each_form_of_a_rule_a_take_and_a_send_is_read_as_the_kernel_states_it() {
+    let turned = |turn: Turned| {
+        let mut stated = send(
+            agent("ana"),
+            r#"{"id":"x","act":"send","as":"owner","declared":[],"content":"hi"}"#,
+            Some(90),
+        );
+        if let Stated::Send(send) = &mut stated {
+            send.turn = Some(turn);
+        }
+        stated
+    };
+    let forms = vec![
+        (
+            r#"{"id":"f1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#,
+            declare(),
+        ),
+        (
+            r#"{"id":"f2","act":"take","as":{"seat":"agent/bo"},"declared":[["task","t1"]]}"#,
+            take("t1"),
+        ),
+        (
+            r#"{"id":"f3","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["deadline","90"],["turn","u"]],"content":"hi"}"#,
+            turned(Turned::Turn(name("u"))),
+        ),
+        (
+            r#"{"id":"f4","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["deadline","90"],["turn","none"]],"content":"hi"}"#,
+            turned(Turned::None),
+        ),
+    ];
+
+    each_read_as(forms);
+}
+
+/// Each form of an act on a task or a hold the journeys state is read as the kernel states it.
+///
+/// Scenario: one act of the wire for each form, each made by bo as `{"seat":"agent/bo"}`: an
+/// `answer`, an `attend`, a `cancel`; a `release` of a hold and one of a task; a `report`, and a
+/// completion `report`; a `refuse` with a reason, and one with none.
+///
+/// Expected behavior:
+/// - each is read as the kernel's act that states the same, made as bo's seat, under the line's
+///   id and digest.
+#[test]
+fn each_form_of_an_act_on_a_task_or_a_hold_is_read_as_the_kernel_states_it() {
+    let task = || Id("t1".to_owned());
+    let forms = vec![
+        (
+            r#"{"id":"f5","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","t1"]],"content":"yes"}"#,
+            answer("t1"),
+        ),
+        (
+            r#"{"id":"f6","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#,
+            attend("u"),
+        ),
+        (
+            r#"{"id":"f7","act":"cancel","as":{"seat":"agent/bo"},"declared":[["task","t1"]]}"#,
+            Stated::Cancel(Canceling::Task(task())),
+        ),
+        (
+            r#"{"id":"f8","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","h1"]]}"#,
+            Stated::Release(Releasing::Hold(Release {
+                hold: Id("h1".to_owned()),
+            })),
+        ),
+        (
+            r#"{"id":"f9","act":"release","as":{"seat":"agent/bo"},"declared":[["task","t1"]]}"#,
+            Stated::Release(Releasing::Task(task())),
+        ),
+        (
+            r#"{"id":"g1","act":"report","as":{"seat":"agent/bo"},"declared":[["task","t1"]]}"#,
+            Stated::Report(Report {
+                task: task(),
+                completion: false,
+            }),
+        ),
+        (
+            r#"{"id":"g2","act":"report","as":{"seat":"agent/bo"},"declared":["completion",["task","t1"]]}"#,
+            Stated::Report(Report {
+                task: task(),
+                completion: true,
+            }),
+        ),
+        (
+            r#"{"id":"g3","act":"refuse","as":{"seat":"agent/bo"},"declared":[["reason","gone"],["task","t1"]]}"#,
+            Stated::Refuse(Refuse {
+                task: task(),
+                reason: Some(name("gone")),
+            }),
+        ),
+        (
+            r#"{"id":"g4","act":"refuse","as":{"seat":"agent/bo"},"declared":[["task","t1"]]}"#,
+            Stated::Refuse(Refuse {
+                task: task(),
+                reason: None,
+            }),
+        ),
+    ];
+
+    each_read_as(forms);
+}
+
+/// An act the machine does not read from the wire stops as not built, in its own words, and writes
+/// nothing.
+///
+/// Scenario: through the machine of a space with the journey's lines, the owner's `rule` of the
+/// role `agent` and bo's registration land; then bo makes, as `{"seat":"agent/bo"}`, an act of a
+/// word this version does not know; a `witness`, which the machine does not read from the wire;
+/// a `send` that states no content; one that states a pair it does not read, `copies`; one whose
+/// pairs are out of the order of their names; a `take` whose value comes after its pair; a `send`
+/// to a seat not written `<role>/<key>`; one whose deadline is not a whole number in a string; a
+/// `rule` whose scope is not `key`; an act that names a capacity; and one that states the
+/// generation it read.
+///
+/// Expected behavior:
+/// - each stops as not built, saying what the machine reads: the acts it reads, by word, or the
+///   form of the act it reads, or that it reads no act that names a capacity or states a
+///   generation;
+/// - the ledger holds the two entries that landed before them, and nothing else.
+#[test]
+fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_words() {
+    let mut world = World::new("spoken-unread", lines());
+    world.act("owner", None, declare()).unwrap();
+    world.act("bo", None, register("bo")).unwrap();
+    let send_form = "the machine reads a `send` that states the seat it is to, then `deadline` and `turn`, each where it states one, each value before the pairs and the pairs in the order of their names; it reads no other form";
+    let read_acts =
+        "`rule`, `take`, `send`, `answer`, `attend`, `cancel`, `release`, `report`, `refuse`";
+    let stops: [(&str, String); 11] = [
+        (r#"{"id":"u1","act":"a_later_act","as":{"seat":"agent/bo"},"declared":[]}"#, "the act `a_later_act` is no act of the wire's version the machine reads".to_owned()),
+        (r#"{"id":"u2","act":"witness","as":{"seat":"agent/bo"},"declared":["cost"]}"#, format!("the machine reads no `witness` from the wire; it reads {read_acts}")),
+        (r#"{"id":"u3","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana"]}"#, send_form.to_owned()),
+        (r#"{"id":"u4","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["copies","2"]],"content":"hi"}"#, send_form.to_owned()),
+        (r#"{"id":"u5","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["turn","u"],["deadline","90"]],"content":"hi"}"#, send_form.to_owned()),
+        (r#"{"id":"u6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","t1"],"agent/bo"]}"#, "the machine reads a `take` that states the seat it takes, or the pair `task` alone, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned()),
+        (r#"{"id":"u7","act":"send","as":{"seat":"agent/bo"},"declared":["ana"],"content":"hi"}"#, "a seat is written `<role>/<key>`, which `ana` is not".to_owned()),
+        (r#"{"id":"u8","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["deadline","90s"]],"content":"hi"}"#, send_form.to_owned()),
+        (r#"{"id":"u9","act":"rule","as":"owner","declared":["agent",["scope","region"]]}"#, "the machine reads a `rule` that states the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned()),
+        (r#"{"id":"v1","act":"send","as":{"seat":"agent/bo"},"capacity":{"seat":"lock/r"},"declared":["agent/ana"],"content":"hi"}"#, "the machine reads no act from the wire that names a capacity".to_owned()),
+        (r#"{"id":"v2","act":"cancel","as":{"seat":"agent/bo"},"generation":"3","declared":[["task","t1"]]}"#, "the machine reads no act from the wire that states the generation it read".to_owned()),
+    ];
+
+    for (line, said) in stops {
+        let by = if line.contains(r#""as":"owner""#) {
+            "owner"
+        } else {
+            "bo"
+        };
+        assert_eq!(
+            spoken(&world, by, line),
+            Err(Failed::NotBuilt(said)),
+            "{line}"
+        );
+    }
+    assert_eq!(world.ledger().len(), 2);
+}
