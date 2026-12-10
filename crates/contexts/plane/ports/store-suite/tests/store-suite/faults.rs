@@ -45,6 +45,7 @@ fn step() -> Step {
         heads: Vec::new(),
         worked: None,
         turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 
@@ -380,4 +381,30 @@ fn the_wrapper_passes_the_read_of_the_turns_through_to_its_store() {
 
     assert_eq!(answer, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["turns"]);
+}
+
+/// The wrapper passes a keep over a value read through to its store, though the port gives that
+/// call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked to keep
+/// a cursor's value over none; the port's default answers `NotBuilt` too, so only the calls the
+/// store was asked tell the two apart (§1.3).
+///
+/// Expected behavior:
+/// - the keep answers the store's `NotBuilt`;
+/// - the store was asked `keep_over`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_a_keep_over_a_value_read_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+    let kept = Kept {
+        at: Time(0),
+        value: b"1".to_vec(),
+        due: None,
+    };
+    let about = Id("c".to_owned());
+
+    let answer = ready(faults.keep_over(&space(), (Signal::Cursor, &about), kept, empty(), None));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["keep_over"]);
 }

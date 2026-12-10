@@ -19,8 +19,8 @@ use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Begun, Beside, By, Capability, Commit, Counted, Courier, Due, Era, Error, Feed, Followers,
-    Kept, Ledger, Operator, Pulled, Read, SeatHead, Sink, Step, Store, Summed, Supply, Turn,
-    TurnBy, Turns, Work,
+    Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Turn, TurnBy,
+    Turns, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit or a pull's keep.
@@ -167,7 +167,7 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         space: &Space,
         turn: Turn,
         read: Option<&[u8]>,
-    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
         let armed = self.take();
         async move {
             match armed {
@@ -182,6 +182,20 @@ impl<S: Beside + Sync> Beside for Faults<S> {
             }
         }
     }
+
+    // jscpd:ignore-start: a wrapper names each call as the port states it, and passes it through
+    fn keep_over(
+        &self,
+        space: &Space,
+        (signal, about): (Signal, &Id),
+        kept: Kept,
+        decided: Bookmark,
+        read: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.store
+            .keep_over(space, (signal, about), kept, decided, read)
+    }
+    // jscpd:ignore-end
 
     fn signal(
         &self,

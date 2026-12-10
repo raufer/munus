@@ -81,6 +81,7 @@ fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
         }],
         worked: None,
         turns: Vec::new(),
+        values: Vec::new(),
     }
 }
 

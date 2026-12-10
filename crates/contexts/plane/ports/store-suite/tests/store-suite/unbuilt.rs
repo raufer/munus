@@ -18,7 +18,7 @@ use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Counted, Courier,
-    Due, Era, Error, Feed, Followers, Kept, Ledger, Operator, Pulled, Read, SeatHead, Sink, Step,
+    Due, Era, Error, Feed, Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step,
     Store, Summed, Supply, Turn, TurnBy, Turns, Work,
 };
 
@@ -257,8 +257,19 @@ impl Beside for Nothing {
         _: &Space,
         _: Turn,
         _: Option<&[u8]>,
-    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
         self.not_built("pull")
+    }
+
+    fn keep_over(
+        &self,
+        _: &Space,
+        _: (Signal, &Id),
+        _: Kept,
+        _: Bookmark,
+        _: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.not_built("keep_over")
     }
 
     fn signal(

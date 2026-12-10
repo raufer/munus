@@ -26,7 +26,7 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 | Group | Trait | Calls |
 |---|---|---|
 | a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `served`, what a seat's head was served; `begun`, how many facts were ever keyed at a region; `worked`, the last work under a hold; `counted`, one group of a measure over live facts; `turns`, the turns by one of their three keys; `time`, the store's time; `commit`, the one conditional commit |
-| what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `pull`, a pull's turn kept over the turn it read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
+| what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `keep_over`, a signal's last value kept over the value read; `pull`, a pull's turn kept over the turn it read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
 | the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
 | the operator | `Operator` | `backup`, `restore`, `export`, `import` |
@@ -41,7 +41,7 @@ No call holds a transaction open after it returns. A store also says, through `S
 
 A read by overlap of regions answers each fact one of whose regions overlaps the region asked, one seat, the seats under a prefix by whole segments, the numbered points of a type in an interval, or every seat of a role, as the kernel's `seats::region::overlaps` says; an interval that holds no seat overlaps nothing.
 
-`turns` gives the turns a step or a pull kept (§4.6), each with what it is found by: by its own key, the registration that pulled it, that registration's incarnation and its name; by a task it fetched, the turns that fetched it, by the revision each pull saw and then by their keys; or by a registration, its turns open as they were last kept. It says the era and the space's head it was read at. A step keeps each turn it carries in place of the one before under its key. `pull` keeps a pull's turn in the same way, taking no revision, only where the turn under its key is still the one its decider read, or there is none where it read none, and says whether it kept it: a pull decided on a turn that a step or another pull has moved since writes nothing. A turn is what the plane keeps of a pull, and no signal's value is kept beside it. The store on Postgres builds neither, and refuses as `not_built` a step that carries a turn and an import that holds one.
+`turns` gives the turns a step or a pull kept (§4.6), each with what it is found by: by its own key, the registration that pulled it, that registration's incarnation and its name; by a task it fetched, the turns that fetched it, by the revision each pull saw and then by their keys; or by a registration, its turns open as they were last kept. It says the era and the space's head it was read at. A step keeps each turn it carries in place of the one before under its key. `pull` keeps a pull's turn in the same way, taking no revision, only where the turn under its key is still the one its decider read, or there is none where it read none, and says whether it kept it: a pull decided on a turn that a step or another pull has moved since writes nothing. A turn is what the plane keeps of a pull, and no signal's value is kept beside it. A step writes each turn it carries only over the turn it was read at under its key, as a pull does, and answers that the turn moved otherwise; and a step may rest on a signal's last value by its bytes, as it rests on one by its time, and `keep_over` keeps a value only over the one it read, so that a value that rests on the one before, as the furthest position of a cursor does, is never kept over one that came between. The store on Postgres builds none of these, and refuses as `not_built` a step that carries a turn or rests on a value, and an import that holds a turn.
 
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
@@ -116,7 +116,8 @@ A step carries:
 - what it adds to each measure, in the order a read sums it;
 - what it serves to each seat's head, in order;
 - the work under a hold it is, where it is one, which changes no fact;
-- each turn it opens, moves or ends, which is no fact.
+- each signal's last value it rests on, by the bytes that were read, or none;
+- each turn it opens, moves or ends, which is no fact, with the turn it was read at under its key, or none.
 
 A step that lands keeps each item it serves after those served before to the same seat's head; keeps its work in place of the last under that hold, which, where the space holds the hold as a fact, makes the hold's due time the work's, removing it where the work states none, and counts as the hold's last move, after the step's own facts are written; counts each fact of it once at each region it is keyed at that it was never keyed at before; and keeps each turn in place of the one before under its key.
 
@@ -126,9 +127,10 @@ The commit lands the step only when all three of these hold:
 
 1. the step's era is the store's;
 2. the space's head is the one the step expects;
-3. each signal it rests on still has, as its last value, the one that was read.
+3. each signal it rests on still has, as its last value, the one that was read: by its time for a guard, and by its bytes, or none, for a value;
+4. each turn it carries is still, under its key, the one it was read at, or there is none where none was read.
 
-When the era differs, the commit is refused. When the head moved, the commit says so and gives the head as it is now. When the head is in place and a signal changed, it names each signal that changed, in the order the step names them; a signal of which no value was ever kept has changed. In each case nothing is written.
+When the era differs, the commit is refused. When the head moved, the commit says so and gives the head as it is now. When the head is in place and a signal changed, it names each signal that changed, its guards' and then its values', in the order the step names them; a signal of which no value was ever kept has changed for a guard. When only a turn moved, it names each turn that did. In each case nothing is written.
 
 A step is also refused when:
 

@@ -11,8 +11,9 @@
 //! answered `ok` has its turn kept, and one whose keep was lost, decided again, finds the turn it
 //! kept and fetches nothing twice. What it keeps of a cursor shown through is its position, the
 //! signal's last value under a key of the machine's spelling (`spell::cursor`), with the place in
-//! the order its decider read at (`store::Beside::keep`); the furthest a registration reported is
-//! the kernel's fold's, which the machine does not compute, so a cursor behind the one kept stops as
+//! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
+//! that two cursors at once never move it back; the furthest a registration reported is the
+//! kernel's fold's, which the machine does not compute, so a cursor behind the one kept stops as
 //! not built. A heartbeat stops as not built: the machine keeps none yet. A refusal is answered
 //! and not counted: the kernel names no author of a signal.
 
@@ -22,7 +23,7 @@ use kernel::shape::ledger::{Id, Signal, Signalled};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Head;
-use store::{Anchor, Beside, Ledger, Pulled};
+use store::{Anchor, Beside, Keep, Ledger};
 
 use crate::admit::step::{not_built, recorded};
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
@@ -119,15 +120,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .store
             .pull(&self.setting.space, spell::turn(pulled), read.as_deref())
             .await;
-        match kept {
-            Ok(Pulled::Kept) => Ok(()),
-            Ok(Pulled::Moved) => Err(Halt::Moved),
-            Err(error) => Err(Halt::unwritten(error)),
-        }
+        moved(kept)
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the
-    /// conversation read at; one behind the position kept stops as not built.
+    /// conversation read at, over the position it found kept; one behind the position kept stops
+    /// as not built, and one kept over a position another cursor moved is decided again.
     async fn keep_cursor(
         &self,
         asking: &mut Asking<'_>,
@@ -138,7 +136,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let about = spell::cursor(registration, seat);
         let space = &self.setting.space;
         let standing = self.store.signal(space, Signal::Cursor, &about).await?;
-        if let Some(standing) = standing {
+        if let Some(standing) = &standing {
             let furthest =
                 spell::read_position(&standing.value).map_err(|spell::Unread(what)| {
                     Halt::fault(format!(
@@ -158,10 +156,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             value: spell::position(position),
             due: kept.due,
         };
-        (self.store)
-            .keep(space, Signal::Cursor, &about, value, decided)
-            .await
-            .map_err(Halt::unwritten)
+        let read = standing.as_ref().map(|standing| standing.value.as_slice());
+        let kept = (self.store)
+            .keep_over(space, (Signal::Cursor, &about), value, decided, read)
+            .await;
+        moved(kept)
     }
 
     /// Commits what followed on the signal's way, where anything did, as one step at the head the
@@ -182,5 +181,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         step.heads.clone_from(&heard.heads);
         self.landing(asking, step).await?;
         Ok(())
+    }
+}
+
+/// The halt of a keep over what was read: none where it was kept, decided again where what stood
+/// moved, and unsure or the store's error where the call failed.
+fn moved(kept: Result<Keep, store::Error>) -> Result<(), Halt> {
+    match kept {
+        Ok(Keep::Kept) => Ok(()),
+        Ok(Keep::Moved) => Err(Halt::Moved),
+        Err(error) => Err(Halt::unwritten(error)),
     }
 }

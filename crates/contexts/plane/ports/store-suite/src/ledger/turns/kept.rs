@@ -3,15 +3,15 @@
 //! over the turn it read; and of the bound on a turn's numbers.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space};
-use store::{Beside, Era, Error, Ledger, Pulled, Step, Turn, TurnBy, Turns};
+use store::{Beside, Era, Error, Keep, Ledger, Step, TurnBy, TurnOver, Turns};
 
-use super::{Clause, ended, key, pulled, read, turn};
+use super::{Clause, ended, key, pulled, read, turn, written_over};
 use crate::calls::{commit, opened};
 use crate::fixture::{EMPTY, at, author, entry, space, step};
 use crate::{Broken, Factory, Ran, judge};
 
-/// Returns a step of one entry on a head, keeping the turns given.
-pub(super) fn turning(s: &Space, era: Era, on: Bookmark, name: &str, turns: Vec<Turn>) -> Step {
+/// Returns a step of one entry on a head, keeping the turns given, each over the turn read.
+pub(super) fn turning(s: &Space, era: Era, on: Bookmark, name: &str, turns: Vec<TurnOver>) -> Step {
     let next = at(1, on.revision.0 + 1);
     let made = vec![entry(next, 2, &author("p"), name, name.as_bytes())];
     let mut one = step(s, era, on, made, Vec::new());
@@ -52,15 +52,42 @@ where
             let ended_u = ended(turn(("r1", "u"), &[("t1", 1)], "u ended"));
             let refused_x = turn(("r3", "x"), &[], "x open");
             let theirs = turn(("r1", "u"), &[], "b's u");
-            let first = turning(&a, era, EMPTY, "one", vec![opened_u, opened_v.clone()]);
+            let first = turning(
+                &a,
+                era,
+                EMPTY,
+                "one",
+                vec![
+                    written_over(opened_u.clone(), None),
+                    written_over(opened_v.clone(), None),
+                ],
+            );
             judge::landed(&commit(&store, first).await, at(1, 1))?;
             let kept = pulled(&store, &a, &pulled_w, None).await?;
-            judge::equal("the pull of `w` over none", &kept, &Pulled::Kept)?;
-            let second = turning(&a, era, at(1, 1), "two", vec![ended_u.clone()]);
+            judge::equal("the pull of `w` over none", &kept, &Keep::Kept)?;
+            let second = turning(
+                &a,
+                era,
+                at(1, 1),
+                "two",
+                vec![written_over(ended_u.clone(), Some(&opened_u))],
+            );
             judge::landed(&commit(&store, second).await, at(1, 2))?;
-            let late = turning(&a, era, at(1, 1), "late", vec![refused_x]);
+            let late = turning(
+                &a,
+                era,
+                at(1, 1),
+                "late",
+                vec![written_over(refused_x, None)],
+            );
             judge::moved_head(&commit(&store, late).await, at(1, 2))?;
-            let beside = turning(&other, era, EMPTY, "b", vec![theirs.clone()]);
+            let beside = turning(
+                &other,
+                era,
+                EMPTY,
+                "b",
+                vec![written_over(theirs.clone(), None)],
+            );
             judge::landed(&commit(&store, beside).await, at(1, 1))?;
 
             let found = |head, turns| Turns { era, head, turns };
@@ -120,9 +147,9 @@ where
             let ended_u = ended(turn(("r1", "u"), &[("t1", 0)], "u ended"));
             let after = ended(turn(("r1", "u"), &[("t1", 0)], "u after"));
             let pulls = [
-                (&a, &open, None, Pulled::Kept),
-                (&a, &again, None, Pulled::Moved),
-                (&a, &again, Some(&never), Pulled::Moved),
+                (&a, &open, None, Keep::Kept),
+                (&a, &again, None, Keep::Moved),
+                (&a, &again, Some(&never), Keep::Moved),
             ];
             for (in_space, kept, over, due) in pulls {
                 let what = format!(
@@ -131,18 +158,20 @@ where
                 );
                 judge::equal(&what, &pulled(&store, in_space, kept, over).await?, &due)?;
             }
-            let ending = turning(&a, era, EMPTY, "end", vec![ended_u.clone()]);
+            let ending = turning(
+                &a,
+                era,
+                EMPTY,
+                "end",
+                vec![written_over(ended_u.clone(), Some(&open))],
+            );
             judge::landed(&commit(&store, ending).await, at(1, 1))?;
             let stale = pulled(&store, &a, &again, Some(&open)).await?;
-            judge::equal(
-                "the pull over the turn a step ended",
-                &stale,
-                &Pulled::Moved,
-            )?;
+            judge::equal("the pull over the turn a step ended", &stale, &Keep::Moved)?;
             let over = pulled(&store, &a, &after, Some(&ended_u)).await?;
-            judge::equal("the pull over the ended turn", &over, &Pulled::Kept)?;
+            judge::equal("the pull over the ended turn", &over, &Keep::Kept)?;
             let apart = pulled(&store, &other, &open, None).await?;
-            judge::equal("the pull in `b` over none", &apart, &Pulled::Kept)?;
+            judge::equal("the pull in `b` over none", &apart, &Keep::Kept)?;
             let in_a = Turns {
                 era,
                 head: at(1, 1),
@@ -197,9 +226,15 @@ where
             if let Some(fetched) = late.fetched.first_mut() {
                 fetched.revision = Revision(past);
             }
-            let unreached = turning(&a, era, at(1, 5), "far", vec![far.clone()]);
+            let unreached = turning(
+                &a,
+                era,
+                at(1, 5),
+                "far",
+                vec![written_over(far.clone(), None)],
+            );
             judge::refused(&commit(&store, unreached).await, Error::TooLarge)?;
-            let fetching = turning(&a, era, EMPTY, "late", vec![late]);
+            let fetching = turning(&a, era, EMPTY, "late", vec![written_over(late, None)]);
             judge::refused(&commit(&store, fetching).await, Error::TooLarge)?;
             let pull = store.pull(&a, far, None).await;
             judge::equal(

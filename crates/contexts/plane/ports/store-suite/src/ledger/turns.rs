@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the turns (§4.6, §10): what a step and a pull keep of a turn, its reads by each
 //! of its three keys, the pull's keep over the turn it read, the bound on a turn's numbers, and all
-//! of it across the operator's calls.
+//! of it across the operator's calls; and what rests on what was read beside the ledger, a step's
+//! turn over the turn it read, and a signal's value kept and rested on by its bytes.
 //!
 //! They are a group of their own, run by [`every`] and called by name, so that a store that has
 //! not built the turns yet is not run on them by its call of the step's group. What a turn is
@@ -11,9 +12,11 @@
 //! |---|---|
 //! | `kept` | what steps and pulls keep, read by each key; a pull over the turn it read; the bound |
 //! | `across` | the turns across an export and an import, and across a restore |
+//! | `over` | a step's turn over the turn it read; a signal's value kept and rested on as read |
 
 mod across;
 mod kept;
+mod over;
 
 pub use across::{
     a_restore_keeps_the_turns_as_its_backup_held_them, an_export_and_an_import_keep_the_turns,
@@ -23,10 +26,14 @@ pub use kept::{
     a_pull_keeps_its_turn_only_over_the_turn_it_read,
     the_turns_steps_and_pulls_keep_read_back_by_each_key,
 };
+pub use over::{
+    a_step_s_turn_lands_only_over_the_turn_it_read,
+    a_value_is_kept_and_rested_on_only_as_it_was_read,
+};
 
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
 use kernel::shape::turn::Fetched;
-use store::{Beside, Ledger, Operator, Pulled, Turn, TurnBy, Turns};
+use store::{Beside, Keep, Ledger, Operator, Turn, TurnBy, TurnOver, Turns};
 
 use crate::factory::answered;
 use crate::{Broken, Factory, Ran, Run};
@@ -42,7 +49,7 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::AnExportAndAnImportKeepTheTurns.name(),
 ///     "an_export_and_an_import_keep_the_turns"
 /// );
-/// assert_eq!(Clause::ALL.len(), 5);
+/// assert_eq!(Clause::ALL.len(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -56,6 +63,10 @@ pub enum Clause {
     AnExportAndAnImportKeepTheTurns,
     /// [`a_restore_keeps_the_turns_as_its_backup_held_them`].
     ARestoreKeepsTheTurnsAsItsBackupHeldThem,
+    /// [`a_step_s_turn_lands_only_over_the_turn_it_read`].
+    AStepSTurnLandsOnlyOverTheTurnItRead,
+    /// [`a_value_is_kept_and_rested_on_only_as_it_was_read`].
+    AValueIsKeptAndRestedOnOnlyAsItWasRead,
 }
 
 impl Clause {
@@ -66,6 +77,8 @@ impl Clause {
         Self::ANumberPastAStoreSIntegerInATurnIsRefusedWhole,
         Self::AnExportAndAnImportKeepTheTurns,
         Self::ARestoreKeepsTheTurnsAsItsBackupHeldThem,
+        Self::AStepSTurnLandsOnlyOverTheTurnItRead,
+        Self::AValueIsKeptAndRestedOnOnlyAsItWasRead,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -84,6 +97,12 @@ impl Clause {
             Self::AnExportAndAnImportKeepTheTurns => "an_export_and_an_import_keep_the_turns",
             Self::ARestoreKeepsTheTurnsAsItsBackupHeldThem => {
                 "a_restore_keeps_the_turns_as_its_backup_held_them"
+            }
+            Self::AStepSTurnLandsOnlyOverTheTurnItRead => {
+                "a_step_s_turn_lands_only_over_the_turn_it_read"
+            }
+            Self::AValueIsKeptAndRestedOnOnlyAsItWasRead => {
+                "a_value_is_kept_and_rested_on_only_as_it_was_read"
             }
         }
     }
@@ -114,6 +133,14 @@ impl Clause {
             Self::ARestoreKeepsTheTurnsAsItsBackupHeldThem => {
                 "a restore puts back the turns as the backup held them, and nothing a step or a \
                  pull kept after it"
+            }
+            Self::AStepSTurnLandsOnlyOverTheTurnItRead => {
+                "a step's turn lands only where the turn under its key is still the one read, or \
+                 none stands where none was read, and a moved head is found first (§4.6, §10)"
+            }
+            Self::AValueIsKeptAndRestedOnOnlyAsItWasRead => {
+                "a signal's last value is kept over the value read only while it stands, and a \
+                 step resting on a value by its bytes lands only while it stands (§1.3)"
             }
         }
     }
@@ -150,6 +177,12 @@ where
         }
         Clause::ARestoreKeepsTheTurnsAsItsBackupHeldThem => {
             a_restore_keeps_the_turns_as_its_backup_held_them(factory).await
+        }
+        Clause::AStepSTurnLandsOnlyOverTheTurnItRead => {
+            a_step_s_turn_lands_only_over_the_turn_it_read(factory).await
+        }
+        Clause::AValueIsKeptAndRestedOnOnlyAsItWasRead => {
+            a_value_is_kept_and_rested_on_only_as_it_was_read(factory).await
         }
     }
 }
@@ -196,6 +229,14 @@ fn ended(turn: Turn) -> Turn {
     }
 }
 
+/// Returns `turn` as a step writes it, over the turn `read` stood under its key, or none.
+fn written_over(turn: Turn, read: Option<&Turn>) -> TurnOver {
+    TurnOver {
+        turn,
+        read: read.map(|read| read.written.clone()),
+    }
+}
+
 /// Returns the key of the turn `name` of `registration` at the incarnation 1.
 fn key(registration: &str, name: &str) -> TurnBy {
     TurnBy::Key(
@@ -217,7 +258,7 @@ async fn pulled<B: Beside>(
     space: &Space,
     kept: &Turn,
     read: Option<&Turn>,
-) -> Result<Pulled, String> {
+) -> Result<Keep, String> {
     let read = read.map(|turn| turn.written.as_slice());
     answered("pull", store.pull(space, kept.clone(), read).await)
 }

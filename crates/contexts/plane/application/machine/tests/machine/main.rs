@@ -15,6 +15,8 @@ mod moving;
 #[cfg(test)]
 mod pulled;
 #[cfg(test)]
+mod raced;
+#[cfg(test)]
 mod react;
 #[cfg(test)]
 mod retry;

@@ -4,7 +4,8 @@
 //! the store keeps its bytes, whether it is open as written, and each task it fetched with the
 //! revision its pull saw, in the order given, and decides nothing of it.
 //!
-//! A step writes its turns in its own transaction, after its facts (`commit`). A pull's turn is
+//! A step writes its turns in its own transaction, after its facts, once it has found each the
+//! turn it was read over (`commit`). A pull's turn is
 //! one `BEGIN IMMEDIATE` transaction of its own, which compares the turn under the key with the one
 //! its decider read, byte for byte, and writes it only where they are one, so that a pull decided
 //! on a turn that a step or another pull has moved since writes nothing. A read is made in the
@@ -14,7 +15,7 @@ use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
 use kernel::shape::turn::Fetched;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::form;
-use store::{Error, Pulled, Turn, TurnBy};
+use store::{Error, Keep, Turn, TurnBy, TurnOver};
 
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
@@ -24,7 +25,11 @@ const READ: &str = "SELECT registration, incarnation, name, open, written FROM t
 
 /// Writes each turn in place of the one before under its key, and the tasks it fetched in place
 /// of those it fetched before, in whatever transaction `connection` holds.
-pub(crate) fn write(connection: &Connection, space: &Space, turns: &[Turn]) -> Result<(), Error> {
+pub(crate) fn write<'t>(
+    connection: &Connection,
+    space: &Space,
+    turns: impl IntoIterator<Item = &'t Turn>,
+) -> Result<(), Error> {
     let space = keys::space(space);
     let mut turn = connection
         .prepare(
@@ -90,12 +95,22 @@ pub(crate) fn pull(
     space: &Space,
     turn: &Turn,
     read: Option<&[u8]>,
-) -> Result<Pulled, Error> {
+) -> Result<Keep, Error> {
     form::turn(turn)?;
     let keeping = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;
-    let standing: Option<Vec<u8>> = keeping
+    if standing(&keeping, space, turn)?.as_deref() != read {
+        return Ok(Keep::Moved);
+    }
+    write(&keeping, space, [turn])?;
+    keeping.commit().map_err(fault)?;
+    Ok(Keep::Kept)
+}
+
+/// Returns the bytes of the turn standing under `turn`'s key, or none where none stands.
+fn standing(connection: &Connection, space: &Space, turn: &Turn) -> Result<Option<Vec<u8>>, Error> {
+    connection
         .query_row(
             "SELECT written FROM turn
              WHERE space = ?1 AND registration = ?2 AND incarnation = ?3 AND name = ?4",
@@ -108,13 +123,28 @@ pub(crate) fn pull(
             |row| row.get(0),
         )
         .optional()
-        .map_err(fault)?;
-    if standing.as_deref() != read {
-        return Ok(Pulled::Moved);
+        .map_err(fault)
+}
+
+/// Returns the key of each turn of `turns` that is not, under its key, the turn it was read over,
+/// in their order, read in whatever transaction `connection` holds.
+pub(crate) fn moved(
+    connection: &Connection,
+    space: &Space,
+    turns: &[TurnOver],
+) -> Result<Vec<(Id, Generation, Name)>, Error> {
+    let mut changed = Vec::new();
+    for over in turns {
+        if standing(connection, space, &over.turn)? != over.read {
+            let turn = &over.turn;
+            changed.push((
+                turn.registration.clone(),
+                turn.incarnation,
+                turn.name.clone(),
+            ));
+        }
     }
-    write(&keeping, space, std::slice::from_ref(turn))?;
-    keeping.commit().map_err(fault)?;
-    Ok(Pulled::Kept)
+    Ok(changed)
 }
 
 /// Returns the turns of `space` that one of their three keys finds, read in whatever transaction

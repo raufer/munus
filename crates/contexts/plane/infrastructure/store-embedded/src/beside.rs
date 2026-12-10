@@ -4,7 +4,7 @@
 //! admit anything (§1.3; §9, clause 7).
 //!
 //! A keep is one `BEGIN IMMEDIATE` transaction: the value takes the place of the one before
-//! whatever its time, and, where it states a due time, the fact it names has its due time moved to
+//! whatever its time, or, kept over a value read, only where that value still stands, and, where it states a due time, the fact it names has its due time moved to
 //! it as `courier::MOVES` allows. A pull's keep is `turns`' own transaction. Each other call is one
 //! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
@@ -14,8 +14,8 @@
 use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
-use store::{Beside, Error, Kept, Pulled, Turn};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use store::{Beside, Error, Keep, Kept, Turn};
 
 use crate::courier::MOVES;
 use crate::fault::fault;
@@ -35,42 +35,35 @@ impl<C: Clock> Beside for Embedded<C> {
         kept: Kept,
         decided: Bookmark,
     ) -> Result<(), Error> {
-        let at = number(kept.at.0)?;
-        let due = kept.due.map(|due| number(due.0)).transpose()?;
-        let generation = number(decided.generation.0)?;
-        let revision = number(decided.revision.0)?;
-        let mut connection = self.connection();
-        let keeping = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(fault)?;
-        keeping
-            .execute(
-                "INSERT INTO signal (space, signal, about, at, value, due)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (space, signal, about) DO UPDATE SET at = excluded.at,
-                     value = excluded.value, due = excluded.due",
-                params![
-                    keys::space(space),
-                    keys::signal(signal),
-                    about.0,
-                    at,
-                    kept.value,
-                    due
-                ],
-            )
-            .map_err(fault)?;
-        if let Some(due) = due {
-            keeping
-                .execute(
-                    MOVES,
-                    params![keys::space(space), about.0, due, generation, revision],
-                )
-                .map_err(fault)?;
+        let keep = kept_over(
+            &mut self.connection(),
+            (space, signal, about),
+            (kept, decided),
+            Over::Any,
+        )?;
+        match keep {
+            Keep::Kept | Keep::Moved => Ok(()),
         }
-        keeping.commit().map_err(fault)
     }
 
-    async fn pull(&self, space: &Space, turn: Turn, read: Option<&[u8]>) -> Result<Pulled, Error> {
+    async fn keep_over(
+        &self,
+        space: &Space,
+        (signal, about): (Signal, &Id),
+        kept: Kept,
+        decided: Bookmark,
+        read: Option<&[u8]>,
+    ) -> Result<Keep, Error> {
+        let over = Over::Read(read);
+        kept_over(
+            &mut self.connection(),
+            (space, signal, about),
+            (kept, decided),
+            over,
+        )
+    }
+
+    async fn pull(&self, space: &Space, turn: Turn, read: Option<&[u8]>) -> Result<Keep, Error> {
         turns::pull(&mut self.connection(), space, &turn, read)
     }
 
@@ -143,4 +136,71 @@ impl<C: Clock> Beside for Embedded<C> {
             .map_err(fault)?;
         found.map(|at| natural(at).map(Time)).transpose()
     }
+}
+
+/// What a keep of a signal's last value rests on: nothing, or the value read.
+#[derive(Clone, Copy, Debug)]
+enum Over<'a> {
+    /// It keeps whatever stands.
+    Any,
+    /// It keeps only where the value standing is still these bytes, or none stands where none
+    /// was read.
+    Read(Option<&'a [u8]>),
+}
+
+/// Keeps a signal's last value in one `BEGIN IMMEDIATE` transaction, in place of the one before,
+/// and moves the due time of what it names as `courier::MOVES` allows; over a value read, only
+/// where that value still stands.
+fn kept_over(
+    connection: &mut Connection,
+    (space, signal, about): (&Space, Signal, &Id),
+    (kept, decided): (Kept, Bookmark),
+    over: Over<'_>,
+) -> Result<Keep, Error> {
+    let at = number(kept.at.0)?;
+    let due = kept.due.map(|due| number(due.0)).transpose()?;
+    let generation = number(decided.generation.0)?;
+    let revision = number(decided.revision.0)?;
+    let keeping = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(fault)?;
+    if let Over::Read(read) = over {
+        let standing: Option<Vec<u8>> = keeping
+            .query_row(
+                "SELECT value FROM signal WHERE space = ?1 AND signal = ?2 AND about = ?3",
+                params![keys::space(space), keys::signal(signal), about.0],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fault)?;
+        if standing.as_deref() != read {
+            return Ok(Keep::Moved);
+        }
+    }
+    keeping
+        .execute(
+            "INSERT INTO signal (space, signal, about, at, value, due)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (space, signal, about) DO UPDATE SET at = excluded.at,
+                 value = excluded.value, due = excluded.due",
+            params![
+                keys::space(space),
+                keys::signal(signal),
+                about.0,
+                at,
+                kept.value,
+                due
+            ],
+        )
+        .map_err(fault)?;
+    if let Some(due) = due {
+        keeping
+            .execute(
+                MOVES,
+                params![keys::space(space), about.0, due, generation, revision],
+            )
+            .map_err(fault)?;
+    }
+    keeping.commit().map_err(fault)?;
+    Ok(Keep::Kept)
 }

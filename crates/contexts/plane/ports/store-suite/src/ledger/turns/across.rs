@@ -3,10 +3,10 @@
 //! and a restore.
 
 use kernel::shape::ledger::{Bookmark, Id, Space};
-use store::{Beside, Capability, Era, Ledger, Operator, Pulled, Turn, TurnBy};
+use store::{Beside, Capability, Era, Keep, Ledger, Operator, Turn, TurnBy};
 
 use super::kept::turning;
-use super::{Clause, ended, key, pulled, read, turn};
+use super::{Clause, ended, key, pulled, read, turn, written_over};
 use crate::calls::{commit, opened};
 use crate::fixture::{EMPTY, at};
 use crate::operator::{after, backed, backup, bytes, export, import, restore};
@@ -26,13 +26,17 @@ fn kept() -> (Turn, Turn) {
 async fn keeping<S: Ledger + Beside>(store: &S, a: &Space, era: Era) -> Result<Bookmark, String> {
     let (u, v) = kept();
     judge::landed(
-        &commit(store, turning(a, era, EMPTY, "u", vec![u])).await,
+        &commit(
+            store,
+            turning(a, era, EMPTY, "u", vec![written_over(u, None)]),
+        )
+        .await,
         at(1, 1),
     )?;
     judge::equal(
         "the pull of `v`",
         &pulled(store, a, &v, None).await?,
-        &Pulled::Kept,
+        &Keep::Kept,
     )?;
     Ok(at(1, 1))
 }
@@ -92,7 +96,7 @@ where
             reads_back(&into, &a, (after(into_era), head), (&u, &v)).await?;
             let moved = turn(("r2", "v"), &[("t1", 1), ("t3", 1)], "v moved");
             let over = pulled(&into, &a, &moved, Some(&v)).await?;
-            judge::equal("the pull over the `v` imported", &over, &Pulled::Kept)?;
+            judge::equal("the pull over the `v` imported", &over, &Keep::Kept)?;
             Ok(Ran::Held)
         }
         .await,
@@ -130,11 +134,15 @@ where
             judge::equal(
                 "the pull after the backup",
                 &pulled(&store, &a, &moved, Some(&v)).await?,
-                &Pulled::Kept,
+                &Keep::Kept,
             )?;
             let x = turn(("r3", "x"), &[], "x open");
             judge::landed(
-                &commit(&store, turning(&a, era, head, "x", vec![x])).await,
+                &commit(
+                    &store,
+                    turning(&a, era, head, "x", vec![written_over(x, None)]),
+                )
+                .await,
                 at(1, 2),
             )?;
             restore(&store, &mut kept_bytes.cut(bytes::ODD), after(era)).await?;

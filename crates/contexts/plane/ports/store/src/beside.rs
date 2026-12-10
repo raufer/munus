@@ -61,8 +61,31 @@ pub trait Beside {
         space: &Space,
         turn: Turn,
         read: Option<&[u8]>,
-    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
         let _ = (space, turn, read);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Keeps a signal's last value as [`Beside::keep`] does, only where the value kept for that
+    /// signal and what it names is still the one whose bytes `read` holds, or there is none where
+    /// `read` is none: a value that rests on the one before, as the furthest of a cursor does, is
+    /// never kept over another that came between its read and its keep. It says whether the value
+    /// was kept; over one moved since, nothing is written.
+    ///
+    /// # Errors
+    ///
+    /// As [`Beside::keep`]'s; [`Error::Unavailable`] where the value may or may not have been kept;
+    /// [`Error::NotBuilt`] when the store has not built the call, which is what a store answers
+    /// that does not build it.
+    fn keep_over(
+        &self,
+        space: &Space,
+        (signal, about): (Signal, &Id),
+        kept: Kept,
+        decided: Bookmark,
+        read: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        let _ = (space, signal, about, kept, decided, read);
         std::future::ready(Err(Error::NotBuilt))
     }
 
@@ -131,11 +154,11 @@ pub struct Kept {
     pub due: Option<Time>,
 }
 
-/// Says what a pull's keep of its turn did.
+/// Says what a keep over what it read did: a pull's turn, or a signal's last value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pulled {
-    /// The turn was kept.
+pub enum Keep {
+    /// It was kept.
     Kept,
-    /// The turn under its key was not the one read: nothing was written.
+    /// What stood was not what was read: nothing was written.
     Moved,
 }

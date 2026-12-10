@@ -2,19 +2,22 @@
 //! A verdict spelled as one step (§8.1, step 6): its entries in the order of their revisions, the
 //! act's content kept apart with its own entry; each fact with its bytes and the kernel's keys of
 //! it; what it appends to each measure; what it serves; the work it is; the turns it opens, moves
-//! or ends, each spelled with what the store finds it by; and the signals it rests on. And what the anchor moves past before the step is committed: each count of made ids past
+//! or ends, each spelled with what the store finds it by and over the turn read under its key; and
+//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
+//! the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
 //! the ids the conversation handed, and the space's highest revision issued past the step's last
 //! (§1.1; §9, clause 3).
 
 use kernel::ledger::keys::{self, With};
-use kernel::saying::task;
+use kernel::saying::{task, turn};
 use kernel::seats::{read, region};
 use kernel::shape::ask::{Answers, Verdict, kind};
-use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision};
+use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision, Signal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Role;
 use store::{
     Advance, Anchor, Appended, Beside, Commit, Count, Error, Guard, Ledger, Recorded, Step,
+    TurnOver, ValueOver,
 };
 
 use crate::answer::{as_message, as_role};
@@ -60,7 +63,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         step.heads.clone_from(&verdict.heads);
         step.worked.clone_from(&verdict.worked);
-        step.turns = verdict.turns.iter().map(spell::turn).collect();
+        step.turns = (verdict.turns.iter())
+            .map(|turned| TurnOver {
+                turn: spell::turn(turned),
+                read: (known.get::<kind::Turn>(&turn::key(turned)))
+                    .and_then(Option::as_ref)
+                    .map(|read| spell::turn(read).written),
+            })
+            .collect();
+        step.values = shown(known);
         Ok(step)
     }
 
@@ -115,6 +126,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             heads: Vec::new(),
             worked: None,
             turns: Vec::new(),
+            values: Vec::new(),
         })
     }
 
@@ -232,6 +244,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             issued,
         }
     }
+}
+
+/// Each cursor shown through that the conversation read, as the value the step rests on: the
+/// bytes of the position kept, or none where none was, so that a cursor kept between the reads
+/// and the commit moves the step and it is decided again.
+fn shown(known: &Answers) -> Vec<ValueOver> {
+    (known.cursor.iter())
+        .map(|((registration, seat), (_, through))| ValueOver {
+            signal: Signal::Cursor,
+            about: spell::cursor(registration, seat),
+            read: through.map(|cursor| spell::position(cursor.position)),
+        })
+        .collect()
 }
 
 /// What a fact's keys read besides it, owned.

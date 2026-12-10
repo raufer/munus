@@ -57,7 +57,7 @@ pub fn bounded(step: &Step) -> Result<(), Error> {
     {
         number(each)?;
     }
-    step.turns.iter().try_for_each(turn)
+    step.turns.iter().try_for_each(|over| turn(&over.turn))
 }
 
 /// Holds each number a turn names below 2^63: its incarnation, and each revision it fetched at.

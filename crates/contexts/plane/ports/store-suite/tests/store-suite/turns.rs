@@ -23,7 +23,7 @@ fn every_name() -> Vec<&'static str> {
 /// - every clause breaks, each once, in the group's order;
 /// - each says that a call answered `not_built`.
 #[test]
-fn every_clause_of_a_measure_over_live_facts_fails_against_a_store_that_has_built_nothing() {
+fn every_clause_of_the_turns_fails_against_a_store_that_has_built_nothing() {
     let factory = Unbuilt::lacking(&[]);
 
     let run = ready(turns::every(&factory));
@@ -54,9 +54,9 @@ fn every_clause_of_a_measure_over_live_facts_fails_against_a_store_that_has_buil
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the five names are each distinct.
+/// - the seven names are each distinct.
 #[test]
-fn each_clause_of_a_measure_over_live_facts_run_alone_fails_under_its_own_name_and_sentence() {
+fn each_clause_of_the_turns_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
 
     for clause in Clause::ALL {
@@ -67,7 +67,7 @@ fn each_clause_of_a_measure_over_live_facts_run_alone_fails_under_its_own_name_a
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 5);
+    assert_eq!(names.len(), 7);
 }
 
 /// A store that lacks a backup is not run on the restore's clause of the turns, and
@@ -81,7 +81,7 @@ fn each_clause_of_a_measure_over_live_facts_run_alone_fails_under_its_own_name_a
 /// - no clause holds;
 /// - every other clause breaks, in the group's order.
 #[test]
-fn a_store_that_lacks_a_backup_is_not_run_on_the_restore_s_clause_of_a_measure_over_live_facts() {
+fn a_store_that_lacks_a_backup_is_not_run_on_the_restore_s_clause_of_the_turns() {
     let factory = Unbuilt::lacking(&[Capability::Backup]);
 
     let run = ready(turns::every(&factory));

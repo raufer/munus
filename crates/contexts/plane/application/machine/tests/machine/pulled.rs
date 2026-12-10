@@ -97,7 +97,7 @@ fn a_pull_on_a_turn_another_pull_moved_is_decided_again_and_the_turn_keeps_both_
     landed(world.act("bo", Some(agent("bo")), take("task-1")));
     landed(world.act("bo", Some(agent("bo")), take("task-2")));
     let another = world.another();
-    world.machine.store().arm(Point::Pull, move || {
+    world.machine.store().arm(Point::Keep, move || {
         let second = Pull {
             credential: Credential("bo".to_owned()),
             seat: agent("bo"),

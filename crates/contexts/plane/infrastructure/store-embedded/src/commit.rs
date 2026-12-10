@@ -6,7 +6,8 @@
 //! point of an interval a fact covers among them, and a step that names a greater one is refused
 //! whole. Then it checks in the port's order, and writes nothing on any answer but a landing: the
 //! era, compared in the statement that reads the space's head; the head against the one the step
-//! expects; each signal the step rests on, every changed one named in the step's order; then the
+//! expects; each signal the step rests on, by its time and then by its value, every changed one
+//! named in the step's order; each turn it writes over the turn it was read at; then the
 //! step's form, one check at a time over the whole step: an entry, each entry next, no time
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
 //! the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
@@ -64,9 +65,14 @@ pub(crate) fn committed(
     if now.at != step.expected {
         return Ok(Commit::Moved(Moved::Head { now: now.at }));
     }
-    let changed = changed(&commit, step)?;
+    let mut changed = changed(&commit, step)?;
+    changed.extend(revalued(&commit, step)?);
     if !changed.is_empty() {
         return Ok(Commit::Moved(Moved::Signal { changed }));
+    }
+    let turned = turns::moved(&commit, &step.space, &step.turns)?;
+    if !turned.is_empty() {
+        return Ok(Commit::Moved(Moved::Turn { changed: turned }));
     }
     let last = form::checked(step, &now)?;
     if recorded(&commit, &step.space, &step.entries)? {
@@ -137,6 +143,32 @@ fn changed(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, E
     Ok(changed)
 }
 
+/// Returns each signal whose last value the step rests on by its bytes and that is not those bytes,
+/// or is one where none was read, in the order the step names them.
+fn revalued(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, Error> {
+    let mut value = commit
+        .prepare("SELECT value FROM signal WHERE space = ?1 AND signal = ?2 AND about = ?3")
+        .map_err(fault)?;
+    let mut changed = Vec::new();
+    for over in &step.values {
+        let kept: Option<Vec<u8>> = value
+            .query_row(
+                params![
+                    keys::space(&step.space),
+                    keys::signal(over.signal),
+                    over.about.0
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fault)?;
+        if kept != over.read {
+            changed.push((over.signal, over.about.clone()));
+        }
+    }
+    Ok(changed)
+}
+
 /// Says whether an entry's author already holds its id in the space, from an earlier step: the
 /// entries the step holds under one author and id are one act's, and only the first, which
 /// opens it, is looked for (§9, clause 3).
@@ -200,7 +232,11 @@ fn write(
     served(commit, step)?;
     worked(commit, step, revision)?;
     begun(commit, step)?;
-    turns::write(commit, &step.space, &step.turns)
+    turns::write(
+        commit,
+        &step.space,
+        step.turns.iter().map(|over| &over.turn),
+    )
 }
 
 /// Writes what each fact of the step counts in, in place of what it counted in before.

@@ -8,14 +8,15 @@
 //! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
 //! backup say that this store keeps none of them, and a store that does refuses them.
 
-use kernel::shape::ledger::{Generation, Grouped, Id, Measure, Name, Time};
+use kernel::shape::ledger::{Generation, Grouped, Id, Measure, Name, Signal, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::{Region, Worked};
 use kernel::shape::turn::{Item, Served};
 use store::kept::export::{self, Kind, Record};
 use store::records::Field;
 use store::{
-    Beside, By, Commit, Counts, Era, Error, Keys, Ledger, Operator, Sink, Supply, Turn, TurnBy,
+    Beside, By, Commit, Counts, Era, Error, Kept, Keys, Ledger, Operator, Sink, Supply, Turn,
+    TurnBy, TurnOver, ValueOver,
 };
 
 use crate::factory::{opened, runtime};
@@ -306,18 +307,20 @@ fn what_a_fact_counts_in_is_not_kept_here_yet_and_is_refused_as_not_built() {
     });
 }
 
-/// The turns are not kept here yet: each read and a pull's keep answer not built, and a step that
-/// carries a turn and an import that holds one are refused as not built, writing nothing.
+/// The turns are not kept here yet: each read, a pull's keep and a keep over a value read answer
+/// not built, and a step that carries a turn, one that rests on a value by its bytes and an import
+/// that holds a turn are refused as not built, writing nothing.
 ///
 /// Scenario: on a store with no entry, the turns are read by a key, by a task and by a
-/// registration, and a pull keeps a turn; a step that carries the turn is committed on the empty
-/// head, and then the same step with none; an export of the store's time and a turn is imported
-/// into a second store (§4.6).
+/// registration, a pull keeps a turn, and a cursor's value is kept over none; a step that carries
+/// the turn, and one that rests on the cursor's value, are committed on the empty head, and then
+/// the same step with neither; an export of the store's time and a turn is imported into a second
+/// store (§4.6).
 ///
 /// Expected behavior:
-/// - each read and the pull answer `not_built`;
-/// - the step that carries the turn answers `not_built`, and the step that does not lands at
-///   revision 1;
+/// - each read, the pull and the keep over a value answer `not_built`;
+/// - the step that carries the turn and the one that rests on a value answer `not_built`, and the
+///   step that does neither lands at revision 1;
 /// - the import answers `not_built`, and the second store's head stays empty.
 #[test]
 fn the_turns_are_not_kept_here_yet_and_are_refused_as_not_built() {
@@ -343,9 +346,23 @@ fn the_turns_are_not_kept_here_yet_and_are_refused_as_not_built() {
             asked.push(store.turns(&home(), each).await.err());
         }
         asked.push(store.pull(&home(), turn.clone(), None).await.err());
+        let kept = Kept {
+            at: Time(1),
+            value: b"3".to_vec(),
+            due: None,
+        };
+        let cursor = (Signal::Cursor, &Id("c".to_owned()));
+        let over = store.keep_over(&home(), cursor, kept, head(0), None).await;
+        asked.push(over.err());
         let mut turning = step(0, &["turns"]);
-        turning.turns = vec![turn];
-        let refused = store.commit(turning).await;
+        turning.turns = vec![TurnOver { turn, read: None }];
+        let mut resting = step(0, &["turns"]);
+        resting.values = vec![ValueOver {
+            signal: Signal::Cursor,
+            about: Id("c".to_owned()),
+            read: None,
+        }];
+        let refused = [store.commit(turning).await, store.commit(resting).await];
         let landed = store.commit(step(0, &["turns"])).await;
         let text = |value: &str| Field::Text(value.to_owned());
         let records = [
@@ -372,8 +389,8 @@ fn the_turns_are_not_kept_here_yet_and_are_refused_as_not_built() {
             .await
             .map(|read| read.head);
 
-        assert_eq!(asked, [Some(Error::NotBuilt); 4]);
-        assert_eq!(refused, Err(Error::NotBuilt));
+        assert_eq!(asked, [Some(Error::NotBuilt); 5]);
+        assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
         assert_eq!(landed, Ok(Commit::Landed(head(1))));
         assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
     });

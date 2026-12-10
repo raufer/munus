@@ -278,7 +278,8 @@ async fn write_each<L: Ledger>(writer: L, s: Space, era: Era, w: usize) -> Resul
             match answer {
                 Commit::Landed(landed) if landed == next(now) => break,
                 Commit::Moved(Moved::Head { .. }) if retries < RETRIES => retries += 1,
-                Commit::Landed(_) | Commit::Moved(Moved::Head { .. } | Moved::Signal { .. }) => {
+                Commit::Landed(_)
+                | Commit::Moved(Moved::Head { .. } | Moved::Signal { .. } | Moved::Turn { .. }) => {
                     return Err(format!(
                         "a writer that retried {retries} times was answered {} on the head at {}",
                         judge::described(&Ok(answer)),

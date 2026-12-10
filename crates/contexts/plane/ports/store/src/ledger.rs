@@ -9,8 +9,8 @@
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
 //! courier's reactions are steps too, so the courier reads and commits through this group as
 //! admission does. The commit checks, in this order: that each number the step names is below
-//! 2^63, then the era, then the space's head, then each signal the step rests on, then the
-//! step's own form; it writes everything or nothing, and answers only once what it wrote is
+//! 2^63, then the era, then the space's head, then each signal the step rests on, by its time and
+//! then by its value, then each turn it writes over the turn it read, then the step's own form; it writes everything or nothing, and answers only once what it wrote is
 //! durable (§9, clause 2).
 
 use kernel::shape::ledger::{
@@ -180,8 +180,10 @@ pub trait Ledger {
     /// Commits a step in one short transaction, and answers only once it is durable.
     ///
     /// It lands only if the step's era is the store's, the space's head is the one the step
-    /// expects, and each signal the step rests on still has, as its last value, the one it was
-    /// read at. A step that lands also keeps what it carries beside its entries and facts: each
+    /// expects, each signal the step rests on still has, as its last value, the one it was read
+    /// at, by its time for a guard and by its bytes for a value, or none where none was read, and
+    /// each turn it carries is still, under its key, the one it was read over, or there is none
+    /// where none was read. A step that lands also keeps what it carries beside its entries and facts: each
     /// item it serves, after those served before to the same seat's head; its work under a hold,
     /// in place of the one before, which, where the space holds the hold as a fact, makes the
     /// hold's due time the work's, removing it where the work states none, and counts the step as
@@ -189,9 +191,10 @@ pub trait Ledger {
     /// of the step is keyed at that the fact was never keyed at before, one more for that
     /// region: the store counts the facts it is told cover a region, and that only a hold does is
     /// its caller's to hold; and each turn it carries, in place of the one before under its key.
-    /// Where the head moved it says so, and checks no signal; where only a signal
-    /// changed it names each that did, in the order the step names them. A signal of which no
-    /// value was ever kept has changed. Either way it writes nothing.
+    /// Where the head moved it says so, and checks no signal; where a signal
+    /// changed it names each that did, its guards' and then its values', in the order the step
+    /// names them, and checks no turn; where only a turn moved it names each that did. A signal of
+    /// which no value was ever kept has changed for a guard. Either way it writes nothing.
     ///
     /// # Errors
     ///
@@ -267,8 +270,11 @@ pub struct Step {
     pub era: Era,
     /// The space's head as the read saw it.
     pub expected: Bookmark,
-    /// Each signal the step rests on, at the value it was read at (§1.3).
+    /// Each signal the step rests on, at the time of the value it was read at (§1.3).
     pub signals: Vec<Guard>,
+    /// Each signal's last value the step rests on, by the bytes it was read at, or none where
+    /// none was kept.
+    pub values: Vec<ValueOver>,
     /// What fell due on the way and then the act's entry, in the order of their revisions.
     pub entries: Vec<Recorded>,
     /// Each fact the step made or moved, at its new value.
@@ -283,8 +289,32 @@ pub struct Step {
     /// next falls due with it (§3.2). It changes no fact: the store moves the hold's due time by
     /// it, and nothing of what was written of the hold.
     pub worked: Option<Worked>,
-    /// Each turn the step opens, moves or ends, at its new value (§10): a turn is no fact.
-    pub turns: Vec<Turn>,
+    /// Each turn the step opens, moves or ends, at its new value, over the turn it was read at
+    /// (§10): a turn is no fact.
+    pub turns: Vec<TurnOver>,
+}
+
+/// Holds a turn a step writes, and the bytes of the turn under its key that the step was read
+/// at, or none where none stood: the step lands only while that turn is still the one standing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnOver {
+    /// The turn at its new value.
+    pub turn: Turn,
+    /// The bytes of the turn read under its key, or none.
+    pub read: Option<Vec<u8>>,
+}
+
+/// Holds one signal's last value a step rests on, by its bytes: the step lands only while the
+/// value kept for that signal and what it names is still those bytes, or there is none where none
+/// was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValueOver {
+    /// The signal.
+    pub signal: Signal,
+    /// What it names.
+    pub about: Id,
+    /// The bytes of the value read, or none.
+    pub read: Option<Vec<u8>>,
 }
 
 /// Names one of the three keys a turn is read by (§4.6).
@@ -436,7 +466,7 @@ pub enum Commit {
     Moved(Moved),
 }
 
-/// Says what moved since the read: the space's head, or a signal.
+/// Says what moved since the read: the space's head, a signal or a turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moved {
     /// The space's head is not the one the step expects; the signals were not checked.
@@ -447,7 +477,14 @@ pub enum Moved {
     /// The head is where the step expects, and these signals have another last value than the
     /// one the step was read at, or none.
     Signal {
-        /// Each signal that changed, by what it names, in the order of the step's guards.
+        /// Each signal that changed, by what it names, in the order of the step's guards and then
+        /// of its values.
         changed: Vec<(Signal, Id)>,
+    },
+    /// The head and the signals are where the step expects, and these turns are other than the
+    /// turn the step was read over under their keys, or there is one where none was read.
+    Turn {
+        /// Each turn that moved, by its key, in the order of the step's turns.
+        changed: Vec<(Id, Generation, Name)>,
     },
 }
