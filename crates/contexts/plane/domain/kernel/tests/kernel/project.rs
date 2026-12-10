@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a reader sees (§8.3): a stakeholder reads a task, a message, a hold, a seat and its
-//! head at the grade of the envelope, as the seat it attends or in the capacity it names; any other
-//! reader stops as not built.
+//! head at the grade of the envelope, as the seat it attends or in the capacity it names, and a
+//! message at the grade of its audience, content; any other reader stops as not built.
 
-use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
+use munus_kernel::project::{Project, Read, Reader, Seen, Thing, grade};
 use munus_kernel::saying::send::{self, Addressed, Send, Sent};
 use munus_kernel::saying::task::Position;
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::ledger::{Digest, Generation, Grouped, Id, Measure, Revision, Time};
+use munus_kernel::shape::machine::{Grade, Timing};
 use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
 use munus_kernel::shape::seats::{Hold, Holder, Live, Region, Seat, Token};
 use munus_kernel::shape::turn::{Item, Served};
@@ -387,6 +388,24 @@ fn a_reader_in_a_capacity_reads_the_seat_and_head_it_covers_and_no_third_seat() 
     );
     assert_eq!(seen(Thing::Seat(seat("team", "c"))), other);
     assert_eq!(seen(Thing::Head(seat("team", "c"))), other);
+}
+
+/// A message's stakeholders read it at the grade of content, as its send stamped its audience.
+///
+/// Scenario: ana's send to bo leaves `message-1`, whose audience the send stamps by default: its
+/// stakeholders alone, ana's seat and bo's, as of now (§8.1, step 3); the projection shows the
+/// message to those two alone (§8.3).
+///
+/// Expected behavior:
+/// - its audience names no party beyond its stakeholders, as of now;
+/// - the grade at which a reader the projection shows it reads it is content.
+#[test]
+fn a_message_s_stakeholders_read_it_at_the_grade_of_content() {
+    let message = opened().message;
+
+    assert_eq!(message.envelope.audience.parties, Vec::<Party>::new());
+    assert_eq!(message.envelope.audience.timing, Timing::Now);
+    assert_eq!(grade(&message), Grade::Content);
 }
 
 /// A reader in a capacity reads a task and a message whose envelope names the seat it attends

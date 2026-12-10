@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire"]
+text = "A message seen in a pull's answer carries `text`, what it says: the content its act carried, for a reader that reads the message at the grade of content, its receiver and its sender. An older reader ignores it."

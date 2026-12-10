@@ -3,7 +3,7 @@
 //! serves to a seat's head, the work under a hold, the holds begun at a region, what a fact
 //! counts in, and the turns. Each read answers not built; a step that serves, carries work or a
 //! turn or states what a fact counts in, and an import that holds any of them, are refused as not
-//! built and write nothing.
+//! built and write nothing. The content of each entry is kept, and its read answers not built.
 //! So is a step that holds one act's several entries under its author and id.
 //! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
 //! backup say that this store keeps none of them, and a store that does refuses them.
@@ -130,6 +130,28 @@ fn a_step_of_one_act_s_several_entries_under_one_id_is_refused_as_not_built() {
 
         assert_eq!(twice, Err(Error::NotBuilt));
         assert_eq!(once, Ok(Commit::Landed(head(1))));
+    });
+}
+
+/// The read of an entry's content is not built here, though this store keeps the content with
+/// each entry.
+///
+/// Scenario: on a real Postgres, a step of one entry with content lands, and the content kept at
+/// its place is read (§1.2).
+///
+/// Expected behavior:
+/// - the step lands at revision 1;
+/// - the read answers `not_built`.
+#[test]
+fn the_read_of_an_entry_s_content_is_not_built_here() {
+    runtime().block_on(async {
+        let (_place, store) = opened("content").await;
+
+        let landed = store.commit(step(0, &["said"])).await;
+        let read = store.content(&home(), head(1)).await;
+
+        assert_eq!(landed, Ok(Commit::Landed(head(1))));
+        assert_eq!(read, Err(Error::NotBuilt));
     });
 }
 
