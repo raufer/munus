@@ -1,0 +1,25 @@
+<!-- begin generated line -->
+The kit runs journeys of an agent fleet's use through a driver, under faults, and keeps the score.
+<!-- end generated line -->
+A crate of the row `cli`. It imports nothing of the workspace, and never a context; its words are the `### kit` block of `../AGENTS.md`.
+
+## Rules
+
+- **A journey is code over `Driver`, which speaks the kit's words and no type of the plane,** so that one journey runs in process, through a running program, or on an incumbent. A driver answers from what it reaches, never from what it was told: `tests/kit/expiry.rs` breaks a journey on one that remembers.
+- **A fault that never falls leaves its run not built, never held** (`journey/expiry.rs`, `fell`).
+- **`invariant::FIRST_RUNG` is the one list of what the first rung holds;** each invariant's citations are rows of §11 or headings of the specification. Held by `tests/kit/invariant.rs`.
+- **What was not counted is written `not yet counted`, never as a zero** (`scoreboard::NOT_YET_COUNTED`). Held by `tests/kit/scoreboard.rs`.
+- **The line's two files are the `munus` host's,** which runs the journeys against the program's own crates and holds them both ways.
+
+## Commands
+
+```sh
+cargo nextest run -p munus-kit                  # each journey on a driver in memory, the scoreboard, the invariants
+cargo nextest run -p munus journeys             # the journeys in process, and the line against its two files
+```
+
+## Pointers
+
+- [`../AGENTS.md`](../AGENTS.md), the kit's words
+- [`../../hosts/munus/AGENTS.md`](../../hosts/munus/AGENTS.md), the driver in process and the line
+- [The specification](../../../docs/spec/kernel.md), §11
