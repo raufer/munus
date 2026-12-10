@@ -4,11 +4,13 @@
 //! what an act is made as, each form an act states, and what stops as not built, in
 //! `spoken/forms.rs`; the refusals, carrying their reason and their rule, and a retry under an
 //! id, in `spoken/refused.rs`. Its signals, reads and waits are answered as the kernel's in
-//! `spoken/signals.rs`, `spoken/reads.rs` and `spoken/waits.rs`, and what a shown message says in
-//! `spoken/content.rs`.
+//! `spoken/signals.rs`, `spoken/reads.rs` and `spoken/waits.rs`, what a shown message says in
+//! `spoken/content.rs`, and what a pull shows again of a task that moved since in
+//! `spoken/moved.rs`.
 
 mod content;
 mod forms;
+mod moved;
 mod reads;
 mod refused;
 mod signals;

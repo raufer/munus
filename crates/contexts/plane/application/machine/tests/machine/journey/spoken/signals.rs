@@ -77,7 +77,7 @@ pub fn kept(heard: Result<Heard, Failed>) -> String {
 }
 
 /// A pull by bo into `turn`, fetching `fetch`, as the wire writes it.
-fn pulling(turn: &str, fetch: &[&str]) -> String {
+pub fn pulling(turn: &str, fetch: &[&str]) -> String {
     let fetch = fetch.join(r#"",""#);
     format!(r#"{{"pull":{{"as":{{"seat":"agent/bo"}},"turn":"{turn}","tasks":["{fetch}"]}}}}"#)
 }
@@ -112,13 +112,11 @@ fn fetched(decided: &Decided) -> Vec<String> {
 
 /// A pull's answer, of the turn `u`, showing each task of `tasks`, each a message from ana with
 /// what it says.
-fn showing(tasks: &[&str]) -> String {
-    let text = |task: &str| {
-        if task == "task-1" {
-            "status?"
-        } else {
-            "a report, please"
-        }
+pub fn showing(tasks: &[&str]) -> String {
+    let text = |task: &str| match task {
+        "task-1" => "status?",
+        "task-2" => "a report, please",
+        _ => "by noon?",
     };
     let shown: Vec<String> = (tasks.iter())
         .map(|task| {

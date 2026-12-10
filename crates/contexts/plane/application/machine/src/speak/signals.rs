@@ -5,10 +5,11 @@
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
 //! where it names none (§4.6). It shows every task its turn has fetched, by this pull or one
-//! before it, that the registration's cursor has not passed, in the order of the seat's head: so
-//! a pull whose answer was lost shows the same tasks when it is made again, until a cursor says
-//! they were shown, and the turn's one showing of each is counted once, the kernel fetching
-//! nothing twice. Each comes with its message as the puller reads it: the seat it was said as, its
+//! before it, that its registration still holds and its cursor has not passed, in the order of the
+//! seat's head: so a pull whose answer was lost shows the same tasks when it is made again, until a
+//! cursor says they were shown, and the turn's one showing of each is counted once, the kernel
+//! fetching nothing twice. A task that has ended, or that its registration released or lost, is not
+//! shown again: the work is no longer the puller's, and whoever is owed its end is told it. Each comes with its message as the puller reads it: the seat it was said as, its
 //! kind, and what it says, the content its act carried read back as JSON, where the puller reads
 //! it at the grade of content and the act carried any. Every message is read before anything is
 //! kept, as the seat the pull is made as: one the machine cannot read, or whose content is no JSON
@@ -27,10 +28,10 @@
 use std::collections::BTreeMap;
 
 use kernel::admit::cursor::Sight;
-use kernel::admit::pull::Fetch;
+use kernel::admit::pull::{self, Fetch};
 use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
-use kernel::shape::ask::{self, kind};
+use kernel::shape::ask::{self, Question, kind};
 use kernel::shape::envelope::Kind;
 use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space};
 use kernel::shape::parties::{Author, Credential, Principal};
@@ -102,7 +103,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         messages: &mut Messages,
     ) -> Result<Heard, Halt> {
         let mut decided = self.decided::<Fetch>(acting, pull).await?;
-        let tasks = self.unshown(&mut decided, pull).await?;
+        let tasks = self.unshown(&mut decided, acting, pull).await?;
         let unread: Vec<Id> = (tasks.iter())
             .filter(|task| !messages.contains_key(task))
             .cloned()
@@ -133,28 +134,47 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// The tasks a pull decided shows, in the order of the head of the seat it pulls at: those its
-    /// turn holds, whichever of its pulls fetched them, that its registration's cursor at that seat
-    /// has not passed ([`turn::is_shown`]), read at the decision's head; none where it keeps no
-    /// turn.
-    async fn unshown(&self, decided: &mut Decided<'_>, pull: &Pull) -> Result<Vec<Id>, Halt> {
-        let Ok(Some(Kept::Pull {
-            registration,
-            turn: kept,
-            ..
-        })) = &decided.heard.kept
+    /// turn holds, whichever of its pulls fetched them, that its registration still holds there as
+    /// a pull may fetch them ([`pull::held`]), so that none has ended or left its custody, and that
+    /// its cursor at that seat has not passed ([`turn::is_shown`]); read at the decision's head;
+    /// none where it keeps no turn.
+    async fn unshown(
+        &self,
+        decided: &mut Decided<'_>,
+        acting: &Principal,
+        pull: &Pull,
+    ) -> Result<Vec<Id>, Halt> {
+        let Decided {
+            heard,
+            asking,
+            known,
+        } = decided;
+        let chain = (acting.clone(), pull.seat.clone(), None);
+        let (Ok(Some(Kept::Pull { turn: kept, .. })), Some(Some(chain))) =
+            (&heard.kept, known.get::<kind::Chain>(&chain).cloned())
         else {
             return Ok(Vec::new());
         };
-        let key = (registration.clone(), pull.at.clone());
-        self.cursor(&mut decided.asking, &key, &mut decided.known)
-            .await?;
-        let through = (decided.known.get::<kind::Cursor>(&key))
+        let registration = chain.registration;
+        let cursor = (registration.id.clone(), pull.at.clone());
+        self.cursor(asking, &cursor, known).await?;
+        for fetched in turn::fetched(kept) {
+            if known.get::<kind::Task>(&fetched.task).is_none() {
+                self.answer(asking, &Question::Task(fetched.task.clone()), known)
+                    .await?;
+            }
+        }
+        let through = (known.get::<kind::Cursor>(&cursor))
             .and_then(|(_, shown)| shown.as_ref())
             .map(|cursor| cursor.position.0);
-        let head = (decided.known.get::<kind::Head>(&pull.at)).map_or(&[][..], Vec::as_slice);
+        let head = (known.get::<kind::Head>(&pull.at)).map_or(&[][..], Vec::as_slice);
         let mut unshown: Vec<Id> = (turn::fetched(kept).iter())
             .map(|fetched| fetched.task.clone())
             .filter(|task| !turn::is_shown(head, task, through))
+            .filter(|task| {
+                (known.get::<kind::Task>(task).and_then(Option::as_ref))
+                    .is_some_and(|task| pull::held(task, &pull.at, acting, &registration))
+            })
             .collect();
         unshown.sort_by_key(|task| {
             (head.iter().position(|served| served.fact == *task)).unwrap_or(head.len())

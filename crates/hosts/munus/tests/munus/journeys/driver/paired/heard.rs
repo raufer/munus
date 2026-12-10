@@ -4,6 +4,7 @@
 
 use kernel::admit::cursor::Sight;
 use kernel::project::{Seen, Thing};
+use kernel::saying::task::Position;
 use kernel::saying::turn::Show;
 use kernel::shape::ledger::{Id, Signalled};
 use kernel::shape::parties::Credential;
@@ -153,8 +154,9 @@ impl Paired {
     }
 
     /// What the wire is to show of the tasks `fetched` a turn of `agent` has fetched in process:
-    /// those its head was served past the position of its last cursor, in the head's order, each
-    /// with its message said as its sender's seat, of no kind, saying the text its sender sent.
+    /// those its head was served past the position of its last cursor, in the head's order, that
+    /// read in process as taken or worked on, each with its message said as its sender's seat, of
+    /// no kind, saying the text its sender sent.
     fn unshown(&self, agent: &Agent, fetched: &[Task]) -> Answer<Vec<ShownAs>> {
         let head = match self.kernel.read(agent, Thing::Head(seat(&agent.0))) {
             Ok(Seen::Head(head)) => head,
@@ -167,6 +169,18 @@ impl Paired {
             .filter(|(place, served)| *place > through && served.word == Item::Task)
             .map(|(_, served)| Task(served.fact.0.clone()))
             .filter(|task| fetched.contains(task))
+            .filter(|task| {
+                let read = self
+                    .kernel
+                    .read::<()>(agent, Thing::Task(Id(task.0.clone())));
+                matches!(
+                    read,
+                    Ok(Seen::Task {
+                        position: Position::Taken | Position::Working,
+                        ..
+                    })
+                )
+            })
             .map(|task| {
                 let (sender, said) = self.senders.get(&task.0).cloned().unwrap_or_default();
                 (task.0, at(&sender), None, Some(Value::String(said)))

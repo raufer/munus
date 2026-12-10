@@ -63,9 +63,10 @@ crate::open::keyed_sum!(
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).
 ///
 /// They are every task the turn has fetched, by this pull or one before it,
-/// that a cursor has not marked shown: so a pull whose answer was lost shows
-/// the same tasks when it is made again, and the turn's showing of each still
-/// counts once. The list is empty once a cursor has passed every one.
+/// that is still open and held by the runtime that pulled it, and that a
+/// cursor has not marked shown: so a pull whose answer was lost shows the same
+/// tasks when it is made again, and the turn's showing of each still counts
+/// once. A task that has ended or was given up since is not shown again.
 ///
 /// # Examples
 ///
@@ -82,7 +83,7 @@ crate::open::keyed_sum!(
 pub struct PullKept {
     /// The turn, by its name (§4.6).
     pub turn: Text,
-    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched that no cursor has marked shown.
+    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, still held by the runtime that pulled it, that no cursor has marked shown.
     pub shown: Vec<Shown>,
 }
 
