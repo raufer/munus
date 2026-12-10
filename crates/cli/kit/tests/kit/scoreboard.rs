@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The scoreboard's two forms, from runs made by hand: what was not counted says so; a held run
+//! shows its journey's invariants in its tier; a broken run breaks them; a run not built counts
+//! none.
+
+use munus_kit::Fault;
+use munus_kit::floor::{Floor, Floors};
+use munus_kit::journey::{Came, JOURNEYS, Under};
+use munus_kit::scoreboard::{Run, Scoreboard, Tier};
+use serde_json::{Value, json};
+
+/// Floors of 7 and 5 of 10 vectors.
+const FLOORS: Floors = Floors {
+    kernel: Floor { passed: 7, of: 10 },
+    machine: Floor { passed: 5, of: 10 },
+};
+
+/// The first rung's invariants that the expiry journey does not hold, in the list's order.
+const OTHERS: [&str; 10] = [
+    "one-act-per-id",
+    "shown-before-done",
+    "canceled-stays-canceled",
+    "loops-are-cut-off",
+    "wakes-within-budget",
+    "explained-on-one-read",
+    "ended-holds-are-powerless",
+    "addresses-stay-with-their-holder",
+    "tells-are-free",
+    "tampering-is-found",
+];
+
+/// A run of the expiry journey through `tier`, under `under`, that came to `came`.
+fn run(tier: Tier, under: Under, came: Came) -> Run {
+    Run {
+        journey: &JOURNEYS[0],
+        tier,
+        under,
+        came,
+    }
+}
+
+/// The scoreboard of `runs`, with [`FLOORS`].
+fn board(runs: Vec<Run>) -> Scoreboard {
+    Scoreboard {
+        runs,
+        floors: FLOORS,
+    }
+}
+
+/// With no run, every count but the floors is written `not yet counted`, never as a zero.
+///
+/// Scenario: a scoreboard of no run, with floors of 7 and 5 of 10 vectors.
+///
+/// Expected behavior:
+/// - the line says each tier is not yet counted, and the first rung's twelve invariants are
+///   broken by none and not yet counted, all twelve;
+/// - the JSON says the same: each tier and each tier's shown invariants `not yet counted`, no
+///   run, no invariant broken, twelve not yet counted, and the floors as given.
+#[test]
+fn with_no_run_what_was_not_counted_is_written_so_and_never_as_zero() {
+    let board = board(Vec::new());
+    let json: Value = serde_json::from_str(&board.json().unwrap()).unwrap();
+
+    assert_eq!(
+        board.text(),
+        "munus kit · journeys written 1 · in process: not yet counted · through a running munus: not yet counted · the first rung's invariants 12: broke 0, not yet counted 12 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n"
+    );
+    assert_eq!(json["in_process"], json!("not yet counted"));
+    assert_eq!(json["through_a_running_munus"], json!("not yet counted"));
+    assert_eq!(json["runs"], json!([]));
+    assert_eq!(json["first_rung"]["broke"], json!([]));
+    assert_eq!(
+        json["first_rung"]["shown_in_process"],
+        json!("not yet counted")
+    );
+    assert_eq!(
+        json["first_rung"]["not_yet_counted"]
+            .as_array()
+            .map(Vec::len),
+        Some(12)
+    );
+    assert_eq!(
+        json["machine_floor"],
+        json!({"passed": 5, "of": 10, "first_rung": "not yet counted"})
+    );
+    assert_eq!(json["kernel_floor"], json!({"passed": 7, "of": 10}));
+}
+
+/// Runs that held in process show their journey's invariants in process, and the JSON keeps its
+/// order.
+///
+/// Scenario: three runs of the expiry journey in process, under nothing, the answer lost and
+/// the write failed, each held.
+///
+/// Expected behavior:
+/// - the line counts three runs held in process, the other tier not yet counted, and shows
+///   `nothing-lost` and `endings-reach-the-sender` in process, the other ten not yet counted;
+/// - the JSON holds its keys in the line's order, each run with its journey, tier, condition
+///   and what it came to, and the same invariants.
+#[test]
+fn held_runs_show_their_journey_s_invariants_in_their_tier() {
+    let runs = [
+        Under::Nothing,
+        Under::Fault(Fault::LoseTheNextAnswer),
+        Under::Fault(Fault::FailTheNextCommit),
+    ]
+    .map(|under| run(Tier::InProcess, under, Came::Held));
+    let board = board(runs.to_vec());
+    let json: Value = serde_json::from_str(&board.json().unwrap()).unwrap();
+
+    assert_eq!(
+        board.text(),
+        "munus kit · journeys written 1 · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n"
+    );
+    let keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "journeys_written",
+            "in_process",
+            "through_a_running_munus",
+            "runs",
+            "first_rung",
+            "machine_floor",
+            "kernel_floor"
+        ]
+    );
+    assert_eq!(
+        json["runs"][1],
+        json!({"journey": "expiry-to-an-absent-sender", "tier": "in process", "under": "lose-the-next-answer", "came": "held"})
+    );
+    assert_eq!(
+        json["first_rung"],
+        json!({
+            "invariants": 12,
+            "broke": [],
+            "shown_in_process": ["nothing-lost", "endings-reach-the-sender"],
+            "shown_through_a_running_munus": "not yet counted",
+            "not_yet_counted": OTHERS,
+        })
+    );
+}
+
+/// A run that broke breaks every invariant its journey holds, whatever else held, and its step
+/// and what came are written.
+///
+/// Scenario: two runs of the expiry journey in process: one held, one broke at the read after
+/// the pass.
+///
+/// Expected behavior:
+/// - the line counts one held and one broken, and the two invariants as broken, none shown;
+/// - the broken run's JSON carries its step and what came.
+#[test]
+fn a_broken_run_breaks_its_journey_s_invariants_and_writes_its_step() {
+    let broke = Came::Broke {
+        step: "read after the pass",
+        what: "the sender was served [] where [Expired] was due".to_owned(),
+    };
+    let board = board(vec![
+        run(Tier::InProcess, Under::Nothing, Came::Held),
+        run(
+            Tier::InProcess,
+            Under::Fault(Fault::FailTheNextCommit),
+            broke,
+        ),
+    ]);
+    let json: Value = serde_json::from_str(&board.json().unwrap()).unwrap();
+
+    assert!(
+        board.text().contains(" · in process: runs 2, held 1, broke 1, not built 0 · ")
+            && board.text().contains(": broke 2 (nothing-lost, endings-reach-the-sender), shown in process 0, not yet counted 10 · "),
+        "{}",
+        board.text()
+    );
+    assert_eq!(
+        json["runs"][1],
+        json!({
+            "journey": "expiry-to-an-absent-sender",
+            "tier": "in process",
+            "under": "fail-the-next-commit",
+            "came": "broke",
+            "step": "read after the pass",
+            "what": "the sender was served [] where [Expired] was due",
+        })
+    );
+}
+
+/// A run not built counts in its tier and shows no invariant.
+///
+/// Scenario: one run of the expiry journey in process, not built at the courier's pass.
+///
+/// Expected behavior:
+/// - the line counts one run not built in process, and all twelve invariants not yet counted.
+#[test]
+fn a_run_not_built_counts_in_its_tier_and_shows_no_invariant() {
+    let board = board(vec![run(
+        Tier::InProcess,
+        Under::Nothing,
+        Came::NotBuilt {
+            step: "the courier's pass",
+            what: "the courier".to_owned(),
+        },
+    )]);
+
+    assert!(
+        board
+            .text()
+            .contains(" · in process: runs 1, held 0, broke 0, not built 1 · ")
+            && board
+                .text()
+                .contains(": broke 0, shown in process 0, not yet counted 12 · "),
+        "{}",
+        board.text()
+    );
+}
+
+/// A run through a running munus is counted in that tier and shows its invariants there.
+///
+/// Scenario: one held run of the expiry journey through a running munus, and none in process.
+///
+/// Expected behavior:
+/// - the line says in process is not yet counted, counts the run through a running munus, and
+///   shows the two invariants there;
+/// - the JSON's invariants shown in process are not yet counted, and those shown through a
+///   running munus are the two.
+#[test]
+fn a_run_through_a_running_munus_is_counted_and_shows_its_invariants_there() {
+    let board = board(vec![run(
+        Tier::ThroughARunningMunus,
+        Under::Nothing,
+        Came::Held,
+    )]);
+    let json: Value = serde_json::from_str(&board.json().unwrap()).unwrap();
+
+    assert!(
+        board.text().contains(" · in process: not yet counted · through a running munus: runs 1, held 1, broke 0, not built 0 · ")
+            && board.text().contains(": broke 0, shown through a running munus 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · "),
+        "{}",
+        board.text()
+    );
+    assert_eq!(
+        json["first_rung"]["shown_in_process"],
+        json!("not yet counted")
+    );
+    assert_eq!(
+        json["first_rung"]["shown_through_a_running_munus"],
+        json!(["nothing-lost", "endings-reach-the-sender"])
+    );
+}

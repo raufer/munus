@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The driver: what a journey asks of an implementation, in the kit's own words, and what each
+//! call may answer.
+//!
+//! A driver holds one space from [`Driver::open`] to its drop, and a journey makes one driver for
+//! each run. It answers each call from the implementation it reaches, never from what it was told
+//! before, so that a journey judges the implementation and not the driver. A call it cannot make,
+//! or a fault it cannot inject, it answers [`Answer::NotBuilt`] in its own words.
+
+/// What one call of a driver came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer<T> {
+    /// It was done, and this is what it gave.
+    Done(T),
+    /// The implementation refused it.
+    Refused(Refusal),
+    /// The answer was lost: it may or may not have been done.
+    Unsure,
+    /// The implementation took it to no answer, for a reason of its own: a store's error, a fault.
+    Failed(String),
+    /// The driver cannot make the call, or cannot inject the fault, in its own words.
+    NotBuilt(String),
+}
+
+/// A refusal, as the implementation gave it: its code, and the rule that refused, where one did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    /// The refusal's code.
+    pub code: String,
+    /// The rule that refused, by its name, where one did.
+    pub rule: Option<String>,
+}
+
+/// An agent of the fleet, by its name: it registers at its own address and acts from there.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Agent(pub String);
+
+impl Agent {
+    /// Returns the agent named `name`.
+    #[must_use]
+    pub fn named(name: &str) -> Self {
+        Self(name.to_owned())
+    }
+}
+
+/// A task, by the id the implementation gave it when its send was answered.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Task(pub String);
+
+/// What a send says: to whom, its text, how long it may stay open, and the id its sender's
+/// client made for it before sending.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    /// The agent it is sent to.
+    pub to: Agent,
+    /// Its text.
+    pub text: String,
+    /// How many seconds from now its task may stay open before it expires.
+    pub within: u64,
+    /// The id its sender's client made, which a retry repeats.
+    pub id: String,
+}
+
+/// What a send that was done opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    /// The task it opened.
+    pub task: Task,
+}
+
+/// How a task ended: one of four ways.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Ending {
+    /// Its recipient saw to it: by an answer, by attention, or by a report.
+    Completed,
+    /// Its recipient declined it.
+    Refused,
+    /// Its sender, or a party with the power, withdrew it.
+    Canceled,
+    /// Its time ran out.
+    Expired,
+}
+
+/// A fault a driver injects into the next write the implementation makes durable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Fault {
+    /// The write lands, and its answer is lost on the way back.
+    LoseTheNextAnswer,
+    /// The write fails before it lands: nothing of it is kept.
+    FailTheNextCommit,
+}
+
+impl Fault {
+    /// Returns the fault's name, as the scoreboard writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::LoseTheNextAnswer => "lose-the-next-answer",
+            Self::FailTheNextCommit => "fail-the-next-commit",
+        }
+    }
+}
+
+/// What a journey asks of an implementation, in the kit's own words.
+pub trait Driver {
+    /// Opens a fresh space whose owner is the driver's, with the default lines standing.
+    fn open(&mut self) -> Answer<()>;
+
+    /// Registers `agent` at its own address.
+    fn register(&mut self, agent: &Agent) -> Answer<()>;
+
+    /// Sends what `said` says, from `from`'s address.
+    fn send(&mut self, from: &Agent, said: &Said) -> Answer<Sent>;
+
+    /// Moves the implementation's clock on by `seconds`, and nothing else.
+    fn advance(&mut self, seconds: u64) -> Answer<()>;
+
+    /// Makes one pass of what acts on the clock: what has fallen due is done.
+    fn courier(&mut self) -> Answer<()>;
+
+    /// Returns each ending of `task` that `agent` has been served, in the order served.
+    fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
+
+    /// Arms `fault` for the next write the implementation makes durable, and for it alone.
+    fn arm(&mut self, fault: Fault) -> Answer<()>;
+}

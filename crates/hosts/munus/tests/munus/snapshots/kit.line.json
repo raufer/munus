@@ -1,0 +1,60 @@
+{
+  "journeys_written": 1,
+  "in_process": {
+    "runs": 3,
+    "held": 3,
+    "broke": 0,
+    "not_built": 0
+  },
+  "through_a_running_munus": "not yet counted",
+  "runs": [
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    }
+  ],
+  "first_rung": {
+    "invariants": 12,
+    "broke": [],
+    "shown_in_process": [
+      "nothing-lost",
+      "endings-reach-the-sender"
+    ],
+    "shown_through_a_running_munus": "not yet counted",
+    "not_yet_counted": [
+      "one-act-per-id",
+      "shown-before-done",
+      "canceled-stays-canceled",
+      "loops-are-cut-off",
+      "wakes-within-budget",
+      "explained-on-one-read",
+      "ended-holds-are-powerless",
+      "addresses-stay-with-their-holder",
+      "tells-are-free",
+      "tampering-is-found"
+    ]
+  },
+  "machine_floor": {
+    "passed": 109,
+    "of": 2899,
+    "first_rung": "not yet counted"
+  },
+  "kernel_floor": {
+    "passed": 1256,
+    "of": 2899
+  }
+}

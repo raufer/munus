@@ -1,0 +1,1 @@
+munus kit · journeys written 1 · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · machine floor 109 of 2899 vectors, its first-rung part not yet counted · kernel floor 1256 of 2899 vectors

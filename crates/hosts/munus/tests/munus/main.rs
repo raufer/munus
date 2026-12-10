@@ -12,6 +12,9 @@
 //! `SNAPSHOTS=overwrite` to write the snapshots again, on purpose, as Cargo
 //! writes its own.
 
+#[cfg(test)]
+mod journeys;
+
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
