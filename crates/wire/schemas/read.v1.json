@@ -1,0 +1,167 @@
+{
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The seat its reader reads as (§2, §8.3)."
+    },
+    "capacity": {
+      "$ref": "#/$defs/Capacity",
+      "description": "The capacity it names, where it names one (§2)."
+    },
+    "of": {
+      "$ref": "#/$defs/Thing",
+      "description": "What it reads."
+    }
+  },
+  "required": [
+    "seat",
+    "of"
+  ],
+  "description": "A read: the seat its reader reads as, the capacity it names, and the thing it reads (§8.3).",
+  "title": "Read",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Capacity": {
+      "description": "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "seat"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "grant": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "grant"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "not": {
+              "enum": [
+                "seat",
+                "grant"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Thing": {
+      "description": "What a read names: an object of one key, `task`, `message` or `set` with its id, or `seat` or `head` with its seat.",
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "task"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "set": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "set"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "seat"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "head"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "not": {
+              "enum": [
+                "task",
+                "message",
+                "set",
+                "seat",
+                "head"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

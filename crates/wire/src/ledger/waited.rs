@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a wait answers: whether what it names has ended, with what its waiter sees of it.
+
+use std::borrow::Cow;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
+
+use crate::{Open, Seen, Unknown, expect};
+
+/// What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.
+///
+/// A wait names a task, a message or a set, and is held until it has
+/// ended. What is seen is the task or the set itself; for a message, each
+/// task it opened that the waiter sees, in the order its send opened them,
+/// since a message has no ending of its own (§4.1, §4.7). On the wire it is
+/// an object of two keys: `waited`, the answer's name, and `seen`. A waiter
+/// that sees nothing of what it names, as for an id that names nothing, sees
+/// an empty list. A later version may add an answer: this one keeps one it
+/// does not know, as an [`Unknown<Waited>`], with what it saw.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Position, Seen, TaskSeen, Waited};
+///
+/// let mut task = TaskSeen::new(Position::Waiting);
+/// task.unattended = true;
+/// let waited = Waited::NotEnded(vec![Seen::Task(task)]);
+/// let line = serde_json::to_string(&waited)?;
+/// assert_eq!(line, r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}"#);
+/// assert_eq!(serde_json::from_str::<Waited>(&line)?, waited);
+/// assert_eq!(serde_json::to_string(&Waited::Nothing)?, r#"{"waited":"nothing","seen":[]}"#);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Waited {
+    /// What it names has ended: what the waiter sees of it, read at one head.
+    Ended(Vec<Seen>),
+    /// Its deadline passed first: what the waiter sees of it as it stands. Its caller waits again.
+    NotEnded(Vec<Seen>),
+    /// The waiter sees nothing of it: no fact has the id, or the waiter may see none; one answer for both.
+    Nothing,
+    /// An answer that this version does not know, by its name, with what it saw.
+    Unknown(Unknown<Self>, Vec<Seen>),
+}
+
+impl Waited {
+    /// Returns the answer's name, as `waited` spells it: `ended`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Waited::Ended(Vec::new()).name(), "ended");
+    /// ```
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Ended(_) => "ended",
+            Self::NotEnded(_) => "not_ended",
+            Self::Nothing => "nothing",
+            Self::Unknown(name, _) => name.as_str(),
+        }
+    }
+
+    /// Returns what the waiter sees, which is nothing where it sees nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_wire::Waited::Nothing.seen().is_empty());
+    /// ```
+    #[must_use]
+    pub fn seen(&self) -> &[Seen] {
+        match self {
+            Self::Ended(seen) | Self::NotEnded(seen) | Self::Unknown(_, seen) => seen,
+            Self::Nothing => &[],
+        }
+    }
+}
+
+/// The name of a wait's answer, as `waited` spells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum WaitedName {
+    /// What it names has ended.
+    Ended,
+    /// Its deadline passed first.
+    NotEnded,
+    /// The waiter sees nothing of it.
+    Nothing,
+}
+
+crate::open::read_open!(WaitedName);
+
+/// What a wait answers, as it travels: read here, then checked.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(
+    rename = "Waited",
+    extend(
+        "if" = { "properties": { "waited": { "const": "nothing" } }, "required": ["waited"] },
+        "then" = { "properties": { "seen": { "maxItems": 0 } } }
+    )
+)]
+struct WaitedLine {
+    /// The answer: `ended`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
+    waited: Open<WaitedName>,
+    /// What the waiter sees, in order: the task or the set; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`.
+    #[serde(deserialize_with = "expect::list")]
+    seen: Vec<Seen>,
+}
+
+expect::own_object!(Waited, checked WaitedLine, "a wait's answer, which is a JSON object");
+
+impl TryFrom<WaitedLine> for Waited {
+    type Error = String;
+
+    fn try_from(line: WaitedLine) -> Result<Self, String> {
+        match line.waited {
+            Open::Known(WaitedName::Ended) => Ok(Self::Ended(line.seen)),
+            Open::Known(WaitedName::NotEnded) => Ok(Self::NotEnded(line.seen)),
+            Open::Known(WaitedName::Nothing) if line.seen.is_empty() => Ok(Self::Nothing),
+            Open::Known(WaitedName::Nothing) => {
+                Err("a wait answered `nothing` sees nothing, so its `seen` is empty".to_owned())
+            }
+            Open::Unknown(name) => {
+                Unknown::read(name.as_str().to_owned()).map(|name| Self::Unknown(name, line.seen))
+            }
+        }
+    }
+}
+
+impl JsonSchema for Waited {
+    fn schema_name() -> Cow<'static, str> {
+        WaitedLine::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        WaitedLine::json_schema(generator)
+    }
+}
+
+impl Serialize for Waited {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("waited", self.name())?;
+        map.serialize_entry("seen", self.seen())?;
+        map.end()
+    }
+}

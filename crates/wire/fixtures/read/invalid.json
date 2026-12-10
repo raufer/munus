@@ -1,0 +1,42 @@
+[
+  {
+    "example": "{\"of\":{\"task\":\"t1\"}}",
+    "because": "A read names the seat its reader reads as.",
+    "rust": "missing field `seat`"
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\"}",
+    "because": "A read names what it reads.",
+    "rust": "missing field `of`"
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\",\"of\":\"t1\"}",
+    "because": "What a read names is an object of one key, which says what it is.",
+    "rust": "expected a thing read, which is a JSON object of one key, not the text \"t1\""
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":\"t1\",\"seat\":\"agent/bo\"}}",
+    "because": "A read names one thing.",
+    "rust": "a thing read holds one key, `task`, `message`, `set`, `seat` or `head`"
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\",\"of\":{\"task\":5}}",
+    "because": "A task's id is a text, never a number.",
+    "rust": "expected a text, not the number `5`"
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\",\"capacity\":null,\"of\":{\"task\":\"t1\"}}",
+    "because": "A read's capacity, where it is present, is never null.",
+    "rust": "expected a capacity, which is a JSON object of one key, not `null`"
+  },
+  {
+    "example": "{\"seat\":\"\",\"of\":{\"task\":\"t1\"}}",
+    "because": "A seat holds at least one character.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"seat\":\"agent/bo\",\"of\":{\"Task\":\"t1\"}}",
+    "because": "What a read names is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  }
+]

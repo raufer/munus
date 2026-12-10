@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::compat::breaks;
 use crate::derived;
-use crate::fixtures::{Written, newer_written_back, refused, written_back};
+use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
 
 const ACT_VALID: &str = include_str!("../../fixtures/act/valid.ndjson");
 const ACT_NEWER: &str = include_str!("../../fixtures/act/newer.json");
@@ -24,21 +24,10 @@ const FIELD_VALID: &str = include_str!("../../fixtures/field/valid.ndjson");
 const FIELD_NEWER: &str = include_str!("../../fixtures/field/newer.json");
 const FIELD_INVALID: &str = include_str!("../../fixtures/field/invalid.json");
 
-/// Writes a value of the kernel's words as the JSON library writes it, as a description is.
-macro_rules! written_by_the_library {
-    ($($shape:ty),*) => {
-        $(impl Written for $shape {
-            fn written(&self) -> Result<String, String> {
-                serde_json::to_string(self).map_err(|error| error.to_string())
-            }
-        })*
-    };
-}
-
 written_by_the_library!(Act, Entry, Receipt, Field);
 
 /// Returns the name of what `open` holds: its member's spelling, or the unknown text.
-fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
+pub fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
     serde_json::to_value(open)
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))
@@ -338,7 +327,7 @@ fn a_field_s_value_is_spelt_as_its_type_says() {
 }
 
 /// Returns what `breaks` finds between the schema that the shape `name`'s type derives and that schema with one change, or `None` for a name that is no shape.
-fn shape_breaks(name: &str, change: impl FnOnce(&mut Value)) -> Option<Vec<String>> {
+pub fn shape_breaks(name: &str, change: impl FnOnce(&mut Value)) -> Option<Vec<String>> {
     let old = derived::schema(name)?;
     let mut new = old.clone();
     change(&mut new);

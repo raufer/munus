@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, the sums they name, and the digests the kernel compares.
+//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, a signal, a read, what is seen and what a wait answers, the sums they name, and the digests the kernel compares.
 //!
 //! An act is what a client sends (§7); an entry is what the ledger records
-//! of it (§1.1); a receipt is what a write returns (§13). Each sum that
+//! of it (§1.1); a receipt is what a write returns (§13). A signal is what a
+//! runtime tells the plane beside its acts (§1.3); a read names what a client
+//! reads, or waits on, and what is seen answers it (§8.3, §13). Each sum that
 //! these name is closed in code and open on the wire, through [`Open`]. Every
 //! number of 64 bits travels as a [`Natural`]. An act and its content each
 //! have a [`Digest`], taken of their hashed form, and the type parameter keeps
@@ -17,8 +19,13 @@ mod digest;
 mod entry;
 mod field;
 mod party;
+mod read;
 mod receipt;
+mod seen;
+mod signal;
 mod sums;
+mod views;
+mod waited;
 
 pub use act::Act;
 pub use content::Content;
@@ -26,5 +33,10 @@ pub use digest::Digest;
 pub use entry::{Entry, Fact};
 pub use field::{Field, FieldType, Strength};
 pub use party::{Author, Capacity};
+pub use read::{Read, Thing};
 pub use receipt::{Receipt, Wake};
+pub use seen::{HeadSeen, SeatSeen, Seen, Served, TaskSeen};
+pub use signal::{Cursor, Pull, Signal};
 pub use sums::{ActName, ActOutcome, FactKind, WakeDecision};
+pub use views::{Detail, Ending, Item, Position};
+pub use waited::Waited;

@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::{compat, derived, registry};
 
 /// Each published shape's committed schema, by its name.
-const COMMITTED: [(&str, &str); 6] = [
+const COMMITTED: [(&str, &str); 10] = [
     ("output", include_str!("../../schemas/output.v1.json")),
     (
         "description",
@@ -24,6 +24,10 @@ const COMMITTED: [(&str, &str); 6] = [
     ("entry", include_str!("../../schemas/entry.v1.json")),
     ("receipt", include_str!("../../schemas/receipt.v1.json")),
     ("field", include_str!("../../schemas/field.v1.json")),
+    ("signal", include_str!("../../schemas/signal.v1.json")),
+    ("read", include_str!("../../schemas/read.v1.json")),
+    ("seen", include_str!("../../schemas/seen.v1.json")),
+    ("waited", include_str!("../../schemas/waited.v1.json")),
 ];
 
 /// The committed registry, version 1.
@@ -32,15 +36,16 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 /// Every published shape has one committed schema, and the crate gives it.
 ///
 /// Scenario: the committed schemas, `schemas/<shape>.v1.json`, by the name of
-/// their shape, beside the six published shapes, `output`, `description`,
-/// `act`, `entry`, `receipt` and `field`, and the crate's `OUTPUT_SCHEMA`,
-/// `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`, `ENTRY_SCHEMA`, `RECEIPT_SCHEMA` and
-/// `FIELD_SCHEMA`.
+/// their shape, beside the ten published shapes, `output`, `description`,
+/// `act`, `entry`, `receipt`, `field`, `signal`, `read`, `seen` and `waited`,
+/// and the crate's `OUTPUT_SCHEMA`, `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`,
+/// `ENTRY_SCHEMA`, `RECEIPT_SCHEMA`, `FIELD_SCHEMA`, `SIGNAL_SCHEMA`,
+/// `READ_SCHEMA`, `SEEN_SCHEMA` and `WAITED_SCHEMA`.
 ///
 /// Expected behavior:
 /// - the committed schemas are named for the published shapes, one each and in
 ///   order;
-/// - each of the crate's six constants is the committed text of its shape, in
+/// - each of the crate's ten constants is the committed text of its shape, in
 ///   that order.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
@@ -55,6 +60,10 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             munus_wire::ENTRY_SCHEMA,
             munus_wire::RECEIPT_SCHEMA,
             munus_wire::FIELD_SCHEMA,
+            munus_wire::SIGNAL_SCHEMA,
+            munus_wire::READ_SCHEMA,
+            munus_wire::SEEN_SCHEMA,
+            munus_wire::WAITED_SCHEMA,
         ],
         texts.as_slice()
     );

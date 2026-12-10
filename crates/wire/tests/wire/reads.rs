@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The wire's read side as it travels: the examples of a signal, a read, what is seen and what a wait answers, the spelling of the sums they name, and the compatibility rule on their schemas.
+
+use munus_wire::{
+    Capacity, Detail, Ending, Item, Open, Position, Read, Seen, Signal, Thing, Waited,
+};
+use serde_json::{Value, json};
+
+use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
+use crate::shapes::{shape_breaks, spelt};
+
+const SIGNAL_VALID: &str = include_str!("../../fixtures/signal/valid.ndjson");
+const SIGNAL_NEWER: &str = include_str!("../../fixtures/signal/newer.json");
+const SIGNAL_INVALID: &str = include_str!("../../fixtures/signal/invalid.json");
+const READ_VALID: &str = include_str!("../../fixtures/read/valid.ndjson");
+const READ_NEWER: &str = include_str!("../../fixtures/read/newer.json");
+const READ_INVALID: &str = include_str!("../../fixtures/read/invalid.json");
+const SEEN_VALID: &str = include_str!("../../fixtures/seen/valid.ndjson");
+const SEEN_NEWER: &str = include_str!("../../fixtures/seen/newer.json");
+const SEEN_INVALID: &str = include_str!("../../fixtures/seen/invalid.json");
+const WAITED_VALID: &str = include_str!("../../fixtures/waited/valid.ndjson");
+const WAITED_NEWER: &str = include_str!("../../fixtures/waited/newer.json");
+const WAITED_INVALID: &str = include_str!("../../fixtures/waited/invalid.json");
+
+written_by_the_library!(Signal, Read, Seen, Waited);
+
+/// Returns the key that names what `seen` is: one this version knows, or the unknown key.
+fn seen_key(seen: &Seen) -> &str {
+    match seen {
+        Seen::Task(_) => Seen::TASK,
+        Seen::Seat(_) => Seen::SEAT,
+        Seen::Head(_) => Seen::HEAD,
+        Seen::Unknown(key, _) => key.as_str(),
+        _ => "a kind that this test does not name",
+    }
+}
+
+/// Every valid signal is written back byte for byte, and each of its forms is there.
+///
+/// Scenario: the signals that every language reads as valid, one a line: a
+/// pull of one task, a pull that names two out of the head's order, a pull
+/// that names none, which the plane refuses and the reader does not, a cursor
+/// shown through a task, and a heartbeat, a signal this version does not know
+/// (§1.3, §4.6).
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - the signals are, in order, three pulls, a cursor and the key `heartbeat`,
+///   kept with its value;
+/// - the pulls fetch, in order, one task, two in the order named, and none.
+#[test]
+fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
+    let signals: Vec<Signal> = written_back(SIGNAL_VALID).unwrap();
+    let kinds: Vec<&str> = signals
+        .iter()
+        .map(|signal| match signal {
+            Signal::Pull(_) => Signal::PULL,
+            Signal::Cursor(_) => Signal::CURSOR,
+            Signal::Unknown(key, _) => key.as_str(),
+            _ => "a signal that this test does not name",
+        })
+        .collect();
+    assert_eq!(kinds, ["pull", "pull", "pull", "cursor", "heartbeat"]);
+    let fetched: Vec<Vec<&str>> = signals
+        .iter()
+        .filter_map(|signal| {
+            let Signal::Pull(pull) = signal else {
+                return None;
+            };
+            Some(pull.tasks.iter().map(munus_wire::Text::as_str).collect())
+        })
+        .collect();
+    assert_eq!(fetched, [vec!["t1"], vec!["t3", "t1"], Vec::new()]);
+}
+
+/// Every valid read is written back byte for byte, and each thing it names is there.
+///
+/// Scenario: the reads that every language reads as valid, one a line: of a
+/// task, of a seat's head, of a seat, of a message, of a set in a capacity
+/// named, and of a budget, a thing this version does not know (§8.3, §13).
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - the things read are, in order, a task, a head, a seat, a message, a set
+///   and the key `budget`, kept with its value;
+/// - one read names a seat as its capacity, and the others none.
+#[test]
+fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
+    let reads: Vec<Read> = written_back(READ_VALID).unwrap();
+    let things: Vec<&str> = reads
+        .iter()
+        .map(|read| match &read.of {
+            Thing::Task(_) => Thing::TASK,
+            Thing::Message(_) => Thing::MESSAGE,
+            Thing::Set(_) => Thing::SET,
+            Thing::Seat(_) => Thing::SEAT,
+            Thing::Head(_) => Thing::HEAD,
+            Thing::Unknown(key, _) => key.as_str(),
+            _ => "a thing that this test does not name",
+        })
+        .collect();
+    assert_eq!(things, ["task", "head", "seat", "message", "set", "budget"]);
+    let capacities: Vec<bool> = reads
+        .iter()
+        .map(|read| matches!(read.capacity, Some(Capacity::Seat(_))))
+        .collect();
+    assert_eq!(capacities, [false, false, false, false, true, false]);
+}
+
+/// Every valid thing seen is written back byte for byte, and each of its forms is there.
+///
+/// Scenario: what every language reads as valid of what a reader sees, one a
+/// line: a task waiting and unattended; a task completed by attention; one
+/// expired, which has no detail; one whose position, ending and detail are
+/// members this version does not know; a seat at the largest count of 64 bits;
+/// a head with a word this version does not know; an empty head; and a message,
+/// a thing seen this version does not know (§4.5, §4.6, §13).
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - what is seen is, in order, four tasks, a seat, two heads and the key
+///   `message`, kept with its value;
+/// - the tasks' positions are `waiting`, `closed`, `closed` and the text
+///   `a_later_position`; their endings none, `completed`, `expired` and the text
+///   `a_later_ending`; their details none, `attention`, none and the text
+///   `a_later_detail`; and only the first is unattended;
+/// - the seat's unattended tasks read 18446744073709551615;
+/// - the first head's words are `task`, `ending` and the text `a_later_word`,
+///   and the second head is empty.
+#[test]
+fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there() {
+    let seen: Vec<Seen> = written_back(SEEN_VALID).unwrap();
+    let keys: Vec<&str> = seen.iter().map(seen_key).collect();
+    assert_eq!(
+        keys,
+        [
+            "task", "task", "task", "task", "seat", "head", "head", "message"
+        ]
+    );
+    let tasks: Vec<_> = seen
+        .iter()
+        .filter_map(|seen| {
+            let Seen::Task(task) = seen else {
+                return None;
+            };
+            Some(task)
+        })
+        .collect();
+    let read = |pick: &dyn Fn(&munus_wire::TaskSeen) -> String| -> Vec<String> {
+        tasks.iter().map(|task| pick(task)).collect()
+    };
+    assert_eq!(
+        read(&|task| spelt(&task.position)),
+        ["waiting", "closed", "closed", "a_later_position"]
+    );
+    assert_eq!(
+        read(&|task| task.ending.as_ref().map_or_default(spelt)),
+        ["", "completed", "expired", "a_later_ending"]
+    );
+    assert_eq!(
+        read(&|task| task.detail.as_ref().map_or_default(spelt)),
+        ["", "attention", "", "a_later_detail"]
+    );
+    assert_eq!(
+        read(&|task| task.unattended.to_string()),
+        ["true", "false", "false", "false"]
+    );
+    assert!(
+        seen.iter()
+            .any(|seen| matches!(seen, Seen::Seat(seat) if seat.unattended.get() == u64::MAX))
+    );
+    let heads: Vec<Vec<String>> = seen
+        .iter()
+        .filter_map(|seen| {
+            let Seen::Head(head) = seen else {
+                return None;
+            };
+            Some(head.items.iter().map(|item| spelt(&item.word)).collect())
+        })
+        .collect();
+    assert_eq!(
+        heads,
+        [vec!["task", "ending", "a_later_word"], Vec::<&str>::new()]
+    );
+}
+
+/// Every valid answer of a wait is written back byte for byte, and each of its forms is there.
+///
+/// Scenario: what every language reads as valid of what a wait answers, one a
+/// line: a task ended by an answer; a task not ended by the deadline; nothing,
+/// with nothing seen; a message whose two copies ended, in the order its send
+/// opened them; a message that opened nothing its waiter sees; a set, a thing
+/// seen this version does not know; and an answer this version does not know
+/// (§1.3, §4.1, §4.7).
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - the answers are, in order, `ended`, `not_ended`, `nothing`, `ended`,
+///   `ended`, `ended` and the text `a_later_answer`, each named as it came;
+/// - they see, in order, 1, 1, 0, 2, 0, 1 and 1 things;
+/// - the set seen is kept under its key, `set`.
+#[test]
+fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_there() {
+    let answers: Vec<Waited> = written_back(WAITED_VALID).unwrap();
+    let names: Vec<&str> = answers.iter().map(Waited::name).collect();
+    assert_eq!(
+        names,
+        [
+            "ended",
+            "not_ended",
+            "nothing",
+            "ended",
+            "ended",
+            "ended",
+            "a_later_answer"
+        ]
+    );
+    assert!(matches!(answers[2], Waited::Nothing));
+    assert!(matches!(&answers[6], Waited::Unknown(..)));
+    let counts: Vec<usize> = answers.iter().map(|answer| answer.seen().len()).collect();
+    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1]);
+    assert_eq!(seen_key(&answers[5].seen()[0]), "set");
+}
+
+/// Every signal, read, thing seen and answer of a wait that a later version wrote is written back without what it added.
+///
+/// Scenario: for each of the four shapes, its lines that carry a field that a
+/// later version added, at the top or inside a member, each with the line that
+/// this version writes back: two signals, a read, three things seen and an
+/// answer of a wait. What varies is the shape.
+///
+/// Expected behavior:
+/// - each line differs from its line written back, is read, and is written back
+///   as that line, which is itself written back byte for byte, as many for each
+///   shape as it holds: 2, 1, 3 and 1.
+#[test]
+fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
+    assert_eq!(newer_written_back::<Signal>(SIGNAL_NEWER), Ok(2));
+    assert_eq!(newer_written_back::<Read>(READ_NEWER), Ok(1));
+    assert_eq!(newer_written_back::<Seen>(SEEN_NEWER), Ok(3));
+    assert_eq!(newer_written_back::<Waited>(WAITED_NEWER), Ok(1));
+}
+
+/// Every invalid signal, read, thing seen and answer of a wait is refused, in the words that its example states.
+///
+/// Scenario: for each of the four shapes, the examples that every language must
+/// refuse, each with `because`, a sentence that says why, and `rust`, what this
+/// crate's reader says: among them an object of no key or of two, a member
+/// spelt in capitals or with a space, a count given as a JSON number, whether a
+/// task is unattended given as a text, an optional field given as `null`, the
+/// text `nothing` where an object is due, and an answer `nothing` that sees
+/// something. What varies is the shape.
+///
+/// Expected behavior:
+/// - each example has a `because` that ends with a full stop;
+/// - each is refused, and the reader's words, without the place in the line,
+///   are its `rust`, as many for each shape as it holds: 10, 8, 14 and 8.
+#[test]
+fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
+    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(10));
+    assert_eq!(refused::<Read>(READ_INVALID), Ok(8));
+    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(14));
+    assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
+}
+
+/// Each member of each sum that what is seen names is spelt as a name, and read back as itself.
+///
+/// Scenario: every member of `Position`, `Ending`, `Detail` and `Item`, each
+/// written, then read as the open sum; and four words of the specification that
+/// hold a space or a hyphen, `input-required` and `set aside` (§4.5), `at the
+/// close` (§4.5) and `judged-gate` (§4.6). What varies is the member.
+///
+/// Expected behavior:
+/// - each member is written as a text spelt as a name, and read back as the
+///   same known member;
+/// - the sums hold 7, 4, 11 and 11 members;
+/// - the four words are written `input_required`, `set_aside`, `at_the_close`
+///   and `judged_gate`.
+#[test]
+fn each_member_of_each_sum_seen_is_spelt_as_a_name_and_read_back_as_itself() {
+    fn each<T>(all: &[T]) -> usize
+    where
+        T: serde::Serialize + Clone + PartialEq + std::fmt::Debug,
+        Open<T>: serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        for member in all {
+            let text = serde_json::to_value(member).unwrap();
+            assert!(
+                munus_wire::Name::new(text.as_str().unwrap()).is_ok(),
+                "{text}"
+            );
+            let read: Open<T> = serde_json::from_value(text).unwrap();
+            assert_eq!(read, Open::Known(member.clone()));
+        }
+        all.len()
+    }
+    let counts = [
+        each(Position::ALL),
+        each(Ending::ALL),
+        each(Detail::ALL),
+        each(Item::ALL),
+    ];
+    assert_eq!(counts, [7, 4, 11, 11]);
+    let spelt = [
+        serde_json::to_value(Position::InputRequired).unwrap(),
+        serde_json::to_value(Position::SetAside).unwrap(),
+        serde_json::to_value(Detail::AtTheClose).unwrap(),
+        serde_json::to_value(Item::JudgedGate).unwrap(),
+    ];
+    assert_eq!(
+        spelt,
+        [
+            json!("input_required"),
+            json!("set_aside"),
+            json!("at_the_close"),
+            json!("judged_gate")
+        ]
+    );
+}
+
+/// A schema of the read side changes only in a way that an older client can read (OUT-003).
+///
+/// Scenario: the schemas that the types of a signal, a read, what is seen and
+/// what a wait answers derive, each held by the crate's one compatibility test
+/// against itself after one change: a pull's `tasks` made a text; a read's `of`
+/// no longer required; what is seen loses its member `head`; a position, open
+/// on the wire, loses `set_aside`; a wait's answer, open on the wire, gains
+/// `moved`; and what is seen, open on the wire, gains a member `message`.
+///
+/// Expected behavior:
+/// - the signal breaks once, at the pull's `tasks`, whose `type` changed from
+///   `"array"` to `"string"`;
+/// - the read breaks once, as `of` is no longer required;
+/// - what is seen breaks once as `head` is taken out of the sum, and once as
+///   `set_aside` is taken out of the positions;
+/// - neither added member breaks.
+#[test]
+fn a_schema_of_the_read_side_changes_only_as_an_older_client_reads() {
+    let remove = |members: &mut Value, at: usize| {
+        members.as_array_mut().unwrap().remove(at);
+    };
+    assert_eq!(
+        shape_breaks("signal", |schema| {
+            schema["$defs"]["Pull"]["properties"]["tasks"]["type"] = json!("string");
+        }),
+        Some(vec![
+            "the shape#`pull`.pull.tasks: `type` changed from `\"array\"` to `\"string\"`."
+                .to_owned()
+        ])
+    );
+    assert_eq!(
+        shape_breaks("read", |schema| {
+            remove(&mut schema["required"], 1);
+        }),
+        Some(vec![
+            "the shape: the field `of` was required and is no longer, so an older client may miss it.".to_owned()
+        ])
+    );
+    assert_eq!(
+        shape_breaks("seen", |schema| {
+            remove(&mut schema["anyOf"][0]["oneOf"], 2);
+        }),
+        Some(vec![
+            "the shape: the member `head` is taken out of the sum.".to_owned()
+        ])
+    );
+    assert_eq!(
+        shape_breaks("seen", |schema| {
+            remove(&mut schema["$defs"]["Position"]["oneOf"], 5);
+        }),
+        Some(vec![
+            "the shape#`task`.task.position: the member `\"set_aside\"` is taken out of the sum."
+                .to_owned()
+        ])
+    );
+    assert_eq!(
+        shape_breaks("waited", |schema| {
+            let members = schema["$defs"]["WaitedName"]["oneOf"]
+                .as_array_mut()
+                .unwrap();
+            members.push(json!({ "type": "string", "const": "moved" }));
+        }),
+        Some(Vec::new())
+    );
+    assert_eq!(
+        shape_breaks("seen", |schema| {
+            let members = schema["anyOf"][0]["oneOf"].as_array_mut().unwrap();
+            members.push(json!({
+                "type": "object",
+                "properties": { "message": { "type": "object" } },
+                "required": ["message"],
+                "additionalProperties": false
+            }));
+        }),
+        Some(Vec::new())
+    );
+}

@@ -1,0 +1,5 @@
+{"pull":{"seat":"agent/bo","turn":"u1","tasks":["t1"]}}
+{"pull":{"seat":"agent/bo","turn":"u1","tasks":["t3","t1"]}}
+{"pull":{"seat":"agent/bo","turn":"u2","tasks":[]}}
+{"cursor":{"task":"t1"}}
+{"heartbeat":{"hold":"r1","incarnation":"2"}}

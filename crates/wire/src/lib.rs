@@ -25,6 +25,11 @@
 //! [`Content`]'s, which the guard on repeats compares; each is a [`Digest`]
 //! of a hashed form, RFC 8785, typed by what it is the digest of.
 //!
+//! Beside its acts, a client sends a [`Signal`], a pull or a cursor, and a
+//! [`Read`] of a [`Thing`], which is answered with what it has [`Seen`]; a
+//! wait sends a read too, and is answered [`Waited`], with what is seen. Each
+//! has its schema.
+//!
 //! # Examples
 //!
 //! ```
@@ -64,8 +69,9 @@ pub use error::Error;
 pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
-    Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Fact, FactKind, Field,
-    FieldType, Receipt, Strength, Wake, WakeDecision,
+    Act, ActName, ActOutcome, Author, Capacity, Content, Cursor, Detail, Digest, Ending, Entry,
+    Fact, FactKind, Field, FieldType, HeadSeen, Item, Position, Pull, Read, Receipt, SeatSeen,
+    Seen, Served, Signal, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
@@ -141,3 +147,49 @@ pub const RECEIPT_SCHEMA: &str = include_str!("../schemas/receipt.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const FIELD_SCHEMA: &str = include_str!("../schemas/field.v1.json");
+
+/// The committed JSON Schema of a signal, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::SIGNAL_SCHEMA)?;
+/// assert_eq!(schema["title"], "Signal");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const SIGNAL_SCHEMA: &str = include_str!("../schemas/signal.v1.json");
+
+/// The committed JSON Schema of a read, version 1, as its file holds it.
+///
+/// A wait sends one too.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::READ_SCHEMA)?;
+/// assert_eq!(schema["title"], "Read");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const READ_SCHEMA: &str = include_str!("../schemas/read.v1.json");
+
+/// The committed JSON Schema of what a reader sees, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::SEEN_SCHEMA)?;
+/// assert_eq!(schema["title"], "Seen");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const SEEN_SCHEMA: &str = include_str!("../schemas/seen.v1.json");
+
+/// The committed JSON Schema of what a wait answers, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::WAITED_SCHEMA)?;
+/// assert_eq!(schema["title"], "Waited");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const WAITED_SCHEMA: &str = include_str!("../schemas/waited.v1.json");

@@ -5,7 +5,8 @@
 //! command that rewrites the committed files derive them in one way.
 
 use munus_wire::{
-    Act, Code, CodeEntry, Description, Entry, Field, Output, Reason, ReasonEntry, Receipt,
+    Act, Code, CodeEntry, Description, Entry, Field, Output, Read, Reason, ReasonEntry, Receipt,
+    Seen, Signal, Waited,
 };
 use schemars::generate::SchemaSettings;
 use schemars::transform::transform_subschemas;
@@ -13,7 +14,18 @@ use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
 
 /// The published shapes, by the name of their committed file, `schemas/<name>.v1.json`.
-pub const NAMES: [&str; 6] = ["output", "description", "act", "entry", "receipt", "field"];
+pub const NAMES: [&str; 10] = [
+    "output",
+    "description",
+    "act",
+    "entry",
+    "receipt",
+    "field",
+    "signal",
+    "read",
+    "seen",
+    "waited",
+];
 
 /// Returns the schema derived from the type of the shape named `name`, or
 /// `None` for a name that is not among [`NAMES`].
@@ -25,6 +37,10 @@ pub fn schema(name: &str) -> Option<Value> {
         "entry" => Some(derive::<Entry>()),
         "receipt" => Some(derive::<Receipt>()),
         "field" => Some(derive::<Field>()),
+        "signal" => Some(derive::<Signal>()),
+        "read" => Some(derive::<Read>()),
+        "seen" => Some(derive::<Seen>()),
+        "waited" => Some(derive::<Waited>()),
         _ => None,
     }
 }

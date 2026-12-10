@@ -10,6 +10,7 @@ mod compat;
 mod derived;
 mod digests;
 mod fixtures;
+mod reads;
 mod registry;
 mod schemas;
 mod shapes;
