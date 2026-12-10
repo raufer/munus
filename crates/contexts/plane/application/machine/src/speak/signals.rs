@@ -44,7 +44,7 @@ use wire::{
 use super::{forms, reason};
 use crate::converse::{AGAIN, Halt};
 use crate::machine::{Failed, Machine};
-use crate::signal::{Decided, unsettled};
+use crate::signal::{Decided, settled, unsettled};
 
 /// What the machine answers a signal the wire carried, in the wire's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,10 +85,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Hearing::Pull(pull) => self.pulled(&acting, pull, &mut messages).await,
                 Hearing::Cursor(show, seat) => self.shown_through(&acting, show, seat).await,
             };
-            match heard {
-                Ok(heard) => return Ok(heard),
-                Err(Halt::Moved) => {}
-                Err(Halt::Failed(failed)) => return Err(failed),
+            if let Some(heard) = settled(heard)? {
+                return Ok(heard);
             }
         }
         Err(unsettled())

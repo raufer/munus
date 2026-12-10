@@ -60,10 +60,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Ok(decided) => self.keep_decided(decided).await,
                 Err(halt) => Err(halt),
             };
-            match kept {
-                Ok(heard) => return Ok(heard),
-                Err(Halt::Moved) => {}
-                Err(Halt::Failed(failed)) => return Err(failed),
+            if let Some(heard) = settled(kept)? {
+                return Ok(heard);
             }
         }
         Err(unsettled())
@@ -264,6 +262,16 @@ pub(crate) struct Decided<'a> {
     pub(crate) asking: Asking<'a>,
     /// The answers it was decided on.
     pub(crate) known: Box<Answers>,
+}
+
+/// What one decision of a signal came to: what was heard; or none, where what it rests on had
+/// moved, and it is decided again.
+pub(crate) fn settled<T>(heard: Result<T, Halt>) -> Result<Option<T>, Failed> {
+    match heard {
+        Ok(heard) => Ok(Some(heard)),
+        Err(Halt::Moved) => Ok(None),
+        Err(Halt::Failed(failed)) => Err(failed),
+    }
 }
 
 /// The fault of a signal whose every decision found what it rests on moved.
