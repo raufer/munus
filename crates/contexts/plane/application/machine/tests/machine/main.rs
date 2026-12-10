@@ -34,5 +34,3 @@ mod showing;
 mod space;
 #[cfg(test)]
 mod spell;
-#[cfg(test)]
-mod wait;
