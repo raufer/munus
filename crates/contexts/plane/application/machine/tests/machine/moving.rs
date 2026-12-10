@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A store that lets another writer in at a point armed: before the next commit, before the next
-//! sum, or before a read after some reads (a read by an index, of a seat's head, of the holds
-//! begun, of a hold's work, or of a count), it runs what is armed (another machine's act on the same store), and
+//! sum, before the next keep of a pull's turn, or before a read after some reads (a read by an
+//! index, of a seat's head, of the holds begun, of a hold's work, of a count, or of the turns), it
+//! runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
@@ -20,7 +21,7 @@ use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Courier, Due, Error,
-    Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed, Work,
+    Kept, Ledger, MemoryAnchor, Pulled, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -32,6 +33,8 @@ pub enum Point {
     Read(usize),
     /// Before the next read of a sum over a window, which counts as no read above.
     Sum,
+    /// Before the next keep of a pull's turn.
+    Pull,
 }
 
 /// A call the wrapper is reached by: a read, a sum or a commit.
@@ -43,6 +46,8 @@ enum Call {
     Sum,
     /// A commit.
     Commit,
+    /// A keep of a pull's turn.
+    Pull,
 }
 
 /// What runs at the point armed.
@@ -103,16 +108,17 @@ impl<S> Moving<S> {
     fn reach(&self, call: Call) {
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
-            (Some((Point::Commit, _, _)), Call::Commit) | (Some((Point::Sum, _, _)), Call::Sum) => {
-                true
-            }
+            (Some((Point::Commit, _, _)), Call::Commit)
+            | (Some((Point::Sum, _, _)), Call::Sum)
+            | (Some((Point::Pull, _, _)), Call::Pull) => true,
             (Some((Point::Read(after), _, made)), Call::Read) => {
                 *made += 1;
                 *made > *after
             }
-            (Some((Point::Commit, _, _)), Call::Read | Call::Sum)
-            | (Some((Point::Read(_), _, _)), Call::Commit | Call::Sum)
-            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit)
+            (Some((Point::Commit, _, _)), Call::Read | Call::Sum | Call::Pull)
+            | (Some((Point::Read(_), _, _)), Call::Commit | Call::Sum | Call::Pull)
+            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit | Call::Pull)
+            | (Some((Point::Pull, _, _)), Call::Read | Call::Sum | Call::Commit)
             | (None, _) => false,
         };
         if due && let Some((_, writer, _)) = armed.take() {
@@ -178,6 +184,15 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         self.store.counted(space, group, window, now, without)
     }
 
+    fn turns(
+        &self,
+        space: &Space,
+        by: TurnBy,
+    ) -> impl Future<Output = Result<Turns, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.turns(space, by)
+    }
+
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.store.time()
     }
@@ -218,6 +233,16 @@ impl<S: Beside> Beside for Moving<S> {
         decided: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         self.store.keep(space, signal, about, kept, decided)
+    }
+
+    fn pull(
+        &self,
+        space: &Space,
+        turn: Turn,
+        read: Option<&[u8]>,
+    ) -> impl Future<Output = Result<Pulled, Error>> + Send {
+        self.reach(Call::Pull);
+        self.store.pull(space, turn, read)
     }
 
     fn signal(

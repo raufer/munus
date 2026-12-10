@@ -12,17 +12,24 @@ use std::task::{Context, Poll, Waker};
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Answering, Made, Stated, Taking};
+use kernel::admit::cursor::Sight;
+use kernel::admit::pull::Fetch;
 use kernel::project::{Read, Reader, Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
+use kernel::saying::turn::{Pull, Show};
 use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
+use kernel::shape::ask::Heard;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
+use kernel::shape::turn::Turn;
 use munus_machine::courier::{self, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
-use store::{Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
+use store::{
+    Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Ledger, Operator, Sink, Supply, TurnBy,
+};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 
@@ -260,6 +267,38 @@ impl World {
             .collect()
     }
 
+    /// Pulls as `who`, made as and at `seat`, the turn `turn` fetching the tasks `fetch`, through
+    /// the machine.
+    pub fn pull(&self, who: &str, seat: Seat, turn: &str, fetch: &[&str]) -> Result<Heard, Failed> {
+        let pull = Pull {
+            credential: Credential(who.to_owned()),
+            seat: seat.clone(),
+            at: seat,
+            turn: name(turn),
+            fetch: fetch.iter().map(|id| Id((*id).to_owned())).collect(),
+        };
+        answered(self.machine.signal::<Fetch>(&principal(who), &pull))
+    }
+
+    /// Reports as `who` that the task `task` was shown, a cursor shown through it, through the
+    /// machine.
+    pub fn show(&self, who: &str, task: &str) -> Result<Heard, Failed> {
+        let show = Show {
+            credential: Credential(who.to_owned()),
+            task: Id(task.to_owned()),
+        };
+        answered(self.machine.signal::<Sight>(&principal(who), &show))
+    }
+
+    /// The turns that fetched the task `task`, as the store reads them back.
+    pub fn shown(&self, task: &str) -> Vec<Turn> {
+        let by = TurnBy::Fetched(Id(task.to_owned()));
+        let read = answered(self.machine.store().turns(&space(), by)).unwrap();
+        (read.turns.iter())
+            .map(|kept| spell::read_turn(&kept.written).unwrap())
+            .collect()
+    }
+
     /// Reads `thing` as `who`, reading as `seat`, through the machine.
     pub fn read(&self, who: &str, seat: Seat, thing: Thing) -> Result<Seen, Failed> {
         let read = Read {
@@ -387,4 +426,9 @@ pub fn take(id: &str) -> Stated {
 /// An answer of the task `id`.
 pub fn answer(id: &str) -> Stated {
     Stated::Answer(Answering::Task(Id(id.to_owned())))
+}
+
+/// An `attend` of the turn `turn`.
+pub fn attend(turn: &str) -> Stated {
+    Stated::Attend(name(turn))
 }

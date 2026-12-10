@@ -13,9 +13,13 @@ mod journey;
 #[cfg(test)]
 mod moving;
 #[cfg(test)]
+mod pulled;
+#[cfg(test)]
 mod react;
 #[cfg(test)]
 mod setting;
+#[cfg(test)]
+mod showing;
 #[cfg(test)]
 mod space;
 #[cfg(test)]

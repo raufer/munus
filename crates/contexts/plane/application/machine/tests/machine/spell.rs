@@ -5,9 +5,10 @@
 //! type, each refused.
 
 use kernel::shape::act::Waits;
-use kernel::shape::ledger::{Digest, Entry, Fact, Id, Time};
+use kernel::shape::ledger::{Digest, Entry, Fact, Generation, Id, Name, Revision, Time};
 use kernel::shape::saying::{ClosingRule, Of, Open, Rest, Set, SetDefault, Tally};
 use kernel::shape::task::Stamp;
+use kernel::shape::turn::{self, By, Ended, Fetched, Head, Turn};
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
 mod clause;
@@ -161,7 +162,83 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(spell::read_fact(&bytes), Ok(Fact::Role(role())));
 }
 
-/// The bytes of every value the tests spell, one a line: each fact, then each entry.
+/// A turn in each of its cases: open, having fetched two tasks, and ended by each of the three
+/// ends (§4.6).
+fn turns() -> Vec<Turn> {
+    let fetched = vec![
+        Fetched {
+            task: id("t1"),
+            revision: Revision(4),
+        },
+        Fetched {
+            task: id("t2"),
+            revision: Revision(6),
+        },
+    ];
+    let open = Turn::Open(turn::Open {
+        name: Name("work".to_owned()),
+        registration: id("h2"),
+        incarnation: Generation(2),
+        opened: Time(3),
+        fetched: fetched.clone(),
+    });
+    let ended = |by| {
+        Turn::Ended(Ended {
+            name: Name("work".to_owned()),
+            registration: id("h2"),
+            incarnation: Generation(2),
+            opened: Time(3),
+            fetched: fetched.clone(),
+            ended: Time(9),
+            by,
+        })
+    };
+    let mut every = vec![open];
+    every.extend([By::Attend(Revision(8)), By::Hour, By::Registration].map(ended));
+    every
+}
+
+/// A turn in each of its cases, and a cursor's position, read back whole from their bytes, and a
+/// turn is given to the store with what it is found by.
+///
+/// Scenario: a turn open, which fetched `t1` at revision 4 and `t2` at 6, and the same turn ended
+/// by an `attend` at revision 8, by its hour and by its registration (§4.6, §10); and a cursor's
+/// position 3 on a seat's head.
+///
+/// Expected behavior:
+/// - each turn reads back equal, whole, and the store is given its registration `h2`, its
+///   incarnation 2, its name `work`, the two tasks it fetched at their revisions, and that it is
+///   open for the first alone;
+/// - the position reads back as 3.
+#[test]
+fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
+    let given: Vec<(bool, Vec<Fetched>, Result<Turn, Unread>)> = turns()
+        .iter()
+        .map(|turn| {
+            let kept = spell::turn(turn);
+            assert_eq!(
+                (kept.registration, kept.incarnation, kept.name),
+                (id("h2"), Generation(2), Name("work".to_owned()))
+            );
+            (kept.open, kept.fetched, spell::read_turn(&kept.written))
+        })
+        .collect();
+
+    let due: Vec<(bool, Vec<Fetched>, Result<Turn, Unread>)> = turns()
+        .into_iter()
+        .map(|turn| {
+            let open = matches!(turn, Turn::Open(_));
+            let fetched = kernel::saying::turn::fetched(&turn).to_vec();
+            (open, fetched, Ok(turn))
+        })
+        .collect();
+    assert_eq!(given, due);
+    assert_eq!(given.iter().filter(|(open, _, _)| *open).count(), 1);
+    assert_eq!(spell::read_position(&spell::position(Head(3))), Ok(Head(3)));
+}
+
+/// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
+/// turn and a cursor's position.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -172,6 +249,8 @@ fn spelled() -> Vec<String> {
         .map(|fact| spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written))
         .collect();
     written.extend(entries().iter().map(spell::entry));
+    written.extend(turns().iter().map(|turn| spell::turn(turn).written));
+    written.push(spell::position(Head(3)));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())

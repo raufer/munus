@@ -44,6 +44,16 @@ impl Halt {
     pub(crate) const fn fault(words: String) -> Self {
         Self::Failed(Failed::Fault(words))
     }
+
+    /// The halt of a call that writes, a commit or a keep, that the store failed: unsure where it
+    /// did not answer, since what it was given may or may not be written; else the store's error.
+    pub(crate) fn unwritten(error: store::Error) -> Self {
+        if error == store::Error::Unavailable {
+            Self::Failed(Failed::Unsure(error))
+        } else {
+            error.into()
+        }
+    }
 }
 
 impl From<store::Error> for Halt {

@@ -7,7 +7,9 @@
 //! reads, all at one head, and commits its verdict as one step, or counts its refusal
 //! (§8.1); [`Machine::react`] converses with `React` the same way, as the courier, and commits
 //! what it records (§8.2); [`courier::pass`] is the courier's loop, one pass over each space the
-//! store's due list names, read on past each space it passed; [`Machine::read`] converses with `Project` and commits nothing (§8.3).
+//! store's due list names, read on past each space it passed; [`Machine::signal`] converses with a
+//! signal's decider, keeps what it heard beside the ledger and commits what followed on its way
+//! (§1.3), a pull's turn among them (§4.6); [`Machine::read`] converses with `Project` and commits nothing (§8.3).
 //! A question it has not built stops the act as not built, and writes nothing. [`spell`] holds how
 //! it spells what the store holds, an entry and a fact, as bytes.
 
@@ -18,6 +20,7 @@ pub mod courier;
 mod machine;
 mod project;
 mod react;
+mod signal;
 pub mod spell;
 
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};

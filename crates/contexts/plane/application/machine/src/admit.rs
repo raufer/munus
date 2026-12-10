@@ -16,7 +16,7 @@ use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::shape::ask::Verdict;
 use kernel::shape::parties::Principal;
-use store::{Anchor, Beside, Commit, Error, Ledger};
+use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
 use crate::machine::{Admission, Failed, Machine};
@@ -92,24 +92,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<Admission, Halt> {
         let at = if verdict.entries().next().is_some() {
             let step = self.step(&verdict, asking, known, content).await?;
-            match self.anchor.advance(self.advance(asking, &step)).await {
-                Ok(_) => {}
-                // Another writer moved the anchor past what this decision would: its step landed
-                // or is landing, so the head has moved, or will, under this decision.
-                Err(Error::AdvanceBehind) => return Err(Halt::Moved),
-                Err(error) => return Err(error.into()),
-            }
-            match self.store.commit(step).await {
-                Ok(Commit::Landed(at)) => Some(at),
-                // A commit refused as behind in time is moved too: the store's time never runs
-                // back, so an entry later than this decision's time was landed by another writer,
-                // before the first read pinned the head after it.
-                Ok(Commit::Moved(_)) | Err(Error::TimeBehind) => return Err(Halt::Moved),
-                Err(Error::Unavailable) => {
-                    return Err(Halt::Failed(Failed::Unsure(Error::Unavailable)));
-                }
-                Err(error) => return Err(error.into()),
-            }
+            Some(self.landing(asking, step).await?)
         } else {
             None
         };
