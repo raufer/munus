@@ -9,8 +9,9 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 # The package holds what builds the crate, says what it is and carries the
-# licence; its tests, examples and hub stay in the repository.
-include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "REUSE.toml", "src/**", "schemas/*.json", "registry.v1.json"]
+# licence; its tests, examples and hub stay in the repository, but for the
+# act's forms, which the crate publishes as `ACT_FORMS`.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "REUSE.toml", "src/**", "schemas/*.json", "registry.v1.json", "fixtures/act/forms.json"]
 
 [lints]
 workspace = true

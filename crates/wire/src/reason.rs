@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
-//! A reason is added by a change to this file and one to `refusal.rs`: a
-//! member of [`Reason`], its place in [`Reason::ALL`] and an arm in each
-//! `match` below, which the compiler then asks for, here; and its constructor
-//! on [`Refusal`](crate::Refusal), beside the others, there. The tests of
+//! A reason is added by a change to this file, one to its texts in
+//! `reason/texts.rs` and one to `refusal.rs`: a member of [`Reason`], its place
+//! in [`Reason::ALL`] and an arm in each `match` below, which the compiler then
+//! asks for, here; its message, its causes and its fix, an arm each, there; and
+//! its constructor on [`Refusal`](crate::Refusal), beside the others. The tests of
 //! this module hold that the list is whole, that no two members share a
 //! name, that each member's description in the schema is its message, and
 //! that each constructor gives the details its reason declares.
+
+mod texts;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -159,30 +162,7 @@ impl Reason {
     /// ```
     #[must_use]
     pub const fn message(self) -> &'static str {
-        match self {
-            Self::UnknownCommand => "No command of the tree has this path.",
-            Self::UnknownOption => "The command takes no option of this name.",
-            Self::MissingOption => "An option that the command requires is not given.",
-            Self::InvalidValue => "An option's value is not of the type that the option takes.",
-            Self::InvalidUsage => "The command was called in a form that it does not take.",
-            Self::UnknownName => {
-                "No path of the tree and no registered name is the one that was asked about."
-            }
-            Self::TimedOut => "The command did not finish within the time that its leaf allows.",
-            Self::InvalidSetting => "A setting's value is not one that the setting takes.",
-            Self::InternalError => {
-                "The program met a fault of its own, and what was asked may or may not have been done."
-            }
-            Self::IdConflict => "Another act of the author is recorded under the act's id.",
-            Self::Pair => "A message would pass the limit on exchanges between two parties.",
-            Self::TurnEnded => "The act or the pull named a turn that has ended.",
-            Self::Repeat => {
-                "A message would repeat one from the same seat to the same address that is still unattended."
-            }
-            Self::NotHolder => {
-                "The act's principal does not attend the seat it is made as, or does not hold the hold it names."
-            }
-        }
+        texts::message(self)
     }
 
     /// Returns the usual causes of the reason, for its reference page.
@@ -194,50 +174,7 @@ impl Reason {
     /// ```
     #[must_use]
     pub const fn causes(self) -> &'static str {
-        match self {
-            Self::UnknownCommand => {
-                "A word of the path is misspelt, or the command belongs to another version of `munus`."
-            }
-            Self::UnknownOption => {
-                "The option is misspelt, or it belongs to another command or another version of `munus`."
-            }
-            Self::MissingOption => {
-                "The command was called without one of the options that its template requires."
-            }
-            Self::InvalidValue => {
-                "The value has another type, lies outside the option's range, or is not one of the values that the option allows."
-            }
-            Self::InvalidUsage => {
-                "Two options that exclude each other are given together, an option is given twice, or a value is given where the command takes none."
-            }
-            Self::UnknownName => {
-                "The name or the path is misspelt, or it belongs to another version of `munus`."
-            }
-            Self::TimedOut => {
-                "The plane, or a part of it that the command waits on, answered slowly, or the work asked for takes longer than the leaf's `timeout_seconds`."
-            }
-            Self::InvalidSetting => {
-                "The variable or the settings file gives a value that is misspelt, or that belongs to another version of `munus`."
-            }
-            Self::InternalError => {
-                "A fault of the program: a result that it could not write, or work that it could not start."
-            }
-            Self::IdConflict => {
-                "The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed."
-            }
-            Self::Pair => {
-                "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it."
-            }
-            Self::TurnEnded => {
-                "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again."
-            }
-            Self::Repeat => {
-                "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default."
-            }
-            Self::NotHolder => {
-                "The registration by which the principal attended the seat ended, by its release, its term or its lease, or was never taken; a principal other than the scope's owner made the act as `owner`, or the owner made as `owner` an act that only a seat makes, such as a `send`; or the hold the act names is another's, or has ended."
-            }
-        }
+        texts::causes(self)
     }
 
     /// Returns what to do, as an instruction; the fix of a refusal for this reason.
@@ -250,50 +187,7 @@ impl Reason {
     /// ```
     #[must_use]
     pub const fn fix(self) -> &'static str {
-        match self {
-            Self::UnknownCommand => {
-                "Run a command that the next actions give: the nearest paths of the tree or, where none is near, the command that lists the tree."
-            }
-            Self::UnknownOption => {
-                "Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`."
-            }
-            Self::MissingOption => {
-                "Give the option that `details` names, with a value of the type that the command's `--help` states."
-            }
-            Self::InvalidValue => {
-                "Give the option a value of the type that the command's `--help` states for it."
-            }
-            Self::InvalidUsage => {
-                "Call the command in the form that its template shows, which its `--help` prints."
-            }
-            Self::UnknownName => {
-                "Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists."
-            }
-            Self::TimedOut => {
-                "Run the same command again: the next actions give it, as it was called."
-            }
-            Self::InvalidSetting => {
-                "Set the setting to one of the values that `expected` gives, or unset it."
-            }
-            Self::InternalError => {
-                "Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error."
-            }
-            Self::IdConflict => {
-                "Make each act under an id of its own, and send a retry exactly as the act was first sent."
-            }
-            Self::Pair => {
-                "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
-            }
-            Self::TurnEnded => {
-                "Open another turn by a pull that names a turn not named before, and name that turn from then on."
-            }
-            Self::Repeat => {
-                "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
-            }
-            Self::NotHolder => {
-                "Take the seat the act is made as, then make the act again; or make it as a seat that the principal attends, naming a hold of its own."
-            }
-        }
+        texts::fix(self)
     }
 
     /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.

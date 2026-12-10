@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forms of what an act states that the plane reads, `fixtures/act/forms.json`, which every language reads: for each act, its form in words, examples of it, and examples of forms the plane does not read, each with `because`.
+//! The forms of what an act states that the plane reads, `ACT_FORMS`, the text of `fixtures/act/forms.json`, which every language reads: for each act, its form in words, examples of it, and examples of forms the plane does not read, each with `because`.
 //!
 //! Every example, of a form the plane reads or not, is an act that this crate
 //! reads, since the wire carries any `declared`: which form the plane reads is
 //! its own, and the description of `declared` says it.
 
-use munus_wire::{Act, Natural, Open};
+use munus_wire::{ACT_FORMS, Act, Natural, Open};
 use serde::Deserialize;
 use serde_json::Value;
-
-const ACT_FORMS: &str = include_str!("../../fixtures/act/forms.json");
 
 /// The form of one act's `declared`: its word, the form in words, its examples, and those of forms the plane does not read.
 #[derive(Deserialize)]

@@ -21,9 +21,6 @@ use crate::space::{
     World, agent, answer, attend, declare, lines, name, principal, register, space, take,
 };
 
-/// The forms of what an act states that the wire publishes, with their examples.
-const FORMS: &str = include_str!("../../../../../../../../wire/fixtures/act/forms.json");
-
 /// What the act `line` carries, made by `by`, is read as.
 fn read(by: &str, line: &str) -> Result<Made, Failed> {
     speak::made(&space(), &who(by), &act(line))
@@ -386,7 +383,7 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
 /// - the forms are nine, one for each act the machine reads.
 #[test]
 fn each_act_s_form_the_wire_publishes_is_the_one_the_machine_reads() {
-    let forms: Vec<Value> = serde_json::from_str(FORMS).unwrap();
+    let forms: Vec<Value> = serde_json::from_str(wire::ACT_FORMS).unwrap();
     let text = |value: &Value| value.as_str().unwrap().to_owned();
     let maker = |line: &str| {
         if line.contains(r#""as":"owner""#) {

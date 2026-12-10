@@ -121,6 +121,24 @@ pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.jso
 /// ```
 pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 
+/// The forms of what an act states that the plane reads, as the text of the file that every language reads.
+///
+/// A list of one object for each act the plane reads: `act`, its word;
+/// `form`, the form of its `declared` in words; `valid`, examples of it; and
+/// `invalid`, examples of forms the plane does not read, each with `because`.
+/// Every example is an act the wire reads, since `declared` is free: the plane
+/// answers one of a form it does not read as not built. The description of
+/// `declared` in [`ACT_SCHEMA`] says the same forms in words.
+///
+/// # Examples
+///
+/// ```
+/// let forms: serde_json::Value = serde_json::from_str(munus_wire::ACT_FORMS)?;
+/// assert_eq!(forms[0]["act"], "rule");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ACT_FORMS: &str = include_str!("../fixtures/act/forms.json");
+
 /// The committed JSON Schema of an entry of the ledger, version 2, as its file holds it.
 ///
 /// Version 2 put a principal's author under the one key `party`, beside the
