@@ -203,9 +203,10 @@ pub trait Ledger {
     /// incarnation or a revision it fetched at among them, or a fact of it covers an interval whose first or last point is not, before
     /// any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
-    /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
-    /// not one the ledger can take, in that order, each checked over the whole step before the
-    /// next: an id recorded in its first entry does not hide its second entry out of order;
+    /// [`Error::NotNext`], [`Error::TimeBehind`], [`Error::IdRecorded`] and
+    /// [`Error::MadeTwice`] when the step is not one the ledger can take, in that order, each
+    /// checked over the whole step before the next: an id recorded in its first entry does not
+    /// hide its second entry out of order;
     /// [`Error::Unavailable`] when the store does
     /// not answer, in which case the step may or may not have landed; [`Error::NotBuilt`] when
     /// the store has not built the call. Nothing is written on any error but the last two.
@@ -277,7 +278,7 @@ pub struct Step {
     pub values: Vec<ValueOver>,
     /// What fell due on the way and then the act's entry, in the order of their revisions.
     pub entries: Vec<Recorded>,
-    /// Each fact the step made or moved, at its new value.
+    /// Each fact the step makes or moves, at its new value, saying which.
     pub facts: Vec<Fact>,
     /// What the step adds to each measure, in the same step and in the order a read sums them
     /// (§1.4).
@@ -451,6 +452,9 @@ pub struct Recorded {
 pub struct Fact {
     /// Its id.
     pub id: Id,
+    /// Whether the step makes it, under an id that names no fact of the space yet (§1.1; §9,
+    /// clause 3); otherwise the step moves it, in place of the state before.
+    pub made: bool,
     /// The bytes the plane wrote of its state.
     pub written: Vec<u8>,
     /// The keys it is found by.

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A verdict spelled as one step (§8.1, step 6): its entries in the order of their revisions, the
 //! act's content kept apart with its own entry; each fact with its bytes and the kernel's keys of
-//! it; what it appends to each measure; what it serves; the work it is; the turns it opens, moves
+//! it, made where its id is one the conversation handed as made (`Made`, §9, clause 3), so that
+//! the store refuses it where the id already names a fact, and moved otherwise; what it appends
+//! to each measure; what it serves; the work it is; the turns it opens, moves
 //! or ends, each spelled with what the store finds it by and over the turn read under its key; and
 //! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
 //! and each heartbeat the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
@@ -130,7 +132,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         })
     }
 
-    /// Each of `facts`, which one step makes or moves, spelled with the kernel's keys of it.
+    /// Each of `facts`, which one step makes or moves, spelled with the kernel's keys of it: made
+    /// where its id is one the conversation handed as made, moved otherwise.
     ///
     /// # Errors
     ///
@@ -152,9 +155,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     message: with.message.as_ref(),
                 },
             );
-            spelled.push(spell::fact(fact, keys).map_err(|NotSpelled(kind)| {
+            let spelled_fact = spell::fact(fact, keys).map_err(|NotSpelled(kind)| {
                 not_built(&format!("the machine spells no fact of the kind `{kind}`"))
-            })?);
+            })?;
+            spelled.push(store::Fact {
+                made: known.made.values().any(|made| *made == spelled_fact.id),
+                ..spelled_fact
+            });
         }
         Ok(spelled)
     }

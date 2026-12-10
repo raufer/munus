@@ -134,6 +134,23 @@ impl World {
         Machine::new(self.place.open().unwrap(), self.anchor.clone(), setting)
     }
 
+    /// Another machine on the same store, serving the same space, over a fresh anchor that names
+    /// the space's first generation and no count of made ids: a restart whose anchor went back.
+    pub fn over_a_fresh_anchor(&self) -> Machine<Embedded<Hands>, Shared> {
+        let anchor = Shared::default();
+        let first = Advance {
+            generations: vec![(space(), Generation(1))],
+            ..Advance::default()
+        };
+        answered(anchor.advance(first)).unwrap();
+        let setting = Setting {
+            space: space(),
+            owner: principal("owner"),
+            standing: lines(),
+        };
+        Machine::new(self.place.open().unwrap(), anchor, setting)
+    }
+
     /// Sets the clock to `at`.
     pub fn at(&self, at: u64) {
         self.hands.0.store(at, Ordering::SeqCst);

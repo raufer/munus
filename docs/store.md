@@ -112,7 +112,7 @@ A step carries:
 - the space's head as the read saw it;
 - each signal it rests on, with the time of the value that was read;
 - the entries of what fell due and then the act's entry, in the order of their revisions, each with its content kept apart;
-- each fact it made or moved, with the keys it is found by and what it counts in;
+- each fact it makes or moves, saying which, with the keys it is found by and what it counts in;
 - what it adds to each measure, in the order a read sums it;
 - what it serves to each seat's head, in order;
 - the work under a hold it is, where it is one, which changes no fact;
@@ -137,7 +137,8 @@ A step is also refused when:
 - it holds no entry;
 - an entry does not follow the one before it: in the same generation at the next revision, or at a later generation and any later revision;
 - an entry takes a time before that of the entry it follows;
-- an entry's author already has an entry under its id from an earlier step.
+- an entry's author already has an entry under its id from an earlier step;
+- a fact it makes is under an id that already names a fact of its space (`made_twice`): an id names one thing, so a count of made ids that went back is refused, and the fact the id names stands. A fact it moves is written in place of the one before.
 
 These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, the scope's owner, or the plane, and never the capacity or the chain of holds it named; the owner is an author apart from the same principal at a seat. The entries one step holds under one author and id are one act's, as a take the act lands on its way and the act's own entry are, and each is kept at its place among them, in the step's order: an act is held once, and grows by no later step. A store that has not built an act of several entries refuses such a step as not built.
 

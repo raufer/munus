@@ -9,12 +9,13 @@
 //! expects; each signal the step rests on, by its time and then by its value, every changed one
 //! named in the step's order; each turn it writes over the turn it was read at; then the
 //! step's form, one check at a time over the whole step: an entry, each entry next, no time
-//! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
-//! the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
+//! behind, no id recorded, no fact made twice (§1.1; §9, clauses 2, 3 and 9). Then it writes the
+//! entries and their content, the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
 //! step adds to each measure, what it serves to each seat's head, the work under a hold it is,
 //! which moves the hold's due time, the regions its facts are first keyed at, its turns (`turns`),
 //! and last the space's head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
-//! step's form but the id recorded are the port's `kept::form`, which every store shares.
+//! step's form but the id recorded and the fact made twice are the port's `kept::form`, which
+//! every store shares.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
 //! taken before the first read, so no writer comes between that read and the move; a store that
@@ -25,7 +26,7 @@
 use kernel::shape::ledger::{Id, Signal, Space};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use store::kept::form::{self, Head, bounded, standing};
-use store::{Commit, Era, Error, Moved, Recorded, Step};
+use store::{Commit, Era, Error, Fact, Moved, Recorded, Step};
 
 use crate::cover::{Cover, Covering};
 use crate::fault::fault;
@@ -77,6 +78,9 @@ pub(crate) fn committed(
     let last = form::checked(step, &now)?;
     if recorded(&commit, &step.space, &step.entries)? {
         return Err(Error::IdRecorded);
+    }
+    if made_twice(&commit, &step.space, &step.facts)? {
+        return Err(Error::MadeTwice);
     }
     write(&commit, step, last, &regions)?;
     written(&commit)?;
@@ -181,6 +185,24 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
         let author = keys::author(&entry.author);
         if held
             .exists(params![keys::space(space), entry.id.0, author])
+            .map_err(fault)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Says whether a fact the step makes is under an id that already names a fact of the space: an
+/// id names one thing, and a fact the step moves is written in place of the one before (§1.1; §9,
+/// clause 3).
+fn made_twice(commit: &Transaction<'_>, space: &Space, facts: &[Fact]) -> Result<bool, Error> {
+    let mut held = commit
+        .prepare("SELECT 1 FROM fact WHERE space = ?1 AND id = ?2")
+        .map_err(fault)?;
+    for made in facts.iter().filter(|fact| fact.made) {
+        if held
+            .exists(params![keys::space(space), made.id.0])
             .map_err(fault)?
         {
             return Ok(true);

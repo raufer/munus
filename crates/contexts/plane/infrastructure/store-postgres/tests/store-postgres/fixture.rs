@@ -70,6 +70,7 @@ pub fn step(after: u64, ids: &[&str]) -> Step {
 pub fn fact(id: &str, written: &str, keys: Keys) -> Fact {
     Fact {
         id: Id(id.to_owned()),
+        made: false,
         written: written.as_bytes().to_vec(),
         keys,
     }

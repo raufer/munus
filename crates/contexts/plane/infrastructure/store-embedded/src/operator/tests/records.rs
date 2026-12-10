@@ -86,6 +86,7 @@ fn f(written: &[u8]) -> Fact {
     let lock = Name("lock".to_owned());
     Fact {
         id: Id("f".to_owned()),
+        made: false,
         written: written.to_vec(),
         keys: Keys {
             parties: vec![Party::Seat(seat("agent", "p"))],
@@ -282,6 +283,7 @@ fn an_export_s_records_hold_every_value_of_a_ledger_field_by_field() {
     let time = answered(store.time());
     let g = Fact {
         id: Id("g".to_owned()),
+        made: false,
         written: b"g1".to_vec(),
         keys: Keys::default(),
     };

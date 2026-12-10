@@ -16,7 +16,7 @@
 //! |---|---|
 //! | `order` | the unit, the revisions, the whole step, the moved head, the era, the order of the checks |
 //! | `writers` | writers that race and retry, and readers beside a writer |
-//! | `ids` | time and the pair, the id, the entry that never changes |
+//! | `ids` | time and the pair, the id, the fact made once, the entry that never changes |
 //! | `kept` | bytes, content apart, the chain, a commit past its handle, no end by itself |
 //! | `reads` | the reads by id, by party and by overlap of regions |
 //! | `sums` | the read of one group of a measure over a window |
@@ -35,7 +35,8 @@ pub mod turns;
 mod writers;
 
 pub use ids::{
-    an_entry_never_changes, an_id_is_held_once_per_author, time_and_pairs_never_run_back,
+    a_fact_is_made_once_per_space, an_entry_never_changes, an_id_is_held_once_per_author,
+    time_and_pairs_never_run_back,
 };
 pub use kept::{
     acknowledged_commits_outlive_their_connection, an_entry_reads_whole_without_its_content,
@@ -69,7 +70,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// use munus_store_suite::ledger::Clause;
 ///
 /// assert_eq!(Clause::SpacesAreOrderedApart.name(), "spaces_are_ordered_apart");
-/// assert_eq!(Clause::ALL.len(), 22);
+/// assert_eq!(Clause::ALL.len(), 23);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -97,6 +98,8 @@ pub enum Clause {
     TimeAndPairsNeverRunBack,
     /// [`an_id_is_held_once_per_author`].
     AnIdIsHeldOncePerAuthor,
+    /// [`a_fact_is_made_once_per_space`].
+    AFactIsMadeOncePerSpace,
     /// [`an_entry_never_changes`].
     AnEntryNeverChanges,
     /// [`entries_read_back_byte_for_byte`].
@@ -134,6 +137,7 @@ impl Clause {
         Self::AReaderSeesOneRevisionThroughout,
         Self::TimeAndPairsNeverRunBack,
         Self::AnIdIsHeldOncePerAuthor,
+        Self::AFactIsMadeOncePerSpace,
         Self::AnEntryNeverChanges,
         Self::EntriesReadBackByteForByte,
         Self::AnEntryReadsWholeWithoutItsContent,
@@ -162,6 +166,7 @@ impl Clause {
             Self::AReaderSeesOneRevisionThroughout => "a_reader_sees_one_revision_throughout",
             Self::TimeAndPairsNeverRunBack => "time_and_pairs_never_run_back",
             Self::AnIdIsHeldOncePerAuthor => "an_id_is_held_once_per_author",
+            Self::AFactIsMadeOncePerSpace => "a_fact_is_made_once_per_space",
             Self::AnEntryNeverChanges => "an_entry_never_changes",
             Self::EntriesReadBackByteForByte => "entries_read_back_byte_for_byte",
             Self::AnEntryReadsWholeWithoutItsContent => "an_entry_reads_whole_without_its_content",
@@ -238,6 +243,11 @@ impl Clause {
                 "an author holds an id once, another author may hold it too, and a writer whose \
                  commit went unanswered finds by the id what was recorded (§9, clause 3; P7, §11)"
             }
+            Self::AFactIsMadeOncePerSpace => {
+                "a step that makes a fact under an id that already names a fact of its space is \
+                 refused, writing nothing, one that moves the fact lands, and another space makes \
+                 one under the same id (§1.1; §9, clause 3)"
+            }
             Self::AnEntryNeverChanges => {
                 "an entry never changes, whatever is committed after it (§1.1)"
             }
@@ -312,6 +322,7 @@ where
         }
         Clause::TimeAndPairsNeverRunBack => time_and_pairs_never_run_back(factory).await,
         Clause::AnIdIsHeldOncePerAuthor => an_id_is_held_once_per_author(factory).await,
+        Clause::AFactIsMadeOncePerSpace => a_fact_is_made_once_per_space(factory).await,
         Clause::AnEntryNeverChanges => an_entry_never_changes(factory).await,
         Clause::EntriesReadBackByteForByte => entries_read_back_byte_for_byte(factory).await,
         Clause::AnEntryReadsWholeWithoutItsContent => {

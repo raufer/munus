@@ -35,6 +35,7 @@ fn step(era: u64, on: Bookmark, place: Bookmark, due: Option<u64>) -> Step {
     let facts = due.map_or_else(Vec::new, |due| {
         vec![Fact {
             id: Id("f".to_owned()),
+            made: false,
             written: b"f".to_vec(),
             keys: Keys {
                 due: Some(Time(due)),
