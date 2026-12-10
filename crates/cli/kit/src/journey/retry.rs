@@ -14,7 +14,9 @@
 
 use crate::driver::{Agent, Driver, Fault, Said, Task};
 use crate::invariant::Invariant;
-use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, refused};
+use crate::journey::{
+    ANSWERED_OVER, Came, Journey, Under, done, fell, held, opened, refused, waiting,
+};
 
 /// The journey through one implementation, which runs with no fault and under each.
 pub const AFTER_A_LOST_ANSWER: Journey = Journey {
@@ -43,18 +45,12 @@ pub const AFTER_A_RESTART: Journey = Journey {
 
 /// Runs the journey through one implementation.
 fn after_a_lost_answer(driver: &mut dyn Driver, under: Under) -> Came {
-    match lost_answer(driver, under) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(lost_answer(driver, under))
 }
 
 /// Runs the journey through an implementation started again.
 fn after_a_restart(driver: &mut dyn Driver, under: Under) -> Came {
-    match restart(driver, under) {
-        Ok(()) => Came::Held,
-        Err(came) => came,
-    }
+    held(restart(driver, under))
 }
 
 /// The sender, the recipient, and the send its client retries.
@@ -67,13 +63,6 @@ fn cast() -> (Agent, Agent, Said) {
         id: "ana-1".to_owned(),
     };
     (Agent::named("ana"), bo, said)
-}
-
-/// Opens the space and registers the two agents.
-fn opened(driver: &mut dyn Driver, ana: &Agent, bo: &Agent) -> Result<(), Came> {
-    done("open", driver.open())?;
-    done("register the sender", driver.register(ana))?;
-    done("register the recipient", driver.register(bo))
 }
 
 /// Makes the first send under `under`: answered with its task where no fault is armed, and none
@@ -139,24 +128,6 @@ fn retried(
                 })
             }
         }
-    }
-}
-
-/// Holds that `due` tasks wait at `agent`'s address at `step`.
-fn waiting(
-    step: &'static str,
-    driver: &mut dyn Driver,
-    agent: &Agent,
-    due: usize,
-) -> Result<(), Came> {
-    let waiting = done(step, driver.waiting(agent))?;
-    if waiting == due {
-        Ok(())
-    } else {
-        Err(Came::Broke {
-            step,
-            what: format!("{waiting} tasks wait at the recipient where {due} was due"),
-        })
     }
 }
 

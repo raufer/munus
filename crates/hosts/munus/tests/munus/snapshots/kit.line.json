@@ -1,8 +1,8 @@
 {
-  "journeys_written": 4,
+  "journeys_written": 7,
   "in_process": {
-    "runs": 9,
-    "held": 9,
+    "runs": 14,
+    "held": 14,
     "broke": 0,
     "not_built": 0
   },
@@ -61,6 +61,36 @@
       "tier": "in process",
       "under": "nothing",
       "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-tell-attended",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "taken-never-shown",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
     }
   ],
   "first_rung": {
@@ -69,18 +99,18 @@
     "shown_in_process": [
       "nothing-lost",
       "one-act-per-id",
+      "shown-before-done",
       "endings-reach-the-sender",
-      "loops-are-cut-off"
+      "loops-are-cut-off",
+      "tells-are-free"
     ],
     "shown_through_a_running_munus": "not yet counted",
     "not_yet_counted": [
-      "shown-before-done",
       "canceled-stays-canceled",
       "wakes-within-budget",
       "explained-on-one-read",
       "ended-holds-are-powerless",
       "addresses-stay-with-their-holder",
-      "tells-are-free",
       "tampering-is-found"
     ]
   },
