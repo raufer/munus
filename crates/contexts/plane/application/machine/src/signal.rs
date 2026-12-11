@@ -41,7 +41,7 @@ use kernel::shape::turn::Head;
 use store::{Anchor, Beside, Keep, Ledger, TurnOver};
 
 use crate::admit::step::recorded;
-use crate::converse::{AGAIN, Asking, Conversed, Halt};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::spell;
 
@@ -53,9 +53,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
-    /// the machine has not built; a fault, where its answers do not fit together, or what it rests
-    /// on moves under 16 decisions in a row; the store's error, where a call fails; and unsure,
-    /// where a keep or a commit was made and not answered.
+    /// the machine has not built; a fault, where its answers do not fit together; the store's
+    /// error, where a call fails, and its `unavailable` where what it rests on moves under 16
+    /// decisions in a row; and unsure, where a keep or a commit was made and not answered.
     pub async fn signal<D: Decider<Output = Heard>>(
         &self,
         acting: &Principal,
@@ -70,7 +70,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(heard);
             }
         }
-        Err(unsettled())
+        Err(overtaken())
     }
 
     /// Decides the signal once, from the store's time, and keeps nothing of it: a caller that
@@ -297,13 +297,6 @@ pub(crate) fn settled<T>(heard: Result<T, Halt>) -> Result<Option<T>, Failed> {
         Err(Halt::Moved) => Ok(None),
         Err(Halt::Failed(failed)) => Err(failed),
     }
-}
-
-/// The fault of a signal whose every decision found what it rests on moved.
-pub(crate) fn unsettled() -> Failed {
-    Failed::Fault(format!(
-        "what the signal rests on moved under {AGAIN} decisions in a row"
-    ))
 }
 
 /// The halt of a keep over what was read: none where it was kept, decided again where what stood

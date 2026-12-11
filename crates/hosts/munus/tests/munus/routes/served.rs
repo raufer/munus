@@ -5,7 +5,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -30,13 +30,16 @@ pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agen
 /// The machine the server asks.
 pub type Served = Machine<Faults<Embedded<Hands>>, Armed>;
 
-/// The anchor in memory, which fails its next call with the error a test arms it with.
+/// The anchor in memory, which fails its next call with the error a test arms it with, and
+/// refuses as many of its next advances as a test says as behind.
 #[derive(Debug, Default)]
 pub struct Armed {
     /// The anchor every call reaches, but the one armed.
     anchor: MemoryAnchor,
     /// The error the next call fails with, where one is armed.
     failing: Arc<Mutex<Option<Error>>>,
+    /// How many of the next advances to refuse as behind.
+    behind: Arc<AtomicUsize>,
 }
 
 impl Armed {
@@ -64,7 +67,12 @@ impl Anchor for Armed {
         &self,
         to: Advance,
     ) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
-        let failed = self.failed();
+        let failed = self.failed().or_else(|| {
+            let behind = (self.behind).try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            });
+            behind.is_ok().then_some(Error::AdvanceBehind)
+        });
         async move {
             match failed {
                 Some(error) => Err(error),
@@ -105,6 +113,9 @@ pub struct World {
     pub machine: Arc<Served>,
     /// The error the anchor's next call fails with, where a test arms one.
     pub anchor: Arc<Mutex<Option<Error>>>,
+    /// How many of the anchor's next advances to refuse as behind, moving nothing, as where
+    /// another writer moved it past them: each decision they meet is made again.
+    pub behind: Arc<AtomicUsize>,
     /// Each call the machine took to no answer that the server told its host of, in order.
     pub told: Arc<Mutex<Vec<Failed>>>,
     /// The store in memory, kept while the world stands.
@@ -131,9 +142,11 @@ impl World {
             Principal(Name("owner".to_owned())),
         );
         let anchor = Arc::new(Mutex::new(None));
+        let behind = Arc::new(AtomicUsize::new(0));
         let armed = Armed {
             anchor: MemoryAnchor::new(),
             failing: Arc::clone(&anchor),
+            behind: Arc::clone(&behind),
         };
         let machine = Machine::new(Faults::new(place.open().unwrap()), armed, setting);
         let made = tokio::runtime::Builder::new_current_thread()
@@ -176,6 +189,7 @@ impl World {
             address,
             machine,
             anchor,
+            behind,
             told,
             _place: place,
             stop: Some(stop),

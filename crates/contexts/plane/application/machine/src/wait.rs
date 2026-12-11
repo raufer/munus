@@ -17,6 +17,12 @@
 //! A waiter the projection shows nothing of the thing, a stranger or a reader whose sight of it is
 //! not built, is answered at once as for an id that names nothing, so that neither the answer nor
 //! its time says whether the thing exists.
+//!
+//! The store's time is in whole seconds, and a wait begins somewhere inside the second its first
+//! look reads. So a wait of a length runs out only once the store's time is past that length after
+//! the second it began in: on the system's clock it is answered at least its length after it began
+//! and less than a second later than that, never early. A wait of no length is a read, answered at
+//! its first look.
 
 use kernel::project::{Project, Read, Seen, Thing};
 use kernel::saying::task::Position;
@@ -28,7 +34,7 @@ use kernel::shape::{
 };
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::{AGAIN, Conversed, Halt};
+use crate::converse::{AGAIN, Conversed, Halt, overtaken};
 use crate::machine::{Failed, Machine};
 
 /// A wait's length where its caller states none, in the store's seconds.
@@ -64,28 +70,31 @@ enum Look {
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Waits as `acting` until what `read` names has ended, or `length` has passed, at most
-    /// [`CEILING`] and [`DEFAULT`] where none is given, by the store's time; it writes nothing.
+    /// [`CEILING`] and [`DEFAULT`] where none is given, by the store's time, counted from the end
+    /// of the second it began in; it writes nothing.
     ///
     /// # Errors
     ///
     /// A [`Failed`]: not built, where `read` names no message, task or set, or the store reads at
-    /// another era than the anchor's; a fault, where a read's answers do not fit together, or the
-    /// head moves under 16 looks in a row; and the store's error, where a call fails, a held wait
-    /// among them when its follower fails and its store does not answer: "not ended" would tell a
-    /// position it cannot read. A call that is dropped is let go by the follower.
+    /// another era than the anchor's; a fault, where a read's answers do not fit together; and the
+    /// store's error, where a call fails, a held wait among them when its follower fails and its
+    /// store does not answer: "not ended" would tell a position it cannot read; its `unavailable`
+    /// where the head moves under 16 looks in a row. A call that is dropped is let go by the
+    /// follower.
     pub async fn wait(
         &self,
         acting: &Principal,
         read: &Read,
         length: Option<Time>,
     ) -> Result<Waited, Failed> {
+        let length = length.unwrap_or(DEFAULT).min(CEILING);
         let (on, began) = match self.look(acting, read).await? {
+            (Look::Open(seen, _), _) if length.0 == 0 => return Ok(Waited::NotEnded(seen)),
             (Look::Open(_, on), now) => (on, now),
             (Look::Ended(seen), _) => return Ok(Waited::Ended(seen)),
             (Look::Nothing, _) => return Ok(Waited::Nothing),
         };
-        let length = length.unwrap_or(DEFAULT).min(CEILING);
-        let deadline = Time(began.0.saturating_add(length.0));
+        let deadline = Time(began.0.saturating_add(length.0).saturating_add(1));
         let mut listening = self.follower.listen(on, deadline);
         loop {
             match self.look(acting, read).await? {
@@ -110,9 +119,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
         }
-        Err(Failed::Fault(format!(
-            "the space's head moved under {AGAIN} looks in a row"
-        )))
+        Err(overtaken())
     }
 
     /// What one look at `now` sees of what `read` names.

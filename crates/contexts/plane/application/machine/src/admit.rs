@@ -19,7 +19,7 @@ use kernel::shape::ask::Verdict;
 use kernel::shape::parties::Principal;
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::{AGAIN, Asking, Conversed, Halt};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
 use crate::machine::{Admission, Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -32,10 +32,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only
     /// what the machine has not built, decides what the step cannot hold yet, or the store reads
     /// at another era than the anchor's, or in a space the anchor holds no generation of; a
-    /// fault, where
-    /// its answers do not fit together, the act is in a space the machine does not serve, or the
-    /// head moves under 16 decisions in a row; the store's error, where a call fails; and
-    /// unsure, where the commit was made and not answered.
+    /// fault, where its answers do not fit together, or the act is in a space the machine does not
+    /// serve; the store's error, where a call fails, and its `unavailable` where the head moves
+    /// under 16 decisions in a row, the act written by none of them; and unsure, where the commit
+    /// was made and not answered.
     pub async fn admit(
         &self,
         acting: &Principal,
@@ -55,9 +55,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
         }
-        Err(Failed::Fault(format!(
-            "the space's head moved under {AGAIN} decisions in a row"
-        )))
+        Err(overtaken())
     }
 
     /// Decides the act once, from the store's time: a conversation, then its verdict settled.

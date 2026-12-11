@@ -24,6 +24,14 @@ pub(crate) const ROUNDS: usize = 16;
 /// under it.
 pub(crate) const AGAIN: usize = 16;
 
+/// Returns what a call answers once the head moved under it [`AGAIN`] times in a row: the store's
+/// `unavailable`, as for a store that waited for its lock past its bound. Other writers' steps
+/// landed first each time, so none of its tries landed its own, and the same call made again may
+/// land; that is the store being busy, never a fault.
+pub(crate) const fn overtaken() -> Failed {
+    Failed::Store(store::Error::Unavailable)
+}
+
 /// Why an answer was not given: the head moved under the conversation, or the machine failed.
 #[derive(Debug)]
 pub(crate) enum Halt {

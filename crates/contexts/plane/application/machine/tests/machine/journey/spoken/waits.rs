@@ -100,11 +100,11 @@ fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`; the follower runs; at 0 ana waits on
 /// `message-1` through the wire and as the machine's own wait, each for 30 seconds; the clock
-/// moves to 29, then to 30, the follower polled after each.
+/// moves to 30, then to 31, the second past them, the follower polled after each.
 ///
 /// Expected behavior:
-/// - both are held at 0 and at 29;
-/// - at 30 the wire's is answered
+/// - both are held at 0 and at 30;
+/// - at 31 the wire's is answered
 ///   `{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}`, and the
 ///   kernel's not ended: `task-1` waiting.
 #[test]
@@ -118,10 +118,10 @@ fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     let mut in_process = pin!(machine.wait(&ana, &kernel_read, Some(Time(30))));
 
     let begun = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
-    world.at(29);
+    world.at(30);
     follows(follower.as_mut());
     let before = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
-    world.at(30);
+    world.at(31);
     follows(follower.as_mut());
     let at_its_deadline = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
 
