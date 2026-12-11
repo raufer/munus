@@ -268,9 +268,20 @@ mod tests {
 
     /// The next actions that describe the reasons of the code `refused`, in the registry's order.
     fn reasons_of_refused() -> Vec<String> {
-        ["id_conflict", "pair", "turn_ended", "repeat", "not_holder"]
-            .map(|reason| format!("munus describe reason {reason}"))
-            .to_vec()
+        [
+            "id_conflict",
+            "pair",
+            "turn_ended",
+            "repeat",
+            "not_holder",
+            "not_custodian",
+            "not_owed",
+            "no_such_turn",
+            "not_held",
+            "fetch_unnamed",
+        ]
+        .map(|reason| format!("munus describe reason {reason}"))
+        .to_vec()
     }
 
     /// A name is answered as a leaf, then a reason, then a code, then a word.
@@ -283,8 +294,9 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, and its next actions describe its five reasons,
-    ///   `id_conflict`, `pair`, `turn_ended`, `repeat` and `not_holder`;
+    /// - `refused` is described as a code, and its next actions describe its ten reasons,
+    ///   `id_conflict`, `pair`, `turn_ended`, `repeat`, `not_holder`, `not_custodian`,
+    ///   `not_owed`, `no_such_turn`, `not_held` and `fetch_unnamed`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]
@@ -319,7 +331,7 @@ mod tests {
     ///   `munus describe leaf grant`;
     /// - `refused` is described as a leaf, and its last next action is
     ///   `munus describe code refused`;
-    /// - `code refused` is described as a code, and its next actions describe its five reasons,
+    /// - `code refused` is described as a code, and its next actions describe its ten reasons,
     ///   then `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {

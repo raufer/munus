@@ -68,6 +68,16 @@ pub enum Reason {
     Repeat,
     /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
     NotHolder,
+    /// The principal does not have the task in custody as the seat the act is made as.
+    NotCustodian,
+    /// The principal did not send the task that the act would cancel.
+    NotOwed,
+    /// The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended.
+    NoSuchTurn,
+    /// The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.
+    NotHeld,
+    /// The pull names no task.
+    FetchUnnamed,
     /// The server did not let the call in.
     Unauthenticated,
     /// The call named a host other than `127.0.0.1` or `localhost`.
@@ -112,6 +122,11 @@ impl Reason {
         Self::TurnEnded,
         Self::Repeat,
         Self::NotHolder,
+        Self::NotCustodian,
+        Self::NotOwed,
+        Self::NoSuchTurn,
+        Self::NotHeld,
+        Self::FetchUnnamed,
         Self::Unauthenticated,
         Self::ForeignHost,
         Self::UnknownRoute,
@@ -147,6 +162,11 @@ impl Reason {
             Self::TurnEnded => "turn_ended",
             Self::Repeat => "repeat",
             Self::NotHolder => "not_holder",
+            Self::NotCustodian => "not_custodian",
+            Self::NotOwed => "not_owed",
+            Self::NoSuchTurn => "no_such_turn",
+            Self::NotHeld => "not_held",
+            Self::FetchUnnamed => "fetch_unnamed",
             Self::Unauthenticated => "unauthenticated",
             Self::ForeignHost => "foreign_host",
             Self::UnknownRoute => "unknown_route",
@@ -184,50 +204,17 @@ impl Reason {
             Self::InternalError | Self::NotBuilt => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
-            Self::IdConflict | Self::Pair | Self::TurnEnded | Self::Repeat | Self::NotHolder => {
-                Code::Refused
-            }
+            Self::IdConflict
+            | Self::Pair
+            | Self::TurnEnded
+            | Self::Repeat
+            | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed => Code::Refused,
         }
-    }
-
-    /// Returns what happened, as a refusal for this reason says it; it is also what the reason means.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert_eq!(
-    ///     munus_wire::Reason::MissingOption.message(),
-    ///     "An option that the command requires is not given.",
-    /// );
-    /// ```
-    #[must_use]
-    pub const fn message(self) -> &'static str {
-        texts::message(self)
-    }
-
-    /// Returns the usual causes of the reason, for its reference page.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert!(munus_wire::Reason::UnknownOption.causes().ends_with('.'));
-    /// ```
-    #[must_use]
-    pub const fn causes(self) -> &'static str {
-        texts::causes(self)
-    }
-
-    /// Returns what to do, as an instruction; the fix of a refusal for this reason.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let reason = munus_wire::Reason::InvalidValue;
-    /// assert_ne!(reason.fix(), reason.message());
-    /// ```
-    #[must_use]
-    pub const fn fix(self) -> &'static str {
-        texts::fix(self)
     }
 
     /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
@@ -273,6 +260,7 @@ impl Reason {
             Self::Malformed => &[("said", "What the server's reader said of the call.")],
             Self::UnknownSpace => &[("space", "The space that the route named, as it came.")],
             Self::NotBuilt => &[("stop", "What the plane has not built, in its own words.")],
+            // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError
             | Self::IdConflict
@@ -280,9 +268,15 @@ impl Reason {
             | Self::TurnEnded
             | Self::Repeat
             | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed
             | Self::Unauthenticated
             | Self::ForeignHost
             | Self::Unavailable => &[],
+            // jscpd:ignore-end
         }
     }
 }
@@ -368,6 +362,11 @@ mod tests {
             Reason::TurnEnded => Refusal::turn_ended(),
             Reason::Repeat => Refusal::repeat(),
             Reason::NotHolder => Refusal::not_holder(),
+            Reason::NotCustodian => Refusal::not_custodian(),
+            Reason::NotOwed => Refusal::not_owed(),
+            Reason::NoSuchTurn => Refusal::no_such_turn(),
+            Reason::NotHeld => Refusal::not_held(),
+            Reason::FetchUnnamed => Refusal::fetch_unnamed(),
             Reason::Unauthenticated => Refusal::unauthenticated(),
             Reason::ForeignHost => Refusal::foreign_host(),
             Reason::UnknownRoute => Refusal::unknown_route(&text("/v")),
@@ -454,12 +453,13 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the twenty-three reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the twenty-eight reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
     ///   `generic`; the plane's `id_conflict`, `pair`, `turn_ended`,
-    ///   `repeat` and `not_holder` the code `refused`; and the HTTP API's
+    ///   `repeat`, `not_holder`, `not_custodian`, `not_owed`, `no_such_turn`,
+    ///   `not_held` and `fetch_unnamed` the code `refused`; and the HTTP API's
     ///   `unauthenticated` the code `unauthenticated`, `foreign_host` and
     ///   `wrong_method` the code `usage`, `unknown_route` the code `not_found`,
     ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
@@ -488,6 +488,11 @@ mod tests {
                 ("turn_ended", Code::Refused),
                 ("repeat", Code::Refused),
                 ("not_holder", Code::Refused),
+                ("not_custodian", Code::Refused),
+                ("not_owed", Code::Refused),
+                ("no_such_turn", Code::Refused),
+                ("not_held", Code::Refused),
+                ("fetch_unnamed", Code::Refused),
                 ("unauthenticated", Code::Unauthenticated),
                 ("foreign_host", Code::Usage),
                 ("unknown_route", Code::NotFound),

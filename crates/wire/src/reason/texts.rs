@@ -2,10 +2,55 @@
 //! What each reason says, in the plane's own words: its message, its usual causes and its fix, one
 //! text of each for a reason. A fix never repeats its message. It is safe to follow in every case its
 //! reason covers, since who follows it may not know which of them it met: it speaks of what was
-//! refused alone, and branches only on what one read shows. What may have gone wrong is the
-//! message's and the causes' to say.
+//! refused alone, and branches only on what one read shows and on the refused act's own kind, which
+//! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
+//! is the message's and the causes' to say.
 
 use super::Reason;
+
+/// What a reason says, read from the reason: its message, its causes and its fix, each the text
+/// of its arm below.
+impl Reason {
+    /// Returns what happened, as a refusal for this reason says it; it is also what the reason means.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(
+    ///     munus_wire::Reason::MissingOption.message(),
+    ///     "An option that the command requires is not given.",
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        message(self)
+    }
+
+    /// Returns the usual causes of the reason, for its reference page.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_wire::Reason::UnknownOption.causes().ends_with('.'));
+    /// ```
+    #[must_use]
+    pub const fn causes(self) -> &'static str {
+        causes(self)
+    }
+
+    /// Returns what to do, as an instruction; the fix of a refusal for this reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let reason = munus_wire::Reason::InvalidValue;
+    /// assert_ne!(reason.fix(), reason.message());
+    /// ```
+    #[must_use]
+    pub const fn fix(self) -> &'static str {
+        fix(self)
+    }
+}
 
 /// Returns what happened, as a refusal for `reason` says it; it is also what the reason means.
 pub(super) const fn message(reason: Reason) -> &'static str {
@@ -32,6 +77,17 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
         }
+        Reason::NotCustodian => {
+            "The principal does not have the task in custody as the seat the act is made as."
+        }
+        Reason::NotOwed => "The principal did not send the task that the act would cancel.",
+        Reason::NoSuchTurn => {
+            "The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended."
+        }
+        Reason::NotHeld => {
+            "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing."
+        }
+        Reason::FetchUnnamed => "The pull names no task.",
         Reason::Unauthenticated => "The server did not let the call in.",
         Reason::ForeignHost => "The call named a host other than `127.0.0.1` or `localhost`.",
         Reason::UnknownRoute => "No route of the API has this path.",
@@ -91,33 +147,30 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's."
         }
-        Reason::Unauthenticated => {
-            "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token."
+        Reason::NotCustodian => {
+            "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's."
         }
-        Reason::ForeignHost => {
-            "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`."
+        Reason::NotOwed => {
+            "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's."
         }
-        Reason::UnknownRoute => {
-            "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`."
+        Reason::NoSuchTurn => {
+            "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
         }
-        Reason::WrongMethod => {
-            "The call was a `GET` of a route that takes `POST`, or of another method than the route takes."
+        Reason::NotHeld => {
+            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped."
         }
-        Reason::TooLarge => {
-            "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared."
+        Reason::FetchUnnamed => {
+            "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
         }
-        Reason::Malformed => {
-            "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range."
-        }
-        Reason::UnknownSpace => {
-            "The space is misspelt, or the server was started with another `--space`: a server serves one space."
-        }
-        Reason::NotBuilt => {
-            "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which."
-        }
-        Reason::Unavailable => {
-            "The store was busy or stopped, the answer to a commit was lost, or the server was stopping."
-        }
+        Reason::Unauthenticated => call::UNAUTHENTICATED,
+        Reason::ForeignHost => call::FOREIGN_HOST,
+        Reason::UnknownRoute => call::UNKNOWN_ROUTE,
+        Reason::WrongMethod => call::WRONG_METHOD,
+        Reason::TooLarge => call::TOO_LARGE,
+        Reason::Malformed => call::MALFORMED,
+        Reason::UnknownSpace => call::UNKNOWN_SPACE,
+        Reason::NotBuilt => call::NOT_BUILT,
+        Reason::Unavailable => call::UNAVAILABLE,
     }
 }
 
@@ -164,7 +217,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
         }
         Reason::NotHolder => {
-            "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up."
+            "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
         Reason::Unauthenticated => {
             "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
@@ -189,5 +242,36 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::Unavailable => {
             "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
         }
+        Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
+        Reason::NoSuchTurn => {
+            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
+        }
+        Reason::NotHeld => {
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
+        }
+        Reason::FetchUnnamed => "Give the pull up.",
     }
+}
+
+/// The usual causes of the HTTP API's reasons, the refusals of a call before or around the plane,
+/// each named for its reason, so that [`causes`] keeps one line for each.
+mod call {
+    /// The usual causes of `unauthenticated`.
+    pub(super) const UNAUTHENTICATED: &str = "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.";
+    /// The usual causes of `foreign_host`.
+    pub(super) const FOREIGN_HOST: &str = "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`.";
+    /// The usual causes of `unknown_route`.
+    pub(super) const UNKNOWN_ROUTE: &str = "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.";
+    /// The usual causes of `wrong_method`.
+    pub(super) const WRONG_METHOD: &str = "The call was a `GET` of a route that takes `POST`, or of another method than the route takes.";
+    /// The usual causes of `too_large`.
+    pub(super) const TOO_LARGE: &str = "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.";
+    /// The usual causes of `malformed`.
+    pub(super) const MALFORMED: &str = "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.";
+    /// The usual causes of `unknown_space`.
+    pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
+    /// The usual causes of `not_built`.
+    pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
+    /// The usual causes of `unavailable`.
+    pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
 }

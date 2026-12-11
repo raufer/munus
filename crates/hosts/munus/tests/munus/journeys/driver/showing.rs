@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The driver's signals: a pull into a turn and a cursor shown through a task, each heard through
 //! the machine as the agent's own seat, and answered from what the machine kept of it, never from
-//! what the journey asked.
+//! what the journey asked. What was said of a task a pull shows is the content the machine keeps of
+//! its message, read as the agent.
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
+use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::shape::ask::Heard;
 use kernel::shape::ledger::{Id, Name, Signalled};
 use kernel::shape::parties::Credential;
-use kit::{Agent, Answer, Task};
+use kit::{Agent, Answer, Shown, Task};
 
-use super::{InProcess, answered, failed, principal, refused, seat};
+use super::{InProcess, Opened, answered, failed, principal, refused, seat};
 
 impl InProcess {
     /// Pulls `tasks` into `agent`'s turn named `name`, through the machine, and answers every
-    /// task the turn it kept has fetched, in the turn's order.
-    pub(super) fn pulled(&self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+    /// task the turn it kept has fetched, in the turn's order, each with what was said.
+    pub(super) fn pulled(&self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         let opened = match self.opened() {
             Ok(opened) => opened,
             Err(answer) => return answer,
@@ -32,12 +34,11 @@ impl InProcess {
             Ok(Heard {
                 kept: Ok(Some(Signalled::Pull { turn: kept, .. })),
                 ..
-            }) => Answer::Done(
-                turn::fetched(&kept)
-                    .iter()
-                    .map(|fetched| Task(fetched.task.0.clone()))
-                    .collect(),
-            ),
+            }) => {
+                let fetched = turn::fetched(&kept).iter();
+                let tasks: Vec<Id> = fetched.map(|fetched| fetched.task.clone()).collect();
+                said(opened, agent, &tasks)
+            }
             Ok(Heard {
                 kept: kept @ Err(_),
                 ..
@@ -71,5 +72,27 @@ impl InProcess {
             Ok(heard) => Answer::Failed(format!("a cursor kept {:?}", heard.kept)),
             Err(failure) => failed(failure),
         }
+    }
+}
+
+/// Each of `tasks`, with what was said as `opened`'s machine reads it for `agent`, or none where it
+/// gives `agent` no content.
+fn said(opened: &Opened, agent: &Agent, tasks: &[Id]) -> Answer<Vec<Shown>> {
+    let reader = Reader {
+        credential: Credential(agent.0.clone()),
+        seat: seat(&agent.0),
+        capacity: None,
+    };
+    match answered((opened.machine).read_shown(&principal(&agent.0), &reader, tasks)) {
+        Ok(shown) => Answer::Done(
+            (shown.into_iter())
+                .map(|shown| Shown {
+                    task: Task(shown.task.0),
+                    text: (shown.content)
+                        .map(|content| String::from_utf8_lossy(&content).into_owned()),
+                })
+                .collect(),
+        ),
+        Err(failure) => failed(failure),
     }
 }

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "The registry holds five more of the plane's reasons, each under the code `refused`: `not_custodian`, an act on a task that its principal does not have in custody as the seat the act is made as; `not_owed`, a `cancel` of a task that another principal sent; `no_such_turn`, an act that names a turn its principal has not pulled, as that seat, since it last took it, or has attended already; `not_held`, a pull that names a task its puller does not have in custody at the seat it pulls at; and `fetch_unnamed`, a pull that names no task; and the fix of `not_holder` has an agent take its own seat alone, and give up an act made as another's."

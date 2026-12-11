@@ -10,7 +10,7 @@ use kernel::shape::ledger::{Id, Name, Signalled};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Hold;
 use kernel::shape::turn::Turn;
-use kit::{Agent, Answer, Completion, Driver, Ending, Refusal, Task};
+use kit::{Agent, Answer, Completion, Driver, Ending, Refusal, Shown, Task};
 use machine::{Failed, Heard};
 use serde_json::{Value, json};
 use wire::Open;
@@ -26,7 +26,7 @@ impl Paired {
         agent: &Agent,
         name: &str,
         tasks: &[Task],
-    ) -> Answer<Vec<Task>> {
+    ) -> Answer<Vec<Shown>> {
         let pull = Pull {
             credential: Credential(agent.0.clone()),
             seat: seat(&agent.0),
@@ -71,9 +71,14 @@ impl Paired {
         };
         self.compare(("pull", "pull"), &kernel, &came);
         match came {
-            Answer::Done(shown) => {
-                Answer::Done(shown.into_iter().map(|(task, ..)| Task(task)).collect())
-            }
+            Answer::Done(shown) => Answer::Done(
+                (shown.into_iter())
+                    .map(|(task, _, _, said)| Shown {
+                        task: Task(task),
+                        text: said.and_then(|said| said.as_str().map(str::to_owned)),
+                    })
+                    .collect(),
+            ),
             other @ (Answer::Refused(_)
             | Answer::Unsure
             | Answer::Failed(_)
