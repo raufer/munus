@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The showing in the driver in memory: a take moves custody; a pull fetches held tasks into an
-//! open turn, each once; a cursor marks a held task shown; an attend ends its turn and completes
-//! each task the turn fetched that a cursor showed and no answer took on; an answer completes its
+//! The showing in the driver in memory: a take moves custody, which stays with the agent when a
+//! new session of it starts; a pull fetches held tasks into an open turn of its session, each
+//! once, and shows them with what was said; a cursor passes a held task and every task before it
+//! at its address, whichever session reported it; an attend ends its session's turn and completes
+//! each task the turn fetched that a cursor passed and no answer took on; an answer completes its
 //! task, and one made again under its id is the one act. Each answer is read from what it holds,
 //! but where a flaw says otherwise; a fault armed falls on a pull's keep or an answer's write.
 
-use munus_kit::{Agent, Answer, Completion, Ending, Fault, Refusal, Task};
+use munus_kit::{Agent, Answer, Completion, Ending, Fault, Refusal, Shown, Task};
 
 use super::{Flaw, Ideal, Kept};
 
-/// A turn of an agent's runtime: whose, its name, what it fetched, and whether it has ended.
+/// A turn of an agent's runtime: whose, which of its sessions opened it, its name, what it
+/// fetched, and whether it has ended.
 pub struct Turned {
     agent: Agent,
+    session: usize,
     name: String,
     fetched: Vec<Task>,
     ended: bool,
@@ -33,6 +37,30 @@ impl Ideal {
         })
     }
 
+    /// Which of `agent`'s sessions is the one at its address: how many have started there.
+    fn session(&self, agent: &Agent) -> usize {
+        self.agents.iter().filter(|held| *held == agent).count()
+    }
+
+    /// Where the turn `name` of `agent`'s session stands among the turns, where it was opened.
+    fn turn(&self, agent: &Agent, name: &str) -> Option<usize> {
+        let session = self.session(agent);
+        self.turns.iter().position(|turn| {
+            turn.agent == *agent
+                && turn.name == name
+                && (turn.session == session || self.flaw == Flaw::TurnsOutliveTheirSession)
+        })
+    }
+
+    /// Whether a cursor that `agent`'s runtime reported, in any of its sessions, has passed `task`:
+    /// shown through it, or through a task sent to the same address after it.
+    fn passed(&self, agent: &Agent, task: &Task) -> bool {
+        let place = |task: &Task| self.tasks.iter().position(|kept| kept.task == *task);
+        (self.cursors.iter()).any(|(by, through)| {
+            by == agent && place(task).is_some_and(|at| place(through) >= Some(at))
+        })
+    }
+
     /// Takes the open task `task`, addressed to `agent`, into its runtime's custody.
     pub(super) fn take_task(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
         let flaw = self.flaw;
@@ -48,24 +76,39 @@ impl Ideal {
         Answer::Done(())
     }
 
-    /// Pulls `tasks` into `agent`'s turn `name`, and answers what the turn has fetched; refused
-    /// where the turn has ended or a task is not held.
+    /// Pulls `tasks` into `agent`'s turn `name`, and answers what the turn has fetched, each task
+    /// with what was said; refused where the turn has ended or a task is not held.
     pub(super) fn pull_turn(
         &mut self,
         agent: &Agent,
         name: &str,
         tasks: &[Task],
-    ) -> Answer<Vec<Task>> {
+    ) -> Answer<Vec<Shown>> {
         let answer = self.pulled(agent, name, tasks);
         if self.flaw == Flaw::PullFromMemory {
-            return Answer::Done(tasks.to_vec());
+            return Answer::Done(self.showing(tasks));
         }
         answer
     }
 
+    /// Each of `tasks`, with what was said.
+    fn showing(&mut self, tasks: &[Task]) -> Vec<Shown> {
+        let shown = (tasks.iter())
+            .map(|task| Shown {
+                task: task.clone(),
+                text: (self.tasks.iter())
+                    .find(|kept| kept.task == *task)
+                    .filter(|_| self.flaw != Flaw::SaysItOnce || !self.said.contains(task))
+                    .map(|kept| kept.text.clone()),
+            })
+            .collect();
+        self.said.extend_from_slice(tasks);
+        shown
+    }
+
     /// The pull, as it is kept.
-    fn pulled(&mut self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
-        let turn = (self.turns.iter()).position(|turn| turn.agent == *agent && turn.name == name);
+    fn pulled(&mut self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
+        let turn = self.turn(agent, name);
         if turn.is_some_and(|at| self.turns[at].ended) {
             return refusal("turn_ended");
         }
@@ -76,16 +119,23 @@ impl Ideal {
         if armed == Some(Fault::FailTheNextCommit) {
             return Answer::Unsure;
         }
+        let session = self.session(agent);
         let at = turn.unwrap_or_else(|| {
             self.turns.push(Turned {
                 agent: agent.clone(),
+                session,
                 name: name.to_owned(),
                 fetched: Vec::new(),
                 ended: false,
             });
             self.turns.len() - 1
         });
-        for task in tasks {
+        let fetch = if self.flaw == Flaw::PullFetchesTheFirstAlone {
+            tasks.get(..1).unwrap_or(tasks)
+        } else {
+            tasks
+        };
+        for task in fetch {
             let fetched = &mut self.turns[at].fetched;
             if !fetched.contains(task) || self.flaw == Flaw::PullCountedTwice {
                 fetched.push(task.clone());
@@ -97,13 +147,17 @@ impl Ideal {
             }
         }
         if armed == Some(Fault::LoseTheNextAnswer) {
-            Answer::Unsure
-        } else {
-            Answer::Done(self.turns[at].fetched.clone())
+            return Answer::Unsure;
         }
+        let mut shows = self.turns[at].fetched.clone();
+        if self.flaw == Flaw::PullLeavesOutWhatACursorPassed {
+            shows.retain(|task| !self.passed(agent, task));
+        }
+        Answer::Done(self.showing(&shows))
     }
 
-    /// Marks `task` shown by `agent`'s runtime, where it holds it; keeps nothing otherwise.
+    /// Keeps a cursor of `agent`'s runtime shown through `task`, where it holds it; keeps nothing
+    /// otherwise.
     pub(super) fn cursor_at(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
         if self.flaw != Flaw::CursorKeepsNothing && self.held(agent, task).is_some() {
             self.cursors.push((agent.clone(), task.clone()));
@@ -117,17 +171,19 @@ impl Ideal {
     }
 
     /// Ends `agent`'s open turn `name`, completing by attention each task it fetched that a cursor
-    /// showed and no answer took on.
+    /// passed and no answer took on.
     pub(super) fn attend_turn(&mut self, agent: &Agent, name: &str) -> Answer<()> {
-        let Some(at) = (self.turns.iter())
-            .position(|turn| turn.agent == *agent && turn.name == name && !turn.ended)
-        else {
+        let Some(at) = self.turn(agent, name).filter(|at| !self.turns[*at].ended) else {
             return refusal("no_such_turn");
         };
         self.turns[at].ended = true;
-        for task in self.turns[at].fetched.clone() {
-            let shown = self.cursors.contains(&(agent.clone(), task.clone()))
-                || self.flaw == Flaw::AttendWithoutCursor;
+        let ends = if self.flaw == Flaw::AttendEndsWhatACursorPassed {
+            self.tasks.iter().map(|kept| kept.task.clone()).collect()
+        } else {
+            self.turns[at].fetched.clone()
+        };
+        for task in ends {
+            let shown = self.passed(agent, &task) || self.flaw == Flaw::AttendWithoutCursor;
             if let Some(kept) = self.held(agent, &task)
                 && shown
                 && kept.answers.is_empty()

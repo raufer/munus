@@ -68,6 +68,26 @@ pub struct Sent {
     pub task: Task,
 }
 
+/// A task a pull shows, with what was said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    /// The task.
+    pub task: Task,
+    /// What its sender said, as the implementation gave it; none where it gave the task alone.
+    pub text: Option<String>,
+}
+
+impl Shown {
+    /// Returns `task` shown with `text`.
+    #[must_use]
+    pub fn saying(task: &Task, text: &str) -> Self {
+        Self {
+            task: task.clone(),
+            text: Some(text.to_owned()),
+        }
+    }
+}
+
 /// How a task ended: one of four ways.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ending {
@@ -117,7 +137,9 @@ pub trait Driver {
     /// Opens a fresh space whose owner is the driver's, with the default lines standing.
     fn open(&mut self) -> Answer<()>;
 
-    /// Registers `agent` at its own address.
+    /// Registers `agent` at its own address: a session of it starts there. Made again, it is a new
+    /// session at the same address, which takes over from the one before, whatever that one left
+    /// unfinished; a session that dies only makes no more calls, so no call says it.
     fn register(&mut self, agent: &Agent) -> Answer<()>;
 
     /// Sends what `said` says, from `from`'s address.
@@ -128,9 +150,10 @@ pub trait Driver {
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
 
     /// Pulls `tasks`, which `agent`'s runtime holds, into its turn named `turn`, opening the turn
-    /// where it is not open, and returns every task the turn has fetched, as the implementation
-    /// keeps them.
-    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>>;
+    /// where it is not open, and returns every task the turn has fetched, each with what was said,
+    /// as the implementation keeps them. A turn's name is its session's: under a name an earlier
+    /// session used, a session opens a turn of its own.
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Shown>>;
 
     /// Reports that `agent`'s runtime has shown `task` to its agent: a cursor shown through it.
     fn cursor(&mut self, agent: &Agent, task: &Task) -> Answer<()>;

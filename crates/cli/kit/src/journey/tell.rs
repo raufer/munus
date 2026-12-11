@@ -6,7 +6,7 @@
 //! which ends nothing by itself, and attends: the task ends completed by attention, with nothing
 //! said back, and the sender is served that ending once.
 
-use crate::driver::{Completion, Driver, Ending};
+use crate::driver::{Completion, Driver, Ending, Shown};
 use crate::invariant::Invariant;
 use crate::journey::{Came, Journey, Under, done, held, refused, sent, served, shown};
 
@@ -22,6 +22,9 @@ pub const JOURNEY: Journey = Journey {
     under: &[Under::Nothing],
     run,
 };
+
+/// What the sender tells.
+const TELLS: &str = "the build is green";
 
 /// The turn that shows the task to no one.
 const FIRST: &str = "first";
@@ -40,13 +43,14 @@ fn run(driver: &mut dyn Driver, _: Under) -> Came {
 /// The tell made, shown in the second turn and attended: each `?` ends the run where a step did
 /// not come as expected.
 fn told(driver: &mut dyn Driver) -> Result<(), Came> {
-    let (ana, bo, task) = sent(driver, "the build is green", 3_600)?;
+    let (ana, bo, task) = sent(driver, TELLS, 3_600)?;
     let fetch = core::slice::from_ref(&task);
+    let due = [Shown::saying(&task, TELLS)];
     done("take", driver.take(&bo, &task))?;
     shown(
         "pull into the first turn",
         driver.pull(&bo, FIRST, fetch),
-        &task,
+        &due,
     )?;
     done("attend the first turn", driver.attend(&bo, FIRST))?;
     served(
@@ -63,7 +67,7 @@ fn told(driver: &mut dyn Driver) -> Result<(), Came> {
     shown(
         "pull into the second turn",
         driver.pull(&bo, SECOND, fetch),
-        &task,
+        &due,
     )?;
     done("the cursor", driver.cursor(&bo, &task))?;
     served("read after the cursor", driver.endings(&ana, &task), &[])?;
