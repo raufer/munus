@@ -5,7 +5,7 @@
 use std::sync::{Arc, Barrier};
 
 use store_suite::Point;
-use wire::{MadeAs, Natural, Read, SeatSeen, Seen, Text, Thing};
+use wire::{Fact, FactKind, MadeAs, Natural, Read, SeatSeen, Seen, Text, Thing};
 
 use super::served::{World, act, dev};
 
@@ -26,13 +26,15 @@ fn unattended(unattended: u64) -> Seen {
     Seen::Seat(SeatSeen::new(Natural::from(unattended), Natural::from(0)))
 }
 
-/// The same act sent twice at once lands once, and both are answered its receipt.
+/// The same act sent twice at once lands once, and both are answered its receipt: one act, which
+/// opened one task, under whatever id the plane made it. An id is a count kept apart from the
+/// ledger (§9, clause 3), so a decision that lost the race may have used one up.
 ///
 /// Scenario: a space served over HTTP where ana and bo registered. Two clients of ana's, on two
 /// threads let go together, each send the same act, ana's send to bo under the id `a1`.
 ///
 /// Expected behavior:
-/// - both are answered, with the same receipt, which names `task-1`;
+/// - both are answered, with the same receipt, which names one task the act opened;
 /// - bo's seat holds one task unattended: the act landed once.
 #[test]
 fn the_same_act_sent_twice_at_once_lands_once() {
@@ -50,7 +52,13 @@ fn the_same_act_sent_twice_at_once_lands_once() {
     let receipts = sending.map(|sending| sending.join().unwrap().unwrap());
 
     assert_eq!(receipts[0], receipts[1]);
-    assert_eq!(receipts[0].opened[0].fact.as_str(), "task-1");
+    assert!(
+        matches!(
+            receipts[0].opened.as_slice(),
+            [one] if *one == Fact::new(FactKind::Task, one.fact.clone())
+        ),
+        "{receipts:?}"
+    );
     assert_eq!(bo_seat(&world), unattended(1));
 }
 
