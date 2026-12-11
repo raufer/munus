@@ -25,9 +25,11 @@ const HTTP_PORT: u16 = 80;
 /// case, an address as the standard library writes it, one of IPv6 in
 /// brackets, and the port always, 80 where the URL names none. Two URLs that
 /// differ only in those ways are one server; a name and the address it
-/// resolves to are two. It is read from a URL of `http` with a host, and
-/// nothing after it but a `/`: no user, no path, query or fragment, since a
-/// server of the API's version 1 is called at its root.
+/// resolves to are two. It is read from a URL of `http` with a host, a port
+/// written in digits alone from 1 to 65535 or none, and nothing after them but
+/// a `/`: no user, no path, query or fragment, since a server of the API's
+/// version 1 is called at its root. A port written otherwise is refused, never
+/// read as none, so that no call goes to a port its caller did not name.
 ///
 /// # Examples
 ///
@@ -43,6 +45,7 @@ const HTTP_PORT: u16 = 80;
 /// assert_ne!(address, server);
 ///
 /// assert_eq!("https://localhost:7117".parse::<Server>(), Err(Uncallable));
+/// assert_eq!("http://localhost:71170".parse::<Server>(), Err(Uncallable));
 /// # Ok::<(), Uncallable>(())
 /// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -60,14 +63,17 @@ impl Server {
     }
 }
 
-/// A text that names no server the client calls: no URL, or one of another scheme than `http`, with no host, or with a user, a path, a query or a fragment.
+/// A text that names no server the client calls: no URL, or one of another scheme than `http`, with no host, with a port that is not digits alone from 1 to 65535, or with a user, a path, a query or a fragment.
+///
+/// It says what the client calls, and echoes nothing of the text, which may
+/// hold a user's secret.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Uncallable;
 
 impl fmt::Display for Uncallable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(
-            "The server is no URL the client calls: `http://`, a host and a port, with no user, path, query or fragment.",
+            "The server is no URL the client calls. Write it `http://<host>:<port>`, the port in digits from 1 to 65535, or `http://<host>` for port 80, with no user, path, query or fragment.",
         )
     }
 }
@@ -91,8 +97,9 @@ impl FromStr for Server {
     ///
     /// # Errors
     ///
-    /// [`Uncallable`] where `text` is no URL of `http` with a host, or names a
-    /// user, a path, a query or a fragment.
+    /// [`Uncallable`] where `text` is no URL of `http` with a host, names a
+    /// port that is not digits alone from 1 to 65535, or names a user, a path,
+    /// a query or a fragment.
     fn from_str(text: &str) -> Result<Self, Uncallable> {
         let url: Uri = text.parse().map_err(|_| Uncallable)?;
         let authority = url.authority().ok_or(Uncallable)?;
@@ -116,9 +123,34 @@ impl FromStr for Server {
                 .map_or_else(|_| host.to_ascii_lowercase(), written),
         };
         Ok(Self {
+            port: port(authority.as_str(), authority.host())?,
             host,
-            port: authority.port_u16().unwrap_or(HTTP_PORT),
         })
+    }
+}
+
+/// Returns the port that `authority` names after its host `host`: 80 where nothing follows the
+/// host, and where a port does, that port, read as it is written. A user before the host is no
+/// part of it, as for hyper's reader of the host: the reading of a server refuses one on its own.
+///
+/// # Errors
+///
+/// [`Uncallable`] where what follows the host is not `:` and digits alone of a whole number from
+/// 1 to 65535: no sign, no letter, no empty port and no port 0, each of which a reader of numbers
+/// might take for another port or for none.
+fn port(authority: &str, host: &str) -> Result<u16, Uncallable> {
+    let host_and_port = authority.rsplit('@').next().unwrap_or(authority);
+    let after = host_and_port.strip_prefix(host).ok_or(Uncallable)?;
+    if after.is_empty() {
+        return Ok(HTTP_PORT);
+    }
+    let digits = after.strip_prefix(':').ok_or(Uncallable)?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Uncallable);
+    }
+    match digits.parse::<u16>() {
+        Ok(0) | Err(_) => Err(Uncallable),
+        Ok(port) => Ok(port),
     }
 }
 
@@ -166,13 +198,15 @@ mod tests {
     /// is refused.
     ///
     /// Scenario: URLs of a name and of addresses of both kinds, with and without a port and a last
-    /// `/`, in upper case and lower; and URLs that name another scheme, no scheme, a user, a path,
-    /// a query, a fragment, no host, or an address of IPv6 that is not one.
+    /// `/`, in upper case and lower, the ports 1 and 65535 among them; and URLs that name a port
+    /// past 65535, of letters, of letters after digits, 0, with a sign or empty, another scheme, no
+    /// scheme, a user, a path, a query, a fragment, no host, or an address of IPv6 that is not one.
     ///
     /// Expected behavior:
     /// - each of the first is the server written as `http://`, the host in lower case or as the
     ///   standard library writes its address, and the port, 80 where none is named;
-    /// - each of the second is refused as a URL the client does not call.
+    /// - each of the second is refused as a URL the client does not call, and none is read as
+    ///   port 80.
     #[test]
     fn a_url_is_read_as_the_server_it_names_in_one_form_and_one_the_client_cannot_call_is_refused()
     {
@@ -181,6 +215,8 @@ mod tests {
             ("http://127.0.0.1:7117/", "http://127.0.0.1:7117"),
             ("HTTP://LocalHost:7117", "http://localhost:7117"),
             ("http://munus.example", "http://munus.example:80"),
+            ("http://localhost:65535", "http://localhost:65535"),
+            ("http://localhost:1", "http://localhost:1"),
             ("http://[::1]:7117", "http://[::1]:7117"),
             ("http://[0:0:0:0:0:0:0:1]:7117", "http://[::1]:7117"),
             (
@@ -189,6 +225,15 @@ mod tests {
             ),
         ];
         let refused = [
+            "http://localhost:65536",
+            "http://localhost:99999999999",
+            "http://localhost:abc",
+            "http://localhost:7117abc",
+            "http://localhost:0",
+            "http://localhost:+7117",
+            "http://localhost:-7117",
+            "http://localhost:",
+            "http://[::1]:abc",
             "https://127.0.0.1:7117",
             "127.0.0.1:7117",
             "localhost",

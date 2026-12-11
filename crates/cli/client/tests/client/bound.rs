@@ -10,40 +10,62 @@ use wire::{BODY_BOUND, MadeAs, Pull, Read, Receipt, Signal, Text, Thing};
 use crate::given::{bo, client, principal, sent, space, written};
 use crate::scripted::{Scripted, Step};
 
-/// The act `s1`, whose content is a text of `x`s, written in `length` bytes.
-fn of_length(length: usize) -> wire::Act {
-    let empty = written(&sent(json!(""))).len();
-    sent(json!("x".repeat(length - empty)))
+/// The act `s1`, written in `length` bytes, whose content is `filler` again and again, then as
+/// many `x`s as the bytes left need.
+fn of_length(length: usize, filler: &str) -> wire::Act {
+    let left = length - written(&sent(json!(""))).len();
+    let text = format!(
+        "{}{}",
+        filler.repeat(left / filler.len()),
+        "x".repeat(left % filler.len())
+    );
+    sent(json!(text))
 }
 
 /// An act written in the bound's bytes is sent, and one a byte past it is withheld, sure not to be
-/// recorded.
+/// recorded, whether its characters are of one byte or of more.
 ///
-/// Scenario: a scripted server that answers each act with the receipt the plane makes of it. The
-/// client sends `s1` with a content that makes it `BODY_BOUND` bytes as the wire writes it, the
-/// most a server takes; then `s1` with a content one byte longer.
+/// Scenario: a scripted server that answers each act with the receipt the plane makes of it. For
+/// each of two contents, one of `x`s and one of `é` and `💬`, of two bytes and four, the client
+/// sends `s1` with that content made long enough for the act to be `BODY_BOUND` bytes as the wire
+/// writes it, the most a server takes; then `s1` with a content one byte longer.
 ///
 /// Expected behavior:
-/// - the first is answered with its receipt, and the server heard its `BODY_BOUND` bytes;
-/// - the second is withheld as too large, with no retry: nothing was sent, so it is not recorded;
+/// - for the content of more bytes than characters, the act one byte past the bound holds fewer
+///   characters than the bound, so only a count of bytes withholds it;
+/// - the first act of each is answered with its receipt, and the server heard its `BODY_BOUND`
+///   bytes;
+/// - the second of each is withheld as too large, with no retry: nothing was sent, so it is not
+///   recorded;
 /// - the server heard nothing more.
 #[test]
 fn an_act_in_the_bound_s_bytes_is_sent_and_one_a_byte_past_it_is_withheld() {
     let server = Scripted::start(vec![Step::Receipt]);
-    let (within, past) = (of_length(BODY_BOUND), of_length(BODY_BOUND + 1));
 
-    let sent_within = client(server.address()).act(&space(), &within);
-    let heard = server.heard();
-    let withheld = client(server.address()).act(&space(), &past).unwrap_err();
+    for filler in ["x", "é💬"] {
+        let (within, past) = (
+            of_length(BODY_BOUND, filler),
+            of_length(BODY_BOUND + 1, filler),
+        );
 
-    assert_eq!(written(&past).len(), BODY_BOUND + 1);
-    assert_eq!(sent_within, Ok(Receipt::new(&within).unwrap()));
-    assert_eq!(heard.body.len(), BODY_BOUND);
-    assert_eq!(
-        (withheld.class(), withheld.retry()),
-        (&Class::Withheld(Withheld::TooLarge), None)
-    );
-    assert_eq!(server.rest(), []);
+        let sent_within = client(server.address()).act(&space(), &within);
+        let heard = server.heard();
+        let withheld = client(server.address()).act(&space(), &past).unwrap_err();
+
+        let past_written = written(&past);
+        assert_eq!(past_written.len(), BODY_BOUND + 1, "{filler}");
+        if filler.len() > 1 {
+            assert!(past_written.chars().count() < BODY_BOUND, "{filler}");
+        }
+        assert_eq!(sent_within, Ok(Receipt::new(&within).unwrap()), "{filler}");
+        assert_eq!(heard.body.len(), BODY_BOUND, "{filler}");
+        assert_eq!(
+            (withheld.class(), withheld.retry()),
+            (&Class::Withheld(Withheld::TooLarge), None),
+            "{filler}"
+        );
+        assert_eq!(server.rest(), [], "{filler}");
+    }
 }
 
 /// A retry whose act is past the bound is withheld, and as unsure as it was.
@@ -63,7 +85,7 @@ fn a_retry_whose_act_is_past_the_bound_is_withheld_and_as_unsure_as_it_was() {
         "principal": principal().as_str(),
         "space": space().as_str(),
         "id": "s1",
-        "body": written(&of_length(BODY_BOUND + 1)),
+        "body": written(&of_length(BODY_BOUND + 1, "x")),
     });
     let retry: Retry = serde_json::from_value(text).unwrap();
 
