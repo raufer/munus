@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Custody (§4.4): a take moves it, a holder's own act at a seat that parties hold takes the task
 //! on, and a custodian's `release` or the end of the hold it was taken under gives the task back
-//! to its seat. Each transition takes the position it leaves by value and names every field of
-//! it; a custody that ends becomes a [`Former`] of the task's history, with how it changed.
+//! to its seat; at one of its two lines the plane takes it back and sets it aside, and tells its
+//! sender and the scope's owner (§4.5). Each transition takes the position it leaves by value and
+//! names every field of it; a custody that ends becomes a [`Former`] of the task's history, with
+//! how it changed.
 
 use alloc::vec::Vec;
 
+use crate::saying::task;
 use crate::saying::turn::RELEASES;
+use crate::seats::read;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::Time;
+use crate::shape::parties::Party;
 use crate::shape::task::{Changed, Custody, Former, Taken, Task, Waiting, Working};
+use crate::shape::turn::{Item, Served};
 
 /// A take of a task as it lands (§4.4): at an agent's seat it moves custody and lays no duty;
 /// at a seat that parties hold it is the holder's own act, and takes the task on.
@@ -227,6 +233,25 @@ pub fn aside(task: Task, now: Time) -> Result<Task, Fault> {
             Err(Fault("a task given back that is not with the plane"))
         }
     }
+}
+
+/// Returns whom setting `found` aside tells, by what it serves to their heads (§4.5, §4.6): its
+/// `aside`, to its sender, then to its scope's `owner` seat; none to a sender that is no seat. None
+/// where its scope has no `owner` seat the kernel names.
+#[must_use]
+pub fn told(found: &Task) -> Option<Vec<Served>> {
+    let envelope = task::envelope(found);
+    let owner = read::owner(&envelope.scope)?;
+    let sender = match task::sender(envelope) {
+        Some(Party::Seat(seat)) => Some(seat.clone()),
+        Some(Party::Selection(_) | Party::Scope(_) | Party::Plane(_)) | None => None,
+    };
+    let served = sender.into_iter().chain([owner]).map(|seat| Served {
+        seat,
+        word: Item::Aside,
+        fact: task::id(found).clone(),
+    });
+    Some(served.collect())
 }
 
 /// What a custodian's `release` of a task leaves (§4.4, §4.5): the task back with the plane at its
