@@ -184,7 +184,11 @@ pub enum Pass {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failed {
     /// The kernel stopped at a check it has not built, or asked what the machine has not built,
-    /// in the words of either. Nothing was written.
+    /// in the words of either, and nothing was written; or the wire holds no words for the kernel's
+    /// answer to an act ([`Machine::act`]), a refusal whose code its registry does not hold, which
+    /// the plane counted after it committed what fell due on its author's own facts (§8.1, step 4).
+    /// A signal brings nothing up to date (§1.3), so where it is one ([`Machine::heard`]), refused
+    /// or not, nothing was written either.
     NotBuilt(String),
     /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
     /// written.

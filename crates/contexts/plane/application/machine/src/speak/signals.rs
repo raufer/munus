@@ -22,14 +22,15 @@
 //!
 //! A cursor names no seat in the kernel: the registration that reports it is its principal's at
 //! the seat its task is at (§4.6). It answers the position munus holds after it, the furthest
-//! reported, so one behind it is answered that; or none, where
-//! the plane keeps nothing of it, a task unknown, not held, not yet on its seat's head, or a
-//! principal that does not attend its seat, whatever seat it is made as. One the kernel would keep
-//! at a seat other than the one it is made as stops as not built and keeps nothing.
+//! reported, so one behind it is answered that; or none, where the plane keeps nothing of it, a
+//! task unknown, not held, not yet on its seat's head, or a principal that does not attend its
+//! seat, whatever seat it is made as. One the kernel would keep at a seat other than the one it is
+//! made as stops as not built and keeps nothing.
 //!
-//! A refusal is answered with the reason its code names, and one whose code the wire's registry
-//! does not hold stops as not built, naming the code; the kernel refuses a pull before it keeps
-//! anything, with nothing due on its way.
+//! A refusal finds its reason where an act's does ([`reason`]), and stops as not built, naming the
+//! code and the guard that refused, where one did, where the wire's registry holds none. Unlike an
+//! act, a pull or a cursor brings nothing up to date (§1.3), and a refused one is not counted: so
+//! where it is refused, or stops, for any of these, nothing was written.
 
 use std::collections::BTreeMap;
 
@@ -127,15 +128,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
             return Err(Halt::Moved);
         }
-        let heard = self.keep_decided(decided).await?;
-        if !matches!(heard.kept, Ok(Some(Kept::Pull { .. }))) {
-            return Ok(answered("pull", &heard)?);
-        }
         let shown = (tasks.iter())
             .filter_map(|task| messages.get(task).map(|message| (task, message)))
             .map(|(task, message)| Ok(Shown::new(text(&task.0)?, message.clone())))
             .collect::<Result<_, Failed>>()?;
         let turn = text(&pull.turn.0)?;
+        let heard = self.keep_decided(decided).await?;
+        if !matches!(heard.kept, Ok(Some(Kept::Pull { .. }))) {
+            return Ok(answered("pull", &heard)?);
+        }
         Ok(Heard::Kept(Signalled::Pull(PullKept::new(turn, shown))))
     }
 

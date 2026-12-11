@@ -18,7 +18,7 @@ use wire::{Refusal, Signal, Signalled};
 
 use super::spoken;
 use crate::showing::read_task;
-use crate::space::{World, agent, answered, lines, principal, space};
+use crate::space::{World, agent, answered, declare_for, lines, principal, register, space};
 
 /// The owner's `rule` of the role `agent`.
 pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
@@ -312,7 +312,7 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
 ///   a runtime at an agent's seat signals;
 /// - each made as `{"seat":"owner"}` is read as the seat `owner`, and stops as not built, saying
 ///   how a seat is written;
-/// - the pull made as `agent/ana` stops as not built, naming the kernel's refusal `not_holder`;
+/// - the pull made as `agent/ana` is refused `not_holder`, by no guard;
 /// - the cursor made as `agent/ana` stops as not built, naming both seats, and keeps nothing:
 ///   munus holds no position for bo's registration at `agent/bo` after it;
 /// - the cursor made as his own seat is kept, through the head's first item.
@@ -377,13 +377,11 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
         ))
     };
     assert_eq!(a_seat_named_owner, [unwritten(), unwritten()]);
-    assert_eq!(
-        not_attended,
-        Err(Failed::NotBuilt(
-            "the plane refused the signal `not_holder`, a code the wire's registry does not hold"
-                .to_owned()
-        ))
-    );
+    let not_holder = Heard::Refused {
+        refusal: Refusal::not_holder(),
+        rule: None,
+    };
+    assert_eq!(not_attended, Ok(not_holder));
     assert_eq!(
         as_ana,
         Err(Failed::NotBuilt(
@@ -527,4 +525,54 @@ fn a_pull_of_a_task_its_puller_is_shown_nothing_of_is_the_kernel_s_to_refuse() {
     );
     assert_eq!(wired.shown("task-1"), Vec::new());
     assert_eq!(wired.ledger(), kernel.ledger());
+}
+
+/// A signal brings nothing up to date: refused or stopped, it writes nothing, where an act refused
+/// at the same time records first what had fallen due.
+///
+/// Scenario: through the machine, where the owner declared `agent` with holds that end 100 after
+/// their take, and bo and ana registered at 0; at 200, when both holds have ended and no entry yet
+/// says so, bo pulls `task-1` into `u` as `{"seat":"agent/ana"}`; pulls a task that names nothing as
+/// his own seat; reports a cursor of it; and then attends `u`, an act.
+///
+/// Expected behavior:
+/// - the pull made as ana's seat is refused `not_holder`, the other pull is not answered a list,
+///   and the cursor is answered no position;
+/// - after the three, the ledger holds the three entries before them and nothing else;
+/// - the attend, refused too, leaves the plane's end of bo's hold after them.
+#[test]
+fn a_signal_refused_or_stopped_writes_nothing_where_an_act_records_what_fell_due() {
+    let mut world = World::new("signals-owed", lines());
+    for (who, stated) in [
+        ("owner", declare_for(Some(100))),
+        ("bo", register("bo")),
+        ("ana", register("ana")),
+    ] {
+        assert!(world.act(who, None, stated).is_ok(), "{who}");
+    }
+    world.at(200);
+    let as_ana = pulling("u", &["task-1"]).replace("agent/bo", "agent/ana");
+
+    let refused = signalled(&world, "bo", &as_ana);
+    let of_nothing = signalled(&world, "bo", &pulling("u", &["task-9"]));
+    let cursor = kept(signalled(&world, "bo", &reporting("agent/bo", "task-9")));
+    let after_the_signals = world.ledger().len();
+    let attend = r#"{"id":"b1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
+    let attended = spoken(&world, "bo", attend);
+
+    let not_holder = Refusal::not_holder();
+    assert!(
+        matches!(&refused, Ok(Heard::Refused { refusal, rule: None }) if *refusal == not_holder),
+        "{refused:?}"
+    );
+    assert!(!matches!(of_nothing, Ok(Heard::Kept(_))), "{of_nothing:?}");
+    assert_eq!(cursor, r#"{"cursor":{}}"#);
+    assert_eq!(after_the_signals, 3);
+    assert!(
+        matches!(&attended, Ok(munus_machine::Acted::Refused { refusal, .. }) if *refusal == not_holder),
+        "{attended:?}"
+    );
+    let ledger = world.ledger();
+    assert_eq!(ledger.len(), 4);
+    assert_eq!(ledger[3].id, Id("end:hold-1:1".to_owned()));
 }

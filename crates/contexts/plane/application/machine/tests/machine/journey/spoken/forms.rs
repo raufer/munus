@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act the wire carries is read as: what it is made as, a seat or the owner, and a
-//! registration's take; each form an act of the journeys states; and what the machine does not
-//! read, which stops as not built in its own words and writes nothing.
+//! registration's take; each form an act of the journeys states, and each the wire publishes; and
+//! what the machine does not read, which stops as not built in its own words and writes nothing.
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Canceling, Made, Releasing, Stated, Taking};
@@ -14,6 +14,7 @@ use kernel::shape::ledger::{Digest, Id};
 use kernel::shape::parties::{Author, Credential};
 use kernel::shape::seats::Seat;
 use munus_machine::{Failed, speak};
+use serde_json::Value;
 
 use super::{act, send, spoken, who};
 use crate::space::{
@@ -151,6 +152,50 @@ fn an_act_is_made_as_the_seat_or_the_owner_its_as_names_and_a_registration_as_th
                 .to_owned()
         ))
     );
+}
+
+/// A take of another seat of the role of the seat it is made as is made as that seat, never as a
+/// registration.
+///
+/// Scenario: in a space with the journey's lines, the owner's `rule` of `agent`, whose seats are
+/// keys, and bo's registration land; then bo takes `agent/ana`, another seat of his seat's role,
+/// made as `{"seat":"agent/bo"}`, as the wire carries it.
+///
+/// Expected behavior:
+/// - it is read as a take of `agent/ana` made as the seat `agent/bo`, keyed and authored under
+///   `agent/bo`, not the seat it takes;
+/// - through the machine, the plane refuses it `not_eligible`, a seat of a role whose seats are
+///   keys being taken by a registration alone (§3.1, §3.2), a code the wire's registry does not
+///   hold, so it stops as not built, naming the code;
+/// - the ledger holds the two entries before it, and nothing else.
+#[test]
+fn a_take_of_another_seat_of_its_seat_s_role_is_made_as_its_seat_never_as_a_registration() {
+    let mut world = World::new("spoken-another-seat", lines());
+    world.act("owner", None, declare()).unwrap();
+    world.act("bo", None, register("bo")).unwrap();
+    let line = r#"{"id":"r4","act":"take","as":{"seat":"agent/bo"},"declared":["agent/ana"]}"#;
+    let bo = principal("bo");
+
+    let made = read("bo", line).unwrap();
+    let came = spoken(&world, "bo", line);
+
+    assert_eq!(
+        made,
+        expected("bo", Some(agent("bo")), line, register("ana"))
+    );
+    assert_eq!(
+        made.key(&bo),
+        (bo.clone(), Some(agent("bo")), Id("r4".to_owned()))
+    );
+    assert!(matches!(made.author(&bo), Author::Principal { seat, .. } if seat == agent("bo")));
+    assert_eq!(
+        came,
+        Err(Failed::NotBuilt(
+            "the plane refused the act `not_eligible`, a code the wire's registry does not hold"
+                .to_owned()
+        ))
+    );
+    assert_eq!(world.ledger().len(), 2);
 }
 
 /// Each form of a `rule`, a `take` and a `send` the journeys state is read as the kernel states it.
@@ -291,7 +336,7 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
     let mut world = World::new("spoken-unread", lines());
     world.act("owner", None, declare()).unwrap();
     world.act("bo", None, register("bo")).unwrap();
-    let send_form = "the machine reads a `send` that states the seat it is to, then `deadline` and `turn`, each where it states one, each value before the pairs and the pairs in the order of their names; it reads no other form";
+    let send_form = "the machine reads a `send` that states the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content, each value before the pairs and the pairs in the order of their names; it reads no other form";
     let read_acts =
         "`rule`, `take`, `send`, `answer`, `attend`, `cancel`, `release`, `report`, `refuse`";
     let stops: [(&str, String); 11] = [
@@ -321,4 +366,50 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
         );
     }
     assert_eq!(world.ledger().len(), 2);
+}
+
+/// Each act's form the wire publishes is the one the machine reads: each example of it is read,
+/// and each example of a form it does not read stops as not built, naming that form.
+///
+/// Scenario: the wire's forms of what an act states, one for each act the machine reads from the
+/// wire, each with its form in words, examples of it and examples of forms it does not read; each
+/// example read as made by its act's maker, the owner where it is made as `"owner"` and bo
+/// otherwise.
+///
+/// Expected behavior:
+/// - each example of a form is read as a kernel's act;
+/// - each example of a form not read stops as not built, saying the machine reads the act in the
+///   form the wire's words give, and no other;
+/// - the forms are nine, one for each act the machine reads.
+#[test]
+fn each_act_s_form_the_wire_publishes_is_the_one_the_machine_reads() {
+    let forms: Vec<Value> = serde_json::from_str(wire::ACT_FORMS).unwrap();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let maker = |line: &str| {
+        if line.contains(r#""as":"owner""#) {
+            "owner"
+        } else {
+            "bo"
+        }
+    };
+
+    for form in &forms {
+        let (word, words) = (text(&form["act"]), text(&form["form"]));
+        let stop = format!(
+            "the machine reads a `{word}` that states {words}, each value before the pairs and the pairs in the order of their names; it reads no other form"
+        );
+        for valid in form["valid"].as_array().unwrap() {
+            let line = text(valid);
+            assert!(read(maker(&line), &line).is_ok(), "{line}");
+        }
+        for invalid in form["invalid"].as_array().unwrap() {
+            let line = text(&invalid["example"]);
+            assert_eq!(
+                read(maker(&line), &line),
+                Err(Failed::NotBuilt(stop.clone())),
+                "{line}"
+            );
+        }
+    }
+    assert_eq!(forms.len(), 9);
 }

@@ -21,17 +21,18 @@ impl Written for Problem {
 /// Scenario: the problems that every language reads as valid, one a line: the
 /// plane's refusal of a message by the limit for a pair, which names its rule;
 /// of an act under an id another act holds, with a key its reason does not
-/// declare; of a pull into a turn that has ended; a refusal of a command's
+/// declare, once with what that act opened and once with `null`, where it
+/// opened nothing; of a pull into a turn that has ended; a refusal of a command's
 /// option, under a code other than `refused`, with the keys its reason
 /// declares; and one of a reason this version does not know, at an address a
 /// later version gives.
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the reasons are, in order, `pair`, `id_conflict`, `turn_ended`,
+/// - the reasons are, in order, `pair`, `id_conflict` twice, `turn_ended`,
 ///   `invalid_value` and the text `a_later_reason`;
-/// - the statuses are, in order, 409, 409, 409, 400 and 409;
-/// - the rules are, in order, `limit for a pair`, none, none, none and
+/// - the statuses are, in order, 409 four times, 400 and 409;
+/// - the rules are, in order, `limit for a pair`, none four times and
 ///   `a later guard`;
 /// - the last keeps the address it was given.
 #[test]
@@ -49,13 +50,14 @@ fn every_valid_problem_is_written_back_byte_for_byte_and_each_form_is_there() {
         [
             "pair",
             "id_conflict",
+            "id_conflict",
             "turn_ended",
             "invalid_value",
             "a_later_reason"
         ]
     );
     let statuses: Vec<u16> = problems.iter().map(Problem::status).collect();
-    assert_eq!(statuses, [409, 409, 409, 400, 409]);
+    assert_eq!(statuses, [409, 409, 409, 409, 400, 409]);
     let rules: Vec<Option<&str>> = problems
         .iter()
         .map(|problem| problem.rule().map(Text::as_str))
@@ -64,6 +66,7 @@ fn every_valid_problem_is_written_back_byte_for_byte_and_each_form_is_there() {
         rules,
         [
             Some("limit for a pair"),
+            None,
             None,
             None,
             None,
@@ -133,9 +136,11 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::TimedOut => Some(Refusal::timed_out()),
             Reason::InvalidSetting => Some(Refusal::invalid_setting(&one, &one, &one)),
             Reason::InternalError => Some(Refusal::internal_error()),
-            Reason::IdConflict => Some(Refusal::id_conflict()),
+            Reason::IdConflict => Some(Refusal::id_conflict(Some(&one))),
             Reason::Pair => Some(Refusal::pair()),
             Reason::TurnEnded => Some(Refusal::turn_ended()),
+            Reason::Repeat => Some(Refusal::repeat()),
+            Reason::NotHolder => Some(Refusal::not_holder()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)
@@ -189,6 +194,33 @@ fn a_problem_carries_the_refusal_it_was_made_from_and_the_rule() {
     let pair = Problem::new(Refusal::pair(), 409, Some(rule.clone())).unwrap();
     assert_eq!(pair.refusal().code(), Code::Refused);
     assert_eq!(pair.rule(), Some(&rule));
+}
+
+/// A refusal of another act under an id says what the act recorded there opened, or that it
+/// opened nothing, and is read back as it was made.
+///
+/// Scenario: the plane's refusal `id_conflict` (§8.1, step 2; §9, clause 3), made twice into a
+/// problem at 409: once over a recorded act that opened the task `task-1`, and once over one that
+/// opened and holds nothing.
+///
+/// Expected behavior:
+/// - the first's details are `{"recorded":"task-1"}`, and the second's `{"recorded":null}`;
+/// - each, written and read back, is the same problem.
+#[test]
+fn an_id_conflict_says_what_the_act_recorded_opened_or_that_it_opened_nothing() {
+    let opened = Text::new("task-1").unwrap();
+    for (recorded, details) in [
+        (Some(&opened), json!({ "recorded": "task-1" })),
+        (None, json!({ "recorded": null })),
+    ] {
+        let problem = Problem::new(Refusal::id_conflict(recorded), 409, None).unwrap();
+        let line = serde_json::to_string(&problem).unwrap();
+
+        let read: Problem = serde_json::from_str(&line).unwrap();
+
+        assert_eq!(json!(problem.refusal().details()), details);
+        assert_eq!(read, problem);
+    }
 }
 
 /// A problem's status is that of an HTTP answer that refuses, from 400 to 599.
