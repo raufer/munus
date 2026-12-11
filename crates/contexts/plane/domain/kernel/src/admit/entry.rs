@@ -105,6 +105,20 @@ pub fn reaction(
     now: Time,
     effects: &[&Id],
 ) -> Entry {
+    repeated(reaction, declared, (at, now), effects, 1)
+}
+
+/// The plane's own entry for the `count`th `reaction` on the facts of `effects` in one generation,
+/// as [`reaction`] makes the first: a reaction that repeats without moving the generation derives
+/// its id from its count too, so that each is recorded under an id of its own (§8.2).
+#[must_use]
+pub fn repeated(
+    reaction: Reaction,
+    declared: Declared,
+    (at, now): (Bookmark, Time),
+    effects: &[&Id],
+    count: u32,
+) -> Entry {
     let on: Vec<&str> = effects
         .iter()
         .map(|fact| fact.0.as_str())
@@ -118,7 +132,7 @@ pub fn reaction(
             | crate::shape::envelope::Said::Lines(_) => None,
         }))
         .collect();
-    let id = derived(reaction, &on, at.generation, 1);
+    let id = derived(reaction, &on, at.generation, count);
     Entry {
         generation: at.generation,
         revision: at.revision,

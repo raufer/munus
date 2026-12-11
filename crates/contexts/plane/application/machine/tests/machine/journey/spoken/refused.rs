@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the machine answers in the wire's words an act the plane refused, with its reason and the
 //! guard that refused, once what fell due on its author's own facts is recorded; one refused with
-//! a code the wire's registry does not hold, which stops; and a retry under an act's id, answered
-//! the receipt the act was recorded with.
+//! a code the wire's registry does not hold, which stops, a `rule` of the reserved role `owner`
+//! among them; and a retry under an act's id, answered the receipt the act was recorded with.
 
 use kernel::acts::Stated;
 use kernel::shape::ledger::{Outcome, Time};
@@ -199,6 +199,39 @@ fn a_refusal_whose_code_the_wire_s_registry_does_not_hold_stops_as_not_built() {
     let code = (verdict.act.err()).map(|refusal| refusal.code.0);
     assert_eq!((code.as_deref(), counted), (Some("closed"), 2));
     assert_eq!(world.ledger().len(), 5);
+}
+
+/// The role name `owner` is reserved: a `rule` that declares it is refused `built_in`, whoever
+/// makes it, so that no principal takes the scope's owner's seat and reads what is served to it.
+///
+/// Scenario: through the machine, where the owner declared `agent` and bo and ana registered: the
+/// owner, and then bo as `{"seat":"agent/bo"}`, each declare through the wire a role named
+/// `owner`, any principal eligible, its seats its keys; then bo takes the seat `owner/work`, made
+/// as that seat.
+///
+/// Expected behavior:
+/// - each `rule` stops as not built, naming the plane's refusal `built_in`, a code the wire's
+///   registry does not hold;
+/// - the take of `owner/work` is answered no receipt;
+/// - the ledger holds the three entries before them, and nothing else.
+#[test]
+fn a_rule_that_declares_the_role_owner_is_refused_built_in_whoever_makes_it() {
+    let world = registered("spoken-owner-reserved", crate::space::lines());
+    let declared = r#"["owner",["eligible","any"],["scope","key"]]"#;
+    let by_owner = format!(r#"{{"id":"o2","act":"rule","as":"owner","declared":{declared}}}"#);
+    let by_bo =
+        format!(r#"{{"id":"b1","act":"rule","as":{{"seat":"agent/bo"}},"declared":{declared}}}"#);
+    let seat = r#"{"id":"b2","act":"take","as":{"seat":"owner/work"},"declared":["owner/work"]}"#;
+
+    let rules = [("owner", &by_owner), ("bo", &by_bo)].map(|(who, line)| spoken(&world, who, line));
+    let taken = spoken(&world, "bo", seat);
+
+    let built_in = Err(Failed::NotBuilt(
+        "the plane refused the act `built_in`, a code the wire's registry does not hold".to_owned(),
+    ));
+    assert_eq!(rules, [built_in.clone(), built_in]);
+    assert!(!matches!(taken, Ok(Acted::Receipt(_))), "{taken:?}");
+    assert_eq!(world.ledger().len(), 3);
 }
 
 /// An act refused by a guard with a code the wire's registry does not hold stops as not built,

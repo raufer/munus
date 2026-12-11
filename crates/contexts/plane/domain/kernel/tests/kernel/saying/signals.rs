@@ -10,17 +10,20 @@ use munus_kernel::saying::turn::{self, Pull, Show};
 use munus_kernel::seats::end;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Heard, NotBuilt};
-use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signalled, Time};
-use munus_kernel::shape::machine::Refusal;
-use munus_kernel::shape::parties::{Credential, Runtime};
-use munus_kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Token};
+use munus_kernel::shape::envelope::Declared;
+use munus_kernel::shape::ledger::{
+    Digest, Effect, Entry, Fact, Generation, Id, Outcome, Revision, Signalled, Time,
+};
+use munus_kernel::shape::machine::{Reaction, Refusal};
+use munus_kernel::shape::parties::{Author, Credential, Plane, Runtime};
+use munus_kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat, Token};
 use munus_kernel::shape::task::{Changed, Custodian, Taken, Task, Waiting};
-use munus_kernel::shape::turn::{Head, Turn};
+use munus_kernel::shape::turn::{Head, Item, Served, Turn};
 
 use crate::saying::acts::{AGENTS, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
 
-use crate::talk::{name, principal, seat};
+use crate::talk::{name, principal, seat, space};
 
 mod pulls;
 
@@ -129,33 +132,84 @@ fn a_pull_opens_and_adds_to_a_turn_and_is_refused_in_order() {
     );
 }
 
-/// A pull of a task at the line of showings stops as not built.
+/// A pull of a task at the line of showings sets it aside in its own step, telling its sender and
+/// the scope's owner, and fetches the pull's other tasks as it would.
 ///
 /// Scenario: ana sends `x` to bo, who takes it; three of bo's turns fetch it and end unfinished,
-/// an hour passing after them; bo pulls `d` fetching it (§4.5).
+/// an hour passing after them; ana sends `y` to bo, who takes it as `task-2`; bo pulls `d`
+/// fetching both (§4.5, §4.6).
 ///
 /// Expected behavior:
-/// - the pull at the line stops as not built: the task's `aside` goes to the scope's `owner`.
+/// - the pull keeps the turn `d`, which fetched `task-2` alone;
+/// - what followed on its way is one entry, the plane's `set aside` of `task-1`, at the revision
+///   after the one the pull saw, due at its time, under the id of the task's first set-aside;
+/// - `task-1` is back with the plane, set aside, its custody ended as taken back;
+/// - its `aside` is served to ana's seat, then to the scope's `owner` seat, and nothing else is.
 #[test]
-fn a_pull_of_a_task_at_the_line_of_showings_is_not_built() {
+fn a_pull_of_a_task_at_the_line_of_showings_sets_it_aside_and_fetches_the_others() {
     let mut world = sent(&seat("agent", "bo"));
-    world.must(
-        "bo",
-        Some(seat("agent", "bo")),
-        Stated::Take(Taking::Task(one())),
-    );
+    let take = |id: &str| Stated::Take(Taking::Task(Id(id.to_owned())));
+    world.must("bo", Some(seat("agent", "bo")), take("task-1"));
     for named in ["a", "b", "c"] {
         world
             .signal::<Fetch>(&pull("bo", named, &["task-1"]))
             .unwrap();
     }
     world.now = Time(60 * 60);
+    let mut later = send(&seat("agent", "bo"), Vec::new());
+    later.content = Digest("y".to_owned());
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(later));
+    world.must("bo", Some(seat("agent", "bo")), take("task-2"));
+    let saw = world
+        .state
+        .entries
+        .last()
+        .map_or(0, |entry| entry.revision.0);
+
+    let heard = world
+        .signal::<Fetch>(&pull("bo", "d", &["task-1", "task-2"]))
+        .unwrap();
+
+    let Ok(Some(Signalled::Pull { turn: kept, .. })) = &heard.kept else {
+        panic!("the pull kept no turn: {heard:?}");
+    };
+    let fetched: Vec<&Id> = (turn::fetched(kept).iter())
+        .map(|fetched| &fetched.task)
+        .collect();
+    assert_eq!(fetched, [&Id("task-2".to_owned())]);
+    let id = Id("set aside:task-1:1:1".to_owned());
+    let entry = Entry {
+        generation: Generation(1),
+        revision: Revision(saw + 1),
+        time: Time(60 * 60),
+        author: Author::Plane(Plane),
+        act: Act::Reaction(Reaction::SetAside),
+        declared: Declared::default(),
+        digest: Digest(id.0.clone()),
+        id,
+        outcome: Outcome::Applied { due: Time(60 * 60) },
+        effects: vec![Effect::from(one())],
+    };
+    assert_eq!(heard.due, [entry]);
+    let [Fact::Task(Task::Waiting(waiting))] = &heard.facts[..] else {
+        panic!("the pull moved {:?}", heard.facts);
+    };
+    let changed = waiting.history.formers.last().map(|former| former.changed);
     assert_eq!(
-        world.signal::<Fetch>(&pull("bo", "d", &["task-1"])),
-        Err(NotBuilt(
-            "a pull of a task at the line of showings: its `aside` served to the scope's `owner` seat"
-        ))
+        (waiting.aside, changed),
+        (Some(Time(60 * 60)), Some(Changed::TakenBack))
     );
+    let owner = Seat {
+        space: space(),
+        role: name("owner"),
+        point: space().0,
+    };
+    let told = [seat("agent", "ana"), owner].map(|seat| Served {
+        seat,
+        word: Item::Aside,
+        fact: one(),
+    });
+    assert_eq!(heard.heads, told);
 }
 
 /// The bindings a signal at a seat that parties hold may be made under are tried with the one of
