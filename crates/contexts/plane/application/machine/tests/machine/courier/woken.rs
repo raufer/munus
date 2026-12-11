@@ -194,7 +194,7 @@ fn a_due_time_the_loop_knew_has_it_pass_at_that_time() {
 /// - at the interval it passes, and lands `play`.
 #[test]
 fn a_step_whose_nudge_is_lost_is_passed_at_the_interval() {
-    let (world, play) = two_at("a nudge lost", Play::Plain, 30, 40);
+    let (world, play) = two_at("a nudge to the courier lost", Play::Plain, 30, 40);
     let bells = Bells::new(world.clock());
     let nudging = world.serving(PLAY).nudging(bells.clone());
     let reports = Reports::default();

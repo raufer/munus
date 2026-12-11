@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An anchor in memory that two machines share, which lets another writer in before an advance
+//! where one is armed, or refuses the next advance with an error armed.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
+
+/// What is armed to run once before the next advance of the anchor.
+type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+/// An anchor in memory that two machines share, which lets another writer in before the next
+/// advance where one is armed.
+#[derive(Clone, Default)]
+pub struct Shared {
+    anchor: Arc<MemoryAnchor>,
+    before: BeforeAdvance,
+    refusing: Arc<Mutex<Option<Error>>>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_tuple("Shared").field(&self.anchor).finish()
+    }
+}
+
+impl Shared {
+    /// Arms `writer` to run once, before the next advance.
+    pub fn arm(&self, writer: impl FnOnce() + Send + 'static) {
+        *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
+    }
+
+    /// Arms the next advance to be refused with `error`, moving nothing.
+    pub fn refuse(&self, error: Error) {
+        *self.refusing.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+}
+
+impl Anchor for Shared {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.anchor.read()
+    }
+
+    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        let armed = self
+            .before
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(writer) = armed {
+            writer();
+        }
+        let refused = self
+            .refusing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let anchor = Arc::clone(&self.anchor);
+        async move {
+            match refused {
+                Some(error) => Err(error),
+                None => anchor.advance(to).await,
+            }
+        }
+    }
+
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.anchor.record(checkpoint)
+    }
+}

@@ -30,19 +30,19 @@ struct Writer {
 }
 
 /// Lets `writer` land a seat before the second read `machine` makes from now on, and again before
-/// the second read after that one, while `on` holds: each conversation pins its head at its first
-/// read and finds it moved at its second.
-fn overtaking(machine: Weak<Nudged>, writer: Arc<Writer>, on: Arc<AtomicBool>) {
+/// the second read after that one, while `on` holds and it has landed fewer than `most`: each
+/// conversation pins its head at its first read and finds it moved at its second.
+fn overtaking(machine: Weak<Nudged>, writer: Arc<Writer>, on: Arc<AtomicBool>, most: usize) {
     let Some(overtaken) = machine.upgrade() else {
         return;
     };
     overtaken.store().arm(Point::Read(1), move || {
-        if on.load(Ordering::SeqCst) {
+        if on.load(Ordering::SeqCst) && writer.landed.load(Ordering::SeqCst) < most {
             let who = format!("p{}", writer.landed.fetch_add(1, Ordering::SeqCst));
             let seat = made(&who, None, &format!("{who}'s seat"), register(&who));
             let came = answered(writer.machine.admit(&principal(&who), &seat, b"content"));
             assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
-            overtaking(machine, writer, on);
+            overtaking(machine, writer, on, most);
         }
     });
 }
@@ -51,7 +51,17 @@ fn overtaking(machine: Weak<Nudged>, writer: Arc<Writer>, on: Arc<AtomicBool>) {
 /// due at 5, the clock at `at`, while another machine on the same store lands a seat of a principal
 /// of its own before every second read the first makes; and how many seats it landed.
 fn overtaken(at: u64, call: impl FnOnce(&Nudged) -> Option<Failed>) -> (Option<Failed>, usize) {
-    let (world, machine, _bells) = sent("overtaken", Some(5));
+    overtaken_at_most("overtaken", (at, usize::MAX), call)
+}
+
+/// What `call` comes to as [`overtaken`] says, in the space `space`, at `at`, while the other
+/// writer lands at most `most` seats; and how many it landed.
+fn overtaken_at_most(
+    space: &str,
+    (at, most): (u64, usize),
+    call: impl FnOnce(&Nudged) -> Option<Failed>,
+) -> (Option<Failed>, usize) {
+    let (world, machine, _bells) = sent(space, Some(5));
     world.at(at);
     let machine = Arc::new(machine);
     let writer = Arc::new(Writer {
@@ -63,6 +73,7 @@ fn overtaken(at: u64, call: impl FnOnce(&Nudged) -> Option<Failed>) -> (Option<F
         Arc::downgrade(&machine),
         Arc::clone(&writer),
         Arc::clone(&on),
+        most,
     );
     let failed = call(&machine);
     on.store(false, Ordering::SeqCst);
@@ -132,4 +143,34 @@ fn every_call_overtaken_at_each_try_answers_the_store_s_unavailable_never_a_faul
         assert_eq!(failed, Some(Failed::Store(Error::Unavailable)));
         assert!(landed > 1, "the other writer landed {landed} seats");
     }
+}
+
+/// An act overtaken at each of its first 63 tries lands at its 64th, and one overtaken at each of
+/// 64 answers the store's `unavailable`: the machine decides a call 64 times before it gives up.
+///
+/// Scenario: two spaces of their own, each where `ana` has sent `status?` to `agent/bo`; in each,
+/// another machine on the same store lands a seat of a principal of its own before every second
+/// read the first machine makes, 63 times in the first and 64 in the second, and then no more.
+/// Through the first machine, `ana` sends `ping?` to `agent/bo`.
+///
+/// Expected behavior:
+/// - overtaken 63 times, the send lands, the other writer having landed 63 seats;
+/// - overtaken 64 times, it fails with the store's `unavailable`, the other writer having landed
+///   64.
+#[test]
+fn an_act_overtaken_63_times_lands_and_one_overtaken_64_times_is_unavailable() {
+    let ping = made(
+        "ana",
+        Some(agent("ana")),
+        "ping?",
+        send(agent("bo"), "ping?"),
+    );
+    let sent_ping =
+        |machine: &Nudged| answered(machine.admit(&principal("ana"), &ping, b"content")).err();
+
+    let under = overtaken_at_most("overtaken-63", (0, 63), sent_ping);
+    let at = overtaken_at_most("overtaken-64", (0, 64), sent_ping);
+
+    assert_eq!(under, (None, 63));
+    assert_eq!(at, (Some(Failed::Store(Error::Unavailable)), 64));
 }

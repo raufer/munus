@@ -14,18 +14,23 @@
 //! that reads the list without end fails its test, never hangs it. It counts the reads made at a
 //! head, and passes the feed through to a follower, which saves no cursor; its pages can be made
 //! short or too old, and its time made to fail, so that a follower meets what the port allows.
+//! Its reads by an index can be made to answer bytes that no spelling reads back. The anchor two
+//! machines share is `shared`'s.
+
+mod shared;
+
+pub use shared::Shared;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Content, Counted, Courier,
-    Due, Error, Feed, Followers, Keep, Kept, Ledger, MemoryAnchor, Read, SeatHead, Step, Summed,
-    Turn, TurnBy, Turns, Work,
+    Begun, Beside, By, Commit, Content, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
+    Ledger, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -80,6 +85,8 @@ pub struct Moving<S> {
     reads: AtomicUsize,
     /// What the feed and the time answer a follower.
     feeding: Feeding,
+    /// Whether each read by an index answers bytes that no spelling reads back.
+    garbled: AtomicBool,
 }
 
 /// What the feed and the time answer: the pages asked for, the most entries a page gives where
@@ -112,7 +119,14 @@ impl<S> Moving<S> {
                 too_old: AtomicUsize::new(0),
                 failing: AtomicUsize::new(0),
             },
+            garbled: AtomicBool::new(false),
         }
+    }
+
+    /// Answers every read by an index from now on with each row's bytes garbled, as a store whose
+    /// bytes no longer read back as what was written.
+    pub fn garble(&self) {
+        self.garbled.store(true, Ordering::SeqCst);
     }
 
     /// Returns how many pages of the feed it has been asked for.
@@ -200,7 +214,19 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         if let By::Fact(id) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
         }
-        self.store.read(space, by)
+        let (garbled, read) = (
+            self.garbled.load(Ordering::SeqCst),
+            self.store.read(space, by),
+        );
+        async move {
+            let mut read = read.await?;
+            if garbled {
+                for row in &mut read.rows {
+                    row.written = b"garbled".to_vec();
+                }
+            }
+            Ok(read)
+        }
     }
 
     fn sum(
@@ -373,9 +399,6 @@ impl<S: Beside> Beside for Moving<S> {
     }
 }
 
-/// What is armed to run once before the next advance of the anchor.
-type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
-
 impl<S: Followers + Sync> Followers for Moving<S> {
     fn feed(
         &self,
@@ -410,69 +433,6 @@ impl<S: Followers + Sync> Followers for Moving<S> {
         _space: &Space,
     ) -> impl Future<Output = Result<Option<Bookmark>, Error>> + Send {
         std::future::ready(Err(Error::NotBuilt))
-    }
-}
-
-/// An anchor in memory that two machines share, which lets another writer in before the next
-/// advance where one is armed.
-#[derive(Clone, Default)]
-pub struct Shared {
-    anchor: Arc<MemoryAnchor>,
-    before: BeforeAdvance,
-    refusing: Arc<Mutex<Option<Error>>>,
-}
-
-impl std::fmt::Debug for Shared {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_tuple("Shared").field(&self.anchor).finish()
-    }
-}
-
-impl Shared {
-    /// Arms `writer` to run once, before the next advance.
-    pub fn arm(&self, writer: impl FnOnce() + Send + 'static) {
-        *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
-    }
-
-    /// Arms the next advance to be refused with `error`, moving nothing.
-    pub fn refuse(&self, error: Error) {
-        *self.refusing.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
-    }
-}
-
-impl Anchor for Shared {
-    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.anchor.read()
-    }
-
-    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        let armed = self
-            .before
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(writer) = armed {
-            writer();
-        }
-        let refused = self
-            .refusing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        let anchor = Arc::clone(&self.anchor);
-        async move {
-            match refused {
-                Some(error) => Err(error),
-                None => anchor.advance(to).await,
-            }
-        }
-    }
-
-    fn record(
-        &self,
-        checkpoint: Checkpoint,
-    ) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.anchor.record(checkpoint)
     }
 }
 

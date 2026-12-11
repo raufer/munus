@@ -343,7 +343,7 @@ fn a_wait_past_its_deadline_answers_not_ended_and_a_wait_again_gets_the_ending()
 /// - at the interval the follower reads, once, and the wait ends: `task-1` closed by `answer`.
 #[test]
 fn a_nudge_lost_is_made_good_by_the_read_at_the_interval() {
-    let (world, machine, bells) = sent("a nudge lost", None);
+    let (world, machine, bells) = sent("a nudge to a wait lost", None);
     let mut follower = pin!(follow::follow(&machine, &bells));
     follows(follower.as_mut());
     let read = reading("ana", message());
