@@ -28,6 +28,7 @@ pub const AFTER_A_LOST_ANSWER: Journey = Journey {
         Under::Fault(Fault::LoseTheNextAnswer),
         Under::Fault(Fault::FailTheNextCommit),
     ],
+    restarts: false,
     run: after_a_lost_answer,
 };
 
@@ -40,6 +41,7 @@ pub const AFTER_A_RESTART: Journey = Journey {
         Under::Fault(Fault::LoseTheNextAnswer),
         Under::Fault(Fault::FailTheNextCommit),
     ],
+    restarts: true,
     run: after_a_restart,
 };
 

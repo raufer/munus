@@ -18,6 +18,7 @@ pub(super) mod http;
 pub(super) mod paired;
 mod showing;
 mod space;
+pub(super) mod unread;
 
 use std::pin::pin;
 use std::sync::Arc;

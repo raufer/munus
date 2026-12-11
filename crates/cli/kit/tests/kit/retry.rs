@@ -303,3 +303,42 @@ fn a_retry_that_names_the_message_breaks_the_journey_at_the_read_of_what_it_name
         ]
     );
 }
+
+/// A journey starts what serves its space again exactly where it says it does, so that a driver
+/// can keep its store where a start again finds it for that journey alone.
+///
+/// Scenario: every journey written, under each thing it runs under, through the driver in memory
+/// that cannot start again.
+///
+/// Expected behavior:
+/// - each run of the journey that says it starts again comes to not built at `restart`;
+/// - each run of every other journey holds.
+#[test]
+fn a_journey_starts_its_server_again_exactly_where_it_says_it_does() {
+    let came: Vec<(&str, Under, bool, Came)> = (munus_kit::journey::JOURNEYS.iter())
+        .flat_map(|journey| {
+            journey.under.iter().map(move |under| {
+                let mut driver = Ideal::with(Flaw::NoRestart);
+                let came = (journey.run)(&mut driver, *under);
+                (journey.word, *under, journey.restarts, came)
+            })
+        })
+        .collect();
+
+    for (word, under, restarts, came) in came {
+        if restarts {
+            assert!(
+                matches!(
+                    came,
+                    Came::NotBuilt {
+                        step: "restart",
+                        ..
+                    }
+                ),
+                "{word} under {under:?}: {came:?}"
+            );
+        } else {
+            assert_eq!(came, Came::Held, "{word} under {under:?}");
+        }
+    }
+}

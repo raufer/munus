@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use wire::Open;
 
 use super::{Paired, ShownAs, at, kit_refusal, machine_of, text, unanswered};
+use crate::journeys::driver::unread::Unread;
 use crate::journeys::driver::{answered, failed, principal, refused, seat};
 
 impl Paired {
@@ -120,6 +121,9 @@ impl Paired {
             Err(error) => failed(error),
         };
         self.compare(("cursor", "cursor"), &kernel, &wired);
+        if let Answer::Done(kept) = &wired {
+            self.unread(Unread::Kept(*kept));
+        }
         match wired {
             Answer::Done(_) => Answer::Done(()),
             other @ (Answer::Refused(_)

@@ -26,6 +26,10 @@ pub struct Journey {
     pub holds: &'static [Invariant],
     /// What it runs under: nothing, and each fault it is written for.
     pub under: &'static [Under],
+    /// Whether it ends what serves its space and starts it again over the same store
+    /// ([`Driver::restart`]), so that a driver which keeps a store only where a start again
+    /// cannot find it keeps this journey's where one can.
+    pub restarts: bool,
     /// Its steps, through a fresh driver, under one of [`Journey::under`].
     pub run: fn(&mut dyn Driver, Under) -> Came,
 }

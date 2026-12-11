@@ -5,13 +5,14 @@
 //! holding fails, and so does one that newly holds until the line is written again. The line's
 //! runs in process are made through the paired driver of `journeys/driver/paired.rs`, which
 //! compares each answer as the kit reads it through the wire's words and as the kernel's, and the
-//! two ledgers; and again through the in-process driver alone. A difference the paired driver
-//! finds, or a run alone that comes to another outcome, fails the line too. Its runs through a
-//! running munus are made through the driver of `journeys/driver/http.rs`, which starts the built
-//! program for each run and calls it over HTTP through the client; a run that holds in one tier
-//! and breaks in the other fails the line, and so does one not built through a running munus at
-//! a step the kit does not declare (`scoreboard::DECLARED`); one not built at a declared step is
-//! written in the line with the step and the driver's words. The floors
+//! two ledgers; a difference it finds fails the line too, and its own test holds that each run
+//! comes to what it comes to through the in-process driver alone. Its runs through a running munus
+//! are made through the driver of `journeys/driver/http.rs`, which starts the built program for
+//! each run and calls it over HTTP through the client; a run that holds in one tier and breaks in
+//! the other fails the line, as does a cursor's kept position or an act's outcome that differs
+//! between them, and a run not built through a running munus at a step, or for a reason, the kit
+//! does not declare (`scoreboard::DECLARED`); one not built at a declared step is written in the
+//! line with the step and its reason. The floors
 //! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
@@ -20,6 +21,7 @@
 
 mod driver;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kit::floor::{self, Floor, Floors};
@@ -30,6 +32,7 @@ use kit::{Answer, Driver, Refusal, Shown};
 use driver::InProcess;
 use driver::http;
 use driver::paired::{Notes, Paired};
+use driver::unread::{self, Unread};
 
 /// The floor's file of the kernel's driver, joined to the crate's folder so that `verify` sees
 /// that these tests read it.
@@ -102,20 +105,19 @@ fn in_process(test: &str) -> Vec<scoreboard::Run> {
 /// Every journey's runs in process, each through a fresh paired driver whose two stores are named
 /// for `test`, the journey and what the run is made under; and every difference the paired drivers
 /// found between the wire and in process.
-fn paired(test: &str) -> (Vec<scoreboard::Run>, Vec<String>) {
+fn paired(
+    test: &str,
+) -> (
+    Vec<scoreboard::Run>,
+    Vec<String>,
+    BTreeMap<String, Vec<Unread>>,
+) {
     let notes = Notes::default();
     let runs = scoreboard::run_each(Tier::InProcess, |journey, under| {
         Paired::named(&format!("{test}-{}-{}", journey.word, under.word()), &notes)
     });
-    let differences = notes.borrow().differences.clone();
-    (runs, differences)
-}
-
-/// Each run's journey, what it was made under, and what it came to.
-fn outcomes(runs: &[scoreboard::Run]) -> Vec<(&'static str, Under, Came)> {
-    (runs.iter())
-        .map(|run| (run.journey.word, run.under, run.came.clone()))
-        .collect()
+    let found = notes.borrow();
+    (runs, found.differences.clone(), found.unread.clone())
 }
 
 /// Each run that holds in process and breaks through a running munus, or breaks in process and
@@ -421,44 +423,48 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 
 /// The kit's line, in both forms, is what its two files hold.
 ///
-/// Scenario: every journey run in process twice. Once through the paired driver, which makes each
-/// call in two spaces, through the wire's words and as the kernel's, and answers the journey from
-/// the wire's. After each call it compares the two answers as the kit reads them: an act done or
-/// refused, with its code and rule; the tasks a pull shows, each with its message's author, kind
-/// and text; the position a cursor leaves; the endings served, the words that a task was set
-/// aside, the tasks that wait and whether a task waits. It compares the two ledgers too, entry by
-/// entry with the content kept beside each. It compares no other field the wire carries, such as
-/// a receipt's. Once more through the in-process driver alone. Meanwhile every journey run through
-/// a running munus: the built program started for each run on the held clock, its store in
-/// memory, and called over HTTP through the client, each run on a thread of its own, all joined
-/// before the test goes on or fails. The paired runs and the runs through a running munus are
-/// folded with the floors read from `spec/passed.txt`, `spec/machine-passed.txt` and
-/// `spec/vectors`, and the first rung's part of the machine's counted over the vectors in its
-/// slice, into the scoreboard; `SNAPSHOTS` not set to `overwrite`.
+/// Scenario: every journey run in process through the paired driver, which makes each call in two
+/// spaces, through the wire's words and as the kernel's, and answers the journey from the wire's.
+/// After each call it compares the two answers as the kit reads them: an act done or refused, with
+/// its code and rule; the tasks a pull shows, each with its message's author, kind and text; the
+/// position a cursor leaves; the endings served, the words that a task was set aside, the tasks
+/// that wait and whether a task waits. It compares the two ledgers too, entry by entry with the
+/// content kept beside each. Meanwhile every journey run through a running munus: the built
+/// program started for each run on the held clock, its store in a directory of the run's own where
+/// the journey starts it again and in memory where it does not, and called over HTTP through the
+/// client, each run on a thread of its own, all joined before the test goes on or fails. Each
+/// cursor's kept position and each act's outcome, which the kit does not read, are kept in both
+/// tiers. The paired runs and the runs through a running munus are folded with the floors read
+/// from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first rung's part
+/// of the machine's counted over the vectors in its slice, into the scoreboard; `SNAPSHOTS` not
+/// set to `overwrite`.
 ///
 /// Expected behavior:
 /// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
-/// - each run through the in-process driver alone comes to what it comes to through the paired
-///   driver;
+/// - each run through a running munus that holds has the same kept positions and outcomes, call
+///   by call, as in process, and each that does not the same up to its stop;
 /// - no run holds in process and breaks through a running munus, or breaks in process and holds
 ///   through it;
-/// - every run not built through a running munus stops at a step the kit declares, with its
-///   reason, in `scoreboard::DECLARED`;
+/// - every run not built through a running munus stops at a step the kit declares, for the reason
+///   it declares, in `scoreboard::DECLARED`;
 /// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
 fn the_kit_s_line_is_what_its_two_files_hold() {
-    let (((runs, differences), alone), through) =
-        http::beside(|| (paired("line"), in_process("line-alone")));
+    let ((runs, differences, unread), through) = http::beside(|| paired("line"));
+    let unread = unread::differ(&unread, &through, |run| {
+        format!("line-{}-{}", run.journey.word, run.under.word())
+    });
+    let through: Vec<scoreboard::Run> = through.into_iter().map(|(run, _)| run).collect();
     assert_eq!(
         differences,
         Vec::<String>::new(),
         "The wire and in process differ, so the line is not written."
     );
     assert_eq!(
-        outcomes(&alone),
-        outcomes(&runs),
-        "The runs in process alone come to other outcomes than through the paired driver, so the line is not written."
+        unread,
+        Vec::<String>::new(),
+        "A cursor's kept position or an act's outcome differs between the tiers, so the line is not written."
     );
     let split = split(&runs, &through);
     assert!(
