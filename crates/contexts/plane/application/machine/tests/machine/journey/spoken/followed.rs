@@ -3,9 +3,11 @@
 //! say in each case the kernel gives the code in, without knowing which it met. Nothing the agent
 //! had is lost: its registration, its open turn, its holds, and its tasks in hand, at its own seat
 //! and at a seat that its seat holds. So too the fixes of `not_custodian` and `not_owed`, in
-//! `followed/tasks.rs`; of `no_such_turn`, in `followed/turns.rs`; and of a pull's `not_held` and
-//! `fetch_unnamed`, in `followed/pulls.rs`.
+//! `followed/tasks.rs`; of `no_such_turn`, in `followed/turns.rs`, with the words of `turn_ended`;
+//! of a pull's `not_held` and `fetch_unnamed`, in `followed/pulls.rs`; and of `built_in`, in
+//! `followed/owner.rs`.
 
+mod owner;
 pub(super) mod pulls;
 mod tasks;
 mod turns;

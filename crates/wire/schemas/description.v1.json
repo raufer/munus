@@ -764,6 +764,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "built_in"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              }
+            }
+          }
         }
       ]
     },
@@ -965,6 +984,11 @@
           "type": "string",
           "const": "busy",
           "description": "The server holds as many waits as it takes, so it did not hold this one."
+        },
+        {
+          "type": "string",
+          "const": "built_in",
+          "description": "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -1741,6 +1765,28 @@
             "properties": {
               "code": {
                 "const": "transient"
+              },
+              "details": {
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "built_in"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
               },
               "details": {
                 "required": []

@@ -29,3 +29,5 @@ next:
     Describe a reason of this code
   munus describe reason fetch_unnamed
     Describe a reason of this code
+  munus describe reason built_in
+    Describe a reason of this code

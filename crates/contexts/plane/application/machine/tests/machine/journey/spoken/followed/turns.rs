@@ -5,17 +5,20 @@
 //! it has at work is left as it was, the turn it has open first of all, which an `attend` of
 //! another turn in place of the one refused would end, with tasks nobody was shown; and a `send`
 //! made again in no turn opens a task under none, where one in a turn the agent believes open could
-//! file it, for good, under a task it was never about.
+//! file it, for good, under a task it was never about. And the words of `turn_ended`, with the cases
+//! the plane gives it in, apart from those of `no_such_turn` and `not_holder`.
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task as read;
 use kernel::shape::ledger::Id;
 use munus_machine::Acted;
-use wire::{Reason, Refusal};
+use wire::{Open, Reason, Refusal};
 
+use super::super::moved::lands;
 use super::super::spoken;
+use super::pulls::{at_work, pulled};
 use super::{His, assert_in_hand, assert_live, at_one_seat, his, ids, landed, refused_as};
-use crate::space::{World, agent, attend, declare, register, send, take};
+use crate::space::{World, agent, attend, declare, declare_for, register, send, take};
 
 /// The message, the causes and the fix of `no_such_turn` are these words.
 ///
@@ -251,5 +254,134 @@ fn an_agent_with_no_turn_open_does_what_the_fix_says_and_its_send_lands_in_none(
         assert_eq!(reads(), had, "{act:?}");
         assert_live(&world, "bo", "bo", "hold-2");
         assert_in_hand(&world, "task-1", &line);
+    }
+}
+
+/// The message, the causes and the fix of `turn_ended` are these words.
+///
+/// Scenario: the refusal `turn_ended` as the wire makes it, and its reason. The test below holds
+/// that the plane gives it in the cases its causes name, and gives another reason where a turn's
+/// registration ended or started again.
+///
+/// Expected behavior:
+/// - its message, its reason's causes and its fix are the texts below, whole.
+#[test]
+fn the_texts_of_turn_ended_are_these_words() {
+    let refusal = Refusal::turn_ended();
+
+    assert_eq!(
+        (refusal.message(), Reason::TurnEnded.causes(), refusal.fix()),
+        (
+            "The act or the pull named a turn that has ended.",
+            "The turn stayed open past its time, one hour by default from its first pull; or a pull, or an act made in it such as a `send`, named it after its `attend` ended it.",
+            "Open another turn by a pull that names a turn not named before, and name that turn from then on.",
+        )
+    );
+}
+
+/// What became of bo's turn `u`, or of the registration that pulled it, before he names it.
+#[derive(Clone, Copy, Debug)]
+enum Since {
+    /// He attended it.
+    Attended,
+    /// It stayed open for its hour.
+    PastItsHour,
+    /// He took his seat again, as a session that starts anew does.
+    TakenAgain,
+    /// He released his registration.
+    Released,
+    /// His registration ran out by its term.
+    RanOut,
+}
+
+/// The space of [`at_work`], where bo's registration is `hold-1` and his turn `u` fetched `task-1`,
+/// each act made through the wire, moved on as `since` says; or, for [`Since::RanOut`], which no
+/// act of the wire declares, that of [`at_one_seat`] with holds that end 100 after their take.
+fn since(place: &str, since: Since) -> World {
+    let by_bo = |line: &str| {
+        let world = at_work(place);
+        lands(&world, "bo", line);
+        world
+    };
+    match since {
+        Since::Attended => by_bo(&naming(Act::Attend, "a1", "u")),
+        Since::PastItsHour => {
+            let world = at_work(place);
+            world.at(3_600);
+            world
+        }
+        Since::TakenAgain => {
+            by_bo(r#"{"id":"s2","act":"take","as":{"seat":"agent/bo"},"declared":["agent/bo"]}"#)
+        }
+        Since::Released => by_bo(
+            r#"{"id":"b8","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-1"]]}"#,
+        ),
+        Since::RanOut => {
+            let world = at_one_seat(place, declare_for(Some(100)));
+            world.at(200);
+            world
+        }
+    }
+}
+
+/// What bo's `attend` of `u`, his `send` in it and his pull of `task-1` into it, made in that order
+/// through the wire, are each answered: the name of the reason it is refused, by no guard, or
+/// `kept` where the pull is kept.
+fn answers(world: &World) -> [String; 3] {
+    let act = |act: Act, id: &str| match spoken(world, "bo", &naming(act, id, "u")) {
+        Ok(Acted::Refused {
+            refusal,
+            rule: None,
+        }) => match refusal.reason() {
+            Open::Known(reason) => reason.name().to_owned(),
+            Open::Unknown(text) => text.as_str().to_owned(),
+        },
+        other => format!("{other:?}"),
+    };
+    let attended = act(Act::Attend, "r1");
+    let sent = act(Act::Send, "r2");
+    let pull = pulled(world, "u", &["task-1"]).map_or_else(Reason::name, |_| "kept");
+    [attended, sent, pull.to_owned()]
+}
+
+/// The plane refuses a turn `turn_ended` in the cases its causes name, and a turn whose
+/// registration ended or started again by another reason.
+///
+/// Scenario: bo attends `agent/bo`, with the turn `u` open, which fetched `task-1`, in his hand.
+/// In a space of its own for each case of [`Since`], he attended `u`; its hour passed; he took his
+/// seat again; he released his registration; or it ran out by its term (§3.3, §4.6, §10). Each
+/// act is made through the wire, but in the space where a term is declared, as no form of the
+/// wire states one. Then, through the wire, he attends `u`, sends in it, and pulls `task-1` into
+/// it.
+///
+/// Expected behavior:
+/// - once attended, the `attend` is refused `no_such_turn`, and the `send` and the pull
+///   `turn_ended`;
+/// - past its hour, each is refused `turn_ended`;
+/// - once he took his seat again, the `attend` and the `send` are refused `no_such_turn`, and the
+///   pull is kept, a turn of the new start under the same name;
+/// - once his registration was released or ran out, each is refused `not_holder`.
+#[test]
+fn a_turn_is_refused_turn_ended_in_the_cases_its_causes_name_alone() {
+    let cases = [
+        (
+            Since::Attended,
+            ["no_such_turn", "turn_ended", "turn_ended"],
+        ),
+        (
+            Since::PastItsHour,
+            ["turn_ended", "turn_ended", "turn_ended"],
+        ),
+        (Since::TakenAgain, ["no_such_turn", "no_such_turn", "kept"]),
+        (Since::Released, ["not_holder", "not_holder", "not_holder"]),
+        (Since::RanOut, ["not_holder", "not_holder", "not_holder"]),
+    ];
+
+    for (at, (how, expected)) in cases.into_iter().enumerate() {
+        let world = since(&format!("followed-turn-ended-{at}"), how);
+
+        let answered = answers(&world);
+
+        assert_eq!(answered, expected, "{how:?}");
     }
 }
