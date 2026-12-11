@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, a signal, a read, what is seen and what a wait answers, the sums they name, the digests the kernel compares, and the problem that answers an act the plane refused.
+//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, a signal, a read, what is seen and what a wait answers, a held clock's move and its answer, the sums they name, the digests the kernel compares, and the problem that answers an act the plane refused.
 //!
 //! An act is what a client sends (§7), made as a seat or as the scope's
 //! owner; an entry is what the ledger records of it (§1.1); a receipt is what
@@ -47,3 +47,4 @@ pub use signalled::{CursorKept, MessageSeen, PullKept, Shown, Signalled};
 pub use sums::{ActName, ActOutcome, FactKind, WakeDecision};
 pub use views::{Detail, Ending, Item, Position};
 pub use waited::Waited;
+pub use waited::clock::{Advance, Advanced};

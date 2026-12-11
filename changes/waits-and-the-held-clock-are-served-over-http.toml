@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1", "munus-api-http"]
+text = "The HTTP API serves waits and, in development, a held clock. `POST /v1/spaces/{space}/waits?seconds=<n>` holds a read until what it names has ended or its seconds have passed: 60 where none are given, 0 answered at once, past 300 refused `malformed`; a caller that leaves, or a stop, lets the wait go. Waits hold at most 96 of the 128 connections, so that acts, signals and reads are still served, and a wait past that share is refused with the new reason `busy`, code `transient`, 503, with `Retry-After`. Where the server holds a clock, `POST /v1/clock` takes the wire's new `Advance`, `{\"to\":\"<seconds>\"}`, moves the clock forward alone, and answers `Advanced`, `{\"now\":\"<seconds>\"}`, once the courier's loop has passed at that time; without one it is no route."

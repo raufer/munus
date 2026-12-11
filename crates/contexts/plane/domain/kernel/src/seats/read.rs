@@ -5,6 +5,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::seats::declare::OWNER;
 use crate::seats::region;
 use crate::seats::take::units;
 use crate::shape::ledger::{Fact, Name, Time};
@@ -19,10 +20,6 @@ use crate::shape::seats::{Hold, Holder, Live, Region, Role, Seat, Token};
 pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
     units(holders) < role.places.lower
 }
-
-/// The name of a scope's one built-in role, `owner` (§6.1), which no `rule` declares: so that no
-/// principal takes the owner's seat and reads what is served to it.
-pub const OWNER: &str = "owner";
 
 /// Returns the `owner` seat of `scope`: the seat of its one built-in role, [`OWNER`], at the point
 /// that names the scope, as a seat is a role at a scope with a rulebook (§3.1, §6.1); none for a

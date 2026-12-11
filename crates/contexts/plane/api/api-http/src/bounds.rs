@@ -17,6 +17,7 @@ use std::time::Duration;
 ///
 /// assert_eq!(Bounds::STANDARD.body, 1_048_576);
 /// assert_eq!(Bounds::STANDARD.connections, 128);
+/// assert_eq!(Bounds::STANDARD.waits, 96);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
@@ -37,6 +38,9 @@ pub struct Bounds {
     /// The most connections the server holds at once: past it, it accepts the next only when one
     /// has closed.
     pub connections: usize,
+    /// The most of those connections that waits hold at once: past it, a wait is refused `busy`,
+    /// so that the rest stay for acts, signals and reads, whatever the waits do.
+    pub waits: usize,
 }
 
 impl Bounds {
@@ -52,6 +56,10 @@ impl Bounds {
     /// - `connections`, 128: a fleet of agents on one machine makes a few calls at once, a wait
     ///   holding one each; it stays below macOS's default limit of 256 open files, which the
     ///   store's files share.
+    /// - `waits`, 96 of those: a wait holds its connection for up to five minutes, so waits alone
+    ///   could fill the bound and hold every act out; 32 stay for the calls that are answered at
+    ///   once. A connection is taken before its route is read, so the share is one of the
+    ///   connections, not a bound of its own beside them.
     pub const STANDARD: Self = Self {
         body: wire::BODY_BOUND,
         head: 16_384,
@@ -59,6 +67,7 @@ impl Bounds {
         head_time: Duration::from_secs(10),
         body_time: Duration::from_secs(10),
         connections: 128,
+        waits: 96,
     };
 }
 

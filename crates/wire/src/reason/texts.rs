@@ -99,6 +99,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::Unavailable => {
             "The plane's store did not answer, and what was asked may or may not have been done."
         }
+        Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
     }
 }
 
@@ -171,6 +172,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::UnknownSpace => call::UNKNOWN_SPACE,
         Reason::NotBuilt => call::NOT_BUILT,
         Reason::Unavailable => call::UNAVAILABLE,
+        Reason::Busy => call::BUSY,
     }
 }
 
@@ -242,6 +244,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::Unavailable => {
             "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
         }
+        Reason::Busy => {
+            "Wait again after a pause; the answer's `Retry-After` gives one in seconds."
+        }
         Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
         Reason::NoSuchTurn => {
             "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
@@ -274,4 +279,6 @@ mod call {
     pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
     /// The usual causes of `unavailable`.
     pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
+    /// The usual causes of `busy`.
+    pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.";
 }

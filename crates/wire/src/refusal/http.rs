@@ -146,4 +146,21 @@ impl Refusal {
     pub fn unavailable() -> Self {
         Self::new(Reason::Unavailable, &[])
     }
+
+    /// Returns the refusal of a wait that the server did not hold, as it holds as many waits as it
+    /// takes; it declares no key, and the answer's `Retry-After` gives a pause.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// let refusal = Refusal::busy();
+    /// assert_eq!(refusal.code(), Code::Transient);
+    /// assert!(refusal.details().is_empty());
+    /// ```
+    #[must_use]
+    pub fn busy() -> Self {
+        Self::new(Reason::Busy, &[])
+    }
 }

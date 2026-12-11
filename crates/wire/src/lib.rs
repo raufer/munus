@@ -71,10 +71,10 @@ pub use error::Error;
 pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
-    Act, ActName, ActOutcome, AgentSeat, Author, Capacity, Content, Cursor, CursorKept, Detail,
-    Digest, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, Item, MadeAs, MessageSeen,
-    NothingSeen, Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen, Seen, Served, Shown,
-    Signal, Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
+    Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Author, Capacity, Content, Cursor,
+    CursorKept, Detail, Digest, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, Item,
+    MadeAs, MessageSeen, NothingSeen, Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen,
+    Seen, Served, Shown, Signal, Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
@@ -271,3 +271,25 @@ pub const SEEN_SCHEMA: &str = include_str!("../schemas/seen.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const WAITED_SCHEMA: &str = include_str!("../schemas/waited.v1.json");
+
+/// The committed JSON Schema of a move of a held clock, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::ADVANCE_SCHEMA)?;
+/// assert_eq!(schema["title"], "Advance");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ADVANCE_SCHEMA: &str = include_str!("../schemas/advance.v1.json");
+
+/// The committed JSON Schema of what a held clock answers a move, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::ADVANCED_SCHEMA)?;
+/// assert_eq!(schema["title"], "Advanced");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ADVANCED_SCHEMA: &str = include_str!("../schemas/advanced.v1.json");

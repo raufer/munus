@@ -338,7 +338,7 @@ fn a_pass_is_work_under_the_hold_its_act_names_as_its_capacity() {
     };
     world.put::<kind::Role>(
         name("desk"),
-        Some(declare::role(name("desk"), &role, principal("owner"))),
+        Some(declare::role(name("desk"), &role, principal("owner")).unwrap()),
     );
 
     let (decided, _) = converse::<Admit>(&approval("owner", None), &world);

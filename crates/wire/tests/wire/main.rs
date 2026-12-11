@@ -4,10 +4,12 @@
 //! describes, the registry's file is the registry, and every example is read,
 //! and written back byte for byte, or refused; the digests of the kernel's
 //! words are the known answers; a problem carries the refusal it was made
-//! from; and each act's form that the plane reads has its examples. Every file
+//! from; each act's form that the plane reads has its examples; and a held
+//! clock's move and answer have theirs. Every file
 //! is read at compile time.
 
 mod breaks;
+mod clock;
 mod compat;
 mod derived;
 mod digests;

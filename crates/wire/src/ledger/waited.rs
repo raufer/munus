@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a wait answers: whether what it names has ended, with what its waiter sees of it.
+//! What a wait answers: whether what it names has ended, with what its waiter sees of it; and, in
+//! `waited/clock.rs`, the held clock's move and its answer, which a wait on its time is held by.
+
+pub(crate) mod clock;
 
 use std::borrow::Cow;
 

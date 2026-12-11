@@ -155,6 +155,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::UnknownSpace => Some(Refusal::unknown_space(&one)),
             Reason::NotBuilt => Some(Refusal::not_built(&one)),
             Reason::Unavailable => Some(Refusal::unavailable()),
+            Reason::Busy => Some(Refusal::busy()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

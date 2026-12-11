@@ -308,7 +308,8 @@ fn lending() -> Answers {
             ..declaration()
         },
         principal("owner"),
-    );
+    )
+    .unwrap();
     world.put::<kind::Role>(name("team"), Some(team));
     for (at, holders) in [
         (x, vec![Hold::Live(binding)]),

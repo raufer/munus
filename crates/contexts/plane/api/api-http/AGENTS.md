@@ -6,12 +6,14 @@ The crate `api-http`, the plane's first of `api`: it imports `machine` and `wire
 ## Rules
 
 - **It adapts and never decides:** it names no kernel type and no port, and reaches a machine through `machine::Speak` alone; every answer is the machine's, written as the wire writes it, so that one rule has one home. Held by the map (MAP-001) and `tests/api-http/routes.rs`.
-- **Every call is taken in one order:** its host, health, its token, then its route, its method, its principal and its space (`src/call.rs`), so that a call naming another host, or lacking the token, learns nothing more, whatever it asks. Held by `tests/api-http/callers.rs`.
+- **Every call is taken in one order:** its host, health, its token, then its route, its method, its principal and its space (`src/call.rs`), so that a call naming another host, or lacking the token, learns nothing more, whatever it asks; the held clock's route asks no principal, as it is no one's act. Held by `tests/api-http/callers.rs` and `tests/api-http/clock.rs`.
 - **The token is compared by `subtle`, after the scheme `Bearer` in any case, and is in no answer and no `Debug`** (`src/caller.rs`), so that only a caller that holds it is let in, and its time tells nothing. Held by `tests/api-http/callers.rs`.
-- **Every answer of 400 to 599 that a route gives is the wire's `Problem`, its status its line's, from one table** (`src/refused.rs`): the plane's refusal 409, `not_built` 501, `unavailable` 503, the one status of `transient`, a fault `internal_error` 500 with no word of it; so that a client reads each as the status says. A head hyper cannot read gets hyper's own 400, 431 or 414 before any route. Held by `tests/api-http/problems.rs`.
+- **Every answer of 400 to 599 that a route gives is the wire's `Problem`, its status its line's, from one table** (`src/refused.rs`): the plane's refusal 409, `not_built` 501, `unavailable` and `busy` 503, the one status of `transient`, a fault `internal_error` 500 with no word of it; so that a client reads each as the status says. A head hyper cannot read gets hyper's own 400, 431 or 414 before any route. Held by `tests/api-http/problems.rs`.
 - **Nothing there is an answer:** a read that sees nothing is 200, `{"nothing":{}}`, and one of a thing its reader may not see is the same bytes, so that no answer says the thing exists. Held by `tests/api-http/routes.rs` and `crates/hosts/munus/tests/munus/routes/spoken.rs`.
-- **The bounds are `Bounds`, one home** (`src/bounds.rs`): a body of the wire's `BODY_BOUND`, a head of 16 KiB and 32 headers, 10 s to send each, 128 connections, so that no caller holds the others up; a slow body is cut off with no answer. Held by `tests/api-http/bounds.rs`.
+- **The bounds are `Bounds`, one home** (`src/bounds.rs`): a body of the wire's `BODY_BOUND`, a head of 16 KiB and 32 headers, 10 s to send each, 128 connections, 96 of them for waits, so that a caller holds a connection no longer than its bound; a slow body is cut off with no answer. Held by `tests/api-http/bounds.rs`.
 - **A body is read off before any answer, to twice its bound** (`src/body.rs`), a refused call's too, so that the caller reads the answer and never a reset, which a client must call unsure. Held by `tests/api-http/bounds.rs` and `crates/hosts/munus/tests/munus/routes/drained.rs`.
+- **A wait holds at most the waits' share of the connections, and is let go when its caller leaves or the server stops** (`src/call.rs`, `src/wait.rs`): past the share it is refused `busy` with `Retry-After`, so that waits never hold acts out; `seconds` is 60 where not given, 0 is answered at once, past 300 is `malformed`. Held by `tests/api-http/waits.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
+- **The held clock answers a move once the courier's loop has reported a pass at the time moved to, and moves forward alone** (`src/clock.rs`), so that no earlier pass's report answers it and a move sent again is answered as the first; without one, `/v1/clock` is no route. Held by `tests/api-http/clock.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
 - **A stop drops every connection the server holds before `Server::run` returns,** so that nothing it served outlives it. Held by `tests/api-http/stopped.rs`.
 - **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine and through the client are the host's, in `crates/hosts/munus/tests/munus/routes/`, as only a host imports all three.
 
@@ -19,9 +21,10 @@ The crate `api-http`, the plane's first of `api`: it imports `machine` and `wire
 
 Owns:
 
-- **route**: a path of the API's version 1, with the one method it takes: a call on a space, or health.
+- **route**: a path of the API's version 1, with the one method it takes: a call on a space, the held clock, or health.
 - **caller**: who sends a call, as a server in development knows it: the host it names, the token it carries and the principal it states.
 - **bound**: a ceiling on what a caller sends or holds, a size, a time or a count, given in `Bounds`.
+- **held clock**: in development, the clock the store reads, moved forward by `POST /v1/clock` alone.
 
 Reads from below: act, signal, read, wait, receipt, seen, problem, refusal, reason and code, all `wire`'s; `Speak` and failed, the machine's.
 
@@ -30,7 +33,7 @@ Never says: endpoint, for a route; response, for an answer; error, for a problem
 ## Commands
 
 ```sh
-cargo nextest run -p munus-api-http   # the routes, who calls, the problems, the bounds and a stop, over a scripted machine
+cargo nextest run -p munus-api-http   # the routes, who calls, the problems, the bounds, waits, the held clock and a stop, over a scripted machine
 cargo nextest run -p munus routes     # the routes over the machine in process, through the client
 cargo test --doc -p munus-api-http    # every public item's example
 ```
