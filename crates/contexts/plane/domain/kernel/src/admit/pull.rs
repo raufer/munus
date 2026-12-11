@@ -17,7 +17,24 @@ use crate::seats::region;
 use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Kept, Name, Signalled, Time};
 use crate::shape::machine::{Refusal, Values};
-use crate::shape::task::Custodian;
+use crate::shape::parties::Principal;
+use crate::shape::seats::{Live, Seat};
+use crate::shape::task::{Custodian, Task};
+
+/// Returns whether `task` is one that `principal` holds at the seat `at`, as a seat that its
+/// `registration` covers (§4.6): so it is open, in custody, and neither taken back nor taken by
+/// another. It is what a pull may fetch, and what of its turn a pull shows.
+#[must_use]
+pub fn held(task: &Task, at: &Seat, principal: &Principal, registration: &Live) -> bool {
+    read::to(task) == at
+        && read::custody(task).is_some_and(|custody| {
+            let (taker, seat) = match &custody.custodian {
+                Custodian::Runtime(runtime) => (&runtime.principal, &runtime.seat),
+                Custodian::Seat { seat, principal } => (principal, seat),
+            };
+            taker == principal && region::covers(&registration.region, seat)
+        })
+}
 
 /// The decider of a pull (§4.6, §8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,16 +96,7 @@ impl Decider for Fetch {
             let held = match round.need::<kind::Task>(id.clone())? {
                 // A task set aside waits with the plane and has no custodian
                 // (`saying::custody::aside`), so it is never held.
-                Some(task) => {
-                    read::to(task) == &pull.at
-                        && read::custody(task).is_some_and(|custody| {
-                            let (taker, seat) = match &custody.custodian {
-                                Custodian::Runtime(runtime) => (&runtime.principal, &runtime.seat),
-                                Custodian::Seat { seat, principal } => (principal, seat),
-                            };
-                            taker == principal && region::covers(&registration.region, seat)
-                        })
-                }
+                Some(task) => held(task, &pull.at, principal, registration),
                 None => false,
             };
             let showings = match round.need::<kind::Task>(id.clone())? {

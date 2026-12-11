@@ -10,7 +10,7 @@ use crate::{Content, Natural, Text, Unknown, expect};
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds.
 ///
 /// On the wire it is an object of one key, `pull` or `cursor`, as the signal
-/// it answers. There is no answer of nothing: a pull that shows nothing new
+/// it answers. There is no answer of nothing: a pull whose turn holds nothing
 /// shows an empty list. A later version may answer another signal: this one
 /// keeps a key it does not know, as an [`Unknown<Signalled>`], with its value
 /// as it came.
@@ -62,8 +62,14 @@ crate::open::keyed_sum!(
 
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).
 ///
-/// A task the turn fetched before is not shown again: a pull that fetches
-/// nothing new shows an empty list.
+/// They are every task the turn has fetched, by this pull or one before it,
+/// that is still open and held by the runtime that pulled it, whatever its
+/// cursor has passed: so the answer to the turn's last pull shows whatever its
+/// `attend` may then end, and a pull whose answer was lost shows the same tasks
+/// when it is made again, the turn's showing of each counted once. A task that
+/// has ended or was given up since is left out, and the list is empty only
+/// where the turn holds nothing. What a runtime owes before it attends a turn
+/// of which a pull went unanswered is said at [`Pull`](crate::Pull).
 ///
 /// # Examples
 ///
@@ -80,7 +86,7 @@ crate::open::keyed_sum!(
 pub struct PullKept {
     /// The turn, by its name (§4.6).
     pub turn: Text,
-    /// The tasks this pull shows, in the order of the seat's head; none where nothing is new.
+    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed. An `attend` of the turn may end any of them, so before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with this list: a refused pull shows nothing, and one given up may still land after a later one.
     pub shown: Vec<Shown>,
 }
 

@@ -60,7 +60,7 @@
           "items": {
             "$ref": "#/$defs/Shown"
           },
-          "description": "The tasks this pull shows, in the order of the seat's head; none where nothing is new."
+          "description": "The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed. An `attend` of the turn may end any of them, so before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with this list: a refused pull shows nothing, and one given up may still land after a later one."
         }
       },
       "required": [
