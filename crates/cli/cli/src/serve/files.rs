@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a start asks of the file system where it keeps its token: each change
-//! it makes there, and who owns what it read. A start takes them as one
-//! value, so that a test answers one otherwise, as another user's directory,
-//! a full volume or one with no hard links would, and leaves the rest to the
-//! system.
+//! What a start asks of the file system where it keeps its token: each step
+//! of keeping it, and who owns what it read. A start takes them as one value,
+//! so that a test answers one otherwise, as another user's directory or a
+//! volume that fails a step would, and leaves the rest to the system.
+//!
+//! What a test holds through it is what a start asks, in which order, and
+//! what it makes of the answer. That the system's own answers do what they
+//! say, a flush above all, no test of the crate can tell.
 
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{self, Write as _};
@@ -67,11 +70,11 @@ pub trait Files {
         options.open(draft)
     }
 
-    /// Writes `line` to `draft` and flushes it to the drive.
+    /// Writes `line` to `draft`, and asks the system to flush it to the drive.
     ///
     /// # Errors
     ///
-    /// The system's, when the line is not written whole or not flushed.
+    /// The system's, when the line is not written whole, or the system says it is not flushed.
     fn write(&self, draft: &mut File, line: &str) -> io::Result<()> {
         draft.write_all(line.as_bytes())?;
         draft.sync_all()
@@ -81,17 +84,27 @@ pub trait Files {
     ///
     /// # Errors
     ///
-    /// The system's: `AlreadyExists` where anything is at `token`, and what it gives on a volume
-    /// that has no hard links, which differs from one system to another.
+    /// The system's: `AlreadyExists` where anything is at `token`, and otherwise whatever it says
+    /// of a link it does not make.
     fn link(&self, draft: &Path, token: &Path) -> io::Result<()> {
         fs::hard_link(draft, token)
     }
 
-    /// Flushes `directory` to the drive: the names in it, which flushing a file does not.
+    /// Opens `directory`, to flush it once the token is linked there.
     ///
     /// # Errors
     ///
-    /// The system's, when it is not flushed.
+    /// The system's, when it is not opened, as where this user may write it and not read it.
+    fn open_directory(&self, directory: &Path) -> io::Result<File> {
+        File::open(directory)
+    }
+
+    /// Asks the system to flush `directory` to the drive: the names in it, which flushing a file
+    /// does not.
+    ///
+    /// # Errors
+    ///
+    /// The system's, when it says the directory is not flushed.
     fn flush(&self, directory: &File) -> io::Result<()> {
         directory.sync_all()
     }

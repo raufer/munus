@@ -2,8 +2,8 @@
 //! The leaf `serve`: its options as a line gives them, held by the reader and
 //! the census; its token, kept on a real directory, and reused only from one
 //! no other user can change (`kept`), whole however starts race or are cut
-//! short (`race`), and what another user's directory, a full volume or one
-//! with no hard links gives (`files`); its refusals within their bound
+//! short (`race`), and what another user's directory, or a volume that fails
+//! a step or is full, gives (`files`); its refusals within their bound
 //! (`widest`); and its events, whose rendering says what their line says.
 
 use std::fmt::Write as _;

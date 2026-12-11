@@ -293,6 +293,105 @@ fn a_kept_token_of_0600_in_a_directory_of_0755_is_served() -> Result<(), Failed>
     Ok(())
 }
 
+/// A kept token that its own user cannot read is refused about the file, and left as it is.
+///
+/// Scenario: a directory of the test's own of `0700`, given to `serve` through the outermost
+/// writer, whose file `token` is the user's own, holds a token and grants nobody reading: of the
+/// mode `0200`, then of `0000`. The tests are not run as root, which reads any file.
+///
+/// Expected behavior:
+/// - each start refuses `internal_error`, exit class 1;
+/// - its note, asserted whole, says that this user cannot read the file, and to make it `0600`
+///   or remove it, and says nothing of another directory;
+/// - the directory holds that file alone, of the same mode and text.
+#[test]
+fn a_kept_token_its_own_user_cannot_read_is_refused_about_the_file_and_left_as_it_is()
+-> Result<(), Failed> {
+    for bits in [0o200, 0o000] {
+        let data = fresh(&format!("serve-unreadable-{bits:o}"))?;
+        fs::create_dir_all(&data)?;
+        mode(&data, 0o700)?;
+        file(&data.join("token"), &format!("{KEPT}\n"), bits)?;
+
+        let (status, line, err) = started(&data)?;
+
+        let after = fs::metadata(data.join("token"))?.permissions().mode() & 0o777;
+        mode(&data.join("token"), 0o600)?;
+        assert_eq!(
+            (status, &line["error"]["reason"]),
+            (1, &json!("internal_error")),
+            "{bits:o}"
+        );
+        assert_eq!(
+            err,
+            "note: `munus` stopped on a fault of its own: this user cannot read the data directory's file `token`: make it 0600, or remove it.\n",
+            "{bits:o}"
+        );
+        assert_eq!(after, bits);
+        assert_eq!(
+            state(&data)?,
+            [format!("token file 600 {:?}", format!("{KEPT}\n"))],
+            "{bits:o}"
+        );
+    }
+    Ok(())
+}
+
+/// A directory its user can write and not read gives the token it keeps, and is refused where it
+/// keeps none.
+///
+/// Scenario: two directories of the test's own of the mode `0300`, given to `serve` through the
+/// outermost writer: one empty, and one that keeps a token of `0600`. The tests are not run as
+/// root, which reads any directory.
+///
+/// Expected behavior:
+/// - on the empty one, the start refuses `internal_error`, and its note, asserted whole, says
+///   that this start could not keep a token there and to name another directory; the directory
+///   is left empty;
+/// - on the other, the start gives the kept token, and the directory holds it alone.
+#[test]
+fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_where_it_has_none()
+-> Result<(), Failed> {
+    let (empty, kept) = (
+        fresh("serve-unlisted-empty")?,
+        fresh("serve-unlisted-kept")?,
+    );
+    for data in [&empty, &kept] {
+        fs::create_dir_all(data)?;
+    }
+    file(&kept.join("token"), &format!("{KEPT}\n"), 0o600)?;
+    for data in [&empty, &kept] {
+        mode(data, 0o300)?;
+    }
+
+    let (none, one) = (started(&empty), started(&kept));
+
+    // Read again before anything is asserted, so that the next run can remove them.
+    for data in [&empty, &kept] {
+        mode(data, 0o700)?;
+    }
+    let (status, line, err) = none?;
+    assert_eq!(
+        (status, &line["error"]["reason"]),
+        (1, &json!("internal_error"))
+    );
+    assert_eq!(
+        err,
+        "note: `munus` stopped on a fault of its own: this start could not keep a token in the data directory: name another with `--data`.\n"
+    );
+    assert_eq!(state(&empty)?, Vec::<String>::new());
+    let (status, line, _) = one?;
+    assert_eq!(
+        (status, &line["result"]["serve"]["token"]),
+        (0, &json!(KEPT))
+    );
+    assert_eq!(
+        state(&kept)?,
+        [format!("token file 600 {:?}", format!("{KEPT}\n"))]
+    );
+    Ok(())
+}
+
 /// Keeping a token never writes through a file or a link at its path.
 ///
 /// Scenario: a folder of the test's own, of the mode `0700`; a token kept at three paths of
