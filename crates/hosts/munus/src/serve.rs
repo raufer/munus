@@ -137,14 +137,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     drop(lock);
     let listener = runtime
         .block_on(TcpListener::bind(start.address()))
-        .map_err(|error| {
-            let taken = error.kind() == ErrorKind::AddrInUse;
-            Error::Unstarted(if taken {
-                Unstarted::Taken
-            } else {
-                Unstarted::Unbound
-            })
-        })?;
+        .map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
     let port = listener
         .local_addr()
         .map_err(|_| Error::Unstarted(Unstarted::Unbound))?
@@ -204,6 +197,17 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
     }
 }
 
+/// Returns why a start did not come to listen where its bind failed as `kind` says: another
+/// program at the port, which another port clears; or a refusal of the system's own, which no port
+/// named is sure to clear.
+fn unlistened(kind: ErrorKind) -> Unstarted {
+    if kind == ErrorKind::AddrInUse {
+        Unstarted::Taken
+    } else {
+        Unstarted::Unbound
+    }
+}
+
 /// Returns once `interrupt` or `terminate` is received, saying which.
 async fn stopped(interrupt: &mut Signal, terminate: &mut Signal) -> Why {
     poll_fn(|context| {
@@ -217,3 +221,6 @@ async fn stopped(interrupt: &mut Signal, terminate: &mut Signal) -> Why {
     })
     .await
 }
+
+#[cfg(test)]
+mod tests;

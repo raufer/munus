@@ -1029,6 +1029,29 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "volume_full"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
         }
       ]
     },
@@ -1250,6 +1273,11 @@
           "type": "string",
           "const": "store_unopened",
           "description": "The start could not open the store or the anchor that its data directory keeps, or make its space there."
+        },
+        {
+          "type": "string",
+          "const": "volume_full",
+          "description": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

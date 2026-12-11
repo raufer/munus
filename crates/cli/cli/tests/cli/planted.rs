@@ -602,3 +602,31 @@ fn refusals_fail_a_leaf_whose_refusals_are_not_as_it_lists_them() -> Result<(), 
     assert_eq!(failed(&with(succeeding)?, "succeeding"), ["refusals"]);
     Ok(())
 }
+
+/// The check `refusals` owes no line for a reason a leaf names as served, and owes one from a
+/// leaf that lists the same reason without naming it, though another leaf names it.
+///
+/// Scenario: two leaves planted in the program's tree, each listing `port_taken` beside the
+/// reasons it states lines for, and stating none for it: `served`, which names it as served; and
+/// `unserved`, which names nothing, while `serve` names it.
+///
+/// Expected behavior:
+/// - `served` is found by no check;
+/// - `unserved` is found by `refusals` alone.
+#[test]
+fn refusals_owe_no_line_for_a_reason_its_own_leaf_names_as_served() -> Result<(), Failed> {
+    let listing = |leaf: &mut Leaf| leaf.errors.push(LeafError::from(Reason::PortTaken));
+    let planted_served = planted("served", fine)?;
+    let mut leaf = planted_served.leaf().clone();
+    listing(&mut leaf);
+    let mut served =
+        Command::new(leaf, planted_served.resolver(), fine).served(&[Reason::PortTaken]);
+    for (reason, line) in planted_served.refusing_lines() {
+        served = served.refusing(*reason, line.clone());
+    }
+    let unserved = changed("unserved", fine, listing)?;
+
+    assert_eq!(failed(&with(served)?, "served"), Vec::<&str>::new());
+    assert_eq!(failed(&unserved, "unserved"), ["refusals"]);
+    Ok(())
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
-//! its port, its data directory and its store.
+//! its port, its data directory, its store and the volume the directory is on.
 //!
 //! Each declares no key: what the start met is the program's note to say, in its own words, and
 //! each fix is the one change that clears every case of its reason.
@@ -53,5 +53,20 @@ impl Refusal {
     #[must_use]
     pub fn store_unopened() -> Self {
         Self::new(Reason::StoreUnopened, &[])
+    }
+
+    /// Returns the refusal of a start whose data directory's volume, or this user's quota on it,
+    /// has no room left; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::volume_full().code(), Code::Generic);
+    /// ```
+    #[must_use]
+    pub fn volume_full() -> Self {
+        Self::new(Reason::VolumeFull, &[])
     }
 }

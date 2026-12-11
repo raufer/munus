@@ -69,7 +69,8 @@ impl Reason {
             | Self::BuiltIn
             | Self::PortTaken
             | Self::DataUnusable
-            | Self::StoreUnopened => &[],
+            | Self::StoreUnopened
+            | Self::VolumeFull => &[],
             // jscpd:ignore-end
         }
     }

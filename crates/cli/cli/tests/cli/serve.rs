@@ -46,9 +46,9 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 ///
 /// Scenario: the census of the program's tree, through the outermost writer, `cli::run`,
 /// read for the leaf `serve`: its two examples within their limit and past it, the first
-/// under a value of `MUNUS_OUTPUT` that is not understood, its help, the three lines it
-/// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice) and the
-/// reader's own refusals made from its declaration.
+/// under a value of `MUNUS_OUTPUT` that is not understood, its help, the four lines it
+/// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice, `--data
+/// /dev/null`) and the reader's own refusals made from its declaration.
 ///
 /// Expected behavior:
 /// - the census ran at least twelve lines of `serve`;
@@ -70,17 +70,19 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
 }
 
 /// `serve` lists the reasons of a start that does not come to listen, beside those of its stated
-/// lines and the shared ones, and states no line for them, since `cli::run` serves nothing.
+/// lines and the shared ones, and names as served those that `cli::run`, which serves nothing,
+/// never gives.
 ///
-/// Scenario: the leaf `serve` of the program's tree: the reasons it lists, and the reasons of
-/// the lines it states will refuse.
+/// Scenario: the leaf `serve` of the program's tree: the reasons it lists, the reasons of the
+/// lines it states will refuse, and those it names as served.
 ///
 /// Expected behavior:
 /// - it lists, asserted whole and in order, `unknown_option`, `invalid_value`,
-///   `invalid_usage`, `port_taken`, `data_unusable`, `store_unopened`, `internal_error`,
-///   `timed_out` and `invalid_setting`;
-/// - its stated lines give, asserted whole, `unknown_option`, `invalid_value` and
-///   `invalid_usage`.
+///   `invalid_usage`, `data_unusable`, `port_taken`, `volume_full`, `store_unopened`,
+///   `internal_error`, `timed_out` and `invalid_setting`;
+/// - its stated lines give, asserted whole, `unknown_option`, `invalid_value`,
+///   `invalid_usage` and `data_unusable`;
+/// - it names as served, asserted whole, `port_taken`, `volume_full` and `store_unopened`.
 #[test]
 fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -100,6 +102,11 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
         .iter()
         .map(|(reason, _)| reason.name())
         .collect();
+    let served: Vec<&str> = serve
+        .served_reasons()
+        .iter()
+        .map(|reason| reason.name())
+        .collect();
 
     assert_eq!(
         listed,
@@ -107,15 +114,25 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "unknown_option",
             "invalid_value",
             "invalid_usage",
-            "port_taken",
             "data_unusable",
+            "port_taken",
+            "volume_full",
             "store_unopened",
             "internal_error",
             "timed_out",
             "invalid_setting"
         ]
     );
-    assert_eq!(stated, ["unknown_option", "invalid_value", "invalid_usage"]);
+    assert_eq!(
+        stated,
+        [
+            "unknown_option",
+            "invalid_value",
+            "invalid_usage",
+            "data_unusable"
+        ]
+    );
+    assert_eq!(served, ["port_taken", "volume_full", "store_unopened"]);
     Ok(())
 }
 

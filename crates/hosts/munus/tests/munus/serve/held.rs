@@ -23,12 +23,13 @@ pub fn moved(running: &Running, to: u64) -> (u16, Option<u64>) {
         .as_str()
         .unwrap()
         .to_owned();
-    moved_at(running.address(), &token, to)
+    moved_at(running.address(), &token, to, WITHIN)
 }
 
-/// Moves the held clock of the server at `address`, whose token is `token`, to `to`, and returns
-/// the status of the answer and the time it says the clock holds.
-pub fn moved_at(address: SocketAddr, token: &str, to: u64) -> (u16, Option<u64>) {
+/// Moves the held clock of the server at `address`, whose token is `token`, to `to`, waiting for
+/// its answer at most `within`, and returns the status of the answer and the time it says the
+/// clock holds.
+pub fn moved_at(address: SocketAddr, token: &str, to: u64, within: Duration) -> (u16, Option<u64>) {
     let body = format!(r#"{{"to":"{to}"}}"#);
     let mut stream = TcpStream::connect(address).unwrap();
     let call = format!(
@@ -37,7 +38,7 @@ pub fn moved_at(address: SocketAddr, token: &str, to: u64) -> (u16, Option<u64>)
         body.len()
     );
     stream.write_all(call.as_bytes()).unwrap();
-    stream.set_read_timeout(Some(WITHIN)).unwrap();
+    stream.set_read_timeout(Some(within)).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     let status = answer.split(' ').nth(1).unwrap().parse().unwrap();

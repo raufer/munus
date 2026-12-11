@@ -101,12 +101,16 @@ result:
         fix: Call the command in the form that its template shows, which its `--help` prints.
       -
         code: generic
+        reason: data_unusable
+        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes.
+      -
+        code: generic
         reason: port_taken
         fix: Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.
       -
         code: generic
-        reason: data_unusable
-        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes.
+        reason: volume_full
+        fix: Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.
       -
         code: generic
         reason: store_unopened

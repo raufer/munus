@@ -72,15 +72,38 @@ pub(super) fn reason_of(output: &Output) -> Option<&Open<Reason>> {
     }
 }
 
+/// What a note of a start that did not come to listen begins with.
+const UNSTARTED: &str = "note: `munus serve` did not start: ";
+
+/// Returns whether `run` wrote to standard error what its output allows: nothing, or, where it
+/// refuses with a reason of a start that does not come to listen (`serve::UNSTARTED`), one note
+/// of what the start met.
+fn noted_as_allowed(run: &Run) -> bool {
+    let unstarted = run
+        .output
+        .as_ref()
+        .and_then(reason_of)
+        .is_some_and(|reason| {
+            munus_cli::serve::UNSTARTED
+                .iter()
+                .any(|unstarted| reason == &Open::Known(*unstarted))
+        });
+    let one_note = run.stderr.starts_with(UNSTARTED)
+        && run.stderr.ends_with(".\n")
+        && run.stderr.matches('\n').count() == 1;
+    run.stderr.is_empty() || (unstarted && one_note)
+}
+
 /// The one shape of output: one line of JSON on standard output, which reads
 /// back as an output and is written back byte for byte, nothing on standard
-/// error, and no fault of the program.
+/// error but the one note of a start that does not come to listen, and no
+/// fault of the program.
 fn one_line(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for run in runs {
         let printed = run.stdout.strip_suffix('\n').unwrap_or_default();
         let again = run.output.as_ref().and_then(|output| output.line().ok());
-        let one = !printed.contains('\n') && run.stdout.ends_with('\n') && run.stderr.is_empty();
+        let one = !printed.contains('\n') && run.stdout.ends_with('\n') && noted_as_allowed(run);
         let fault =
             run.output.as_ref().and_then(reason_of) == Some(&Open::Known(Reason::InternalError));
         if !one || again.as_deref() != Some(printed) || fault {

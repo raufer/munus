@@ -23,6 +23,12 @@ use super::held::moved_at;
 use super::running::{RULE, WITHIN, act, dev, registration};
 use super::{KEPT, kept_folder_named};
 
+/// The longest a test here waits for a call to be answered or for the server to end, where its
+/// claim is that it is answered or ends at all: a bound on a fault alone, so wide that a machine
+/// under a heavy load stays within it, since a server that serves answers in about a second and
+/// one held by a fault never does.
+const PATIENT: Duration = Duration::from_secs(20);
+
 /// A server the test started, killed when it is dropped, so that no test leaves one listening.
 struct Spawned(Child);
 
@@ -51,13 +57,14 @@ impl Spawned {
             .success()
     }
 
-    /// Returns how it ended, where it ended within [`WITHIN`], and what it wrote to standard
-    /// error; where it did not end, it is killed.
-    fn ended(&mut self) -> (Option<ExitStatus>, String) {
+    /// Returns how it ended, where it ended within `within`, and what it wrote to standard error;
+    /// where it did not end, it is killed.
+    fn ended(&mut self, within: Duration) -> (Option<ExitStatus>, String) {
         // A channel no one sends on paces the looks at the process, a hundredth of a second apart.
         let (_pace, paced) = channel::<()>();
+        let looks = within.as_millis() / 10;
         let mut status = None;
-        for _ in 0..300 {
+        for _ in 0..looks {
             status = self.0.try_wait().unwrap();
             if status.is_some() {
                 break;
@@ -102,13 +109,13 @@ fn filled(stream: &UnixStream) {
 }
 
 /// Returns a client of the server at `api`, whose token is `token`, by the principal `who`, seated
-/// at `agent/<who>`, which gives a call up three seconds after its first attempt.
+/// at `agent/<who>`, which gives a call up [`PATIENT`] after its first attempt.
 fn client(api: &str, token: &str, who: &str) -> Client {
     let server: Server = api.parse().unwrap();
     Client::new(server, token, &Text::new(who).unwrap())
         .unwrap()
         .seated(AgentSeat::new(Text::new(&format!("agent/{who}")).unwrap()))
-        .deadline(WITHIN)
+        .deadline(PATIENT)
 }
 
 /// Returns the send of `who`'s message `number` to `agent/bo`.
@@ -124,12 +131,13 @@ fn sent(who: &str, number: u32) -> Act {
 /// Scenario: the built program on a directory of the test's own that keeps a token, at a port
 /// the system chose for a listener the test then closed; its standard output a socket that the
 /// test fills before the program starts, and never reads. Through the client, which tries again
-/// until the server answers, the owner declares `agent`; then the server is sent `SIGTERM`.
+/// until the server answers, the owner declares `agent`; then the server is sent `SIGTERM`. Each
+/// wait is [`PATIENT`]: a server whose ready line never stops waiting neither answers nor ends,
+/// however long it is waited for.
 ///
 /// Expected behavior:
 /// - the owner's act lands, though `server.ready` is still unwritten;
-/// - the process ends within three seconds of the signal, exiting `1`, and writes nothing to
-///   standard error.
+/// - the process ends after the signal, exiting `1`, and writes nothing to standard error.
 #[test]
 fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends_it() {
     let data = kept_folder_named("munus-full-before").join("kept");
@@ -151,7 +159,7 @@ fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends
     let owner = client(&format!("http://127.0.0.1:{port}"), KEPT, "owner");
     let landed = owner.act(&dev(), &act(RULE));
     let sent = server.terminated();
-    let (status, err) = server.ended();
+    let (status, err) = server.ended(PATIENT);
     drop(reader);
 
     assert!(landed.is_ok(), "{landed:?}");
@@ -170,7 +178,8 @@ fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends
 /// test then fills the stream. Di sends bo one message, the twenty-first unattended at bo's seat,
 /// which is gated at the seat's cap: the courier's pass stops on it, and tells its failure to the
 /// full log. The clock is moved a second on, then another, each move answered only once the
-/// courier has passed at its time. Then the server is sent `SIGTERM`.
+/// courier has passed at its time, which a courier held by the full log never does: each call is
+/// waited for [`PATIENT`]. Then the server is sent `SIGTERM`.
 ///
 /// Expected behavior:
 /// - di's send lands while the stream is full;
@@ -206,13 +215,13 @@ fn a_signal_ends_a_server_whose_output_nobody_reads() {
             .act(&dev(), &sent(who, number))
             .unwrap();
     }
-    let now = moved_at(address, token, 0).1.unwrap();
+    let now = moved_at(address, token, 0, PATIENT).1.unwrap();
     filled(&filling);
 
     let gated = client(api, token, "di").act(&dev(), &sent("di", 0));
-    let moves = [1, 2].map(|on| moved_at(address, token, now + on).0);
+    let moves = [1, 2].map(|on| moved_at(address, token, now + on, PATIENT).0);
     let sent = server.terminated();
-    let (status, err) = server.ended();
+    let (status, err) = server.ended(WITHIN);
     drop(reader);
 
     assert!(gated.is_ok(), "{gated:?}");
@@ -227,17 +236,17 @@ fn a_signal_ends_a_server_whose_output_nobody_reads() {
 ///
 /// Scenario: the built program in memory, at a port the system chooses, its standard output a
 /// pipe whose reader the test closes before the program starts, so that `server.ready`, its first
-/// write, meets a closed pipe.
+/// write, meets a closed pipe. Its end is waited for [`PATIENT`]: one that serves on never ends.
 ///
 /// Expected behavior:
-/// - the process ends within three seconds, exiting `1`;
+/// - the process ends, exiting `1`;
 /// - its standard error is, asserted whole, the one note that a stream could not be written.
 #[test]
 fn a_start_whose_output_is_closed_at_server_ready_is_refused() {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
 
-    let (status, err) = Spawned::start(&["--port", "0"], writer).ended();
+    let (status, err) = Spawned::start(&["--port", "0"], writer).ended(PATIENT);
 
     assert_eq!(status.and_then(|status| status.code()), Some(1));
     assert_eq!(

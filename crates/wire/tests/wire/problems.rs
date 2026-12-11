@@ -217,6 +217,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::PortTaken => Some(Refusal::port_taken()),
             Reason::DataUnusable => Some(Refusal::data_unusable()),
             Reason::StoreUnopened => Some(Refusal::store_unopened()),
+            Reason::VolumeFull => Some(Refusal::volume_full()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

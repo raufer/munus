@@ -107,6 +107,8 @@ pub enum Reason {
     DataUnusable,
     /// The start could not open the store or the anchor that its data directory keeps, or make its space there.
     StoreUnopened,
+    /// The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.
+    VolumeFull,
 }
 
 impl Reason {
@@ -152,6 +154,7 @@ impl Reason {
         Self::PortTaken,
         Self::DataUnusable,
         Self::StoreUnopened,
+        Self::VolumeFull,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -197,6 +200,7 @@ impl Reason {
             Self::PortTaken => "port_taken",
             Self::DataUnusable => "data_unusable",
             Self::StoreUnopened => "store_unopened",
+            Self::VolumeFull => "volume_full",
         }
     }
 
@@ -226,7 +230,8 @@ impl Reason {
             | Self::NotBuilt
             | Self::PortTaken
             | Self::DataUnusable
-            | Self::StoreUnopened => Code::Generic,
+            | Self::StoreUnopened
+            | Self::VolumeFull => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
@@ -344,6 +349,7 @@ mod tests {
             Reason::PortTaken => Refusal::port_taken(),
             Reason::DataUnusable => Refusal::data_unusable(),
             Reason::StoreUnopened => Refusal::store_unopened(),
+            Reason::VolumeFull => Refusal::volume_full(),
         }
     }
 
@@ -421,7 +427,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the thirty-three reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the thirty-four reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -433,8 +439,8 @@ mod tests {
     ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
     ///   the code `not_found`, `not_built` the code `generic`, and `unavailable`
     ///   and `busy` the code `transient`; the plane's `built_in` the code
-    ///   `refused`; and a server's start's `port_taken`, `data_unusable` and
-    ///   `store_unopened` the code `generic`.
+    ///   `refused`; and a server's start's `port_taken`, `data_unusable`,
+    ///   `store_unopened` and `volume_full` the code `generic`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -477,6 +483,7 @@ mod tests {
                 ("port_taken", Code::Generic),
                 ("data_unusable", Code::Generic),
                 ("store_unopened", Code::Generic),
+                ("volume_full", Code::Generic),
             ]
         );
     }

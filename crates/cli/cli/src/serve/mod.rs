@@ -27,8 +27,8 @@
 //! `server.ready` once the server listens, and ends with `server.stopped`
 //! after a signal; a start that does not come to listen prints one refusal
 //! instead, with a note that says what it met and the change: one of
-//! [`UNSTARTED`], for its port, its data directory or its store, or
-//! `internal_error` for a fault of the program. A failure that repeats is said
+//! [`UNSTARTED`], for its port, its data directory, the directory's volume or
+//! its store, or `internal_error` for a fault of the program. A failure that repeats is said
 //! once, then by its count; the server never waits on its log, which drops
 //! and counts what it has no room for, and a server whose log nobody reads
 //! still stops at a signal, its last lines unwritten, and exits `1`: about a
@@ -64,20 +64,27 @@ use crate::{Answered, Command, Error, SHARED_REASONS, Tree};
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
 
-/// The reasons of a start that does not come to listen, for what its port, its data directory or
-/// its store holds: the leaf lists them, and states no line for them, since a line that the
-/// command tree runs serves nothing; the program's own tests give each.
+/// The reasons of a start that does not come to listen, for what its port, its data directory, the
+/// directory's volume or its store holds, each given with a note of what the start met: the leaf
+/// lists them all.
 ///
 /// # Examples
 ///
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 3] = [
+pub const UNSTARTED: [Reason; 4] = [
     Reason::PortTaken,
     Reason::DataUnusable,
+    Reason::VolumeFull,
     Reason::StoreUnopened,
 ];
+
+/// The reasons of [`UNSTARTED`] that only a start the program serves gives, which the leaf names
+/// as served and states no line for: a line that the command tree runs serves nothing, and a full
+/// volume is the system's to give. The program's own tests give each; `data_unusable` has a line
+/// of its own.
+const SERVED: [Reason; 3] = [Reason::PortTaken, Reason::VolumeFull, Reason::StoreUnopened];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
 /// serves after has no limit: it runs until it is stopped.
@@ -115,15 +122,16 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::UnknownOption, "munus serve --host 0.0.0.0"),
         (Reason::InvalidValue, "munus serve --port 65536"),
         (Reason::InvalidUsage, "munus serve --space dev --space eng"),
+        (Reason::DataUnusable, "munus serve --data /dev/null"),
     ];
     leaf.errors = refusing
         .iter()
         .map(|(reason, _)| *reason)
-        .chain(UNSTARTED)
+        .chain(SERVED)
         .chain(SHARED_REASONS)
         .map(LeafError::from)
         .collect();
-    let mut command = Command::new(leaf, resolve, run);
+    let mut command = Command::new(leaf, resolve, run).served(&SERVED);
     for (reason, line) in refusing {
         command = command.refusing(reason, Text::new(line)?);
     }

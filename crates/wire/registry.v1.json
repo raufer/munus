@@ -319,7 +319,7 @@
       "name": "data_unusable",
       "code": "generic",
       "message": "The start cannot serve the data directory that `--data` names, as the directory stands.",
-      "causes": "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume is full or keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.",
+      "causes": "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.",
       "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes.",
       "details": {}
     },
@@ -329,6 +329,14 @@
       "message": "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
       "causes": "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.",
       "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.",
+      "details": {}
+    },
+    {
+      "name": "volume_full",
+      "code": "generic",
+      "message": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.",
+      "causes": "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start makes a draft of its token in the directory, even where a token is kept.",
+      "fix": "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.",
       "details": {}
     }
   ]
