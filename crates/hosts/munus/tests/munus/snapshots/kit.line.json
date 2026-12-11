@@ -1,14 +1,14 @@
 {
-  "journeys_written": 9,
+  "journeys_written": 12,
   "in_process": {
-    "runs": 20,
-    "held": 20,
+    "runs": 23,
+    "held": 23,
     "broke": 0,
     "not_built": 0
   },
   "through_a_running_munus": {
-    "runs": 20,
-    "held": 15,
+    "runs": 23,
+    "held": 18,
     "broke": 0,
     "not_built": 5
   },
@@ -134,6 +134,24 @@
       "came": "held"
     },
     {
+      "journey": "two-tasks-set-aside-in-one-pull",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-worked-in-many-turns",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-pull-whose-tasks-are-all-set-aside",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
       "journey": "expiry-to-an-absent-sender",
       "tier": "through a running munus",
       "under": "nothing",
@@ -262,6 +280,24 @@
       "came": "not built",
       "step": "read what the owner was told",
       "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+    },
+    {
+      "journey": "two-tasks-set-aside-in-one-pull",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-worked-in-many-turns",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-pull-whose-tasks-are-all-set-aside",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
     }
   ],
   "first_rung": {

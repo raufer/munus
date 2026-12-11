@@ -3,6 +3,7 @@
 //! through a driver, under nothing or under each fault it is written for, and mapped to the
 //! invariants it holds. [`JOURNEYS`] lists every journey written.
 
+mod all_aside;
 mod aside;
 mod echo;
 mod expiry;
@@ -11,6 +12,8 @@ mod retry;
 mod taken;
 mod takeover;
 mod tell;
+mod two_aside;
+mod worked;
 
 use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Shown, Task};
 use crate::invariant::Invariant;
@@ -87,6 +90,9 @@ pub const JOURNEYS: &[Journey] = &[
     taken::JOURNEY,
     takeover::JOURNEY,
     aside::JOURNEY,
+    two_aside::JOURNEY,
+    worked::JOURNEY,
+    all_aside::JOURNEY,
 ];
 
 /// Returns what a run came to from its steps: held where each came as expected, else what the
@@ -133,6 +139,20 @@ pub fn sent(
     };
     let task = done("send", driver.send(&ana, &said))?.task;
     Ok((ana, bo, task))
+}
+
+/// Opens a space with the sender `ana` and the recipient `bo` registered, sends `bo` `text` from
+/// `ana`, open for an hour, and has `bo`'s runtime take the task; returns the two, the task, and it
+/// as a turn that shows it must.
+///
+/// # Errors
+///
+/// As [`done`] says, at the first step that was not done.
+pub fn taken(driver: &mut dyn Driver, text: &str) -> Result<(Agent, Agent, Task, Shown), Came> {
+    let (ana, bo, task) = sent(driver, text, 3_600)?;
+    done("take", driver.take(&bo, &task))?;
+    let shown = Shown::saying(&task, text);
+    Ok((ana, bo, task, shown))
 }
 
 /// Moves the clock to a second before the deadline of `task`, sent `within` seconds before it was
@@ -278,6 +298,25 @@ pub fn shown(step: &'static str, answer: Answer<Vec<Shown>>, due: &[Shown]) -> R
         Err(Came::Broke {
             step,
             what: format!("the turn shows {came:?} where {due:?}, each once, was due"),
+        })
+    }
+}
+
+/// Holds that `due` words of the task set aside were served where a read at `step` looked.
+///
+/// # Errors
+///
+/// [`Came::Broke`] where another count was served; else as [`done`] says.
+pub fn asides(step: &'static str, answer: Answer<usize>, due: usize) -> Result<(), Came> {
+    let came = done(step, answer)?;
+    if came == due {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!(
+                "{came} words that the task was set aside were served where {due} was due"
+            ),
         })
     }
 }

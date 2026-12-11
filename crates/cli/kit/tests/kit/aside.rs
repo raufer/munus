@@ -159,7 +159,8 @@ fn a_task_forgotten_when_set_aside_breaks_the_journey_at_whether_it_waits() {
     );
 }
 
-/// What fails only at the line of showings breaks this journey alone.
+/// What fails only at the line of showings breaks only the journeys that reach the line, and what
+/// fails only at the owner's words this one alone.
 ///
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with each flaw that only a task at its line of showings meets: a pull that stops
@@ -167,17 +168,49 @@ fn a_task_forgotten_when_set_aside_breaks_the_journey_at_whether_it_waits() {
 /// task forgotten once set aside.
 ///
 /// Expected behavior:
-/// - with each flaw, the journeys with a run that does not hold are this one alone.
+/// - with each flaw but the owner not told, the journeys with a run that does not hold are the
+///   three whose tasks reach the line: this one, `two-tasks-set-aside-in-one-pull` and
+///   `a-pull-whose-tasks-are-all-set-aside`;
+/// - with the owner not told, they are this one alone, the one journey that reads the owner's
+///   words.
 #[test]
-fn what_fails_only_at_the_line_of_showings_breaks_this_journey_alone() {
+fn what_fails_only_at_the_line_of_showings_breaks_only_the_journeys_that_reach_the_line() {
+    let reach: &[&str] = &[
+        "a-task-set-aside",
+        "two-tasks-set-aside-in-one-pull",
+        "a-pull-whose-tasks-are-all-set-aside",
+    ];
     for flaw in AT_THE_LINE {
         let breaks: Vec<&str> = JOURNEYS
             .iter()
             .filter(|journey| ran(journey, flaw).iter().any(|(came, _)| *came != "held"))
             .map(|journey| journey.word)
             .collect();
-        assert_eq!(breaks, ["a-task-set-aside"], "{flaw:?}");
+        let due = if flaw == Flaw::OwnerNotTold {
+            &reach[..1]
+        } else {
+            reach
+        };
+        assert_eq!(breaks, due, "{flaw:?}");
     }
+}
+
+/// A driver that reads the owner's words at a sender's address, and that sender's at the owner's,
+/// breaks the journey where the second sender is read: one aside of the first was due to the owner
+/// and none to the second sender, and the two counts differ.
+///
+/// Scenario: the driver in memory that reads the owner's words at the address of the agent that
+/// sent last, the second sender, and that sender's at the owner's; the journey run under each
+/// condition.
+///
+/// Expected behavior:
+/// - each run breaks at the read of what the second sender was told, one word where none was due.
+#[test]
+fn reading_the_owner_s_words_at_a_sender_s_address_breaks_the_journey_at_the_second_sender() {
+    assert_eq!(
+        ran(aside(), Flaw::OwnerReadAtTheLastSender),
+        [("broke", "read what the second sender was told"); 3]
+    );
 }
 
 /// A session that loses what the one before had in hand, or a turn that outlives its session,

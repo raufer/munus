@@ -6,7 +6,8 @@
 //! runs in process are made through the paired driver of `journeys/driver/paired.rs`, which
 //! compares each answer as the kit reads it through the wire's words and as the kernel's, and the
 //! two ledgers; a difference it finds fails the line too, and its own test holds that each run
-//! comes to what it comes to through the in-process driver alone. Its runs through a running munus
+//! comes to what it comes to through the in-process driver alone. A run that breaks, in either
+//! tier, fails the line, which is never written over it. Its runs through a running munus
 //! are made through the driver of `journeys/driver/http.rs`, which starts the built program for
 //! each run and calls it over HTTP through the client; a run that holds in one tier and breaks in
 //! the other fails the line, as does a cursor's kept position or an act's outcome that differs
@@ -443,6 +444,8 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
 /// - each run through a running munus that holds has the same kept positions and outcomes, call
 ///   by call, as in process, and each that does not the same up to its stop;
+/// - no run breaks, in either tier: each runs the program's own code, so a run that breaks is a
+///   fault to mend, and never a line to write;
 /// - no run holds in process and breaks through a running munus, or breaks in process and holds
 ///   through it;
 /// - every run not built through a running munus stops at a step the kit declares, for the reason
@@ -465,6 +468,23 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
         unread,
         Vec::<String>::new(),
         "A cursor's kept position or an act's outcome differs between the tiers, so the line is not written."
+    );
+    let broke: Vec<String> = (runs.iter().chain(&through))
+        .filter(|run| matches!(run.came, Came::Broke { .. }))
+        .map(|run| {
+            let tier = run.tier.word();
+            format!(
+                "{} under {}, {tier}: {:?}",
+                run.journey.word,
+                run.under.word(),
+                run.came
+            )
+        })
+        .collect();
+    assert_eq!(
+        broke,
+        Vec::<String>::new(),
+        "A run broke, which is a fault of the program to mend and never a line to write, so the line is not written."
     );
     let split = split(&runs, &through);
     assert!(

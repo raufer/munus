@@ -184,8 +184,10 @@ pub trait Driver {
     fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
 
     /// Returns how many times `at` has been served word that `task` was set aside: taken back from
-    /// its recipient's runtime, because the turns that showed it kept ending unfinished, and kept
-    /// by the implementation until someone offers it again or it ends.
+    /// its recipient's runtime at one of its two lines, and kept by the implementation until
+    /// someone offers it again or it ends. The line of showings is met when the turns that showed
+    /// it kept ending unfinished, three in a row by default; the line of releases when its runtimes
+    /// kept giving it back by `release`, twelve times by default.
     fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize>;
 
     /// Returns how many tasks wait at `agent`'s address that no one has seen to: open, neither
