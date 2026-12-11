@@ -14,12 +14,14 @@
 //! that reads the list without end fails its test, never hangs it. It counts the reads made at a
 //! head, and passes the feed through to a follower, which saves no cursor; its pages can be made
 //! short or too old, and its time made to fail, so that a follower meets what the port allows.
-//! Its reads by an index can be made to answer bytes that no spelling reads back. The anchor two
-//! machines share is `shared`'s.
+//! It counts the reads of its time, one for each try of a call. What it answers wrongly once a
+//! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
 mod shared;
+mod twist;
 
 pub use shared::Shared;
+pub use twist::{Fed, Twist};
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -85,8 +87,10 @@ pub struct Moving<S> {
     reads: AtomicUsize,
     /// What the feed and the time answer a follower.
     feeding: Feeding,
-    /// Whether each read by an index answers bytes that no spelling reads back.
-    garbled: AtomicBool,
+    /// The reads of its time.
+    times: AtomicUsize,
+    /// What it answers wrongly.
+    twist: Twist,
 }
 
 /// What the feed and the time answer: the pages asked for, the most entries a page gives where
@@ -119,14 +123,19 @@ impl<S> Moving<S> {
                 too_old: AtomicUsize::new(0),
                 failing: AtomicUsize::new(0),
             },
-            garbled: AtomicBool::new(false),
+            times: AtomicUsize::new(0),
+            twist: Twist::new(),
         }
     }
 
-    /// Answers every read by an index from now on with each row's bytes garbled, as a store whose
-    /// bytes no longer read back as what was written.
-    pub fn garble(&self) {
-        self.garbled.store(true, Ordering::SeqCst);
+    /// Returns what it answers wrongly, for a test to set.
+    pub const fn twist(&self) -> &Twist {
+        &self.twist
+    }
+
+    /// Returns how many times its time has been read.
+    pub fn times(&self) -> usize {
+        self.times.load(Ordering::SeqCst)
     }
 
     /// Returns how many pages of the feed it has been asked for.
@@ -214,17 +223,14 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         if let By::Fact(id) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
         }
-        let (garbled, read) = (
-            self.garbled.load(Ordering::SeqCst),
-            self.store.read(space, by),
-        );
+        let hidden = self.twist.hides(&by);
+        let read = self.store.read(space, by);
         async move {
             let mut read = read.await?;
-            if garbled {
-                for row in &mut read.rows {
-                    row.written = b"garbled".to_vec();
-                }
+            if hidden {
+                read.rows.clear();
             }
+            self.twist.read(&mut read);
             Ok(read)
         }
     }
@@ -273,7 +279,12 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         without: Option<&Id>,
     ) -> impl Future<Output = Result<Counted, Error>> + Send {
         self.reach(Call::Read);
-        self.store.counted(space, group, window, now, without)
+        let counted = self.store.counted(space, group, window, now, without);
+        async move {
+            let mut counted = counted.await?;
+            self.twist.counted(&mut counted);
+            Ok(counted)
+        }
     }
 
     fn turns(
@@ -282,7 +293,12 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         by: TurnBy,
     ) -> impl Future<Output = Result<Turns, Error>> + Send {
         self.reach(Call::Read);
-        self.store.turns(space, by)
+        let turns = self.store.turns(space, by);
+        async move {
+            let mut turns = turns.await?;
+            self.twist.turns(&mut turns);
+            Ok(turns)
+        }
     }
 
     fn content(
@@ -291,10 +307,16 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         at: Bookmark,
     ) -> impl Future<Output = Result<Content, Error>> + Send {
         self.reach(Call::Read);
-        self.store.content(space, at)
+        let content = self.store.content(space, at);
+        async move {
+            let mut content = content.await?;
+            self.twist.content(&mut content);
+            Ok(content)
+        }
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
+        self.times.fetch_add(1, Ordering::SeqCst);
         let failing = taken(&self.feeding.failing);
         let time = self.store.time();
         async move {
@@ -374,7 +396,12 @@ impl<S: Beside> Beside for Moving<S> {
         about: &Id,
     ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send {
         self.reach(Call::Signal);
-        self.store.signal(space, signal, about)
+        let (kept, twist) = (self.store.signal(space, signal, about), &self.twist);
+        async move {
+            let mut kept = kept.await?;
+            twist.kept(&mut kept);
+            Ok(kept)
+        }
     }
 
     fn count(
@@ -413,7 +440,14 @@ impl<S: Followers + Sync> Followers for Moving<S> {
             short => limit.min(short),
         };
         let fed = self.store.feed(space, after, limit);
-        async move { if too_old { Ok(Feed::TooOld) } else { fed.await } }
+        async move {
+            if too_old {
+                return Ok(Feed::TooOld);
+            }
+            let mut page = fed.await?;
+            self.twist.fed(&mut page);
+            Ok(page)
+        }
     }
 
     /// Saves nothing: the machine's follower keeps its place in memory alone.

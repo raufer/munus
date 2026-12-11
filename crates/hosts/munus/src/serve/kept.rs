@@ -60,13 +60,15 @@ impl Place {
     }
 }
 
-/// Returns a store in memory on `hands`, and an anchor in memory.
+/// Returns a store in memory on `hands`, under `name`, and an anchor in memory. SQLite shares a
+/// store in memory among every connection that names it, and a name holds one store while it
+/// stands, so each store a process holds at once has a name of its own.
 ///
 /// # Errors
 ///
-/// [`Unstarted::Unrun`] where SQLite cannot hold a store in memory.
-pub fn memory(hands: Hands) -> Result<(Place, MemoryAnchor), Error> {
-    let memory = Memory::new("serve", hands).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+/// [`Unstarted::Unrun`] where SQLite cannot hold a store in memory, or `name` holds one.
+pub fn memory(name: &str, hands: Hands) -> Result<(Place, MemoryAnchor), Error> {
+    let memory = Memory::new(name, hands).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
     Ok((Place::Memory(memory), MemoryAnchor::new()))
 }
 

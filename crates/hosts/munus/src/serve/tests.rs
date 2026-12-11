@@ -62,9 +62,10 @@ fn other(_: Address) -> io::Result<Listener> {
     Err(ErrorKind::Other.into())
 }
 
-/// Returns why the start of `args` does not come to listen on a store in memory with `anchor`,
-/// whatever storage its line names, where it binds through `bind`.
+/// Returns why the start of `args` does not come to listen on a store in memory under `name`, of
+/// its own, with `anchor`, whatever storage its line names, where it binds through `bind`.
 fn unstarted<A: Anchor + Send + Sync + 'static>(
+    name: &str,
     args: Value,
     anchor: A,
     bind: Bind,
@@ -76,7 +77,7 @@ fn unstarted<A: Anchor + Send + Sync + 'static>(
         .enable_all()
         .build()
         .unwrap();
-    let (place, _) = kept::memory(Hands::System).unwrap();
+    let (place, _) = kept::memory(name, Hands::System).unwrap();
     let seam = Seam::new(&[Space(Name(start.space().to_owned()))], start.clock());
     let composing = (place, anchor, None, None, seam);
     listening(runtime, &start, composing, Arc::new(Unkept), bind).err()
@@ -95,8 +96,13 @@ fn unstarted<A: Anchor + Send + Sync + 'static>(
 /// - on the directory, for `Unstarted::Unmade`, refused `store_unopened`.
 #[test]
 fn a_space_not_made_is_a_fault_in_memory_and_the_directory_s_where_one_is_kept() {
-    let in_memory = unstarted(json!({}), Unanswering, in_use);
-    let on_a_directory = unstarted(json!({ "data": "kept" }), Unanswering, in_use);
+    let in_memory = unstarted("unmade in memory", json!({}), Unanswering, in_use);
+    let on_a_directory = unstarted(
+        "unmade on a directory",
+        json!({ "data": "kept" }),
+        Unanswering,
+        in_use,
+    );
 
     assert_eq!(in_memory, Some(Error::Unstarted(Unstarted::Unrun)));
     assert_eq!(on_a_directory, Some(Error::Unstarted(Unstarted::Unmade)));
@@ -117,9 +123,11 @@ fn a_space_not_made_is_a_fault_in_memory_and_the_directory_s_where_one_is_kept()
 fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start_binds() {
     let binds = [in_use, denied, unavailable, other];
 
-    let told: Vec<Option<Error>> = binds
-        .into_iter()
-        .map(|bind| unstarted(json!({}), MemoryAnchor::new(), bind))
+    let told: Vec<Option<Error>> = (binds.into_iter().enumerate())
+        .map(|(n, bind)| {
+            let name = format!("bind refused {n}");
+            unstarted(&name, json!({}), MemoryAnchor::new(), bind)
+        })
         .collect();
 
     assert_eq!(
