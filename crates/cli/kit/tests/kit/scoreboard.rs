@@ -6,7 +6,7 @@
 use munus_kit::Fault;
 use munus_kit::floor::{Floor, Floors, Slice};
 use munus_kit::journey::{Came, JOURNEYS, Under};
-use munus_kit::scoreboard::{Run, Scoreboard, Tier};
+use munus_kit::scoreboard::{DECLARED, Declared, Run, Scoreboard, Tier};
 use serde_json::{Value, json};
 
 /// Floors of 7 and 5 of 10 vectors, with the first rung's part not counted.
@@ -302,5 +302,87 @@ fn the_first_rung_s_part_of_the_machine_floor_is_written_by_vector_and_by_scenar
                 "scenarios": {"passed": 2, "of": 3},
             },
         })
+    );
+}
+
+/// A run through a running munus may come to not built only at a step the kit declares for its
+/// journey, and the scoreboard lists every other.
+///
+/// Scenario: runs made by hand. Through a running munus: one not built at each declared step, in
+/// the journey it is declared for; one of the echo loop not built at `restart`, a step declared for
+/// another journey; and one of the task set aside not built at `the fourth session's cursor`, a
+/// step of its own that no declaration names. Of the tell attended: one in process not built at
+/// `the cursor`, and through a running munus one that held and one that broke there.
+///
+/// Expected behavior:
+/// - each declared step names a journey that is written, and gives a reason;
+/// - each run not built at a declared step is read as that step, and none of them is listed;
+/// - the echo loop's run and the task set aside's run are listed, in that order, and no other:
+///   neither the run in process nor those that held or broke.
+#[test]
+fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step() {
+    let journey = |word: &str| {
+        JOURNEYS
+            .iter()
+            .find(|journey| journey.word == word)
+            .unwrap()
+    };
+    let through = |word: &str, step: &'static str| Run {
+        journey: journey(word),
+        tier: Tier::ThroughARunningMunus,
+        under: Under::Nothing,
+        came: Came::NotBuilt {
+            step,
+            what: "the driver's words".to_owned(),
+        },
+    };
+    let declared: Vec<Run> = DECLARED
+        .iter()
+        .map(|step| through(step.journey(), step.step()))
+        .collect();
+    let cursor = through("a-tell-attended", "the cursor");
+    let others = vec![
+        through("an-echo-loop-cut-off", "restart"),
+        Run {
+            tier: Tier::InProcess,
+            ..cursor.clone()
+        },
+        Run {
+            came: Came::Held,
+            ..cursor.clone()
+        },
+        Run {
+            came: Came::Broke {
+                step: "the cursor",
+                what: "a refusal".to_owned(),
+            },
+            ..cursor
+        },
+        through("a-task-set-aside", "the fourth session's cursor"),
+    ];
+
+    let read: Vec<Option<Declared>> = declared.iter().map(Declared::of).collect();
+    let board = board([declared, others].concat());
+    let listed: Vec<(&str, String)> = (board.undeclared().iter())
+        .map(|run| (run.journey.word, format!("{:?}", run.came)))
+        .collect();
+
+    for step in DECLARED {
+        assert!(
+            JOURNEYS
+                .iter()
+                .any(|journey| journey.word == step.journey())
+        );
+        assert_ne!(step.why(), "");
+    }
+    assert_eq!(read, DECLARED.map(Some));
+    let not_built =
+        |step: &str| format!("NotBuilt {{ step: {step:?}, what: \"the driver's words\" }}");
+    assert_eq!(
+        listed,
+        [
+            ("an-echo-loop-cut-off", not_built("restart")),
+            ("a-task-set-aside", not_built("the fourth session's cursor")),
+        ]
     );
 }

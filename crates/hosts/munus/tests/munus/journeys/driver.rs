@@ -14,6 +14,7 @@
 //! a task and an `attend` are made as the agent's own seat; its signals, a pull and a cursor, are
 //! heard through the machine in `driver/showing.rs`.
 
+pub(super) mod http;
 pub(super) mod paired;
 mod showing;
 mod space;

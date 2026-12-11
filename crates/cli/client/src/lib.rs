@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The client of munus: it speaks the wire over HTTP to a munus server, an act, a signal, a read or a wait at a time.
 //!
-//! A [`Client`] makes four calls, one for each route of the API's version 1,
+//! A [`Client`] makes four calls on a space, one for each of its routes in the API's version 1,
 //! and blocks until each is answered: an act, answered with a [`Receipt`]; a
 //! signal, answered with what munus [`Signalled`]; a read, answered with what
 //! is [`Seen`]; and a wait, a read that the server holds until what it names
-//! has ended or its seconds have passed, answered [`Waited`]. The API's
+//! has ended or its seconds have passed, answered [`Waited`]. In
+//! development it moves a server's held clock too ([`Client::clock`]),
+//! answered once the courier's loop has passed at the time moved to. The API's
 //! version is its routes' (`/v1/`) alone. Every call states the development
 //! token and the principal it is made by, and sends one of the wire's shapes
 //! and nothing else: the client holds no rule of the plane, and no word but

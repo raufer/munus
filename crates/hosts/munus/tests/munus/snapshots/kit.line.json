@@ -6,7 +6,12 @@
     "broke": 0,
     "not_built": 0
   },
-  "through_a_running_munus": "not yet counted",
+  "through_a_running_munus": {
+    "runs": 20,
+    "held": 13,
+    "broke": 0,
+    "not_built": 7
+  },
   "runs": [
     {
       "journey": "expiry-to-an-absent-sender",
@@ -127,6 +132,140 @@
       "tier": "in process",
       "under": "fail-the-next-commit",
       "came": "held"
+    },
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "not built",
+      "step": "the courier's pass under the fault",
+      "what": "the courier's pass is the server's own loop, which no call starts, so no fault can be armed in it through the server's interface"
+    },
+    {
+      "journey": "expiry-to-an-absent-sender",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "not built",
+      "step": "the courier's pass under the fault",
+      "what": "the courier's pass is the server's own loop, which no call starts, so no fault can be armed in it through the server's interface"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-lost-answer",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "retry-after-a-restart",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "not built",
+      "step": "restart",
+      "what": "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built"
+    },
+    {
+      "journey": "retry-after-a-restart",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "not built",
+      "step": "restart",
+      "what": "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built"
+    },
+    {
+      "journey": "an-echo-loop-cut-off",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-shown-and-answered",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-tell-attended",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "taken-never-shown",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-session-taken-over",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-session-taken-over",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-session-taken-over",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-set-aside",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "not built",
+      "step": "read what the owner was told",
+      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+    },
+    {
+      "journey": "a-task-set-aside",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "not built",
+      "step": "read what the owner was told",
+      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+    },
+    {
+      "journey": "a-task-set-aside",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "not built",
+      "step": "read what the owner was told",
+      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
     }
   ],
   "first_rung": {
@@ -140,7 +279,14 @@
       "loops-are-cut-off",
       "tells-are-free"
     ],
-    "shown_through_a_running_munus": "not yet counted",
+    "shown_through_a_running_munus": [
+      "nothing-lost",
+      "one-act-per-id",
+      "shown-before-done",
+      "endings-reach-the-sender",
+      "loops-are-cut-off",
+      "tells-are-free"
+    ],
     "not_yet_counted": [
       "canceled-stays-canceled",
       "wakes-within-budget",

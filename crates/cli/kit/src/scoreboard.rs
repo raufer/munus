@@ -46,6 +46,81 @@ impl Tier {
     }
 }
 
+/// A step at which a run through a running munus may come to not built, with its reason: the one
+/// closed list. Each is a step the program does not serve, or a fault its interface cannot carry.
+/// A run through a running munus that comes to not built at any other step is not a want of reach
+/// but a fault of the program or its driver, a server that answers 501 where it should not among
+/// them, and [`Scoreboard::undeclared`] lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Declared {
+    /// The courier's pass under a fault, in `expiry-to-an-absent-sender`.
+    CouriersPassUnderAFault,
+    /// A restart, in `retry-after-a-restart`.
+    RestartOfAStoreInMemory,
+    /// The owner's read of what it was told, in `a-task-set-aside`.
+    OwnersRead,
+}
+
+/// Every declared step, in the list's order.
+pub const DECLARED: [Declared; 3] = [
+    Declared::CouriersPassUnderAFault,
+    Declared::RestartOfAStoreInMemory,
+    Declared::OwnersRead,
+];
+
+impl Declared {
+    /// Returns the journey it is a step of, by its name.
+    #[must_use]
+    pub const fn journey(self) -> &'static str {
+        match self {
+            Self::CouriersPassUnderAFault => "expiry-to-an-absent-sender",
+            Self::RestartOfAStoreInMemory => "retry-after-a-restart",
+            Self::OwnersRead => "a-task-set-aside",
+        }
+    }
+
+    /// Returns the step, in its journey's words.
+    #[must_use]
+    pub const fn step(self) -> &'static str {
+        match self {
+            Self::CouriersPassUnderAFault => "the courier's pass under the fault",
+            Self::RestartOfAStoreInMemory => "restart",
+            Self::OwnersRead => "read what the owner was told",
+        }
+    }
+
+    /// Returns why a run through a running munus may come to not built there.
+    #[must_use]
+    pub const fn why(self) -> &'static str {
+        match self {
+            Self::CouriersPassUnderAFault => {
+                "the courier's pass is the server's own loop, which no call starts, so no fault can be armed in it through the server's interface"
+            }
+            Self::RestartOfAStoreInMemory => {
+                "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built"
+            }
+            Self::OwnersRead => {
+                "the server does not serve a read made as the owner, since the kernel's projection reads as a seat; the driver never reads around the server"
+            }
+        }
+    }
+
+    /// Returns the declared step that `run`, through a running munus, came to not built at; none
+    /// where it came to anything else, went through another tier, or stopped at a step the list
+    /// does not hold for its journey.
+    #[must_use]
+    pub fn of(run: &Run) -> Option<Self> {
+        let Came::NotBuilt { step, .. } = &run.came else {
+            return None;
+        };
+        DECLARED.into_iter().find(|declared| {
+            run.tier == Tier::ThroughARunningMunus
+                && declared.journey() == run.journey.word
+                && declared.step() == *step
+        })
+    }
+}
+
 /// One run of a journey: through which tier, under what, and what it came to.
 #[derive(Clone, Debug)]
 pub struct Run {
@@ -171,6 +246,19 @@ impl Scoreboard {
             Standing::Shown(tiers) => tiers.contains(&tier),
             Standing::Broke | Standing::NotYetCounted => false,
         })
+    }
+
+    /// Returns each run through a running munus that came to not built at a step that
+    /// [`DECLARED`] does not hold for its journey, in the runs' order.
+    #[must_use]
+    pub fn undeclared(&self) -> Vec<&Run> {
+        (self.runs.iter())
+            .filter(|run| {
+                run.tier == Tier::ThroughARunningMunus
+                    && matches!(run.came, Came::NotBuilt { .. })
+                    && Declared::of(run).is_none()
+            })
+            .collect()
     }
 
     /// Returns the invariants of the first rung that no run has shown or broken.
