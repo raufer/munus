@@ -31,6 +31,7 @@ fn team() -> Role {
         },
         principal("owner"),
     )
+    .unwrap()
 }
 
 /// `agent/<who>`'s live binding `hold-7` of `team/x`, taken at revision 4.

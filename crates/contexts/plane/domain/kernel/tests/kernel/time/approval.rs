@@ -247,11 +247,9 @@ fn an_approval_whose_registration_ended_on_its_way_is_refused_not_holder() {
     };
     world.put::<kind::Role>(
         name("agent"),
-        Some(munus_kernel::seats::declare::role(
-            name("agent"),
-            &termed,
-            principal("owner"),
-        )),
+        Some(
+            munus_kernel::seats::declare::role(name("agent"), &termed, principal("owner")).unwrap(),
+        ),
     );
     world.put::<kind::Sourced>(Id("cy's hold".to_owned()), Vec::new());
 
@@ -323,11 +321,14 @@ fn an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_a
             };
             world.put::<kind::Role>(
                 name("agent"),
-                Some(munus_kernel::seats::declare::role(
-                    name("agent"),
-                    &declared,
-                    principal("owner"),
-                )),
+                Some(
+                    munus_kernel::seats::declare::role(
+                        name("agent"),
+                        &declared,
+                        principal("owner"),
+                    )
+                    .unwrap(),
+                ),
             );
             world.put::<kind::Sourced>(Id("bo's hold".to_owned()), Vec::new());
         }

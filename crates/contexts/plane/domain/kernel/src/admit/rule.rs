@@ -12,7 +12,6 @@ use crate::acts::rule::Rule;
 use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::seats::declare::{self, Declaration};
-use crate::seats::read;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
 use crate::shape::ledger::{Bookmark, Fact, Name, Time};
@@ -47,8 +46,8 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
 /// (§1.1), and else an act that names no seat is refused `not_holder` (§2); what falls due on
 /// every registration by which its author attends its seat is recorded first, and an author none
 /// of whose registrations survives is refused `not_holder` with those ends (step 4); then a role
-/// named as the scope's built-in role is refused `built_in` (§6.1), a role is declared once
-/// (§3.2), and a limit is the owner's (`limit::checks`), its verdict carrying what fell due.
+/// is declared once (§3.2), or refused as `declare` refuses it, and a limit is the owner's
+/// (`limit::checks`), its verdict carrying what fell due.
 ///
 /// # Errors
 ///
@@ -98,12 +97,12 @@ fn every(made: &Made, name: &Name) -> Region {
     }
 }
 
-/// The verdict of a rule that declares the role `name`: refused `built_in` where it is the
-/// scope's built-in role, `owner`, whatever stands; amended where it stands, by its declarer or
-/// the owner, else refused `no_power`; declared where it does not. An amendment states each
-/// live hold of the role again beside it, unchanged, so that the step keys each by the role as
-/// amended: a lease or a term it changes moves when the hold next falls due (§3.3; §8.2). Its
-/// entry takes the place after `at`, after what fell due on its way.
+/// The verdict of a rule that declares the role `name`: amended where it stands, declared where
+/// it does not, each by `declare`, and refused as `declare` refuses it, whatever stands and
+/// whoever makes it; else, where it stands, refused `no_power` but to its declarer or the owner.
+/// An amendment states each live hold of the role again beside it, unchanged, so that the step
+/// keys each by the role as amended: a lease or a term it changes moves when the hold next falls
+/// due (§3.3; §8.2). Its entry takes the place after `at`, after what fell due on its way.
 ///
 /// # Errors
 ///
@@ -116,29 +115,30 @@ fn role(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    if name.0 == read::OWNER {
-        return Ok(refused("built_in", None));
-    }
-    if let Some(standing) = round.need::<kind::Role>(name.clone())? {
-        if !owns && standing.declarer != *principal {
-            return Ok(refused("no_power", None));
-        }
-        let amended = declare::amended(standing, declaration);
-        let held = round.need::<kind::Overlapping>(every(made, name))?;
-        let mut facts = vec![Fact::Role(amended)];
-        facts.extend(held.iter().filter_map(|hold| match hold {
-            Hold::Live(_) => Some(Fact::Hold(hold.clone())),
-            Hold::Ended(_) => None,
-        }));
-        let mut written = entry(made, author, at, now, &[]);
-        written.declared.said.push(Said::Name(Name("amend".into())));
+    let standing = round.need::<kind::Role>(name.clone())?;
+    let declared = match standing {
+        Some(standing) => declare::amended(standing, declaration),
+        None => declare::role(name.clone(), declaration, principal.clone()),
+    };
+    let declared = match declared {
+        Ok(declared) => declared,
+        Err(refusal) => return Ok(refused(refusal.code(), None)),
+    };
+    let Some(standing) = standing else {
+        let written = entry(made, author, at, now, &[]);
+        let facts = vec![Fact::Role(declared)];
         return Ok(admitted(written, facts, Vec::new(), None));
+    };
+    if !owns && standing.declarer != *principal {
+        return Ok(refused("no_power", None));
     }
-    let declared = declare::role(name.clone(), declaration, principal.clone());
-    Ok(admitted(
-        entry(made, author, at, now, &[]),
-        vec![Fact::Role(declared)],
-        Vec::new(),
-        None,
-    ))
+    let held = round.need::<kind::Overlapping>(every(made, name))?;
+    let mut facts = vec![Fact::Role(declared)];
+    facts.extend(held.iter().filter_map(|hold| match hold {
+        Hold::Live(_) => Some(Fact::Hold(hold.clone())),
+        Hold::Ended(_) => None,
+    }));
+    let mut written = entry(made, author, at, now, &[]);
+    written.declared.said.push(Said::Name(Name("amend".into())));
+    Ok(admitted(written, facts, Vec::new(), None))
 }

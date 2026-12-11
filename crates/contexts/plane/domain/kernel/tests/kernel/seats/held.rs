@@ -67,7 +67,7 @@ fn drawn(seeded: &mut Seeded) -> Role {
         ..Declaration::default()
     };
     let declarer = WHO[usize::try_from(seeded.below(3)).unwrap_or_default()];
-    declare::role(agent(), &declaration, principal(declarer))
+    declare::role(agent(), &declaration, principal(declarer)).unwrap()
 }
 
 /// What one walk did, counted over every walk so that the cases each property judges are known
@@ -283,20 +283,23 @@ fn of_two_takes_of_the_last_place_in_either_order_the_first_lands_and_the_second
 
     for (upper, matching, order) in cases {
         let case = format!("{upper} {matching:?} {order:?}");
-        let mut walk = Walk::new(declare::role(
-            agent(),
-            &Declaration {
-                keys: Some(true),
-                eligible: Some(Eligible::Any),
-                places: Some(Places {
-                    lower: 1,
-                    upper: Some(upper),
-                }),
-                matching: Some(matching),
-                ..Declaration::default()
-            },
-            principal("owner"),
-        ));
+        let mut walk = Walk::new(
+            declare::role(
+                agent(),
+                &Declaration {
+                    keys: Some(true),
+                    eligible: Some(Eligible::Any),
+                    places: Some(Places {
+                        lower: 1,
+                        upper: Some(upper),
+                    }),
+                    matching: Some(matching),
+                    ..Declaration::default()
+                },
+                principal("owner"),
+            )
+            .unwrap(),
+        );
         for filler in 1..upper {
             let filled = taken(&format!("f{filler}"), "a", &mut walk);
             assert_eq!(code(&filled), None, "{case}");
