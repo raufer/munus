@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The showing in the driver in memory: a take moves custody, which stays with the agent when a
 //! new session of it starts; a pull fetches held tasks into an open turn of its session, each
-//! once, and shows them with what was said, but sets aside, in place of fetching it, a task that
-//! three turns in a row fetched and that ended unfinished, their sessions ended before them,
-//! telling its sender and the owner, as a twelfth release sets one aside; a cursor passes a held task and every task before it
-//! at its address, whichever session reported it; an attend ends its session's turn and completes
-//! each task the turn fetched that a cursor passed and no answer took on; an answer completes its
-//! task, and one made again under its id is the one act. Each answer is read from what it holds,
-//! but where a flaw says otherwise; a fault armed falls on a pull's keep or an answer's write.
+//! once, and shows what the turn fetched, in the order of the head, with what was said, but sets
+//! aside, in place of fetching it, a task that three turns in a row fetched, in the order of the
+//! pulls, and that ended unfinished, their sessions ended before them or their hour run out,
+//! telling its sender and the owner, as a twelfth release sets one aside; a cursor passes a held
+//! task and every task before it at its address, whichever session reported it; an attend ends
+//! its session's turn and completes each task the turn fetched that a cursor passed and no answer
+//! took on; an answer completes its task, and one made again under its id is the one act. Each
+//! answer is read from what it holds, but where a flaw says otherwise; a fault armed falls on a
+//! pull's keep or an answer's write.
 
 use munus_kit::{Address, Agent, Answer, Completion, Ending, Fault, Refusal, Shown, Task};
 
 use super::{Flaw, Ideal, Kept};
 
-/// A turn of an agent's runtime: whose, which of its sessions opened it, its name, what it
-/// fetched, and whether it has ended.
+/// A turn of an agent's runtime: whose, which of its sessions opened it, its name, when its first
+/// pull opened it, what it fetched, and when its runtime attended it, where it did.
 pub struct Turned {
     agent: Agent,
     session: usize,
     name: String,
+    opened: u64,
     fetched: Vec<Task>,
-    ended: bool,
+    attended: Option<u64>,
 }
+
+/// How long a turn stays open from its first pull, in seconds, where no attend ends it: an hour.
+const HOUR: u64 = 3_600;
 
 /// How many turns in a row that fetched a task and ended unfinished set it aside: the line of
 /// showings.
@@ -70,21 +76,41 @@ impl Ideal {
         })
     }
 
+    /// Whether `turn` has ended: by its attend, or by its hour.
+    fn ended(&self, turn: &Turned) -> bool {
+        turn.attended.is_some() || self.now >= turn.opened + HOUR
+    }
+
+    /// Whether `turn` ended unfinished: not attended, its session ended or its hour run out.
+    fn unfinished(&self, turn: &Turned) -> bool {
+        turn.attended.is_none()
+            && (self.now >= turn.opened + HOUR || turn.session < self.session(&turn.agent))
+    }
+
     /// Whether `task` has met its line of showings: as many turns in a row fetched it and ended
-    /// unfinished, their session ended before them, since the last that fetched it and was
-    /// attended. Never, where the flaw keeps no line.
+    /// unfinished since the last that fetched it and was attended, in the order of the pulls that
+    /// fetched it, but where a flaw counts in the order the turns ended. Never, where the flaw
+    /// keeps no line.
     fn at_the_line(&self, task: &Task) -> bool {
-        let turns = self.turns.iter().filter(|turn| turn.fetched.contains(task));
+        let mut turns: Vec<&Turned> = (self.fetches.iter())
+            .filter(|(_, fetched)| fetched == task)
+            .map(|(at, _)| &self.turns[*at])
+            .collect();
+        if self.flaw == Flaw::CountsByWhenTurnsEnded {
+            let ends = |turn: &&Turned| (turn.attended).unwrap_or(self.now.min(turn.opened + HOUR));
+            turns.sort_by_key(ends);
+        }
         let (counted, kept) = (
             self.flaw == Flaw::CountsFinishedTurns,
             self.flaw == Flaw::FinishedTurnKeepsTheCount,
         );
-        let showings = turns.fold(0, |showings, turn| {
-            if turn.ended && kept {
+        let showings = turns.into_iter().fold(0, |showings, turn| {
+            let finished = turn.attended.is_some();
+            if finished && kept {
                 showings
-            } else if turn.ended && !counted {
+            } else if finished && !counted {
                 0
-            } else if turn.ended || turn.session < self.session(&turn.agent) {
+            } else if finished || self.unfinished(turn) {
                 showings + 1
             } else {
                 showings
@@ -180,7 +206,7 @@ impl Ideal {
     /// The pull, as it is kept.
     fn pulled(&mut self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         let turn = self.turn(agent, name);
-        if turn.is_some_and(|at| self.turns[at].ended) {
+        if turn.is_some_and(|at| self.ended(&self.turns[at])) {
             return refusal("turn_ended");
         }
         if !tasks.iter().all(|task| self.held(agent, task).is_some()) {
@@ -198,14 +224,15 @@ impl Ideal {
         if armed == Some(Fault::FailTheNextCommit) {
             return Answer::Unsure;
         }
-        let session = self.session(agent);
+        let (session, now) = (self.session(agent), self.now);
         let at = turn.unwrap_or_else(|| {
             self.turns.push(Turned {
                 agent: agent.clone(),
                 session,
                 name: name.to_owned(),
+                opened: now,
                 fetched: Vec::new(),
-                ended: false,
+                attended: None,
             });
             self.turns.len() - 1
         });
@@ -223,6 +250,9 @@ impl Ideal {
                 set_aside += 1;
                 continue;
             }
+            if !before {
+                self.fetches.push((at, task.clone()));
+            }
             if !before || self.flaw == Flaw::PullCountedTwice {
                 self.turns[at].fetched.push(task.clone());
             }
@@ -236,6 +266,7 @@ impl Ideal {
             return Answer::Unsure;
         }
         let mut shows = self.turns[at].fetched.clone();
+        shows.sort_by_key(|task| self.tasks.iter().position(|kept| kept.task == *task));
         if self.flaw == Flaw::PullLeavesOutWhatACursorPassed {
             shows.retain(|task| !self.passed(agent, task));
         }
@@ -259,10 +290,13 @@ impl Ideal {
     /// Ends `agent`'s open turn `name`, completing by attention each task it fetched that a cursor
     /// passed and no answer took on.
     pub(super) fn attend_turn(&mut self, agent: &Agent, name: &str) -> Answer<()> {
-        let Some(at) = self.turn(agent, name).filter(|at| !self.turns[*at].ended) else {
+        let Some(at) = self
+            .turn(agent, name)
+            .filter(|at| !self.ended(&self.turns[*at]))
+        else {
             return refusal("no_such_turn");
         };
-        self.turns[at].ended = true;
+        self.turns[at].attended = Some(self.now);
         let ends = if self.flaw == Flaw::AttendEndsWhatACursorPassed {
             self.tasks.iter().map(|kept| kept.task.clone()).collect()
         } else {
@@ -283,12 +317,13 @@ impl Ideal {
     /// Gives `task` back from `agent`'s runtime to its address, a release, and sets it aside where
     /// its releases meet their line; refused where the runtime does not hold it.
     pub(super) fn release_task(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let early = usize::from(self.flaw == Flaw::ReleasesOneEarly);
         let Some(kept) = self.held(agent, task) else {
             return refusal("not_held");
         };
         kept.custodian = None;
         kept.releases += 1;
-        if kept.releases >= RELEASES {
+        if kept.releases + early >= RELEASES {
             self.set_aside(task);
         }
         Answer::Done(())

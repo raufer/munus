@@ -136,19 +136,20 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with one of four flaws: a pull that leaves out what a cursor passed; a start that
 /// loses what was in hand; an attend that ends what a cursor passed; a turn that outlives its
-/// session. Five journeys start a session where another was: this one, three whose sessions die
-/// showing a task until it is set aside, and one whose sessions die showing a task around a turn
-/// that finished; none reports a cursor until its last.
+/// session. Six journeys start a session where another was: this one, three whose sessions die
+/// showing a task until it is set aside, one whose sessions die showing a task around a turn that
+/// finished, and one whose sessions die showing a task after a turn that pulled it earlier
+/// finished later; none reports a cursor until its last.
 ///
 /// Expected behavior:
 /// - with the pull that leaves out what a cursor passed, and with the attend that ends what a
 ///   cursor passed, the journeys with a run that does not hold are this one alone;
 /// - with the start that loses what was in hand, and with the turn that outlives its session, they
-///   are this one and the three journeys whose sessions die showing a task until it is set aside,
-///   `a-task-set-aside`, `two-tasks-set-aside-in-one-pull` and
-///   `a-pull-whose-tasks-are-all-set-aside`: the first flaw loses the task their sessions die
-///   showing, and the second makes their turns one, which never ends unfinished, so the task is
-///   never set aside;
+///   are this one and the four journeys whose sessions die showing a task until it is set aside,
+///   `a-task-set-aside`, `two-tasks-set-aside-in-one-pull`,
+///   `a-pull-whose-tasks-are-all-set-aside` and `a-turn-that-pulled-earlier-finished-later`: the
+///   first flaw loses the task their sessions die showing, and the second makes their turns one,
+///   which never ends unfinished, so the task is never set aside;
 /// - with the start that loses what was in hand, they are also
 ///   `a-finished-turn-starts-the-count-again`, whose second session finds nothing to pull; the turn
 ///   that outlives its session leaves it held, since its task is shown in every turn and set aside
@@ -161,8 +162,10 @@ fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_take
         "a-task-set-aside",
         "two-tasks-set-aside-in-one-pull",
         "a-pull-whose-tasks-are-all-set-aside",
+        "a-turn-that-pulled-earlier-finished-later",
     ];
-    let lost: &[&str] = &[both, &["a-finished-turn-starts-the-count-again"]].concat();
+    let again: &[&str] = &["a-finished-turn-starts-the-count-again"];
+    let lost: &[&str] = &[&both[..4], again, &both[4..]].concat();
     for (flaw, due) in [
         (Flaw::PullLeavesOutWhatACursorPassed, alone),
         (Flaw::StartLosesWhatWasInHand, lost),

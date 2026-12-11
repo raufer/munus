@@ -12,14 +12,14 @@
 
 use alloc::vec::Vec;
 
-use crate::admit::entry::{derived, repeated};
+use crate::admit::custody::set_aside;
+use crate::admit::entry::derived;
 use crate::admit::task::{self, Order};
 use crate::saying::custody;
 use crate::saying::task as read;
 use crate::saying::turn::{self, Pull, Pulling};
 use crate::seats::region;
-use crate::shape::ask::{Decider, Fault, Heard, NotBuilt, Round, Stop, kind};
-use crate::shape::envelope::Declared;
+use crate::shape::ask::{Decider, Fault, Heard, Round, Stop, kind};
 use crate::shape::ledger::{Entry, Fact, Generation, Id, Kept, Name, Signalled, Time};
 use crate::shape::machine::{Reaction, Refusal, Values};
 use crate::shape::parties::Principal;
@@ -150,31 +150,17 @@ impl Decider for Fetch {
 }
 
 /// Returns what setting `found` aside at `now` records in the step of the pull that met its line
-/// of showings, its entry at the place after `order`'s (§4.5, §8.2): the plane's `set aside`, its
-/// id counting the task's set-asides in the generation, since a task is set aside again only once a
-/// redrive has offered it again; the task back with the plane, set aside; and what tells its
-/// sender and the scope's owner (`custody::told`).
+/// of showings, its entry at the place after `order`'s (§4.5, §8.2): the plane's `set aside` and
+/// what tells its sender and the scope's owner (`admit::custody::set_aside`), and the task back
+/// with the plane, set aside.
 ///
 /// # Errors
 ///
 /// [`Stop::Fault`] for a task that no holder has in hand; [`Stop::NotBuilt`] for one whose scope
 /// has no `owner` seat the kernel names.
 fn aside(found: &Task, now: Time, order: &mut Order) -> Result<(Entry, Task, Vec<Served>), Stop> {
-    let Some(told) = custody::told(found) else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a task set aside in a scope other than a space: its `aside` served to that scope's \
-             `owner` seat",
-        )));
-    };
+    let (entry, told) = set_aside(found, now, order)?;
     let set = custody::aside(found.clone(), now).map_err(Stop::Fault)?;
-    let count = read::history(found).redrives.saturating_add(1);
-    let entry = repeated(
-        Reaction::SetAside,
-        Declared::default(),
-        (order.next(), now),
-        &[read::id(found)],
-        count,
-    );
     Ok((entry, set, told))
 }
 

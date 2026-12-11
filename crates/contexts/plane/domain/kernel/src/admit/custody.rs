@@ -10,7 +10,7 @@
 use alloc::{vec, vec::Vec};
 
 use crate::acts::Made;
-use crate::admit::entry::{refused, stating};
+use crate::admit::entry::{refused, repeated, stating};
 use crate::admit::task::{self, On, Order};
 use crate::saying::amend;
 use crate::saying::copies;
@@ -20,12 +20,39 @@ use crate::saying::task as read;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::{Receipt, Referred};
+use crate::shape::machine::{Reaction, Receipt, Referred};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Acted, By, Ending, Task};
 use crate::shape::turn::Served;
 
 pub mod endings;
+
+/// Returns what setting `found` aside at `now` records and tells, whichever line it met (§4.5,
+/// §8.2): the plane's `set aside`, at the place after `order`'s, its id counting the task's
+/// set-asides in the generation, since a task is set aside again only once a redrive has offered
+/// it again; and its `aside`, served to its sender and to the scope's `owner` seat
+/// (`custody::told`). It moves no task: the line's own step sets it aside.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a task whose scope has no `owner` seat the kernel names.
+pub fn set_aside(found: &Task, now: Time, order: &mut Order) -> Result<(Entry, Vec<Served>), Stop> {
+    let Some(told) = custody::told(found) else {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a task set aside in a scope other than a space: its `aside` served to that scope's \
+             `owner` seat",
+        )));
+    };
+    let count = read::history(found).redrives.saturating_add(1);
+    let entry = repeated(
+        Reaction::SetAside,
+        Declared::default(),
+        (order.next(), now),
+        &[read::id(found)],
+        count,
+    );
+    Ok((entry, told))
+}
 
 /// Names every read an act of a task's holder needs once its id is looked up: what every act on a
 /// task needs.

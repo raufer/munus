@@ -7,7 +7,9 @@
 use alloc::{vec, vec::Vec};
 
 use crate::acts::Made;
-use crate::admit::custody::{After, Lands, acted, acting, completed, named, unless_ended, verdict};
+use crate::admit::custody::{
+    After, Lands, acted, acting, completed, named, set_aside, unless_ended, verdict,
+};
 use crate::admit::entry::{refused, stating};
 use crate::admit::task::{self, On, Order};
 use crate::saying::on::{self, Refuse};
@@ -177,12 +179,15 @@ pub fn refuse(
 /// Makes a `release` of a task by its holder and returns its verdict (§4.4, §4.5): its custodian
 /// gives the task back to its seat, and a holder of its seat that nobody holds it for lands the
 /// take first; anyone else, or on a task that has ended, is refused `not_custodian`. The release
-/// counts once towards the line of releases.
+/// counts once towards the line of releases, and the one that meets it sets the task aside in the
+/// step that records it (§4.5): the plane's `set aside` follows the release's entry, a reaction on
+/// the fact the act names committed in the act's step (§8.2), and the task's `aside` is served to
+/// its sender and the scope's `owner` seat.
 ///
 /// # Errors
 ///
-/// As [`answer`]; and [`Stop::NotBuilt`] for the release that meets the line of releases, whose
-/// set-aside is served to the scope's `owner` seat, which no seat of the kernel names yet.
+/// As [`answer`]; and [`Stop::NotBuilt`] for the release that meets the line of a task whose scope
+/// has no `owner` seat the kernel names.
 pub fn release(
     made: &Made,
     id: &Id,
@@ -205,17 +210,19 @@ pub fn release(
     );
     let worked = acted(giving.task, &giving.on, &entry);
     let released = crate::saying::custody::released(worked, now).map_err(Stop::Fault)?;
-    if released.aside {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "the release that meets the line of releases: its `aside` served to the scope's \
-             `owner` seat",
-        )));
-    }
-    Ok(verdict(
+    let (follows, told) = if released.aside {
+        let (set_aside, told) = set_aside(&released.task, now, &mut order)?;
+        (vec![set_aside], told)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let mut done = verdict(
         giving.landed,
         entry,
         vec![Fact::Task(released.task)],
-        Vec::new(),
+        told,
         None,
-    ))
+    );
+    done.follows = follows;
+    Ok(done)
 }

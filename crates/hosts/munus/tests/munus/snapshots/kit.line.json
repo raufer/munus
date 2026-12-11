@@ -1,14 +1,14 @@
 {
-  "journeys_written": 13,
+  "journeys_written": 15,
   "in_process": {
-    "runs": 24,
-    "held": 24,
+    "runs": 26,
+    "held": 26,
     "broke": 0,
     "not_built": 0
   },
   "through_a_running_munus": {
-    "runs": 24,
-    "held": 19,
+    "runs": 26,
+    "held": 21,
     "broke": 0,
     "not_built": 5
   },
@@ -158,6 +158,18 @@
       "came": "held"
     },
     {
+      "journey": "a-task-released-twelve-times",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-turn-that-pulled-earlier-finished-later",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
       "journey": "expiry-to-an-absent-sender",
       "tier": "through a running munus",
       "under": "nothing",
@@ -307,6 +319,18 @@
     },
     {
       "journey": "a-finished-turn-starts-the-count-again",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-released-twelve-times",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-turn-that-pulled-earlier-finished-later",
       "tier": "through a running munus",
       "under": "nothing",
       "came": "held"
