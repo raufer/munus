@@ -268,7 +268,7 @@ mod tests {
 
     /// The next actions that describe the reasons of the code `refused`, in the registry's order.
     fn reasons_of_refused() -> Vec<String> {
-        ["id_conflict", "pair", "turn_ended"]
+        ["id_conflict", "pair", "turn_ended", "repeat", "not_holder"]
             .map(|reason| format!("munus describe reason {reason}"))
             .to_vec()
     }
@@ -283,8 +283,8 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, and its next actions describe its three reasons,
-    ///   `id_conflict`, `pair` and `turn_ended`;
+    /// - `refused` is described as a code, and its next actions describe its five reasons,
+    ///   `id_conflict`, `pair`, `turn_ended`, `repeat` and `not_holder`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]
@@ -319,7 +319,7 @@ mod tests {
     ///   `munus describe leaf grant`;
     /// - `refused` is described as a leaf, and its last next action is
     ///   `munus describe code refused`;
-    /// - `code refused` is described as a code, and its next actions describe its three reasons,
+    /// - `code refused` is described as a code, and its next actions describe its five reasons,
     ///   then `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {

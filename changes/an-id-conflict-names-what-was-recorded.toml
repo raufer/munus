@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire"]
+text = "A refusal `id_conflict` names, under `recorded` in its details, the fact that the act recorded under the id opened or holds, as a retry of that act would see it, or `null` where it opened nothing, which the plane still answers as not built, and `Refusal::id_conflict` takes it, where there is one; the key is one the reason does not declare, which every reader accepts, so the refusal's shape, its schemas and the registry are unchanged, and only the constructor's signature breaks."

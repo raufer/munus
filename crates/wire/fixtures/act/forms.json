@@ -1,0 +1,158 @@
+[
+  {
+    "act": "rule",
+    "form": "the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one",
+    "valid": [
+      "{\"id\":\"r1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
+      "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"r3\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"scope\",\"key\"],[\"eligible\",\"any\"]]}",
+        "because": "Its pairs come in the order of their names, `eligible` before `scope`."
+      },
+      {
+        "example": "{\"id\":\"r4\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"scope\",\"region\"]]}",
+        "because": "The one scope the plane reads is `key`."
+      }
+    ]
+  },
+  {
+    "act": "take",
+    "form": "the seat it takes, or the pair `task` alone",
+    "valid": [
+      "{\"id\":\"t1\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/bo\"]}",
+      "{\"id\":\"t2\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"t3\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"],\"agent/bo\"]}",
+        "because": "A value comes before the pairs."
+      },
+      {
+        "example": "{\"id\":\"t4\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]]}",
+        "because": "A take names a seat by its address or a task by the pair `task`, and no hold."
+      }
+    ]
+  },
+  {
+    "act": "send",
+    "form": "the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content",
+    "valid": [
+      "{\"id\":\"s1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"],\"content\":\"status?\"}",
+      "{\"id\":\"s2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"status?\"}",
+      "{\"id\":\"s3\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"turn\",\"none\"]],\"content\":{\"ask\":\"status\"}}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"s4\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",7200]],\"content\":\"status?\"}",
+        "because": "A time travels as a whole number written as a string, never as a JSON number."
+      },
+      {
+        "example": "{\"id\":\"s5\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"turn\",\"u\"],[\"deadline\",\"7200\"]],\"content\":\"status?\"}",
+        "because": "Its pairs come in the order of their names, `deadline` before `turn`."
+      },
+      {
+        "example": "{\"id\":\"s6\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"]}",
+        "because": "A send carries its content."
+      }
+    ]
+  },
+  {
+    "act": "answer",
+    "form": "the pair `task` alone",
+    "valid": [
+      "{\"id\":\"a1\",\"act\":\"answer\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]],\"content\":\"ready\"}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"a2\",\"act\":\"answer\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"task-1\"],\"content\":\"ready\"}",
+        "because": "A fact is named as the pair of its kind and its id, never by its id alone."
+      },
+      {
+        "example": "{\"id\":\"a3\",\"act\":\"answer\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]],\"content\":\"ready\"}",
+        "because": "An answer names the task it answers, and no hold."
+      }
+    ]
+  },
+  {
+    "act": "attend",
+    "form": "the turn it ends alone",
+    "valid": [
+      "{\"id\":\"e1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"u\"]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"e2\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"turn\",\"u\"]]}",
+        "because": "An attend states the turn it ends as a value, not as a pair."
+      }
+    ]
+  },
+  {
+    "act": "cancel",
+    "form": "the pair `task` alone",
+    "valid": [
+      "{\"id\":\"c1\",\"act\":\"cancel\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"c2\",\"act\":\"cancel\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"],[\"task\",\"task-2\"]]}",
+        "because": "A name is given once."
+      },
+      {
+        "example": "{\"id\":\"c3\",\"act\":\"cancel\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]]}",
+        "because": "A cancel names a task, and no hold: a hold ends by a `release`."
+      }
+    ]
+  },
+  {
+    "act": "release",
+    "form": "the pair `hold` or `task` alone",
+    "valid": [
+      "{\"id\":\"l1\",\"act\":\"release\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]]}",
+      "{\"id\":\"l2\",\"act\":\"release\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"l3\",\"act\":\"release\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"],[\"task\",\"task-1\"]]}",
+        "because": "A release names a hold or a task, not both."
+      }
+    ]
+  },
+  {
+    "act": "report",
+    "form": "`completion`, where it is one, then the pair `task`",
+    "valid": [
+      "{\"id\":\"p1\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}",
+      "{\"id\":\"p2\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"completion\",[\"task\",\"task-1\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"p3\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"kind\",\"completion\"],[\"task\",\"task-1\"]]}",
+        "because": "Its kind `completion` is a value, not a pair."
+      },
+      {
+        "example": "{\"id\":\"p4\",\"act\":\"report\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"completion\",[\"hold\",\"hold-1\"]]}",
+        "because": "A report names the task it is on, and no hold."
+      }
+    ]
+  },
+  {
+    "act": "refuse",
+    "form": "`reason`, where it gives one, then `task`",
+    "valid": [
+      "{\"id\":\"f1\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"reason\",\"declined\"],[\"task\",\"task-1\"]]}",
+      "{\"id\":\"f2\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"f3\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"declined\",[\"task\",\"task-1\"]]}",
+        "because": "Its reason is the pair `reason`, not a value."
+      },
+      {
+        "example": "{\"id\":\"f4\",\"act\":\"refuse\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"],[\"reason\",\"declined\"]]}",
+        "because": "A refuse names the task it declines, and no hold."
+      }
+    ]
+  }
+]

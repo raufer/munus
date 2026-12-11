@@ -150,6 +150,22 @@
       "causes": "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again.",
       "fix": "Open another turn by a pull that names a turn not named before, and name that turn from then on.",
       "details": {}
+    },
+    {
+      "name": "repeat",
+      "code": "refused",
+      "message": "A message would repeat one from the same seat to the same address that is still unattended.",
+      "causes": "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default.",
+      "fix": "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else.",
+      "details": {}
+    },
+    {
+      "name": "not_holder",
+      "code": "refused",
+      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.",
+      "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's.",
+      "fix": "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up.",
+      "details": {}
     }
   ]
 }

@@ -52,7 +52,10 @@ pub struct Act {
     /// The generation it read of the fact it moves, where it moves one (§7).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub generation: Option<Natural>,
-    /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names (§1.1).
+    /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
+    /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// It answers any other act, and any other form, as not built.
     pub declared: Vec<Value>,
     /// Its content, which the plane never interprets, where it has one (§1.2).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,7 +95,10 @@ struct ActLine {
     )]
     #[schemars(with = "Natural")]
     generation: Option<Natural>,
-    /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names (§1.1).
+    /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
+    /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// It answers any other act, and any other form, as not built.
     #[serde(deserialize_with = "expect::list")]
     declared: Vec<Value>,
     /// Its content, which the plane never interprets, where it has one (§1.2).
