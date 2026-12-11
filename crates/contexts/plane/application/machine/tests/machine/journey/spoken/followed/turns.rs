@@ -5,7 +5,10 @@
 //! it has at work is left as it was, the turn it has open first of all, which an `attend` of
 //! another turn in place of the one refused would end, with tasks nobody was shown; and a `send`
 //! made again in no turn opens a task under none, where one in a turn the agent believes open could
-//! file it, for good, under a task it was never about.
+//! file it, for good, under a task it was never about. So too the fix of `turn_ended`, with the
+//! cases the plane gives it in, in `turns/ended.rs`.
+
+mod ended;
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task as read;
