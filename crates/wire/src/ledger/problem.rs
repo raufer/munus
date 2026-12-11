@@ -144,10 +144,10 @@ impl Problem {
     /// ```
     /// use munus_wire::{Error, Problem, Refusal};
     ///
-    /// let problem = Problem::new(Refusal::id_conflict(), 409, None)?;
+    /// let problem = Problem::new(Refusal::turn_ended(), 409, None)?;
     /// assert_eq!(problem.status(), 409);
     /// assert!(problem.rule().is_none());
-    /// assert_eq!(Problem::new(Refusal::id_conflict(), 200, None), Err(Error::NotAStatus));
+    /// assert_eq!(Problem::new(Refusal::turn_ended(), 200, None), Err(Error::NotAStatus));
     /// # Ok::<(), Error>(())
     /// ```
     pub fn new(refusal: Refusal, status: u16, rule: Option<Text>) -> Result<Self, Error> {
@@ -203,10 +203,11 @@ impl Problem {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Code, Problem, Refusal};
+    /// use munus_wire::{Code, Problem, Refusal, Text};
     ///
-    /// let problem = Problem::new(Refusal::id_conflict(), 409, None)?;
+    /// let problem = Problem::new(Refusal::id_conflict(Some(&Text::new("task-1")?)), 409, None)?;
     /// assert_eq!(problem.refusal().code(), Code::Refused);
+    /// assert_eq!(problem.refusal().details()["recorded"], "task-1");
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]

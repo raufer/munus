@@ -121,6 +121,34 @@ pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.jso
 /// ```
 pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 
+/// The forms of what an act states that the plane reads, as the text of the file that every language reads.
+///
+/// A list of one object for each act the plane reads: `act`, its word;
+/// `form`, the form of its `declared` in words; `valid`, examples of it; and
+/// `invalid`, examples of forms the plane does not read, each with `because`.
+/// Every example is an act the wire reads, since `declared` is free. The
+/// description of `declared` in [`ACT_SCHEMA`] says the same forms in words.
+///
+/// A client may rely on three things: the text is a JSON list of objects with
+/// these four keys; each act the plane reads has one object; and the plane
+/// reads an act written in the form of any of its `valid` examples. A later
+/// version may add an act, a form, an example or a key, and may word `form`
+/// and `because` otherwise, which are for a person to read.
+///
+/// The `invalid` examples are examples only: they are not every form the plane
+/// does not read, and a later version may read one of them. So a client never
+/// refuses an act for its likeness to one; the plane answers an act of a form
+/// it does not read as not built.
+///
+/// # Examples
+///
+/// ```
+/// let forms: serde_json::Value = serde_json::from_str(munus_wire::ACT_FORMS)?;
+/// assert_eq!(forms[0]["act"], "rule");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ACT_FORMS: &str = include_str!("../fixtures/act/forms.json");
+
 /// The committed JSON Schema of an entry of the ledger, version 2, as its file holds it.
 ///
 /// Version 2 put a principal's author under the one key `party`, beside the
