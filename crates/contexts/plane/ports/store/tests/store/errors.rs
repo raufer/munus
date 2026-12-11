@@ -3,11 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use munus_store::Error;
 use munus_store::kept::export::Kind;
+use munus_store::{Cause, Code, Error};
 
 /// Every member with its code, in the order of the sum: the codes a caller and a log rely on.
-const CODES: [(Error, &str); 14] = [
+const CODES: [(Error, &str); 15] = [
     (Error::NotBuilt, "not_built"),
     (Error::Unavailable, "unavailable"),
     (Error::Unreadable, "unreadable"),
@@ -22,6 +22,10 @@ const CODES: [(Error, &str); 14] = [
     (Error::TooLarge, "too_large"),
     (Error::OtherFormat(1), "other_format"),
     (Error::Incomplete(Kind::Begun), "incomplete"),
+    (
+        Error::Unusable(Cause::Full(Code::Sqlite("SQLITE_FULL"))),
+        "unusable",
+    ),
 ];
 
 /// Returns the member's place in the order of the sum; it names every member, so that a member
@@ -42,6 +46,7 @@ const fn place(member: Error) -> usize {
         Error::TooLarge => 11,
         Error::OtherFormat(_) => 12,
         Error::Incomplete(_) => 13,
+        Error::Unusable(_) => 14,
     }
 }
 
@@ -51,7 +56,7 @@ const fn place(member: Error) -> usize {
 /// `not_built`).
 ///
 /// Expected behavior:
-/// - the list of every member is the fourteen members, in the order of the sum, each once, each at
+/// - the list of every member is the fifteen members, in the order of the sum, each once, each at
 ///   its place;
 /// - each member's code is the one it has always had.
 #[test]
@@ -129,5 +134,60 @@ fn no_member_of_the_error_displays_its_code() {
     assert!(
         shown.iter().all(|(display, _)| display.contains(' ')),
         "every display holds a space: {shown:?}"
+    );
+}
+
+/// Each cause of a store that cannot be used has its own word and message, and the error's display
+/// names the cause and the database's own code.
+///
+/// Scenario: every cause, each with a code; the error `unusable` of a full volume named by each
+/// kind of code: SQLite's, a SQLSTATE of Postgres, the system's kind, and the driver's own.
+///
+/// Expected behavior:
+/// - the words are the six, in the order of the sum, each lower-case words joined by underscores;
+/// - each cause's display is its own, and ends with its code in brackets;
+/// - each error displays the store's clause, the cause's message and the code, asserted whole.
+#[test]
+fn each_cause_has_its_own_word_and_the_error_names_it_with_its_code() {
+    let words: Vec<&str> = Cause::ALL.iter().map(|cause| cause.word()).collect();
+    let shown: BTreeSet<String> = Cause::ALL.iter().map(ToString::to_string).collect();
+    let codes = [
+        Code::Sqlite("SQLITE_FULL"),
+        Code::Sqlstate(*b"53100"),
+        Code::System(std::io::ErrorKind::StorageFull),
+        Code::Driver("QueryReturnedNoRows"),
+    ];
+
+    let displayed: Vec<String> = (codes.iter())
+        .map(|code| Error::Unusable(Cause::Full(*code)).to_string())
+        .collect();
+
+    assert_eq!(
+        words,
+        [
+            "full",
+            "read_only",
+            "corrupt",
+            "unopenable",
+            "io",
+            "unexpected"
+        ]
+    );
+    assert_eq!(shown.len(), Cause::ALL.len());
+    assert!(
+        (Cause::ALL.iter())
+            .all(|cause| cause.to_string().ends_with(&format!("({})", cause.code()))),
+        "{shown:?}"
+    );
+    let full = "the store cannot be used as it stands: the volume that holds it, or this user's \
+                quota on it, is full";
+    assert_eq!(
+        displayed,
+        [
+            format!("{full} (SQLITE_FULL)"),
+            format!("{full} (SQLSTATE 53100)"),
+            format!("{full} (the system's `StorageFull`)"),
+            format!("{full} (the driver's `QueryReturnedNoRows`)"),
+        ]
     );
 }

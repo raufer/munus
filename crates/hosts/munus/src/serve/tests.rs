@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the start makes of a failure where it meets it: a bind the system refuses, and a store
-//! whose space cannot be made, in memory and in a data directory.
+//! whose space cannot be made, in memory and in a data directory, a full volume among them.
 
 use std::future::{Future, ready};
 use std::io::{self, ErrorKind};
@@ -39,6 +39,29 @@ impl Anchor for Unanswering {
 
     fn record(&self, _: Checkpoint) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
         ready(Err(store::Error::Unavailable))
+    }
+}
+
+/// An anchor whose volume is full: it reads as a new anchor, and answers every advance and record
+/// that the file system has no room, as the file anchor names it.
+struct Filled;
+
+/// What the filled anchor answers a write.
+const FULL: store::Error = store::Error::Unusable(store::Cause::Full(store::Code::System(
+    ErrorKind::StorageFull,
+)));
+
+impl Anchor for Filled {
+    fn read(&self) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
+        ready(Ok(Anchored::default()))
+    }
+
+    fn advance(&self, _: Advance) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
+        ready(Err(FULL))
+    }
+
+    fn record(&self, _: Checkpoint) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
+        ready(Err(FULL))
     }
 }
 
@@ -106,6 +129,31 @@ fn a_space_not_made_is_a_fault_in_memory_and_the_directory_s_where_one_is_kept()
 
     assert_eq!(in_memory, Some(Error::Unstarted(Unstarted::Unrun)));
     assert_eq!(on_a_directory, Some(Error::Unstarted(Unstarted::Unmade)));
+}
+
+/// A start that meets a full volume as it makes its space is `volume_full` where it keeps a data
+/// directory, and a fault of the program in memory.
+///
+/// Scenario: starts on a store in memory whose anchor reads as new and answers every write that
+/// its volume is full, so that the space's making fails there: one of `munus serve --data kept`,
+/// and one of `munus serve`, which keeps nothing.
+///
+/// Expected behavior:
+/// - on the directory, the start does not come to listen, for `Unstarted::Full`, refused
+///   `volume_full`;
+/// - in memory, for `Unstarted::Unrun`, a fault of the program.
+#[test]
+fn a_full_volume_as_the_space_is_made_is_volume_full_where_a_directory_is_kept() {
+    let on_a_directory = unstarted(
+        "filled on a directory",
+        json!({ "data": "kept" }),
+        Filled,
+        in_use,
+    );
+    let in_memory = unstarted("filled in memory", json!({}), Filled, in_use);
+
+    assert_eq!(on_a_directory, Some(Error::Unstarted(Unstarted::Full)));
+    assert_eq!(in_memory, Some(Error::Unstarted(Unstarted::Unrun)));
 }
 
 /// A start whose bind the system refuses is a port in use only where the system says so, at the

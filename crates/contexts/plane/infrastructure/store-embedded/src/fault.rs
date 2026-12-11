@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a failure of SQLite answers: what it holds that does not read back as what was written
-//! is [`Error::Unreadable`], and every other failure, a lock waited for past the busy timeout
-//! among them, is [`Error::Unavailable`]. A failure inside a commit rolls the commit back, and a
+//! is [`Error::Unreadable`]; a failure SQLite gives a result code for is what `codes` sorts it
+//! into, [`Error::Unavailable`] where time clears it, a lock waited for past the busy timeout
+//! among them, and else [`Error::Unusable`] for its cause, named by the code; and a failure the
+//! driver finds itself is unexpected. A failure inside a commit rolls the commit back, and a
 //! failure of its last statement may or may not have landed it, as the port says. Where a store
 //! is made or opened, why it was not is [`Unopened`], and a full volume is named there,
 //! [`Unopened::Full`], since the change that clears it is the volume's.
 
+mod codes;
+
 use std::fmt;
 
 use rusqlite::ErrorCode;
-use store::Error;
+use store::{Cause, Code, Error};
+
+use self::codes::{Sorted, answered, sorted};
 
 /// Names why a store on a file was not opened.
 ///
@@ -87,12 +93,14 @@ impl std::error::Error for Unopened {}
 
 impl From<Unopened> for Error {
     /// Returns what the port answers for a store not opened: what the store answered, a schema
-    /// of another version as unreadable, and a setting not taken and a full volume as unavailable.
+    /// of another version as unreadable, a setting not taken as unavailable, and a full volume as
+    /// unusable, named by SQLite's `SQLITE_FULL`, the one code it is named from.
     fn from(unopened: Unopened) -> Self {
         match unopened {
             Unopened::Store(error) => error,
             Unopened::Version { .. } => Self::Unreadable,
-            Unopened::Setting { .. } | Unopened::Full => Self::Unavailable,
+            Unopened::Setting { .. } => Self::Unavailable,
+            Unopened::Full => Self::Unusable(Cause::Full(Code::Sqlite("SQLITE_FULL"))),
         }
     }
 }
@@ -107,66 +115,60 @@ pub(crate) fn opening(error: rusqlite::Error) -> Unopened {
     }
 }
 
-/// Returns what a failure of SQLite answers.
+/// Returns what a failure of SQLite answers: unreadable where what was read does not decode, what
+/// its result code is sorted into, and unexpected for a failure the driver finds itself, named by
+/// it.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "`map_err` hands each failure over by value, and this is what it is handed to"
 )]
 pub(crate) fn fault(error: rusqlite::Error) -> Error {
+    if let rusqlite::Error::SqliteFailure(failure, _)
+    | rusqlite::Error::SqlInputError { error: failure, .. } = &error
+    {
+        return sorted(failure.extended_code);
+    }
     if matches!(
         error,
         rusqlite::Error::InvalidColumnType(..)
             | rusqlite::Error::FromSqlConversionFailure(..)
             | rusqlite::Error::IntegralValueOutOfRange(..)
+            | rusqlite::Error::Utf8Error(..)
     ) {
-        Error::Unreadable
-    } else {
-        Error::Unavailable
+        return Error::Unreadable;
+    }
+    answered(Sorted::Unexpected, Code::Driver(driven(&error)))
+}
+
+/// Returns the driver's name for a failure it found itself.
+const fn driven(failure: &rusqlite::Error) -> &'static str {
+    match failure {
+        rusqlite::Error::QueryReturnedNoRows => "QueryReturnedNoRows",
+        rusqlite::Error::QueryReturnedMoreThanOneRow => "QueryReturnedMoreThanOneRow",
+        rusqlite::Error::ExecuteReturnedResults => "ExecuteReturnedResults",
+        rusqlite::Error::StatementChangedRows(_) => "StatementChangedRows",
+        rusqlite::Error::InvalidColumnIndex(_) => "InvalidColumnIndex",
+        rusqlite::Error::InvalidColumnName(_) => "InvalidColumnName",
+        rusqlite::Error::InvalidParameterName(_) => "InvalidParameterName",
+        rusqlite::Error::InvalidParameterCount(..) => "InvalidParameterCount",
+        rusqlite::Error::ToSqlConversionFailure(_) => "ToSqlConversionFailure",
+        rusqlite::Error::NulError(_) => "NulError",
+        rusqlite::Error::InvalidPath(_) => "InvalidPath",
+        rusqlite::Error::InvalidQuery => "InvalidQuery",
+        rusqlite::Error::MultipleStatement => "MultipleStatement",
+        rusqlite::Error::SqliteSingleThreadedMode => "SqliteSingleThreadedMode",
+        rusqlite::Error::InvalidDatabaseIndex(_) => "InvalidDatabaseIndex",
+        rusqlite::Error::UnwindingPanic => "UnwindingPanic",
+        rusqlite::Error::Empty => "Empty",
+        rusqlite::Error::SqliteFailure(..)
+        | rusqlite::Error::SqlInputError { .. }
+        | rusqlite::Error::FromSqlConversionFailure(..)
+        | rusqlite::Error::IntegralValueOutOfRange(..)
+        | rusqlite::Error::Utf8Error(..)
+        | rusqlite::Error::InvalidColumnType(..)
+        | _ => "a failure of its own",
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use rusqlite::types::Type;
-    use rusqlite::{Error as Sqlite, ErrorCode, ffi};
-    use store::Error;
-
-    use super::fault;
-
-    /// What does not read back is unreadable, and every other failure is unavailable.
-    ///
-    /// Scenario: failures of SQLite's binding built by hand, one for each kind the store meets:
-    /// a column of another type, a value past its type's range, a database locked past the busy
-    /// timeout, and a statement that fails.
-    ///
-    /// Expected behavior:
-    /// - a column of another type and a value out of range answer `unreadable`;
-    /// - a locked database and a failed statement answer `unavailable`.
-    #[test]
-    fn what_does_not_read_back_is_unreadable_and_every_other_failure_is_unavailable() {
-        let locked = Sqlite::SqliteFailure(
-            ffi::Error {
-                code: ErrorCode::DatabaseBusy,
-                extended_code: ffi::SQLITE_BUSY,
-            },
-            None,
-        );
-
-        let answered = [
-            fault(Sqlite::InvalidColumnType(0, "era".to_owned(), Type::Text)),
-            fault(Sqlite::IntegralValueOutOfRange(0, -1)),
-            fault(locked),
-            fault(Sqlite::InvalidQuery),
-        ];
-
-        assert_eq!(
-            answered,
-            [
-                Error::Unreadable,
-                Error::Unreadable,
-                Error::Unavailable,
-                Error::Unavailable
-            ]
-        );
-    }
-}
+mod tests;
