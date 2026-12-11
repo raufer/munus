@@ -16,8 +16,8 @@ mod restarted;
 mod running;
 mod started;
 mod stopped;
-mod waited;
 mod unread;
+mod waited;
 
 use std::path::{Path, PathBuf};
 
