@@ -110,4 +110,10 @@ pub enum Flaw {
     RefusesAPullAllAtTheLine,
     /// A turn that finished keeps the count of showings as it stood, where it starts it again.
     FinishedTurnKeepsTheCount,
+    /// Its line of releases is met one release early.
+    ReleasesOneEarly,
+    /// It counts the showings in the order their turns ended, as far as each turn says: at its
+    /// attend, or, not attended, when its hour ran out or now, whichever is sooner; where it
+    /// counts them in the order of the pulls that made them.
+    CountsByWhenTurnsEnded,
 }

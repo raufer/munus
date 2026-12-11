@@ -81,6 +81,9 @@ pub struct Ideal {
     told: Vec<Told>,
     /// The turns its agents' runtimes pulled.
     turns: Vec<Turned>,
+    /// Each task a turn fetched anew, with where the turn stands among the turns, in the order of
+    /// the pulls that fetched them.
+    fetches: Vec<(usize, Task)>,
     /// Each task a cursor was shown through, by the agent whose runtime reported it.
     cursors: Vec<(Agent, Task)>,
     /// Each task a pull showed with what was said, which only a flaw answers from.
@@ -101,6 +104,7 @@ impl Ideal {
             made: 0,
             told: Vec::new(),
             turns: Vec::new(),
+            fetches: Vec::new(),
             cursors: Vec::new(),
             said: Vec::new(),
             asides: Vec::new(),

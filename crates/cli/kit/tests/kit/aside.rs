@@ -159,18 +159,22 @@ fn a_task_forgotten_when_set_aside_breaks_the_journey_at_whether_it_waits() {
     );
 }
 
-/// What fails only at the line of showings breaks only the journeys that reach the line, and what
-/// fails only at the owner's words this one alone.
+/// What fails only at the line of showings breaks only the journeys that reach the line; what fails
+/// at any task set aside, those that set one aside at either line; and what fails only at the
+/// owner's words, this one alone.
 ///
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
-/// in memory with each flaw that only a task at its line of showings meets: a pull that stops
-/// whole there; a task shown a fourth time; a sender not told; an owner not told; an agent told; a
+/// in memory with each flaw that only a task at a line meets: a pull that stops whole at the line
+/// of showings; a task shown a fourth time; a sender not told; an owner not told; an agent told; a
 /// task forgotten once set aside.
 ///
 /// Expected behavior:
-/// - with each flaw but the owner not told, the journeys with a run that does not hold are the
-///   three whose tasks reach the line: this one, `two-tasks-set-aside-in-one-pull` and
-///   `a-pull-whose-tasks-are-all-set-aside`;
+/// - with the pull that stops whole, and with the task shown a fourth time, the journeys with a
+///   run that does not hold are the four whose tasks reach the line of showings: this one,
+///   `two-tasks-set-aside-in-one-pull`, `a-pull-whose-tasks-are-all-set-aside` and
+///   `a-turn-that-pulled-earlier-finished-later`;
+/// - with the sender not told, the agent told, and the task forgotten, they are those four and
+///   `a-task-released-twelve-times`, whose task is set aside at the line of releases;
 /// - with the owner not told, they are this one alone, the one journey that reads the owner's
 ///   words.
 #[test]
@@ -179,7 +183,12 @@ fn what_fails_only_at_the_line_of_showings_breaks_only_the_journeys_that_reach_t
         "a-task-set-aside",
         "two-tasks-set-aside-in-one-pull",
         "a-pull-whose-tasks-are-all-set-aside",
+        "a-task-released-twelve-times",
+        "a-turn-that-pulled-earlier-finished-later",
     ];
+    let showings: Vec<&str> = (reach.iter().copied())
+        .filter(|word| *word != "a-task-released-twelve-times")
+        .collect();
     for flaw in AT_THE_LINE {
         let breaks: Vec<&str> = JOURNEYS
             .iter()
@@ -188,6 +197,8 @@ fn what_fails_only_at_the_line_of_showings_breaks_only_the_journeys_that_reach_t
             .collect();
         let due = if flaw == Flaw::OwnerNotTold {
             &reach[..1]
+        } else if [Flaw::PullStopsWholeAtTheLine, Flaw::ShownAFourthTime].contains(&flaw) {
+            &showings[..]
         } else {
             reach
         };

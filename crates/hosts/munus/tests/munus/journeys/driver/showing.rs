@@ -6,7 +6,7 @@
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
-use kernel::project::Reader;
+use kernel::project::{Reader, Seen, Thing};
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::shape::ask::Heard;
 use kernel::shape::ledger::{Id, Name, Signalled};
@@ -17,7 +17,8 @@ use super::{InProcess, Opened, answered, failed, principal, refused, seat};
 
 impl InProcess {
     /// Pulls `tasks` into `agent`'s turn named `name`, through the machine, and answers every
-    /// task the turn it kept has fetched, in the turn's order, each with what was said.
+    /// task the turn it kept has fetched, in the order of the agent's head, as the wire shows
+    /// them (§4.6), each with what was said.
     pub(super) fn pulled(&self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         let opened = match self.opened() {
             Ok(opened) => opened,
@@ -35,8 +36,16 @@ impl InProcess {
                 kept: Ok(Some(Signalled::Pull { turn: kept, .. })),
                 ..
             }) => {
-                let fetched = turn::fetched(&kept).iter();
-                let tasks: Vec<Id> = fetched.map(|fetched| fetched.task.clone()).collect();
+                let head = match self.read(agent, Thing::Head(seat(&agent.0))) {
+                    Ok(Seen::Head(head)) => head,
+                    Ok(other) => return Answer::Failed(format!("a head read as {other:?}")),
+                    Err(answer) => return answer,
+                };
+                let fetched: Vec<(Id, bool, u32)> = (turn::fetched(&kept).iter())
+                    .map(|fetched| (fetched.task.clone(), true, 0))
+                    .collect();
+                let ordered = turn::in_head_order(&fetched, &head).into_iter();
+                let tasks: Vec<Id> = ordered.map(|(task, _, _)| task.clone()).collect();
                 said(opened, agent, &tasks)
             }
             Ok(Heard {

@@ -19,6 +19,8 @@ mod invariant;
 #[cfg(test)]
 mod question;
 #[cfg(test)]
+mod releases;
+#[cfg(test)]
 mod retry;
 #[cfg(test)]
 mod scoreboard;

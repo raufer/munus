@@ -8,7 +8,9 @@ mod aside;
 mod count_again;
 mod echo;
 mod expiry;
+mod pulled_earlier;
 mod question;
+mod released;
 mod retry;
 mod taken;
 mod takeover;
@@ -16,7 +18,7 @@ mod tell;
 mod two_aside;
 mod worked;
 
-use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Shown, Task};
+use crate::driver::{Address, Agent, Answer, Driver, Ending, Fault, Refusal, Said, Shown, Task};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -95,6 +97,8 @@ pub const JOURNEYS: &[Journey] = &[
     worked::JOURNEY,
     all_aside::JOURNEY,
     count_again::JOURNEY,
+    released::JOURNEY,
+    pulled_earlier::JOURNEY,
 ];
 
 /// Returns what a run came to from its steps: held where each came as expected, else what the
@@ -327,3 +331,39 @@ pub fn asides(step: &'static str, answer: Answer<usize>, due: usize) -> Result<(
 /// never fell on it, or the implementation answered over it. Which of the two only the driver
 /// could tell.
 pub const ANSWERED_OVER: &str = "the write was answered: the fault armed never fell on it, or the implementation answered over it";
+
+/// Holds that `task`, which `ana` sent `bo` and which was set aside, told `ana` so once and `bo`
+/// nothing, has not ended, and still waits.
+///
+/// # Errors
+///
+/// [`Came::Broke`] at the first read that did not come so; else as [`done`] says.
+pub fn kept_aside(
+    driver: &mut dyn Driver,
+    ana: &Agent,
+    bo: &Agent,
+    task: &Task,
+) -> Result<(), Came> {
+    let sender = Address::Agent(ana.clone());
+    asides(
+        "read what the sender was told",
+        driver.asides(&sender, task),
+        1,
+    )?;
+    let agent = Address::Agent(bo.clone());
+    asides(
+        "read what the agent was told",
+        driver.asides(&agent, task),
+        0,
+    )?;
+    served("read the endings", driver.endings(ana, task), &[])?;
+    let step = "read whether the task waits";
+    if done(step, driver.waits(ana, task))? {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: "the task set aside no longer waits".to_owned(),
+        })
+    }
+}
