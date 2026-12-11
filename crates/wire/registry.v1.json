@@ -338,6 +338,36 @@
       "causes": "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.",
       "fix": "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.",
       "details": {}
+    },
+    {
+      "name": "no_session",
+      "code": "not_found",
+      "message": "No session is kept at the command's key, so it knows no server or seat to call.",
+      "causes": "The session's start has not run at this key, or ran at another: `MUNUS_KEY` names another key than the start's, or the command runs in another worktree than the session's, whose name is the key where `MUNUS_KEY` is unset; or the session's file was removed.",
+      "fix": "Run the session's start, as its start hook does, or `munus register` at this key; then run the same command again.",
+      "details": {
+        "key": "The key that the command looked for a session at: `MUNUS_KEY`, or the worktree's name where it is unset."
+      }
+    },
+    {
+      "name": "not_running",
+      "code": "generic",
+      "message": "No server answers at the address that the session names.",
+      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.",
+      "fix": "Start `munus serve` at the address that the session names, or run `munus register --server` naming the server that runs; then run the same command again.",
+      "details": {
+        "server": "The address that the session names, at which no server answered."
+      }
+    },
+    {
+      "name": "unsure",
+      "code": "transient",
+      "message": "The act's answer was lost, so the act may or may not have landed.",
+      "causes": "Once the act was sent, the connection dropped, or no whole answer came before its deadline, so the server may have recorded it, or never heard it.",
+      "fix": "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or records it once.",
+      "details": {
+        "id": "The act's id, which `munus again` takes."
+      }
     }
   ]
 }
