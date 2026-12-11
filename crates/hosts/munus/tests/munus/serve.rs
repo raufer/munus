@@ -10,11 +10,14 @@
 //! the test ends.
 
 mod held;
+mod refused;
+mod repeated;
 mod restarted;
 mod running;
 mod started;
 mod stopped;
 mod waited;
+mod unread;
 
 use std::path::{Path, PathBuf};
 

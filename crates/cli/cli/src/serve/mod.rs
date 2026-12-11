@@ -26,9 +26,12 @@
 //! form, their names one list, [`Event::NAMES`]. The log begins with
 //! `server.ready` once the server listens, and ends with `server.stopped`
 //! after a signal; a start that does not come to listen prints one refusal
-//! instead, as a fault of the start whose note says the change. The leaf's
-//! time limit holds its run, the check and the token; what it serves after
-//! `server.ready` runs until it is stopped.
+//! instead, as a fault of the start whose note says the change. A failure
+//! that repeats is said once, then by its count; the server never waits on
+//! its log, which drops and counts what it has no room for, and a server
+//! whose log nobody reads still stops at a signal, its last lines unwritten.
+//! The leaf's time limit holds its run, the check and the token; what it
+//! serves after `server.ready` runs until it is stopped.
 
 mod data;
 mod event;

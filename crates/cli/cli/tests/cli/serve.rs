@@ -4,7 +4,8 @@
 //! no other user can change (`kept`), whole however starts race or are cut
 //! short (`race`), and what another user's directory, or a volume that fails
 //! a step or is full, gives (`files`); its refusals within their bound
-//! (`widest`); and its events, whose rendering says what their line says.
+//! (`widest`); its events, whose rendering says what their line says; and its
+//! log, which never keeps a teller waiting on its stream (`log`).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ use crate::planted::Failed;
 
 mod files;
 mod kept;
+mod log;
 mod race;
 mod widest;
 
@@ -295,12 +297,18 @@ fn each_event() -> Result<Vec<Event>, Failed> {
         space: "dev".to_owned(),
         kind,
         note: note.to_owned(),
+        repeated: 0,
     };
     Ok(vec![
         Event::Ready(Ready::new(&serve, 50_123)),
         Event::CourierFailed(failing(Failure::Unsure, "unavailable")),
         Event::FollowerFailed(failing(Failure::NotBuilt, "a read not built")),
         Event::CallFailed(failing(Failure::Fault, "a held value did not read back")),
+        Event::CourierFailed(Failing {
+            repeated: 12,
+            ..failing(Failure::NotBuilt, "a step not built")
+        }),
+        Event::Dropped(4),
         Event::Stopped(Why::Terminated),
     ])
 }
@@ -323,10 +331,14 @@ impl std::io::Write for Kept {
     }
 }
 
-/// Returns what a server's `Log` writes of `event` in `form`, without colour.
-fn logged(event: &Event, form: Form) -> Result<String, Failed> {
+/// Returns what a server's `Log` writes of `events`, told in order, in `form` without colour,
+/// once the last is told: the stop, which a log writes once everything before it is written.
+fn written(events: &[&Event], form: Form) -> Result<String, Failed> {
     let kept = Kept::default();
-    Log::new(form, (Box::new(kept.clone()), Colour::Off)).event(event)?;
+    let log = Log::new(form, (Box::new(kept.clone()), Colour::Off));
+    for event in events {
+        log.event(event)?;
+    }
     let bytes = kept
         .0
         .lock()
@@ -335,13 +347,29 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
     Ok(String::from_utf8(bytes)?)
 }
 
+/// Returns what a server's `Log` writes of `event` in `form`, without colour: told before the
+/// stop, which a log writes last, and whose own lines are then taken off.
+fn logged(event: &Event, form: Form) -> Result<String, Failed> {
+    let stop = Event::Stopped(Why::Terminated);
+    if event == &stop {
+        return written(&[event], form);
+    }
+    let both = written(&[event, &stop], form)?;
+    let after = written(&[&stop], form)?;
+    let own = both
+        .strip_suffix(&after)
+        .ok_or("the stop's lines come last")?;
+    Ok(own.to_owned())
+}
+
 /// The rendering of each event says what its line says: its name, then each field of the
 /// line, in its order, and nothing else.
 ///
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
-/// `kept` at the port 50123, a courier's failure, a follower's failure, a call's failure and a
-/// stop; each written by a server's `Log` as its line and in the readable form, without colour.
-/// The log has standard output alone.
+/// `kept` at the port 50123, a courier's failure, a follower's failure, a call's failure, a
+/// courier's failure said again with the count of its repeats, lines the log dropped and a
+/// stop; each written by a server's `Log` as its line and in the readable form, without
+/// colour, told before the stop. The log has standard output alone.
 ///
 /// Expected behavior:
 /// - each line is one line of JSON, an object whose `event` is the event's name;

@@ -66,7 +66,7 @@ fn a_gated_send_s_receipt_names_its_gated_act_by_its_own_kind() {
 /// - each is answered as the refusal of that reason, and never stops as not built;
 /// - each carries the guard as its rule, where one refused, and none otherwise;
 /// - the five reasons of a refused act of a task's holder, a `cancel`, a turn and a pull are among
-///   them.
+///   them, and the one of an act on the scope's built-in role, `owner`.
 #[test]
 fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
     let mut answered = Vec::new();
@@ -100,6 +100,7 @@ fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
         "no_such_turn",
         "not_held",
         "fetch_unnamed",
+        "built_in",
     ] {
         assert!(answered.contains(&named), "{named}");
     }

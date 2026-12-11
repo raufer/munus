@@ -7,6 +7,13 @@ use std::time::{Duration, SystemTime};
 
 use api_http::HeldClock;
 use kernel::shape::ledger::Time;
+use machine::follow::EVERY;
+
+/// How far ahead of the system's clock a data directory's kept time may be on a start on that
+/// clock, in seconds: one interval of the follower's and the courier's, the lateness the machine
+/// already allows a timed wake, so that a clock set back a little, or another machine's a little
+/// ahead, starts no stand-still a reader could tell from it.
+pub const LEAD: u64 = EVERY.0;
 
 /// What the store takes its time from.
 #[derive(Clone, Debug)]
@@ -41,3 +48,13 @@ pub fn since_the_epoch() -> Duration {
 pub fn seconds() -> u64 {
     since_the_epoch().as_secs()
 }
+
+/// Returns whether `kept`, the time a store keeps, is ahead of `now`, the system's time in
+/// seconds, by more than [`LEAD`]: then, on the system's clock, the store's time would stand at
+/// `kept` until the system's caught up, every wait and window held still with it.
+pub fn ahead(kept: Time, now: u64) -> bool {
+    kept.0 > now.saturating_add(LEAD)
+}
+
+#[cfg(test)]
+mod tests;

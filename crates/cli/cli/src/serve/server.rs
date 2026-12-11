@@ -15,14 +15,17 @@ use super::{Event, Serve, Why};
 use crate::Error;
 
 /// Where a server writes its events: its log, which the program writes to standard output as
-/// the one writer's `Log` does, from whichever thread tells it.
+/// the one writer's `Log` does, from whichever thread tells it, and never keeps that thread
+/// waiting on the stream.
 pub trait Logs: Send + Sync {
-    /// Writes `event`, whole, and flushes it.
+    /// Writes `event`, whole, or holds it to be written so; a failure may be dropped where the
+    /// log has no room, and is then counted.
     ///
     /// # Errors
     ///
-    /// [`Error::Write`] when the stream could not be written; [`Error::Json`] when the event did
-    /// not become its line, a fault of the program.
+    /// [`Error::Write`] when the stream could not be written; [`Error::Unread`] when nobody read
+    /// it while `server.stopped` waited; [`Error::Json`] when the event did not become its line,
+    /// a fault of the program.
     fn event(&self, event: &Event) -> Result<(), Error>;
 }
 

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The seam's listeners, each with its own last look, polled once each with no runtime: on the
-//! held clock a listener waits for a nudge alone, so a poll says whether it has one.
+//! held clock a listener waits for a nudge alone, so a poll says whether it has one. On the
+//! system's clock a listener also waits for its time, on a runtime's timer, in the system's time.
 
 use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Waker};
+use std::time::Duration;
 
 use cli::serve::Clock;
 use kernel::shape::ledger::{Name, Space, Time};
 use machine::follow::Nudge;
 
+use super::super::clock::seconds;
 use super::Seam;
 
 /// Returns the space named `name`.
@@ -82,4 +85,44 @@ fn a_move_of_the_clock_nudges_every_listener_and_another_space_the_loop_alone() 
 
     assert_eq!(moved, (true, true));
     assert_eq!(other, (false, true));
+}
+
+/// On the system's clock, a listener that no nudge reaches returns once the system's time
+/// reaches the second it waits for, never later, and a nudge ends a wait whose second is far.
+///
+/// Scenario: the seam of `dev` on the system's clock, on a runtime of one thread with its timer.
+/// The follower of `dev` and the courier's loop each wait for the second after the system's
+/// current one, with no nudge, each for at most three seconds; then the courier's loop waits for
+/// a second an hour away, `dev` nudged first.
+///
+/// Expected behavior:
+/// - each of the two first waits returns within the three seconds, at that second or after it;
+/// - the third returns at once.
+#[test]
+fn on_the_system_s_clock_a_listener_returns_at_its_second() {
+    let seam = Seam::new(&[space("dev")], Clock::System);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let within = Duration::from_secs(3);
+
+    let waited = runtime.block_on(async {
+        let by = Time(seconds() + 1);
+        let follower = tokio::time::timeout(within, seam.nudged(&space("dev"), by)).await;
+        let at_follower = seconds();
+        let by_any = Time(seconds() + 1);
+        let any = tokio::time::timeout(within, seam.nudged_any(by_any)).await;
+        (
+            follower.is_ok(),
+            at_follower >= by.0,
+            any.is_ok(),
+            seconds() >= by_any.0,
+        )
+    });
+    seam.nudge(&space("dev"));
+    let far = ready(seam.nudged_any(Time(seconds() + 3_600)));
+
+    assert_eq!(waited, (true, true, true, true));
+    assert!(far);
 }

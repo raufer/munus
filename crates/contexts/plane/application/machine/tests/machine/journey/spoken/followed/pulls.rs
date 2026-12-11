@@ -2,8 +2,9 @@
 //! The fixes of a pull's refusals, `not_held` and `fetch_unnamed`: their words, and what comes of an
 //! agent that does what they say in each case the kernel gives the code in, each pull made through
 //! the wire as a runtime makes it. A pull is refused whole, so one task that ended while an answer
-//! was lost keeps the others from being shown; an agent that does what the fix says is shown them,
-//! in the turn it has open, and takes nothing.
+//! was lost, or that the plane set aside at its line of showings and told the agent nothing of,
+//! keeps the others from being shown; an agent that does what the fix says is shown them, in the
+//! turn it has open, and takes nothing.
 
 use kernel::project::Seen;
 use kernel::saying::turn;
@@ -12,7 +13,7 @@ use munus_machine::{Failed, Heard};
 use store_suite::Point as Lost;
 use wire::{Open, Reason, Refusal};
 
-use super::super::moved::{acting, lands};
+use super::super::moved::{acting, lands, position};
 use super::super::signals::{showing, signalled, taken};
 use super::{His, assert_in_hand, assert_live, his, ids};
 use crate::space::World;
@@ -32,7 +33,7 @@ fn the_texts_of_not_held_are_these_words() {
         (refusal.message(), Reason::NotHeld.causes(), refusal.fix()),
         (
             "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
+            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
             "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
         )
     );
@@ -316,6 +317,65 @@ fn an_agent_refused_not_held_over_what_went_back_to_its_seat_can_take_it_again()
     lands(&world, "bo", &acting("bo", "b10", "take", "task-1", ""));
     let in_v = showing(&["task-1"]).replace(r#""turn":"u""#, r#""turn":"v""#);
     assert_eq!(pulled(&world, "v", &["task-1"]), Ok(in_v));
+}
+
+/// Bo's session `n`, which takes his seat again and so ends, unfinished, every turn of the session
+/// before it, as the wire writes it.
+fn session(n: u32) -> String {
+    format!(r#"{{"id":"s{n}","act":"take","as":{{"seat":"agent/bo"}},"declared":["agent/bo"]}}"#)
+}
+
+/// An agent whose task the plane set aside, refused `not_held` when it names the task again, does
+/// what the fix says: it is shown the rest, in the turn it has open, and takes nothing.
+///
+/// Scenario: through the wire, bo is at work at `agent/bo` with `task-1` and `task-2` in hand,
+/// and his turn `u` fetched `task-1`. Three of his sessions in a row end, unfinished, a turn that
+/// fetched `task-1`: `u`, `crash-2` and `crash-3`, each followed by the next at his seat. His fourth
+/// session pulls both into `fourth`, which sets `task-1` aside and shows `task-2` (§4.5, §4.6):
+/// in one space that pull's answer is lost, in another it comes. Either way the agent is told
+/// nothing of the set-aside, so he pulls both again into `fourth`, as a runtime pulls again what an
+/// unanswered pull named, and does what the fix says.
+///
+/// Expected behavior:
+/// - the pull of both again is answered the refusal `not_held`, by no guard;
+/// - the fix's pull of `task-1` alone is refused too, and its pull of `task-2` alone is answered
+///   `task-2`, with its message, in `fourth`;
+/// - the ledger gains nothing: `task-1` reads `set_aside` to ana, and no turn has fetched it since
+///   `crash-3`; `fourth` alone fetched `task-2`;
+/// - his registration is live, and `task-2` is in his hand.
+#[test]
+fn an_agent_whose_task_the_plane_set_aside_is_shown_the_rest_and_takes_nothing() {
+    for lost in [true, false] {
+        let said = if lost { "its answer lost" } else { "answered" };
+        let world = at_work(&format!("followed-pulls-aside-{lost}"));
+        for n in 2..4 {
+            lands(&world, "bo", &session(n));
+            assert!(pulled(&world, &format!("crash-{n}"), &["task-1"]).is_ok());
+        }
+        lands(&world, "bo", &session(4));
+        let both = ["task-1", "task-2"];
+        if lost {
+            world.machine.store().inner().arm(Lost::BeforeTheAnswer);
+            let unsure = signalled(&world, "bo", &line("fourth", &both));
+            assert!(matches!(unsure, Err(Failed::Unsure(_))), "{unsure:?}");
+        } else {
+            assert!(pulled(&world, "fourth", &both).is_ok());
+        }
+        let recorded = ids(&world);
+
+        let refused = pulled(&world, "fourth", &both);
+        let shown = follow(&world, "fourth", &both);
+
+        assert_eq!(refused, Err(Reason::NotHeld), "{said}");
+        let in_fourth = showing(&["task-2"]).replace(r#""turn":"u""#, r#""turn":"fourth""#);
+        assert_eq!(shown, [in_fourth], "{said}");
+        assert_eq!(ids(&world), recorded, "{said}");
+        assert_eq!(position(&world, "task-1"), "set_aside", "{said}");
+        assert_eq!(turns_of(&world, "task-1"), ["u", "crash-2", "crash-3"]);
+        assert_eq!(turns_of(&world, "task-2"), ["fourth"], "{said}");
+        assert_live(&world, "bo", "bo", "hold-1");
+        assert_in_hand(&world, "task-2", said);
+    }
 }
 
 /// An agent refused `fetch_unnamed` does what the fix says: it gives the pull up, and its turn is as

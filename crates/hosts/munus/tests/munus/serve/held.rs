@@ -18,7 +18,7 @@ const SEND: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declare
 
 /// Moves the held clock of `running` to `to`, and returns the status of the answer and the time
 /// it says the clock holds.
-fn moved(running: &Running, to: u64) -> (u16, Option<u64>) {
+pub fn moved(running: &Running, to: u64) -> (u16, Option<u64>) {
     let address = running.address();
     let token = running.ready().unwrap()["token"]
         .as_str()
