@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a pull made again shows, with no cursor reported, of a task its turn fetched that has moved
-//! since: nothing, once the task has ended or left the custody it was fetched under; the task
+//! What a later pull of a turn shows of a task the turn fetched that has moved since: nothing, once the task has ended or left the custody it was fetched under; the task
 //! still, while its custodian holds it, whether or not its seat has taken it on.
 
 use munus_machine::Failed;
@@ -15,14 +14,14 @@ use crate::space::World;
 const BY_NOON: &str = r#"{"id":"a3","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo",["deadline","600"]],"content":"by noon?"}"#;
 
 /// The act `act` of `task` by `who`, as its own seat, under the id `id`, as the wire writes it.
-fn acting(who: &str, id: &str, act: &str, task: &str, content: &str) -> String {
+pub fn acting(who: &str, id: &str, act: &str, task: &str, content: &str) -> String {
     format!(
         r#"{{"id":"{id}","act":"{act}","as":{{"seat":"agent/{who}"}},"declared":[["task","{task}"]]{content}}}"#
     )
 }
 
 /// Makes the act `line` by `who` through the wire, which lands.
-fn lands(world: &World, who: &str, line: &str) {
+pub fn lands(world: &World, who: &str, line: &str) {
     let came = spoken(world, who, line);
     assert!(
         matches!(came, Ok(munus_machine::Acted::Receipt(_))),
@@ -30,12 +29,18 @@ fn lands(world: &World, who: &str, line: &str) {
     );
 }
 
-/// The position `task` reads at to ana, who sent it, through the wire.
-fn position(world: &World, task: &str) -> String {
+/// The field `field` of `task` as ana, who sent it, reads it through the wire; none where it has
+/// none.
+pub fn field(world: &World, task: &str, field: &str) -> Option<String> {
     let read = format!(r#"{{"as":{{"seat":"agent/ana"}},"of":{{"task":"{task}"}}}}"#);
     let line = viewed(world, "ana", &read).unwrap().unwrap();
     let seen: serde_json::Value = serde_json::from_str(&line).unwrap();
-    seen["task"]["position"].as_str().unwrap().to_owned()
+    seen["task"][field].as_str().map(str::to_owned)
+}
+
+/// The position `task` reads at to ana, who sent it, through the wire.
+pub fn position(world: &World, task: &str) -> String {
+    field(world, task, "position").unwrap()
 }
 
 /// What a pull of a task its puller does not hold is answered.
@@ -46,8 +51,7 @@ fn not_held() -> Result<munus_machine::Heard, Failed> {
     ))
 }
 
-/// A task its turn fetched that has ended, or that its custodian gave up, is not shown again,
-/// though no cursor passed it.
+/// A task its turn fetched that has ended, or that its custodian gave up, is not shown again.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2`, for each way `task-1` moves. Bo pulls
 /// `task-1` into `u` through the wire, and the store loses the answer, the turn kept; no cursor is
@@ -89,7 +93,7 @@ fn a_task_that_ended_or_was_given_up_since_its_turn_fetched_it_is_not_shown_agai
     }
 }
 
-/// A task released and taken again in its turn is shown again, since no cursor passed it.
+/// A task released and taken again in its turn is shown again.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2` and pulled `task-1` into `u` through the
 /// wire, with no cursor reported. Bo releases `task-1`, which waits at his own seat, pulls `task-2`
@@ -149,7 +153,7 @@ fn a_task_whose_deadline_passed_is_shown_until_the_courier_ends_it() {
     assert_eq!(named, not_held());
 }
 
-/// A task its seat has taken on, and not ended, is still shown until a cursor passes it.
+/// A task its seat has taken on, and not ended, is still shown.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2` and pulled `task-1` into `u` through the
 /// wire, with no cursor reported. Bo reports on `task-1`, not its completion, which takes it on;

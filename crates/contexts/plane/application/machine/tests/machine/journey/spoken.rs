@@ -6,15 +6,18 @@
 //! id, in `spoken/refused.rs`. Its signals, reads and waits are answered as the kernel's in
 //! `spoken/signals.rs`, `spoken/reads.rs` and `spoken/waits.rs`, what a shown message says in
 //! `spoken/content.rs`, and what a pull shows again of a task that moved since in
-//! `spoken/moved.rs`.
+//! `spoken/moved.rs`; an agent's sessions, through them all, in `spoken/lived.rs`,
+//! and walks drawn from a seed in `spoken/walk.rs`.
 
 mod content;
 mod forms;
+mod lived;
 mod moved;
 mod reads;
 mod refused;
 mod signals;
 mod waits;
+mod walk;
 
 use kernel::acts::{Canceling, Made, Releasing, Stated};
 use kernel::saying::on::{Refuse, Report};

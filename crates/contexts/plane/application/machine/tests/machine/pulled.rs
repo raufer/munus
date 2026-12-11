@@ -2,7 +2,7 @@
 //! Each way a pull through the machine can go besides keeping its turn at once: its keep failed
 //! or its answer lost and the pull made again, the turn moved under it by another pull, refused;
 //! what followed on a signal's way, which lands after what the signal keeps; and a cursor behind
-//! the one kept, which the machine does not move back. Each journey's test names the invariants it
+//! the one kept, which leaves it where it is. Each journey's test names the invariants it
 //! holds, in the kit's words.
 
 use kernel::acts::Stated;
@@ -13,7 +13,9 @@ use kernel::saying::turn::Pull;
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Decider, Heard, Round, Stop, kind};
 use kernel::shape::envelope::Declared;
-use kernel::shape::ledger::{Digest, Entry, Generation, Id, Name, Outcome, Revision, Signal, Time};
+use kernel::shape::ledger::{
+    Digest, Entry, Generation, Id, Name, Outcome, Revision, Signal, Signalled, Time,
+};
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Credential, Plane};
 use kernel::shape::turn::{Fetched, Head, Turn};
@@ -216,8 +218,7 @@ fn what_followed_on_a_signal_s_way_lands_after_what_the_signal_keeps() {
     assert_eq!(landed_last, Some("followed at 5".to_owned()));
 }
 
-/// A cursor behind the one kept stops as not built, and moves nothing back: the furthest a
-/// registration reported is the kernel's to compute.
+/// A cursor behind the one kept leaves it where it is, and is answered it.
 ///
 /// Holds `shown-before-done`.
 ///
@@ -225,10 +226,10 @@ fn what_followed_on_a_signal_s_way_lands_after_what_the_signal_keeps() {
 /// through the second, and then one through the first, which is behind it on the head (§4.6).
 ///
 /// Expected behavior:
-/// - the first is kept, and the second stops as not built, saying why;
-/// - the position kept is still the first's: through the second task, the head's second item.
+/// - each is heard at the position held after it, through the second task, the head's second item;
+/// - the position kept is still the first's.
 #[test]
-fn a_cursor_behind_the_one_kept_stops_as_not_built() {
+fn a_cursor_behind_the_one_kept_leaves_it_and_is_answered_it() {
     let (mut world, registration) = sent("cursor behind");
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "and this?")));
     landed(world.act("bo", Some(agent("bo")), take("task-1")));
@@ -245,15 +246,11 @@ fn a_cursor_behind_the_one_kept_stops_as_not_built() {
     );
     let position = kept.map(|kept| kept.map(|kept| spell::read_position(&kept.value)));
 
-    assert!(ahead.is_ok(), "{ahead:?}");
-    assert_eq!(
-        behind,
-        Err(Failed::NotBuilt(
-            "the machine keeps no cursor behind the one kept: the furthest is the kernel's fold's \
-             to compute"
-                .to_owned()
-        ))
-    );
+    let heard_at = [ahead, behind].map(|heard| match heard.unwrap().kept {
+        Ok(Some(Signalled::Cursor { position, .. })) => position,
+        other => panic!("a cursor kept {other:?}"),
+    });
+    assert_eq!(heard_at, [Head(2), Head(2)]);
     assert_eq!(position, Ok(Some(Ok(Head(2)))));
 }
 

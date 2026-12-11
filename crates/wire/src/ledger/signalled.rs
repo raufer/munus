@@ -10,8 +10,8 @@ use crate::{Content, Natural, Text, Unknown, expect};
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds.
 ///
 /// On the wire it is an object of one key, `pull` or `cursor`, as the signal
-/// it answers. There is no answer of nothing: a pull that has nothing left to
-/// show shows an empty list. A later version may answer another signal: this one
+/// it answers. There is no answer of nothing: a pull whose turn holds nothing
+/// shows an empty list. A later version may answer another signal: this one
 /// keeps a key it does not know, as an [`Unknown<Signalled>`], with its value
 /// as it came.
 ///
@@ -63,10 +63,13 @@ crate::open::keyed_sum!(
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).
 ///
 /// They are every task the turn has fetched, by this pull or one before it,
-/// that is still open and held by the runtime that pulled it, and that a
-/// cursor has not marked shown: so a pull whose answer was lost shows the same
-/// tasks when it is made again, and the turn's showing of each still counts
-/// once. A task that has ended or was given up since is not shown again.
+/// that is still open and held by the runtime that pulled it, whatever its
+/// cursor has passed: so the answer to the turn's last pull shows whatever its
+/// `attend` may then end, and a pull whose answer was lost shows the same tasks
+/// when it is made again, the turn's showing of each counted once. A runtime
+/// whose pull was not answered, or that took a task of the turn again since,
+/// pulls before it attends. A task that has ended or was given up since is left
+/// out, and the list is empty only where the turn holds nothing.
 ///
 /// # Examples
 ///
@@ -83,7 +86,7 @@ crate::open::keyed_sum!(
 pub struct PullKept {
     /// The turn, by its name (§4.6).
     pub turn: Text,
-    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, still held by the runtime that pulled it, that no cursor has marked shown.
+    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed.
     pub shown: Vec<Shown>,
 }
 

@@ -12,9 +12,9 @@
 //! kept and fetches nothing twice. What it keeps of a cursor shown through is its position, the
 //! signal's last value under a key of the machine's spelling (`spell::cursor`), with the place in
 //! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
-//! that two cursors at once never move it back; the furthest a registration reported is the
-//! kernel's fold's, which the machine does not compute, so a cursor behind the one kept stops as
-//! not built. What it keeps of a heartbeat is when it came, spelled (`spell::beat`), and when the
+//! that two cursors at once never move it back; a cursor behind the one kept, as a session that
+//! takes over from another reports, leaves it where it is, and the position answered is the one
+//! kept, the furthest as the kernel computes it (`turn::furthest`). What it keeps of a heartbeat is when it came, spelled (`spell::beat`), and when the
 //! hold it names next falls due with it, the kernel's whole next due time, under the hold's id at
 //! the place in the order its decider read the hold at, over the heartbeat it found kept, as a
 //! cursor is. The store keeps it only where no step moved the hold since that place, so a heartbeat
@@ -33,7 +33,7 @@ use kernel::shape::seats::Seat;
 use kernel::shape::turn::Head;
 use store::{Anchor, Beside, Keep, Ledger};
 
-use crate::admit::step::{not_built, recorded};
+use crate::admit::step::recorded;
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
 use crate::machine::{Failed, Machine};
 use crate::spell;
@@ -46,10 +46,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
-    /// the machine has not built, or keeps what the machine does not keep yet, a cursor behind the
-    /// one kept; a fault, where its answers do not fit together, or what it rests on moves under 16
-    /// decisions in a row; the store's error, where a call fails; and unsure, where a keep or a
-    /// commit was made and not answered.
+    /// the machine has not built; a fault, where its answers do not fit together, or what it rests
+    /// on moves under 16 decisions in a row; the store's error, where a call fails; and unsure,
+    /// where a keep or a commit was made and not answered.
     pub async fn signal<D: Decider<Output = Heard>>(
         &self,
         acting: &Principal,
@@ -91,27 +90,28 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Keeps what was heard of a signal decided, then commits what followed on its way, and gives
-    /// what was heard.
+    /// what was heard, a cursor at the position the plane holds after it.
     pub(crate) async fn keep_decided(&self, decided: Decided<'_>) -> Result<Heard, Halt> {
         let Decided {
-            heard,
+            mut heard,
             mut asking,
             known,
         } = decided;
-        self.keep(&heard, &mut asking, &known).await?;
+        self.keep(&mut heard, &mut asking, &known).await?;
         self.follow(&heard, &mut asking, &known).await?;
         Ok(heard)
     }
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
-    /// turn its decider was answered under that key, a heartbeat's time, or a cursor's position.
+    /// turn its decider was answered under that key, a heartbeat's time, or a cursor's position,
+    /// which is then the one the plane holds.
     async fn keep(
         &self,
-        heard: &Heard,
+        heard: &mut Heard,
         asking: &mut Asking<'_>,
         known: &Answers,
     ) -> Result<(), Halt> {
-        let Ok(Some(signalled)) = &heard.kept else {
+        let Ok(Some(signalled)) = &mut heard.kept else {
             return Ok(());
         };
         let pulled = match signalled {
@@ -129,9 +129,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 position,
                 kept,
             } => {
-                return self
+                *position = self
                     .keep_cursor(asking, (registration, seat), *position, *kept)
-                    .await;
+                    .await?;
+                return Ok(());
             }
         };
         let read = known
@@ -174,31 +175,32 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the
-    /// conversation read at, over the position it found kept; one behind the position kept stops
-    /// as not built, and one kept over a position another cursor moved is decided again.
+    /// conversation read at, over the position it found kept, and returns the position held after
+    /// it; one behind the position kept writes nothing, and one kept over a position another cursor
+    /// moved is decided again.
     async fn keep_cursor(
         &self,
         asking: &mut Asking<'_>,
         (registration, seat): (&Id, &Seat),
         position: Head,
         kept: kernel::shape::ledger::Kept,
-    ) -> Result<(), Halt> {
+    ) -> Result<Head, Halt> {
         let about = spell::cursor(registration, seat);
         let space = &self.setting.space;
         let standing = self.store.signal(space, Signal::Cursor, &about).await?;
-        if let Some(standing) = &standing {
-            let furthest =
-                spell::read_position(&standing.value).map_err(|spell::Unread(what)| {
+        let held = match &standing {
+            Some(standing) => Some(spell::read_position(&standing.value).map_err(
+                |spell::Unread(what)| {
                     Halt::fault(format!(
                         "a value the store holds does not read back: {what}"
                     ))
-                })?;
-            if position < furthest {
-                return Err(not_built(
-                    "the machine keeps no cursor behind the one kept: the furthest is the kernel's \
-                     fold's to compute",
-                ));
-            }
+                },
+            )?),
+            None => None,
+        };
+        let furthest = turn::furthest(held, position);
+        if furthest > position {
+            return Ok(furthest);
         }
         let value = spell::position(position);
         self.keep_over(
@@ -207,7 +209,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             (kept, value),
             standing.as_ref(),
         )
-        .await
+        .await?;
+        Ok(furthest)
     }
 
     /// Keeps what the plane kept of a signal about `about`, its bytes `value`, at the place in the

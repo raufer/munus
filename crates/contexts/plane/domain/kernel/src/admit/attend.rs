@@ -24,7 +24,7 @@ use crate::shape::parties::Principal;
 use crate::shape::saying::Rest;
 use crate::shape::seats::{Live, Seat};
 use crate::shape::task::{By, Custodian, Ending, Task};
-use crate::shape::turn::Turn;
+use crate::shape::turn::{Item, Served, Turn};
 
 /// Names every read an `attend` needs once its id is looked up: the chain at the seat it is made
 /// as and its role, with what falls due on its registration, and the revision; then the turn its
@@ -314,9 +314,12 @@ fn completes(
 /// Returns whether a cursor at `shown` has passed the `task` that the head of `found`'s seat was
 /// served (§4.6); not where it reported none.
 fn was_shown(found: &Task, shown: Option<u64>, round: &mut Round<'_>) -> Result<bool, Stop> {
-    if shown.is_none() {
+    let Some(shown) = shown else {
         return Ok(false);
-    }
+    };
     let head = round.need::<kind::Head>(read::to(found).clone())?;
-    Ok(turn::is_shown(head, read::id(found), shown))
+    let served = head
+        .iter()
+        .position(|served: &Served| served.word == Item::Task && served.fact == *read::id(found));
+    Ok(served.is_some_and(|at| u64::try_from(at).is_ok_and(|at| at < shown)))
 }

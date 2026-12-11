@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The machine speaks the wire for signals: a pull, answered every task its turn has fetched that no cursor has passed, each
+//! The machine speaks the wire for signals: a pull, answered every task its turn has fetched and still holds, each
 //! with its message as the puller reads it, at the seat its `at` names or the one it is made as;
 //! a cursor, answered the position munus holds, or none; what each is made as; and a refusal.
 //! Each is made in one space through the wire and in another as the kernel's signal, over the
@@ -83,7 +83,7 @@ pub fn pulling(turn: &str, fetch: &[&str]) -> String {
 }
 
 /// A cursor of `task` made as `seat`, as the wire writes it.
-fn reporting(seat: &str, task: &str) -> String {
+pub fn reporting(seat: &str, task: &str) -> String {
     format!(r#"{{"cursor":{{"as":{{"seat":"{seat}"}},"task":"{task}"}}}}"#)
 }
 
@@ -127,8 +127,9 @@ pub fn showing(tasks: &[&str]) -> String {
     format!(r#"{{"pull":{{"turn":"u","shown":[{}]}}}}"#, shown.join(","))
 }
 
-/// A pull in the wire's words shows every task its turn has fetched that no cursor has passed, in
-/// the head's order, each with its message, and keeps the turn the kernel's pull keeps.
+/// A pull in the wire's words shows every task its turn has fetched and still holds, in the head's
+/// order, each with its message, whatever a cursor has passed, and keeps the turn the kernel's
+/// pull keeps.
 ///
 /// Scenario: two spaces, each where, through the wire, ana sent bo `task-1` and `task-2` and bo
 /// took both. In one, through the wire and as `{"seat":"agent/bo"}`, bo pulls into the turn `u`
@@ -136,15 +137,14 @@ pub fn showing(tasks: &[&str]) -> String {
 /// `task-2`, and pulls both again. In the other, bo makes the same signals as the kernel's.
 ///
 /// Expected behavior:
-/// - the first pull shows `task-2`; the second both, the one it did not name too, `task-1` first
-///   as the head served them; the third, after the cursor of `task-1`, `task-2` alone; and the
-///   fourth, after the cursor of `task-2`, nothing;
+/// - the first pull shows `task-2`, and each after it both, the one it did not name too, `task-1`
+///   first as the head served them: after the cursor of `task-1`, and after that of `task-2`;
 /// - each task shown comes with its message, said as `agent/ana`, of no kind, and what it says,
 ///   its send's content, written as the wire writes it;
 /// - the kernel's turn has fetched `task-2`, then `task-2` and `task-1`, and no more after;
 /// - the turns kept that fetched each task, and the two ledgers, are the same in both spaces.
 #[test]
-fn a_pull_shows_every_task_its_turn_has_fetched_that_no_cursor_has_passed() {
+fn a_pull_shows_every_task_its_turn_has_fetched_whatever_a_cursor_has_passed() {
     let wired = taken("signals-pull-wire");
     let kernel = taken("signals-pull-kernel");
     let fetches: [&[&str]; 4] = [
@@ -171,8 +171,8 @@ fn a_pull_shows_every_task_its_turn_has_fetched_that_no_cursor_has_passed() {
         [
             showing(&["task-2"]),
             showing(&["task-1", "task-2"]),
-            showing(&["task-2"]),
-            showing(&[])
+            showing(&["task-1", "task-2"]),
+            showing(&["task-1", "task-2"])
         ]
     );
     let both = || vec!["task-2", "task-1"];
@@ -401,12 +401,14 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
 ///
 /// Scenario: two spaces where bo took `task-1` and `task-2` and pulled `task-1` into `u`. In one,
 /// through the wire: bo reports a cursor of `task-2` as `{"seat":"agent/bo"}`, and one of
-/// `task-9`, which names nothing; and ana, as `{"seat":"agent/ana"}`, a cursor of `task-1`, which
-/// she does not hold. In the other, the same three as the kernel's.
+/// `task-9`, which names nothing; ana, as `{"seat":"agent/ana"}`, a cursor of `task-1`, which she
+/// does not hold; and bo one of `task-1`, behind his first. In the other, the same four as the
+/// kernel's.
 ///
 /// Expected behavior:
 /// - bo's cursor of `task-2` is answered `{"cursor":{"kept":"2"}}`, through the head's second
-///   item, where the kernel's keeps it;
+///   item, where the kernel's keeps it, and so is his cursor of `task-1` after it, which leaves the
+///   position where it is;
 /// - the cursor of `task-9` and ana's are answered `{"cursor":{}}`, as the kernel keeps nothing of
 ///   either.
 #[test]
@@ -419,7 +421,14 @@ fn a_cursor_answers_the_position_munus_holds_or_none() {
     let through_2 = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-2")));
     let unknown = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-9")));
     let anas = kept(signalled(&wired, "ana", &reporting("agent/ana", "task-1")));
-    let in_process: Vec<Option<Head>> = [("bo", "task-2"), ("bo", "task-9"), ("ana", "task-1")]
+    let behind = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-1")));
+    let cursors = [
+        ("bo", "task-2"),
+        ("bo", "task-9"),
+        ("ana", "task-1"),
+        ("bo", "task-1"),
+    ];
+    let in_process: Vec<Option<Head>> = cursors
         .iter()
         .map(|(who, task)| match kernel.show(who, task).unwrap().kept {
             Ok(Some(KernelKept::Cursor { position, .. })) => Some(position),
@@ -429,7 +438,8 @@ fn a_cursor_answers_the_position_munus_holds_or_none() {
         .collect();
 
     assert_eq!(through_2, r#"{"cursor":{"kept":"2"}}"#);
-    assert_eq!(in_process, [Some(Head(2)), None, None]);
+    assert_eq!(behind, through_2);
+    assert_eq!(in_process, [Some(Head(2)), None, None, Some(Head(2))]);
     assert_eq!(
         (unknown, anas),
         (r#"{"cursor":{}}"#.to_owned(), r#"{"cursor":{}}"#.to_owned())

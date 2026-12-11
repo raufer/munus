@@ -8,7 +8,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
-use crate::saying::task;
+use crate::saying::{task, turn};
 use crate::shape::ask::{Heard, Reacted, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
@@ -124,11 +124,9 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 position,
                 kept: _,
             } => {
-                let furthest = state
-                    .cursors
-                    .entry((registration.clone(), seat.clone()))
-                    .or_default();
-                *furthest = (*furthest).max(*position);
+                let at = (registration.clone(), seat.clone());
+                let furthest = turn::furthest(state.cursors.get(&at).copied(), *position);
+                state.cursors.insert(at, furthest);
             }
         }
     }

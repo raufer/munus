@@ -60,7 +60,7 @@
           "items": {
             "$ref": "#/$defs/Shown"
           },
-          "description": "The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, still held by the runtime that pulled it, that no cursor has marked shown."
+          "description": "The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed."
         }
       },
       "required": [

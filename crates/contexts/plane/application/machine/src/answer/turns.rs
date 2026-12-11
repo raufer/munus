@@ -92,7 +92,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers a registration's two cursors at a seat (§4.6): taken through, none, since no signal
     /// reports it; and shown through, the position kept of the last cursor reported there, at the
     /// generation of the head the conversation pinned.
-    pub(crate) async fn cursor(
+    pub(super) async fn cursor(
         &self,
         asking: &mut Asking<'_>,
         key: &(Id, Seat),

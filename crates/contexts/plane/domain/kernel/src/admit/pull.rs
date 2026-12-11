@@ -23,7 +23,7 @@ use crate::shape::task::{Custodian, Task};
 
 /// Returns whether `task` is one that `principal` holds at the seat `at`, as a seat that its
 /// `registration` covers (§4.6): so it is open, in custody, and neither taken back nor taken by
-/// another. What a pull may fetch, and what a turn's showing of it rests on while it stands.
+/// another. It is what a pull may fetch, and what of its turn a pull shows.
 #[must_use]
 pub fn held(task: &Task, at: &Seat, principal: &Principal, registration: &Live) -> bool {
     read::to(task) == at

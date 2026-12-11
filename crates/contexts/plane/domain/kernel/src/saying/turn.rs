@@ -13,7 +13,7 @@ use crate::shape::ask::Fault;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
 use crate::shape::seats::{Hold, Holder, Live, Seat};
 use crate::shape::task::Acted;
-use crate::shape::turn::{By, Ended, Fetched, Item, Open, Served, Turn};
+use crate::shape::turn::{By, Ended, Fetched, Head, Open, Served, Turn};
 
 /// How many showings in a row, each ended unfinished, set a task aside, by default: the line of
 /// showings (§4.5, §6.7).
@@ -74,18 +74,11 @@ pub fn fetched(turn: &Turn) -> &[Fetched] {
     }
 }
 
-/// Returns whether a cursor shown through `through` has passed the `task` by which `head` was
-/// served `task` (§4.6): not where the head was never served it so, nor where no cursor was
-/// reported.
+/// Returns the position a cursor reported at `reported` leaves, over the position `kept` where one
+/// was: the furthest, so that one behind leaves it where it is (§4.6).
 #[must_use]
-pub fn is_shown(head: &[Served], task: &Id, through: Option<u64>) -> bool {
-    let served = head
-        .iter()
-        .position(|served| served.word == Item::Task && served.fact == *task);
-    match (served, through) {
-        (Some(at), Some(through)) => u64::try_from(at).is_ok_and(|at| at < through),
-        (Some(_) | None, None) | (None, Some(_)) => false,
-    }
+pub fn furthest(kept: Option<Head>, reported: Head) -> Head {
+    kept.map_or(reported, |kept| kept.max(reported))
 }
 
 /// Returns whether a turn is open at `now`: not ended by `attend`, and within its hour (§4.6). Its

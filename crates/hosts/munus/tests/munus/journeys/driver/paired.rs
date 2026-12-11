@@ -5,11 +5,11 @@
 //! contents kept beside them, are compared, and every difference is kept in words. An act is made
 //! in process with the wire's id, digest and content's bytes, which only the wire defines.
 //!
-//! A pull through the wire shows every task its turn has fetched that no cursor has passed, each
-//! with its message, so it is compared with what the in-process turn has fetched past the last
-//! cursor kept in process, each task with its message said as its sender's seat, of no kind, saying
-//! the text its sender sent. Every call is answered from the space reached through the wire, so a
-//! journey judges what a client of the wire is told.
+//! A pull through the wire shows every task its turn has fetched that its runtime holds, each with
+//! its message, so it is compared with what the in-process machine reads of the turn it kept, by
+//! the kernel's own rule of what a registration holds, each task with its message said as its
+//! sender's seat, of no kind, saying the text its sender sent. Every call is answered from the
+//! space reached through the wire, so a journey judges what a client of the wire is told.
 
 mod heard;
 
@@ -60,8 +60,6 @@ pub struct Paired {
     acts: u64,
     /// The agent that sent each task, and what it said, by the task's id.
     senders: BTreeMap<String, (String, String)>,
-    /// The position of each agent's last cursor kept in process, by the agent's name.
-    through: BTreeMap<String, u64>,
     /// What it found.
     notes: Notes,
 }
@@ -78,7 +76,6 @@ impl Paired {
             wired: InProcess::named(&format!("{name}-wired")),
             acts: 0,
             senders: BTreeMap::new(),
-            through: BTreeMap::new(),
             notes: Rc::clone(notes),
         }
     }
@@ -404,7 +401,7 @@ fn text(value: &str) -> wire::Text {
 ///
 /// Expected behavior:
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
-///   showing through the wire what its turn has fetched in process past its last cursor, each task
+///   showing through the wire what its turn in process has fetched and its runtime holds, each task
 ///   with its message said as its sender's seat and the text its sender sent;
 /// - acts, pulls, cursors and the reads of endings, of a seat's waiting tasks and of whether a
 ///   task waits were each made both ways;
