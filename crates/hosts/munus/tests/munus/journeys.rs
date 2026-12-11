@@ -2,7 +2,9 @@
 //! The kit's journeys against the program's own crates, in process, through the driver of
 //! `journeys/driver.rs`; a pull made before its take, through the same driver; and the kit's line,
 //! `kit.line.txt` and `kit.line.json` in `snapshots/`, held both ways: a journey that stops
-//! holding fails, and so does one that newly holds until the line is written again. The floors
+//! holding fails, and so does one that newly holds until the line is written again. The line's
+//! runs are made through the paired driver of `journeys/driver/paired.rs`, each call through the
+//! wire's words and as the kernel's, so a difference between the two fails it too. The floors
 //! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
@@ -19,6 +21,7 @@ use kit::scoreboard::{self, Scoreboard, Tier};
 use kit::{Answer, Driver, Refusal, Shown};
 
 use driver::InProcess;
+use driver::paired::{Notes, Paired};
 
 /// The floor's file of the kernel's driver, joined to the crate's folder so that `verify` sees
 /// that these tests read it.
@@ -86,6 +89,18 @@ fn in_process(test: &str) -> Vec<scoreboard::Run> {
     scoreboard::run_each(Tier::InProcess, |journey, under| {
         InProcess::named(&format!("{test}-{}-{}", journey.word, under.word()))
     })
+}
+
+/// Every journey's runs in process, each through a fresh paired driver whose two stores are named
+/// for `test`, the journey and what the run is made under; and every difference the paired drivers
+/// found between the wire and in process.
+fn paired(test: &str) -> (Vec<scoreboard::Run>, Vec<String>) {
+    let notes = Notes::default();
+    let runs = scoreboard::run_each(Tier::InProcess, |journey, under| {
+        Paired::named(&format!("{test}-{}-{}", journey.word, under.word()), &notes)
+    });
+    let differences = notes.borrow().differences.clone();
+    (runs, differences)
 }
 
 /// The journey of an expiry to an absent sender holds in process, with no fault and under each
@@ -330,18 +345,27 @@ fn the_takeover_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 
 /// The kit's line, in both forms, is what its two files hold.
 ///
-/// Scenario: every journey run in process, as the test above runs them, folded with the floors
-/// read from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first
-/// rung's part of the machine's counted over the vectors in its slice, into the scoreboard;
-/// `SNAPSHOTS` not set to `overwrite`.
+/// Scenario: every journey run in process through the paired driver, which makes each call in
+/// two spaces, through the wire's words and as the kernel's, and answers the journey from the
+/// wire's; folded with the floors read from `spec/passed.txt`, `spec/machine-passed.txt` and
+/// `spec/vectors`, and the first rung's part of the machine's counted over the vectors in its
+/// slice, into the scoreboard; `SNAPSHOTS` not set to `overwrite`.
 ///
 /// Expected behavior:
+/// - the paired driver finds no difference between the wire and in process, in an answer, a
+///   refusal or a ledger;
 /// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
 fn the_kit_s_line_is_what_its_two_files_hold() {
+    let (runs, differences) = paired("line");
+    assert_eq!(
+        differences,
+        Vec::<String>::new(),
+        "The wire and in process differ, so the line is not written."
+    );
     let board = Scoreboard {
-        runs: in_process("line"),
+        runs,
         floors: floors(),
     };
     let forms = [
