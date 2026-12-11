@@ -218,13 +218,19 @@ const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
 /// from the values the kernel's refusal carries.
 type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 
-/// Each code of the kernel's refusals that the wire's registry holds, with what makes its refusal.
-const REASONS: [Reasoned; 5] = [
+/// Each code of the kernel's refusals, of an act or of a signal, that the wire's registry holds,
+/// with what makes its refusal. `not_held` and `fetch_unnamed` are a pull's alone.
+const REASONS: [Reasoned; 10] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
     ("repeat", |_| Ok(Refusal::repeat())),
     ("not_holder", |_| Ok(Refusal::not_holder())),
+    ("not_custodian", |_| Ok(Refusal::not_custodian())),
+    ("not_owed", |_| Ok(Refusal::not_owed())),
+    ("no_such_turn", |_| Ok(Refusal::no_such_turn())),
+    ("not_held", |_| Ok(Refusal::not_held())),
+    ("fetch_unnamed", |_| Ok(Refusal::fetch_unnamed())),
 ];
 
 /// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which

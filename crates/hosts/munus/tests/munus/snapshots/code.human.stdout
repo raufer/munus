@@ -19,3 +19,13 @@ next:
     Describe a reason of this code
   munus describe reason not_holder
     Describe a reason of this code
+  munus describe reason not_custodian
+    Describe a reason of this code
+  munus describe reason not_owed
+    Describe a reason of this code
+  munus describe reason no_such_turn
+    Describe a reason of this code
+  munus describe reason not_held
+    Describe a reason of this code
+  munus describe reason fetch_unnamed
+    Describe a reason of this code
