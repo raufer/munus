@@ -26,6 +26,7 @@
 //! the call whole fails it. A fault in the courier's own pass, and a start again over the same
 //! store, are not built through this driver, at the steps the kit declares and in its words.
 
+mod apart;
 mod calls;
 mod reads;
 mod relay;
@@ -34,16 +35,15 @@ mod runtime;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::thread;
 use std::time::Duration;
 
 use client::{Client, Retry};
-use kit::journey::JOURNEYS;
-use kit::scoreboard::{Declared, Run, Tier};
+use kit::scoreboard::Declared;
 use kit::{Agent, Answer, Driver, Ending, Fault, Said, Sent, Shown, Task};
 use serde_json::json;
 use wire::{AgentSeat, Signalled, Text};
 
+pub use self::apart::beside;
 use self::calls::{then, unanswered, unopened};
 use self::relay::Relay;
 use self::runtime::Runtime;
@@ -123,6 +123,11 @@ impl Http {
     /// The runtime of `agent`'s session.
     fn runtime(&mut self, agent: &Agent) -> &mut Runtime {
         self.runtimes.entry(agent.0.clone()).or_default()
+    }
+
+    /// The id of the process of the server the driver started, where it started one.
+    pub fn pid(&self) -> Option<u32> {
+        self.served.as_ref().map(|served| served.running.pid())
     }
 
     /// The address of the server the driver started, where it started one.
@@ -310,24 +315,6 @@ impl Driver for Http {
     fn restart(&mut self) -> Answer<()> {
         Answer::NotBuilt(Declared::RestartOfAStoreInMemory.why().to_owned())
     }
-}
-
-/// Every journey's runs through a running munus, each through a fresh driver on a thread of its
-/// own, so that their servers serve at once; in the kit's order.
-pub fn runs() -> Vec<Run> {
-    let started: Vec<_> = JOURNEYS
-        .iter()
-        .flat_map(|journey| journey.under.iter().map(move |under| (journey, *under)))
-        .map(|(journey, under)| {
-            thread::spawn(move || Run {
-                journey,
-                tier: Tier::ThroughARunningMunus,
-                under,
-                came: (journey.run)(&mut Http::default(), under),
-            })
-        })
-        .collect();
-    started.into_iter().map(|run| run.join().unwrap()).collect()
 }
 
 /// The wire's seat of the agent named `agent`.

@@ -430,11 +430,11 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// entry with the content kept beside each. It compares no other field the wire carries, such as
 /// a receipt's. Once more through the in-process driver alone. Meanwhile every journey run through
 /// a running munus: the built program started for each run on the held clock, its store in
-/// memory, and called over HTTP through the client, each run on a thread of its own. The paired
-/// runs and the runs through a running munus are folded with the floors read from
-/// `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first rung's part of
-/// the machine's counted over the vectors in its slice, into the scoreboard; `SNAPSHOTS` not set
-/// to `overwrite`.
+/// memory, and called over HTTP through the client, each run on a thread of its own, all joined
+/// before the test goes on or fails. The paired runs and the runs through a running munus are
+/// folded with the floors read from `spec/passed.txt`, `spec/machine-passed.txt` and
+/// `spec/vectors`, and the first rung's part of the machine's counted over the vectors in its
+/// slice, into the scoreboard; `SNAPSHOTS` not set to `overwrite`.
 ///
 /// Expected behavior:
 /// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
@@ -448,10 +448,8 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
 fn the_kit_s_line_is_what_its_two_files_hold() {
-    let through = std::thread::spawn(http::runs);
-    let (runs, differences) = paired("line");
-    let alone = in_process("line-alone");
-    let through = through.join().unwrap();
+    let (((runs, differences), alone), through) =
+        http::beside(|| (paired("line"), in_process("line-alone")));
     assert_eq!(
         differences,
         Vec::<String>::new(),
