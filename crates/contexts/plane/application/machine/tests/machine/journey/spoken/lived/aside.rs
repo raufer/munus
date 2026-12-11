@@ -104,12 +104,14 @@ fn redrive(world: &World, id: &str) -> Admission {
 ///
 /// Holds `shown-before-done` and `nothing-lost`.
 ///
-/// Scenario: through the wire, bo took `task-1`. Three of his sessions in a row pull it into a
-/// turn and die before they attend, each followed by the next at his seat; then ana sends bo
-/// `task-2`, and he takes it. His fourth session, as his tools do, pulls both into `fourth`.
+/// Scenario: through the wire, bo took `task-1`. Two of his sessions in a row pull it into a turn
+/// and die before they attend, each followed by the next at his seat; then ana sends bo `task-2`,
+/// and he takes it, and his third session pulls both and dies too. His fourth session, as his tools
+/// do, pulls both into `fourth`.
 ///
 /// Expected behavior:
-/// - the pull shows `task-2`, with what it says, and not `task-1`;
+/// - the third session's pull shows both;
+/// - the fourth's shows `task-2`, with what it says, and not `task-1`;
 /// - `task-1` reads `set_aside` to ana, who sent it;
 /// - ana's head holds its `aside`, and so does the scope's `owner` seat, each once;
 /// - bo's head holds the two tasks alone: the agent is served nothing of the set-aside;
@@ -117,9 +119,10 @@ fn redrive(world: &World, id: &str) -> Admission {
 #[test]
 fn the_fourth_pull_sets_the_task_aside_shows_the_others_and_tells_its_sender() {
     let world = poisoned("aside-fourth");
-    die(&world, 1..4, &["task-1"]);
+    die(&world, 1..3, &["task-1"]);
     lands(&world, "ana", SECOND);
     lands(&world, "bo", &acting("bo", "b3", "take", "task-2", ""));
+    let third = die(&world, 3..4, &["task-1", "task-2"]);
 
     let fourth = kept(signalled(
         &world,
@@ -127,6 +130,7 @@ fn the_fourth_pull_sets_the_task_aside_shows_the_others_and_tells_its_sender() {
         &pulling("fourth", &["task-1", "task-2"]),
     ));
 
+    assert_eq!(third, [showing_in("crash-3", &["task-1", "task-2"])]);
     assert_eq!(fourth, showing_in("fourth", &["task-2"]));
     assert_eq!(position(&world, "task-1"), "set_aside");
     assert_eq!(head(&world, "ana"), holding(&[("aside", "task-1")]));

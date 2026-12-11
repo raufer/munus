@@ -10,8 +10,9 @@
 //! kept and the pull is decided again from the time, as an act on a moved head is. So a pull
 //! answered `ok` has its turn kept, and one whose keep was lost, decided again, finds the turn it
 //! kept and fetches nothing twice. What follows on a pull's way is the plane's `set aside` of each
-//! task it names that has met the line of showings (§4.5). What it keeps of a cursor shown through is its position, the
-//! signal's last value under a key of the machine's spelling (`spell::cursor`), with the place in
+//! task it names that has met the line of showings (§4.5). What it keeps of a cursor shown through
+//! is its position, the signal's last value under a key of the machine's spelling
+//! (`spell::cursor`), with the place in
 //! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
 //! that two cursors at once never move it back; a cursor behind the one kept, as a session that
 //! takes over from another reports, leaves it where it is, and the position answered is the one
