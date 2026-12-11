@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use client::Client;
+use client::{Client, Server};
 use wire::{Act, AgentSeat, Text};
 
 /// The longest a test waits for a server to say something, or to end.
@@ -131,12 +131,13 @@ impl Running {
         api.strip_prefix("http://").unwrap().parse().unwrap()
     }
 
-    /// Returns a client of the server by the principal `who`, seated at `agent/<who>`, that tries
-    /// a call again quickly.
+    /// Returns a client of the server that `server.ready` names, `http://127.0.0.1:<port>`, by the
+    /// principal `who`, seated at `agent/<who>`, that tries a call again quickly.
     pub fn client(&self, who: &str) -> Client {
         let ready = self.ready().unwrap();
         let token = ready["token"].as_str().unwrap();
-        Client::new(self.address(), token, &Text::new(who).unwrap())
+        let server: Server = ready["api"].as_str().unwrap().parse().unwrap();
+        Client::new(server, token, &Text::new(who).unwrap())
             .unwrap()
             .seated(AgentSeat::new(Text::new(&format!("agent/{who}")).unwrap()))
             .backoff(Duration::from_millis(1), Duration::from_millis(8))

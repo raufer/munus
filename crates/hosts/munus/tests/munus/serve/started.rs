@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start of the built program in memory and on a directory: its ready line names the address
-//! it listens on, which answers; and a start at a port that is taken prints its one refusal.
+//! it listens on, which answers, and takes a body up to the wire's bound; and a start at a port
+//! that is taken prints its one refusal.
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
@@ -8,17 +9,23 @@ use std::net::TcpStream;
 use super::missing;
 use super::running::Running;
 
-/// Returns the status line of `GET /livez` at the address `ready` names.
-fn healthy(running: &Running) -> String {
+/// Returns the answer to `head`, then `body`, sent whole to the address `running`'s ready line
+/// names, `PORT` in `head` written as its port.
+fn answered(running: &Running, head: &str, body: &[u8]) -> String {
     let address = running.address();
     let mut stream = TcpStream::connect(address).unwrap();
-    let head = format!(
-        "GET /livez HTTP/1.1\r\nhost: 127.0.0.1:{}\r\n\r\n",
-        address.port()
-    );
+    let head = head.replace("PORT", &address.port().to_string());
     stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(body).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
+    answer
+}
+
+/// Returns the status line of `GET /livez` at the address `ready` names.
+fn healthy(running: &Running) -> String {
+    let head = "GET /livez HTTP/1.1\r\nhost: 127.0.0.1:PORT\r\n\r\n";
+    let answer = answered(running, head, b"");
     answer.lines().next().unwrap_or_default().to_owned()
 }
 
@@ -105,4 +112,48 @@ fn a_start_at_a_port_that_is_taken_prints_its_one_refusal() {
         second.err(),
         "note: `munus` stopped on a fault of its own: another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses.\n"
     );
+}
+
+/// The program's server takes a body up to the wire's bound, `munus_wire::BODY_BOUND`, and
+/// refuses one byte more, so that what the client withholds and what the server refuses are one
+/// bound.
+///
+/// Scenario: a server of the built program in memory. The owner posts to `acts` a body of
+/// exactly `BODY_BOUND` bytes, a JSON object padded with spaces that is no act; then one of a byte
+/// more.
+///
+/// Expected behavior:
+/// - the first is read whole, and answered 400 `malformed`;
+/// - the second is answered 413 `too_large`, its `bound` the wire's.
+#[test]
+fn the_program_s_server_takes_a_body_up_to_the_wire_s_bound() {
+    let running = Running::start(&["--port", "0"]);
+    let token = running.ready().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let posted = |length: usize| {
+        let mut body = br#"{"padded":true}"#.to_vec();
+        body.resize(length, b' ');
+        let head = format!(
+            "POST /v1/spaces/dev/acts HTTP/1.1\r\nhost: 127.0.0.1:PORT\r\nauthorization: Bearer {token}\r\nmunus-principal: owner\r\ncontent-type: application/json\r\ncontent-length: {length}\r\n\r\n"
+        );
+        let answer = answered(&running, &head, &body);
+        let (status, problem) = answer.split_once("\r\n\r\n").unwrap();
+        let problem: serde_json::Value = serde_json::from_str(problem).unwrap();
+        (status.lines().next().unwrap().to_owned(), problem)
+    };
+
+    let whole = posted(wire::BODY_BOUND);
+    let past = posted(wire::BODY_BOUND + 1);
+
+    assert_eq!(
+        (whole.0.as_str(), &whole.1["reason"]),
+        ("HTTP/1.1 400 Bad Request", &"malformed".into())
+    );
+    assert_eq!(
+        (past.0.as_str(), &past.1["reason"]),
+        ("HTTP/1.1 413 Payload Too Large", &"too_large".into())
+    );
+    assert_eq!(past.1["details"]["bound"], wire::BODY_BOUND.to_string());
 }
