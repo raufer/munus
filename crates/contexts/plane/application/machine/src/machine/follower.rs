@@ -3,6 +3,10 @@
 //! wake it and until its deadline, and the last entry it read through, in memory alone. A wait is
 //! held while its [`Listening`] stands, and let go when it is dropped, so that a call its caller
 //! gave up leaves nothing behind.
+//!
+//! While the follower waits for a nudge or a time, it keeps that time; a wait held meanwhile whose
+//! deadline comes before it wakes the follower ([`Follower::sooner`]), which then waits for that
+//! deadline instead, so that no wait is answered a whole interval past its deadline.
 
 use std::collections::BTreeMap;
 use std::pin::Pin;
@@ -27,6 +31,12 @@ struct Following {
     listeners: BTreeMap<u64, Listener>,
     /// The number the next wait is held under.
     next: u64,
+    /// The time the follower waits for, while it waits; none while it reads.
+    waiting: Option<Time>,
+    /// Whether a wait was held, while the follower waits, whose deadline comes before that time.
+    sooner: bool,
+    /// What wakes the follower, where it waits.
+    waker: Option<Waker>,
 }
 
 /// One wait held.
@@ -50,11 +60,15 @@ impl Follower {
                 through: None,
                 listeners: BTreeMap::new(),
                 next: 0,
+                waiting: None,
+                sooner: false,
+                waker: None,
             }),
         }
     }
 
-    /// Holds a wait on the facts `on` until `deadline`, until what it returns is dropped.
+    /// Holds a wait on the facts `on` until `deadline`, until what it returns is dropped; and
+    /// wakes the follower where it waits for a later time.
     pub(crate) fn listen(&self, on: Vec<Id>, deadline: Time) -> Listening<'_> {
         let mut state = self.state();
         let number = state.next;
@@ -68,6 +82,15 @@ impl Follower {
                 waker: None,
             },
         );
+        let sooner = state.waiting.is_some_and(|by| deadline < by);
+        let waker = if sooner {
+            state.sooner = true;
+            state.waker.take()
+        } else {
+            None
+        };
+        drop(state);
+        waker.into_iter().for_each(Waker::wake);
         Listening {
             follower: self,
             number,
@@ -75,14 +98,32 @@ impl Follower {
     }
 
     /// Returns the earlier of `at` and the earliest deadline of a wait held that is still to come
-    /// after `now`. Its caller has woken the waits whose deadline came by `now` ([`Self::reached`]),
-    /// so no deadline is left out, and the time returned is never one that has passed.
-    pub(crate) fn by(&self, now: Time, at: Time) -> Time {
-        let state = self.state();
-        (state.listeners.values())
+    /// after `now`, and keeps it as the time the follower waits for, until [`Self::waited`]. Its
+    /// caller has woken the waits whose deadline came by `now` ([`Self::reached`]), so no deadline
+    /// is left out, and the time returned is never one that has passed.
+    pub(crate) fn waiting(&self, now: Time, at: Time) -> Time {
+        let mut state = self.state();
+        let by = (state.listeners.values())
             .map(|listener| listener.deadline)
             .filter(|deadline| *deadline > now)
-            .fold(at, Time::min)
+            .fold(at, Time::min);
+        state.waiting = Some(by);
+        state.sooner = false;
+        by
+    }
+
+    /// Returns what is ready once a wait is held whose deadline comes before the time the follower
+    /// waits for ([`Self::waiting`]).
+    pub(crate) const fn sooner(&self) -> Sooner<'_> {
+        Sooner { follower: self }
+    }
+
+    /// Notes that the follower waits no longer.
+    pub(crate) fn waited(&self) {
+        let mut state = self.state();
+        state.waiting = None;
+        state.sooner = false;
+        state.waker = None;
     }
 
     /// Returns the last entry read through, where it has read one.
@@ -149,6 +190,28 @@ fn wake<'a>(listeners: impl Iterator<Item = &'a mut Listener>) -> Vec<Waker> {
             listener.waker.take()
         })
         .collect()
+}
+
+/// What the follower waits on beside its seam: ready once a wait is held whose deadline comes
+/// before the time it waits for.
+#[derive(Debug)]
+pub(crate) struct Sooner<'a> {
+    /// The follower that waits.
+    follower: &'a Follower,
+}
+
+impl Future for Sooner<'_> {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        let mut state = self.follower.state();
+        if state.sooner {
+            Poll::Ready(())
+        } else {
+            state.waker = Some(context.waker().clone());
+            Poll::Pending
+        }
+    }
 }
 
 /// A wait held by its follower: it is ready each time the follower wakes it, and lets the wait go

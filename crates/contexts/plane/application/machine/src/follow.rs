@@ -8,10 +8,11 @@
 //! courier's loop across the spaces ([`crate::courier::run`]); neither takes the other's.
 //! [`follow`] is the loop of the space's one follower: it waits for a nudge, or for the
 //! time it gives, which is at most [`EVERY`] after it began to wait, or a wait's deadline if that
-//! comes first; then it reads the space's feed on from the last entry it read through
-//! ([`store::Followers::feed`]) until a page is empty, and wakes only the waits on a fact that an entry names among its
-//! effects, and those whose deadline has come. So a lost nudge, or a step another process
-//! landed, is found by the next read at the interval, and a wait is late by at most one interval.
+//! comes first, a wait held while it waits among them; then it reads the space's feed on from the
+//! last entry it read through ([`store::Followers::feed`]) until a page is empty, and wakes only
+//! the waits on a fact that an entry names among its effects, and those whose deadline has come.
+//! So a lost nudge, or a step another process landed, is found by the next read at the interval,
+//! an ending is late by at most one interval, and a deadline by no more than the seam's wake.
 //!
 //! The follower keeps its place in memory alone and saves none: it starts at the space's head, at
 //! its first read and after a failure or a feed whose place is too old, as after a restore, and it
@@ -19,8 +20,10 @@
 //! so that a wait whose store does not answer answers that failure, never "not ended" on a
 //! position it cannot read, and is never held past its deadline.
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
 use std::sync::Arc;
+use std::task::Poll;
 
 use kernel::shape::ledger::{Id, Space, Time};
 use store::{Anchor, Beside, By, Feed, Followers, Ledger};
@@ -95,14 +98,26 @@ pub async fn follow<S: Ledger + Beside + Followers, A: Anchor, N: Nudge>(
 }
 
 impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
-    /// Wakes the waits whose deadline has come, waits once for a nudge or the time, then wakes
-    /// those whose deadline came meanwhile, and reads the feed on: a deadline that comes while it
-    /// reads is woken at the start of the next round, never left out of the time it waits for.
+    /// Wakes the waits whose deadline has come, waits once for a nudge, the time, or a wait held
+    /// meanwhile whose deadline comes before that time, then wakes those whose deadline came
+    /// meanwhile, and reads the feed on: a deadline that comes while it reads is woken at the start
+    /// of the next round, never left out of the time it waits for.
     async fn followed(&self, nudge: &impl Nudge) -> Result<(), Failed> {
         let now = self.store.time().await.map_err(Failed::Store)?;
         self.follower.reached(now);
-        let by = (self.follower).by(now, Time(now.0.saturating_add(EVERY.0)));
-        nudge.nudged(&self.setting.space, by).await;
+        let by = (self.follower).waiting(now, Time(now.0.saturating_add(EVERY.0)));
+        let mut nudged = pin!(nudge.nudged(&self.setting.space, by));
+        let mut sooner = pin!(self.follower.sooner());
+        poll_fn(|context| {
+            if nudged.as_mut().poll(context).is_ready() || sooner.as_mut().poll(context).is_ready()
+            {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+        .await;
+        self.follower.waited();
         let now = self.store.time().await.map_err(Failed::Store)?;
         self.follower.reached(now);
         self.read_on().await

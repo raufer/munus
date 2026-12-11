@@ -41,7 +41,7 @@ impl Wake for Count {
 /// A wait writes nothing and keeps nothing: not an entry, not an id, not a value of the signal.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`, and `cy` has taken `agent/cy`; `ana` waits on
-/// `message-1` until its deadline passes, at 60, the follower running; `cy` waits on `task-1`;
+/// `message-1` until its deadline passes, at 61, the follower running; `cy` waits on `task-1`;
 /// `ana` waits on `task-9`, which names nothing.
 ///
 /// Expected behavior:
@@ -59,7 +59,7 @@ fn a_wait_writes_nothing_and_keeps_nothing() {
     let read = reading("ana", message());
     let mut wait = pin!(machine.wait(&ana, &read, None));
     held(wait.as_mut());
-    world.at(60);
+    world.at(61);
     follows(follower.as_mut());
     let at_its_deadline = told(poll(wait.as_mut()));
     let stranger = told(once(machine.wait(
@@ -255,13 +255,13 @@ fn a_wait_on_a_message_with_two_copies_has_ended_once_each_copy_has() {
     );
 }
 
-/// A wait asked for longer than five minutes is held five minutes.
+/// A wait asked for longer than five minutes is held five minutes, past the second it began in.
 ///
 /// Scenario: `ana` waits on `message-1` at 0 for 600 seconds, the follower running; the clock
-/// moves to 299, then to 300, the follower polled after each.
+/// moves to 300, then to 301, the follower polled after each.
 ///
 /// Expected behavior:
-/// - the wait is held at 299, and answers "not ended" at 300, with `task-1` waiting.
+/// - the wait is held at 300, and answers "not ended" at 301, with `task-1` waiting.
 #[test]
 fn a_wait_asked_for_longer_than_five_minutes_is_held_five_minutes() {
     let (world, machine, bells) = sent("five minutes", None);
@@ -272,10 +272,10 @@ fn a_wait_asked_for_longer_than_five_minutes_is_held_five_minutes() {
     let mut wait = pin!(machine.wait(&ana, &read, Some(Time(600))));
     held(wait.as_mut());
 
-    world.at(299);
+    world.at(300);
     follows(follower.as_mut());
     let before = told(poll(wait.as_mut()));
-    world.at(300);
+    world.at(301);
     follows(follower.as_mut());
     let at_the_ceiling = told(poll(wait.as_mut()));
 
@@ -290,12 +290,12 @@ fn a_wait_asked_for_longer_than_five_minutes_is_held_five_minutes() {
 /// at the follower's next read after it.
 ///
 /// Scenario: `ana` waits on `message-1` at 0, with no length stated, the follower running; at 55
-/// `bo` takes `task-1`, which wakes the wait, and it is held again; the clock moves to 60, the
-/// follower polled.
+/// `bo` takes `task-1`, which wakes the wait, and it is held again; the clock moves to 61, the
+/// second past its 60 seconds, the follower polled.
 ///
 /// Expected behavior:
 /// - the wait is held after the take;
-/// - at 60 it answers "not ended", with `task-1` taken.
+/// - at 61 it answers "not ended", with `task-1` taken.
 #[test]
 fn a_wait_woken_and_held_again_is_answered_at_its_deadline() {
     let (world, machine, bells) = sent("woken, then its deadline", None);
@@ -316,7 +316,7 @@ fn a_wait_woken_and_held_again_is_answered_at_its_deadline() {
     ));
     follows(follower.as_mut());
     let taken = told(poll(wait.as_mut()));
-    world.at(60);
+    world.at(61);
     follows(follower.as_mut());
     let at_its_deadline = told(poll(wait.as_mut()));
 

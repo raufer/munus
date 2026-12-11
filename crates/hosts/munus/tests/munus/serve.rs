@@ -3,7 +3,8 @@
 //! kept directory, `server.ready` and `server.stopped`, against the snapshots kept beside the
 //! program's own, in both forms; a start in memory and on a directory, listening where its ready
 //! line says (`started`); an act through the client, kept across a kill (`restarted`); a stop by
-//! a signal, which lets a held wait go (`stopped`); and the held clock (`held`). Then the token
+//! a signal, which lets a held wait go (`stopped`); the held clock (`held`); and a wait on the
+//! system's clock, answered past its seconds and within a second after (`waited`). Then the token
 //! that starts of the program keep in one directory, however they race there or are killed. Each
 //! server a test starts listens on `127.0.0.1` at a port the system chooses, and is killed when
 //! the test ends.
@@ -16,6 +17,7 @@ mod running;
 mod started;
 mod stopped;
 mod unread;
+mod waited;
 
 use std::path::{Path, PathBuf};
 
