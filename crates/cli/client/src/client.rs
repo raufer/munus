@@ -12,13 +12,16 @@ use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use hyper::StatusCode;
 use hyper::header::HeaderValue;
 use serde::de::DeserializeOwned;
 use wire::{Act, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Waited};
 
 use crate::attempt::{self, Stated};
-use crate::failure::{Class, Failure, Retry, Transport, Unsendable};
+use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
 use crate::retries::{self, Retries};
+use crate::retry::Retry;
+use crate::verdict::{Ended, Landed};
 
 /// A client of one munus server: the token and the principal it calls with, the session's own seat, and how it times and tries a call again.
 ///
@@ -39,11 +42,15 @@ use crate::retries::{self, Retries};
 #[derive(Clone, Debug)]
 pub struct Client {
     stated: Stated,
+    principal: Text,
     seat: Option<AgentSeat>,
     retries: Retries,
 }
 
 impl Client {
+    /// The longest a wait is, in seconds: five minutes. A caller that has more to wait for waits again.
+    pub const LONGEST_WAIT: u16 = failure::LONGEST_WAIT;
+
     /// Returns a client of the server at `server` that calls with the development token `token`, as `principal`; seated nowhere, and timed and tried again as [`Client::attempts`], [`Client::backoff`], [`Client::deadline`] and [`Client::answer_within`] say by default.
     ///
     /// # Errors
@@ -67,14 +74,15 @@ impl Client {
         let mut authorization =
             HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unsendable::Token)?;
         authorization.set_sensitive(true);
-        let principal =
+        let stated =
             HeaderValue::try_from(principal.as_str()).map_err(|_| Unsendable::Principal)?;
         Ok(Self {
             stated: Stated {
                 server,
                 authorization,
-                principal,
+                principal: stated,
             },
+            principal: principal.clone(),
             seat: None,
             retries: Retries::DEFAULT,
         })
@@ -165,7 +173,7 @@ impl Client {
         self
     }
 
-    /// Returns the client waiting `time` for an attempt's whole answer, and a wait's its seconds longer; by default 10 s.
+    /// Returns the client waiting `time` for an attempt's whole answer, and a wait's the seconds it asks for longer; by default 10 s.
     ///
     /// # Examples
     ///
@@ -230,27 +238,43 @@ impl Client {
         stated.or_else(|| self.seat.clone())
     }
 
-    /// Returns the receipt of `act`, sent to the space `space` and tried again under its id until it is answered.
+    /// Returns the receipt of `act`, sent to the space `space` and tried again under its id until an answer decides it or the call's time runs out.
     ///
     /// # Errors
     ///
-    /// A [`Failure`] of its [`Class`]; one that leaves the act unsure carries
-    /// its [`Retry`], which [`Client::again`] sends.
+    /// A [`Failure`] of its [`Class`]; one that leaves the act unsure, by the
+    /// crate's table, carries its [`Retry`], which [`Client::again`] sends. An
+    /// act that no server could read is [withheld](Withheld::Unreadable).
     pub fn act(&self, space: &Text, act: &Act) -> Result<Receipt, Failure> {
-        let body = serde_json::to_string(act)
-            .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
-        self.again(&Retry::new(space.clone(), act.id.clone(), body))
+        let retry = Retry::of(self.stated.server, &self.principal, space, act)
+            .map_err(|said| Failure::of(Class::Withheld(Withheld::Unreadable { said })))?;
+        self.acted(&retry, Landed::No)
     }
 
     /// Returns the receipt of the act that `retry` holds, sent again byte for byte: the receipt of the act as it was recorded, where it was.
     ///
+    /// A retry may have been sent before, by this process or by another that
+    /// read it, so one is always sent as that of an act which may have landed:
+    /// only its receipt, or an `id_conflict`, makes it sure.
+    ///
     /// # Errors
     ///
     /// A [`Failure`] as [`Client::act`] gives one, carrying the same retry
-    /// where the act is still unsure.
+    /// where the act is still unsure; a retry of an act sent to another server
+    /// than the client's, or by another principal, is
+    /// [withheld](Withheld), and as unsure as it was.
     pub fn again(&self, retry: &Retry) -> Result<Receipt, Failure> {
-        self.call(&route(retry.space(), "acts"), retry.body(), Duration::ZERO)
-            .map_err(|class| Failure::of_act(class, retry))
+        let withheld = if retry.server() != self.stated.server {
+            Some(Withheld::AnotherServer)
+        } else if retry.principal() != &self.principal {
+            Some(Withheld::AnotherPrincipal)
+        } else {
+            None
+        };
+        match withheld {
+            Some(withheld) => Err(Failure::unsure(Class::Withheld(withheld), retry)),
+            None => self.acted(retry, Landed::Maybe),
+        }
     }
 
     /// Returns what munus kept of `signal`, a pull or a cursor, sent to the space `space`.
@@ -259,7 +283,7 @@ impl Client {
     ///
     /// A [`Failure`] of its [`Class`], which carries no retry: a signal is made again as it was.
     pub fn signal(&self, space: &Text, signal: &Signal) -> Result<Signalled, Failure> {
-        self.sent(&route(space, "signals"), signal, Duration::ZERO)
+        self.sent(|_| route(space, "signals"), signal, Duration::ZERO)
     }
 
     /// Returns what `read` sees, in the space `space`.
@@ -268,49 +292,88 @@ impl Client {
     ///
     /// A [`Failure`] of its [`Class`], which carries no retry: a read writes nothing, and is made again as it was.
     pub fn read(&self, space: &Text, read: &Read) -> Result<Seen, Failure> {
-        self.sent(&route(space, "reads"), read, Duration::ZERO)
+        self.sent(|_| route(space, "reads"), read, Duration::ZERO)
     }
 
     /// Returns what a wait of `seconds` on what `read` names answers, in the space `space`: the server holds the call until that has ended or the seconds have passed.
     ///
+    /// Where an attempt drops, the next asks for the whole seconds that are
+    /// left, so that the wait ends within the seconds it was made for.
+    ///
     /// # Errors
     ///
-    /// A [`Failure`] of its [`Class`], which carries no retry: a wait writes nothing, and is made again as it was.
+    /// A [`Failure`] of its [`Class`], which carries no retry: a wait writes
+    /// nothing, and is made again as it was. One past [`Client::LONGEST_WAIT`]
+    /// is [withheld](Withheld::TooLong).
     pub fn wait(&self, space: &Text, read: &Read, seconds: u16) -> Result<Waited, Failure> {
-        let path = format!("{}?seconds={seconds}", route(space, "waits"));
-        self.sent(&path, read, Duration::from_secs(u64::from(seconds)))
+        if seconds > Self::LONGEST_WAIT {
+            return Err(Failure::of(Class::Withheld(Withheld::TooLong)));
+        }
+        self.sent(
+            |left| format!("{}?seconds={}", route(space, "waits"), left.as_secs()),
+            read,
+            Duration::from_secs(u64::from(seconds)),
+        )
     }
 
-    /// Returns the answer to `shape`, written as JSON and sent to `path`, held `held` by the server.
+    /// Returns the receipt of the act that `retry` holds, where `landed` is what was known of the act before this call.
+    fn acted(&self, retry: &Retry, landed: Landed) -> Result<Receipt, Failure> {
+        let path = |_| route(retry.space(), "acts");
+        let ended = match self.call(path, retry.body(), Duration::ZERO, landed) {
+            Ok(receipt) => match retry.amiss(&receipt) {
+                None => return Ok(receipt),
+                Some(said) => Ended {
+                    class: Class::NotTheShape {
+                        status: StatusCode::OK.as_u16(),
+                        said,
+                    },
+                    landed: Landed::Maybe,
+                },
+            },
+            Err(ended) => ended,
+        };
+        Err(ended.of_act(retry))
+    }
+
+    /// Returns the answer to `shape`, written as JSON and sent to the path that `path` gives for what is left of `held`, for which the server holds it.
     fn sent<T: DeserializeOwned>(
         &self,
-        path: &str,
+        path: impl Fn(Duration) -> String,
         shape: &impl serde::Serialize,
         held: Duration,
     ) -> Result<T, Failure> {
         let body = serde_json::to_string(shape)
             .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
-        self.call(path, &body, held).map_err(Failure::of)
+        self.call(path, &body, held, Landed::No)
+            .map_err(|ended| Failure::of(ended.class))
     }
 
-    /// Returns the answer to `body` sent to `path`, tried as the client's retries say, on a runtime of one thread that lives as long as the call.
+    /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call.
     fn call<T: DeserializeOwned>(
         &self,
-        path: &str,
+        path: impl Fn(Duration) -> String,
         body: &str,
         held: Duration,
-    ) -> Result<T, Class> {
+        landed: Landed,
+    ) -> Result<T, Ended> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
             .enable_time()
             .build()
-            .map_err(|_| Class::Transport(Transport::Unsent))?;
+            .map_err(|_| Ended {
+                class: Class::Transport(Transport::Unsent),
+                landed,
+            })?;
         let stated = &self.stated;
-        runtime.block_on(retries::tried(&self.retries, held, move || async move {
-            let request = stated.request(path, body.to_owned())?;
-            let (status, answer) = attempt::exchange(stated.server, request).await?;
-            attempt::answered(status, &answer)
-        }))
+        let attempt = |left| {
+            let path = path(left);
+            async move {
+                let request = stated.request(&path, body.to_owned())?;
+                let (status, answer) = attempt::exchange(stated.server, request).await?;
+                attempt::answered(status, &answer)
+            }
+        };
+        runtime.block_on(retries::tried(&self.retries, held, landed, attempt))
     }
 }
 

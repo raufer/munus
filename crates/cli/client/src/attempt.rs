@@ -4,8 +4,10 @@
 //! A status of 200 carries the call's shape; 401 says the token was not
 //! taken, and nothing more; any other status from 400 to 599 carries a
 //! problem, RFC 9457's form of a refusal. Anything else is not the call's
-//! shape. The status alone decides which shape is read, so that a problem is
-//! never read as an answer, nor an answer as a refusal.
+//! shape. The status of the answer's own line decides which shape is read, so
+//! that a problem is never read as an answer, nor an answer as a refusal; and
+//! a problem that says another status than the line it came under is not the
+//! shape, since one of the two is wrong and neither says which.
 
 use std::net::SocketAddr;
 
@@ -109,7 +111,8 @@ async fn whole(body: Incoming) -> Result<Vec<u8>, hyper::Error> {
 /// # Errors
 ///
 /// [`Class::Unauthenticated`] for 401; [`Class::Refused`] for a problem of a
-/// status from 400 to 599; [`Class::NotTheShape`] for any other answer.
+/// status from 400 to 599, which says that status too;
+/// [`Class::NotTheShape`] for any other answer.
 pub(crate) fn answered<T: DeserializeOwned>(status: StatusCode, body: &[u8]) -> Result<T, Class> {
     let not_the_shape = |said: String| Class::NotTheShape {
         status: status.as_u16(),
@@ -121,7 +124,13 @@ pub(crate) fn answered<T: DeserializeOwned>(status: StatusCode, body: &[u8]) -> 
         Err(Class::Unauthenticated)
     } else if status.is_client_error() || status.is_server_error() {
         match serde_json::from_slice::<Problem>(body) {
-            Ok(problem) => Err(Class::Refused(Box::new(problem))),
+            Ok(problem) if problem.status() == status.as_u16() => {
+                Err(Class::Refused(Box::new(problem)))
+            }
+            Ok(problem) => Err(not_the_shape(format!(
+                "its problem says the status {}",
+                problem.status()
+            ))),
             Err(said) => Err(not_the_shape(format!("a problem was expected: {said}"))),
         }
     } else {
