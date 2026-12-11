@@ -164,9 +164,11 @@ pub enum Unstarted {
     /// The store or the anchor refused to make the space, or to read whether it is made.
     Unmade,
     /// The data directory's volume, or this user's quota on it, has no room for the store or the
-    /// anchor that the start keeps there, as a step that writes them said, or as the volume said
-    /// when the start asked it.
+    /// anchor that the start keeps there, as the step that writes them said.
     Full,
+    /// The data directory holds a store or an anchor at another version or format than this
+    /// program reads, as the crate that opens it said.
+    Version,
     /// The data directory keeps a time ahead of the system's clock, by more than the lead
     /// allowed for the clock's skew: served on that clock, its time would stand still until the
     /// clock caught up.
@@ -192,6 +194,9 @@ impl fmt::Display for Unstarted {
             }
             Self::Full => {
                 "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or name with `--data` a directory on another volume"
+            }
+            Self::Version => {
+                "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or name another directory with `--data`"
             }
             Self::Ahead => {
                 "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
@@ -269,7 +274,7 @@ impl Error {
                 | Unkept::Taken,
             )
             | Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
-            Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade) => {
+            Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
                 Some(Refusal::store_unopened())
             }
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
@@ -326,8 +331,8 @@ mod tests {
     /// Expected behavior:
     /// - a port another program holds is `port_taken`; a bind the system refuses otherwise, and a
     ///   runtime not started, are faults, which `internal_error` answers;
-    /// - a store or an anchor not opened, and a space not made, are `store_unopened`, and a
-    ///   volume with no room for them is `volume_full`;
+    /// - a store or an anchor not opened, one at another version, and a space not made, are
+    ///   `store_unopened`, and a volume with no room for them is `volume_full`;
     /// - a kept time ahead of the clock is `data_unusable`;
     /// - a full volume is `volume_full`, and every other state of the directory or its token is
     ///   `data_unusable`;
@@ -340,6 +345,7 @@ mod tests {
             Unstarted::Unopened,
             Unstarted::Unmade,
             Unstarted::Full,
+            Unstarted::Version,
             Unstarted::Ahead,
             Unstarted::Unrun,
         ]
@@ -370,6 +376,7 @@ mod tests {
                 Some("store_unopened"),
                 Some("store_unopened"),
                 Some("volume_full"),
+                Some("store_unopened"),
                 Some("data_unusable"),
                 None
             ]

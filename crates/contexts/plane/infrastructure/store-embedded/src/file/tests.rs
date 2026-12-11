@@ -104,14 +104,16 @@ fn busy() -> Attempt {
 /// then opens; one that always answers it; one that answers that the file cannot be opened; one
 /// that answers `SQLITE_LOCKED`, the code a reader would take for the same thing as
 /// `SQLITE_BUSY`, though it is a lock of this connection's own database and no wait clears it;
-/// and one refused for the schema's version. Each counts how often it was made.
+/// one refused for the schema's version; and one that answers `SQLITE_FULL`, a volume with no
+/// room. Each counts how often it was made.
 ///
 /// Expected behavior:
 /// - the first opens, made three times;
 /// - the second answers `unavailable`, made three times;
 /// - the third answers `unavailable`, made once;
 /// - the fourth answers `unavailable`, made once;
-/// - the fifth answers its refusal, made once.
+/// - the fifth answers its refusal, made once;
+/// - the sixth answers a full volume, `Unopened::Full`, made once.
 #[test]
 fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_else() {
     let scripted = |busy_first: u32, then: fn() -> Result<u8, Attempt>| {
@@ -145,6 +147,15 @@ fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_
         )))
     };
     let older = || Err(Attempt::Refused(Unopened::Version { holds: 3, reads: 4 }));
+    let full = || {
+        Err(Attempt::Failed(rusqlite::Error::SqliteFailure(
+            ffi::Error {
+                code: ErrorCode::DiskFull,
+                extended_code: ffi::SQLITE_FULL,
+            },
+            None,
+        )))
+    };
 
     let found = [
         scripted(2, || Ok(7)),
@@ -152,6 +163,7 @@ fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_
         scripted(0, cannot),
         scripted(0, locked),
         scripted(0, older),
+        scripted(0, full),
     ];
 
     assert_eq!(
@@ -162,6 +174,7 @@ fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_
             (Err(Unopened::Store(Error::Unavailable)), 1),
             (Err(Unopened::Store(Error::Unavailable)), 1),
             (Err(Unopened::Version { holds: 3, reads: 4 }), 1),
+            (Err(Unopened::Full), 1),
         ]
     );
 }

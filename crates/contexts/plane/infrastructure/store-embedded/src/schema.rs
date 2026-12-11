@@ -125,7 +125,7 @@
 use rusqlite::{Connection, TransactionBehavior};
 use store::Error;
 
-use crate::fault::fault;
+use crate::fault::{Unopened, opening};
 
 /// The first migration: the ledger, its index rows, and what a step writes that no call reads.
 const LEDGER: &str = "
@@ -321,24 +321,25 @@ pub(crate) fn version() -> i64 {
 ///
 /// # Errors
 ///
-/// [`Error::Unavailable`] when the database already holds a schema, which is a store's, or when
-/// SQLite fails; nothing is made then.
-pub(crate) fn make(connection: &mut Connection) -> Result<(), Error> {
+/// [`Unopened::Store`] with [`Error::Unavailable`] when the database already holds a schema,
+/// which is a store's, or when SQLite fails; [`Unopened::Full`] when SQLite answers that the
+/// volume has no room; nothing is made then.
+pub(crate) fn make(connection: &mut Connection) -> Result<(), Unopened> {
     let made = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(fault)?;
+        .map_err(opening)?;
     let holds: i64 = made
         .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(fault)?;
+        .map_err(opening)?;
     if holds != 0 {
-        return Err(Error::Unavailable);
+        return Err(Unopened::Store(Error::Unavailable));
     }
     for migration in MIGRATIONS {
-        made.execute_batch(migration).map_err(fault)?;
+        made.execute_batch(migration).map_err(opening)?;
     }
     made.pragma_update(None, "user_version", version())
-        .map_err(fault)?;
-    made.commit().map_err(fault)
+        .map_err(opening)?;
+    made.commit().map_err(opening)
 }
 
 #[cfg(test)]
@@ -346,7 +347,7 @@ mod tests {
     use rusqlite::Connection;
     use store::Error;
 
-    use super::{MIGRATIONS, make};
+    use super::{MIGRATIONS, Unopened, make};
 
     /// The 64-bit FNV-1a hash of each migration that has landed, in the order of the list.
     ///
@@ -442,7 +443,7 @@ mod tests {
         assert_eq!((first, after_first), (Ok(()), 12));
         assert_eq!(
             (second, version(&connection)),
-            (Err(Error::Unavailable), 12)
+            (Err(Unopened::Store(Error::Unavailable)), 12)
         );
     }
 
@@ -483,5 +484,26 @@ mod tests {
         assert_eq!(updated, Err("an entry never changes".to_owned()));
         assert_eq!(removed, Err("an entry is never removed".to_owned()));
         assert_eq!(kept, b"as written");
+    }
+
+    /// Making the schema where the database has no room answers a full volume, and makes nothing.
+    ///
+    /// Scenario: a connection on a database in memory that may hold two pages at most, as a
+    /// volume with no room left holds no more; the schema made on it.
+    ///
+    /// Expected behavior:
+    /// - the making answers `Unopened::Full`, SQLite's `SQLITE_FULL` named;
+    /// - the database is still at version 0.
+    #[test]
+    fn making_the_schema_with_no_room_answers_a_full_volume_and_makes_nothing() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection.pragma_update(None, "max_page_count", 2).unwrap();
+
+        let made = make(&mut connection);
+
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((made, version), (Err(Unopened::Full), 0));
     }
 }

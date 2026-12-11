@@ -24,6 +24,8 @@ struct Kept {
     files: BTreeMap<PathBuf, Vec<u8>>,
     /// What each coming call of the lock answers before it is taken, in their order.
     locks: VecDeque<ErrorKind>,
+    /// A call, by its verb, that fails, and what it answers.
+    failing: Option<(&'static str, ErrorKind)>,
 }
 
 /// A file system in memory that keeps each call made of it.
@@ -54,6 +56,14 @@ impl Recording {
     fn calls(&self) -> Vec<String> {
         std::mem::take(&mut self.kept().calls)
     }
+
+    /// Answers the call `verb` as the file system was set to fail it, where it was.
+    fn answered(&self, verb: &str) -> io::Result<()> {
+        match self.kept().failing {
+            Some((failing, kind)) if failing == verb => Err(io::Error::from(kind)),
+            Some(_) | None => Ok(()),
+        }
+    }
 }
 
 /// Returns a path's last part, which every call is kept by.
@@ -80,6 +90,7 @@ impl Disk for Recording {
 
     fn lock(&self, path: &Path) -> io::Result<Held> {
         self.call(format!("lock {}", name(path)));
+        self.answered("lock")?;
         match self.kept().locks.pop_front() {
             Some(kind) => Err(io::Error::from(kind)),
             None => Ok(Held(self.clone(), name(path))),
@@ -94,23 +105,27 @@ impl Disk for Recording {
 
     fn create(&self, path: &Path) -> io::Result<(PathBuf, Vec<u8>)> {
         self.call(format!("create {}", name(path)));
+        self.answered("create")?;
         Ok((path.to_owned(), Vec::new()))
     }
 
     fn write(&self, file: &mut (PathBuf, Vec<u8>), bytes: &[u8]) -> io::Result<()> {
         self.call(format!("write {}", name(&file.0)));
+        self.answered("write")?;
         file.1.extend_from_slice(bytes);
         Ok(())
     }
 
     fn sync(&self, file: &(PathBuf, Vec<u8>)) -> io::Result<()> {
         self.call(format!("sync {}", name(&file.0)));
+        self.answered("sync")?;
         self.kept().files.insert(file.0.clone(), file.1.clone());
         Ok(())
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.call(format!("rename {} {}", name(from), name(to)));
+        self.answered("rename")?;
         let mut kept = self.kept();
         let moved = kept
             .files
@@ -122,7 +137,7 @@ impl Disk for Recording {
 
     fn sync_folder(&self, folder: &Path) -> io::Result<()> {
         self.call(format!("sync folder {}", folder.display()));
-        Ok(())
+        self.answered("sync folder")
     }
 }
 
@@ -267,7 +282,7 @@ fn nothing_is_made_where_a_file_is_and_no_file_is_made_where_it_is_gone() {
     let advanced = changed(&disk, &paths, |held| held.advanced(&to_era(1)));
     let read = held(&disk, &paths);
 
-    assert_eq!(again, Err(Error::Unavailable));
+    assert_eq!(again, Err(Unopened::Anchor(Error::Unavailable)));
     assert_eq!(
         again_calls,
         lines(&["lock anchor.lock", "exists anchor", "unlock anchor.lock"])
@@ -315,4 +330,44 @@ fn an_anchor_is_opened_where_its_links_lead_and_not_at_another_format() {
         lines(&["lock anchor.lock", "unlock anchor.lock", "read anchor"])
     );
     assert_eq!(refused, Err(Unopened::Version { holds: 2, reads: 1 }));
+}
+
+/// Making an anchor's file names a volume with no room at whatever call says so, and answers any
+/// other failure as unavailable.
+///
+/// Scenario: a file system in memory; an anchor's file made at `data/anchor` while one call fails
+/// in turn: taking the lock, making the next file, writing it, flushing it, renaming it and
+/// flushing the folder; each with no room on the volume, with the quota spent, and with no
+/// permission. What varies is the call and its answer.
+///
+/// Expected behavior:
+/// - each call that answers no room or a spent quota makes the making answer `Unopened::Full`;
+/// - each that answers no permission makes it answer `Unopened::Anchor` with `unavailable`.
+#[test]
+fn making_an_anchor_names_a_full_volume_at_whatever_call_says_so() {
+    let verbs = ["lock", "create", "write", "sync", "rename", "sync folder"];
+    let kinds = [
+        ErrorKind::StorageFull,
+        ErrorKind::QuotaExceeded,
+        ErrorKind::PermissionDenied,
+    ];
+
+    let answered: Vec<Result<(), Unopened>> = verbs
+        .iter()
+        .flat_map(|verb| kinds.map(|kind| (*verb, kind)))
+        .map(|failing| {
+            let disk = Recording::default();
+            disk.kept().failing = Some(failing);
+            let paths = placed(&disk, Path::new("data/anchor")).unwrap();
+            made(&disk, &paths)
+        })
+        .collect();
+
+    let each = [
+        Err(Unopened::Full),
+        Err(Unopened::Full),
+        Err(Unopened::Anchor(Error::Unavailable)),
+    ];
+    let expected: Vec<Result<(), Unopened>> = verbs.iter().flat_map(|_| each.clone()).collect();
+    assert_eq!(answered, expected);
 }

@@ -9,10 +9,11 @@
 //! into place once whole, so that a start killed at any step leaves a ledger whole or none, and
 //! the next start removes the draft and makes it again.
 //!
-//! Every step there goes through one value, [`Disk`]. A step that writes and fails for a full
-//! volume or quota is [`Unstarted::Full`], whether the step said so or, saying nothing the start
-//! can read, the volume says so when asked ([`full`]); the start's own token is the command
-//! tree's, which says so too.
+//! Every step there goes through one value, [`Disk`], and fails as what it calls names it: a full
+//! volume or quota is [`Unstarted::Full`], as the system says it of a file this module moves or
+//! flushes, and as the store's and the anchor's crates say it of what they make or open; a file at
+//! another version is [`Unstarted::Version`]; anything else [`Unstarted::Unopened`]. The start's
+//! own token is the command tree's, which names a full volume too.
 
 mod disk;
 
@@ -22,7 +23,7 @@ use std::path::Path;
 
 use cli::serve::{FILE, Storage};
 use cli::{Error, Unstarted};
-pub use disk::{Disk, SystemDisk};
+pub use disk::{Disk, SystemDisk, Unopened};
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
 
@@ -69,31 +70,14 @@ pub fn memory(hands: Hands) -> Result<(Place, MemoryAnchor), Error> {
     Ok((Place::Memory(memory), MemoryAnchor::new()))
 }
 
-/// Returns why a start on `storage` does not come to listen where a step on its store failed with
-/// no cause it can read, `step` being that step's own: in memory, a fault of the program, which no
-/// directory named would clear; in a data directory, a full volume where `full` says so, and
-/// otherwise `step`.
-pub fn unserved(storage: &Storage, step: Unstarted, full: impl FnOnce() -> bool) -> Unstarted {
+/// Returns why a start on `storage` does not come to listen where a step on its store failed, its
+/// reason `step` where the store is kept in a data directory: in memory, a fault of the program,
+/// which no directory named would clear.
+pub const fn unserved(storage: &Storage, step: Unstarted) -> Unstarted {
     match storage {
         Storage::Memory => Unstarted::Unrun,
-        Storage::Directory(_) if full() => Unstarted::Full,
         Storage::Directory(_) => step,
     }
-}
-
-/// Returns whether the volume of `directory`, as `disk` asks it, has no room for what a start
-/// keeps there, or this user's quota on it has none.
-pub fn full(disk: &impl Disk, directory: &Path) -> bool {
-    disk.room(directory)
-        .is_err_and(|error| no_room(error.kind()))
-}
-
-/// Returns whether `kind` is the system's word for a volume or a quota with no room left.
-fn no_room(kind: io::ErrorKind) -> bool {
-    matches!(
-        kind,
-        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
-    )
 }
 
 /// The lock of a data directory's token file, held while a start makes or opens what the
@@ -114,10 +98,10 @@ pub struct Locked(
 /// # Errors
 ///
 /// [`Unstarted::Full`] where a step that writes there failed for a full volume or quota, as the
-/// step said or, where it said nothing the start can read, as the volume says when asked; and
-/// otherwise [`Unstarted::Unopened`], where the token's file cannot be locked, either cannot be
-/// made or opened, a ledger is there with no anchor, or an anchor that holds anything with no
-/// ledger.
+/// system or the crate it calls said; [`Unstarted::Version`] where the store or the anchor is at
+/// another version than this program reads; and otherwise [`Unstarted::Unopened`], where the
+/// token's file cannot be locked, either cannot be made or opened, a ledger is there with no
+/// anchor, or an anchor that holds anything with no ledger.
 pub async fn directory<D: Disk>(
     disk: &D,
     directory: &Path,
@@ -125,10 +109,9 @@ pub async fn directory<D: Disk>(
 ) -> Result<(Place, D::Anchor, Locked), Error> {
     let lock = disk.lock(&directory.join(FILE)).map_err(unopened)?;
     let (ledger, anchor) = (directory.join(LEDGER), directory.join(ANCHOR));
-    let written = |said| unwritten(disk, directory, said);
     let anchor = match (disk.holds(&anchor), disk.holds(&ledger)) {
-        (Ok(true), _) => disk.anchor_at(&anchor).map_err(unopened)?,
-        (Ok(false), Ok(false)) => disk.anchor_made(&anchor).map_err(|_| written(None))?,
+        (Ok(true), _) => disk.anchor_at(&anchor).map_err(named)?,
+        (Ok(false), Ok(false)) => disk.anchor_made(&anchor).map_err(named)?,
         (Ok(false), Ok(true)) | (Err(_), _) | (_, Err(_)) => return Err(unopened(())),
     };
     if !disk.holds(&ledger).map_err(unopened)? {
@@ -138,7 +121,7 @@ pub async fn directory<D: Disk>(
         }
         drafted(disk, directory, &hands)?;
     }
-    let place = disk.ledger_at(&ledger, hands).map_err(|_| written(None))?;
+    let place = disk.ledger_at(&ledger, hands).map_err(named)?;
     Ok((place, anchor, lock))
 }
 
@@ -148,13 +131,24 @@ fn unopened<E>(_: E) -> Error {
     Error::Unstarted(Unstarted::Unopened)
 }
 
-/// Returns the fault of a start whose step that writes in `directory` failed, where the system
-/// said `said` of it: a full volume or quota where it said so, or, where it said nothing the
-/// start can read, where the volume, asked through `disk`, has no room; otherwise a store or an
-/// anchor not opened.
-fn unwritten(disk: &impl Disk, directory: &Path, said: Option<io::ErrorKind>) -> Error {
-    let no_room_left = said.map_or_else(|| full(disk, directory), no_room);
-    Error::Unstarted(if no_room_left {
+/// Returns the fault of a start whose step that makes or opens the store or the anchor failed,
+/// as the crate it calls named it.
+const fn named(unopened: Unopened) -> Error {
+    Error::Unstarted(match unopened {
+        Unopened::Full => Unstarted::Full,
+        Unopened::Version => Unstarted::Version,
+        Unopened::Other => Unstarted::Unopened,
+    })
+}
+
+/// Returns the fault of a start whose move or flush in the data directory failed with `failure`:
+/// a volume or a quota with no room, where the system said so, and otherwise a store not opened.
+fn unwritten(failure: &io::Error) -> Error {
+    let full = matches!(
+        failure.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    );
+    Error::Unstarted(if full {
         Unstarted::Full
     } else {
         Unstarted::Unopened
@@ -175,12 +169,11 @@ fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Erro
             disk.remove(&left).map_err(unopened)?;
         }
     }
-    let written = |said| unwritten(disk, directory, said);
-    disk.ledger_made(&draft, hands).map_err(|_| written(None))?;
+    disk.ledger_made(&draft, hands).map_err(named)?;
     disk.moved(&draft, &directory.join(LEDGER))
-        .map_err(|error| written(Some(error.kind())))?;
+        .map_err(|failure| unwritten(&failure))?;
     disk.flushed(directory)
-        .map_err(|error| written(Some(error.kind())))
+        .map_err(|failure| unwritten(&failure))
 }
 
 #[cfg(test)]

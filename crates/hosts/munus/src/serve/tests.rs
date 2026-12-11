@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the start makes of a failure where it meets it: a bind the system refuses, and a store
-//! whose space cannot be made, in memory, in a data directory, and on a volume with no room.
+//! whose space cannot be made, in memory and in a data directory.
 
 use std::future::{Future, ready};
 use std::io::{self, ErrorKind};
@@ -14,7 +14,7 @@ use store::{Advance, Anchor, Anchored, Checkpoint, MemoryAnchor};
 
 use super::clock::Hands;
 use super::seam::Seam;
-use super::{Address, Asks, Listener, kept, listening};
+use super::{Address, Bind, Listener, kept, listening};
 
 /// A log that keeps nothing it is told.
 struct Unkept;
@@ -63,11 +63,11 @@ fn other(_: Address) -> io::Result<Listener> {
 }
 
 /// Returns why the start of `args` does not come to listen on a store in memory with `anchor`,
-/// whatever storage its line names, where the start asks the system as `bind` and `full` answer.
+/// whatever storage its line names, where it binds through `bind`.
 fn unstarted<A: Anchor + Send + Sync + 'static>(
     args: Value,
     anchor: A,
-    (bind, full): (fn(Address) -> io::Result<Listener>, bool),
+    bind: Bind,
 ) -> Option<Error> {
     let args: Map<String, Value> = serde_json::from_value(args).unwrap();
     let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -78,37 +78,28 @@ fn unstarted<A: Anchor + Send + Sync + 'static>(
         .unwrap();
     let (place, _) = kept::memory(Hands::System).unwrap();
     let seam = Seam::new(&[Space(Name(start.space().to_owned()))], start.clock());
-    let asks = Asks {
-        bind,
-        full: &|| full,
-    };
     let composing = (place, anchor, None, None, seam);
-    listening(runtime, &start, composing, Arc::new(Unkept), &asks).err()
+    listening(runtime, &start, composing, Arc::new(Unkept), bind).err()
 }
 
-/// A start whose space cannot be made is a fault of the program in memory, a full volume where
-/// its data directory's volume has no room, and else what that directory holds, as the start
-/// itself says where it meets the failure.
+/// A start whose space cannot be made is a fault of the program in memory, and where it keeps a
+/// data directory what that directory holds, as the start itself says where it meets the failure.
 ///
 /// Scenario: starts on a store in memory whose anchor never answers, so that the space served
-/// cannot be made: one of `munus serve` with no option, which keeps nothing, on a volume the
-/// start would call full; and two of `munus serve --data kept`, whose storage is the directory
-/// `kept`, on a volume with room and on one with none.
+/// cannot be made: one of `munus serve` with no option, which keeps nothing; and one of
+/// `munus serve --data kept`, whose storage is the directory `kept`.
 ///
 /// Expected behavior:
 /// - in memory, the start does not come to listen, for `Unstarted::Unrun`, a fault of the
-///   program, the volume never heeded;
-/// - on the directory with room, for `Unstarted::Unmade`, refused `store_unopened`;
-/// - on the directory with no room, for `Unstarted::Full`, refused `volume_full`.
+///   program;
+/// - on the directory, for `Unstarted::Unmade`, refused `store_unopened`.
 #[test]
-fn a_space_not_made_is_a_fault_in_memory_a_full_volume_or_the_directory_s() {
-    let in_memory = unstarted(json!({}), Unanswering, (in_use, true));
-    let with_room = unstarted(json!({ "data": "kept" }), Unanswering, (in_use, false));
-    let with_none = unstarted(json!({ "data": "kept" }), Unanswering, (in_use, true));
+fn a_space_not_made_is_a_fault_in_memory_and_the_directory_s_where_one_is_kept() {
+    let in_memory = unstarted(json!({}), Unanswering, in_use);
+    let on_a_directory = unstarted(json!({ "data": "kept" }), Unanswering, in_use);
 
     assert_eq!(in_memory, Some(Error::Unstarted(Unstarted::Unrun)));
-    assert_eq!(with_room, Some(Error::Unstarted(Unstarted::Unmade)));
-    assert_eq!(with_none, Some(Error::Unstarted(Unstarted::Full)));
+    assert_eq!(on_a_directory, Some(Error::Unstarted(Unstarted::Unmade)));
 }
 
 /// A start whose bind the system refuses is a port in use only where the system says so, at the
@@ -128,7 +119,7 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
 
     let told: Vec<Option<Error>> = binds
         .into_iter()
-        .map(|bind| unstarted(json!({}), MemoryAnchor::new(), (bind, false)))
+        .map(|bind| unstarted(json!({}), MemoryAnchor::new(), bind))
         .collect();
 
     assert_eq!(

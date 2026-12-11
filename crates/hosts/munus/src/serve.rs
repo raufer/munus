@@ -68,32 +68,23 @@ impl cli::serve::Server for Composed {
         match start.storage() {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(hands)?;
-                let asks = Asks {
-                    bind: bound,
-                    full: &|| false,
-                };
                 listening(
                     runtime,
                     start,
                     (place, anchor, None, held, seam),
                     log,
-                    &asks,
+                    bound,
                 )
             }
             Storage::Directory(directory) => {
-                let disk = SystemDisk;
-                let kept = kept::directory(&disk, directory, hands);
+                let kept = kept::directory(&SystemDisk, directory, hands);
                 let (place, anchor, lock) = runtime.block_on(kept)?;
-                let asks = Asks {
-                    bind: bound,
-                    full: &|| kept::full(&disk, directory),
-                };
                 listening(
                     runtime,
                     start,
                     (place, anchor, Some(lock), held, seam),
                     log,
-                    &asks,
+                    bound,
                 )
             }
         }
@@ -106,15 +97,8 @@ type Listener = std::net::TcpListener;
 /// The address a start binds.
 type Address = SocketAddrV4;
 
-/// What a start asks of the system beside its store, each a value that a test answers: to bind
-/// its address, and whether its data directory's volume has no room, asked where a step on its
-/// store failed with no cause it can read, never for a store in memory.
-struct Asks<'a> {
-    /// Binds the start's address.
-    bind: fn(Address) -> io::Result<Listener>,
-    /// Whether the data directory's volume, or this user's quota on it, has no room.
-    full: &'a dyn Fn() -> bool,
-}
+/// How a start binds its address: the system's way, [`bound`], or a test's.
+type Bind = fn(Address) -> io::Result<Listener>;
 
 /// Binds `address` on the system, a listener that never blocks, as the runtime takes one.
 fn bound(address: Address) -> io::Result<Listener> {
@@ -146,18 +130,17 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
 
 /// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
 /// then gives back the data directory's lock where it holds one; starts the follower and the
-/// courier's loop; and listens on the start's address, bound as `asks` binds it, all on
-/// `runtime`; the clock held where `held` is one, which starts at the store's own time, and
-/// refused on the system's clock where the store keeps a time ahead of it. A store that fails is
-/// a full volume where `asks` says the volume has no room.
+/// courier's loop; and listens on the start's address, bound by `bind`, all on `runtime`; the clock
+/// held where `held` is one, which starts at the store's own time, and refused on the system's
+/// clock where the store keeps a time ahead of it.
 fn listening<A: Anchor + Send + Sync + 'static>(
     runtime: Runtime,
     start: &Serve,
     (place, anchor, lock, held, seam): Composing<A>,
     log: Arc<dyn Logs>,
-    asks: &Asks<'_>,
+    bind: Bind,
 ) -> Result<Box<dyn Serving>, Error> {
-    let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step, asks.full));
+    let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
     let unopened = |_| unserved(Unstarted::Unopened);
     let (store, courier) = (
         place.open().map_err(unopened)?,
@@ -184,7 +167,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     runtime.block_on(machine.make()).map_err(|_| unmade())?;
     drop(lock);
     let listener =
-        (asks.bind)(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
+        bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
     let listener = {
         let _entered = runtime.enter();
         TcpListener::from_std(listener).map_err(|_| Error::Unstarted(Unstarted::Unrun))?

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where a start keeps its store and its anchor, through a disk that the test answers: each step
-//! that writes in the data directory failed in turn, as a full volume or quota fails it, or for
-//! another cause; and what a store that fails is, by where it is kept.
+//! in the data directory failed in turn as what it calls names it, a full volume, a file at another
+//! version or another cause; and what a store that fails is, by where it is kept.
 
-use std::cell::Cell;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -13,53 +12,68 @@ use store::MemoryAnchor;
 use store_embedded::Memory;
 
 use super::super::clock::Hands;
-use super::disk::Unsaid;
-use super::{Disk, Locked, Place, directory, unserved};
+use super::disk::{anchored, stored};
+use super::{Disk, Locked, Place, Unopened, directory, unserved};
 
-/// A step of a start that writes in its data directory.
+/// A step of a start in its data directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
+    /// Opening the anchor made before.
+    AnchorOpened,
     /// Making the anchor.
-    Anchor,
+    AnchorMade,
     /// Making the ledger's draft.
-    Ledger,
+    LedgerMade,
     /// Moving the draft to the ledger's place.
     Moved,
     /// Flushing the directory.
     Flushed,
     /// Opening the ledger, which writes its log.
-    Opened,
+    LedgerOpened,
 }
 
-/// What the volume says when the start asks it whether it has room.
+/// How a step fails: as a crate names it, or as the system answers a move or a flush.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Volume {
-    /// That it has room.
-    Room,
-    /// That it has none.
-    Full,
+enum Fails {
+    /// As the store's or the anchor's crate names it.
+    Named(Unopened),
+    /// As the system answers.
+    Said(ErrorKind),
 }
 
-/// An empty data directory whose disk fails one step, saying `said` where the step says a cause,
-/// on a volume with room or with none; every other step goes as on a disk with room.
+/// What the data directory holds before the start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// Nothing: the start makes the anchor and the ledger.
+    Nothing,
+    /// An anchor and a ledger that an earlier start made.
+    Both,
+}
+
+/// A data directory whose disk fails one step as `fails` says; every other step goes as it would.
 struct Failing {
+    /// What the directory holds.
+    holds: Holds,
     /// The step that fails.
     step: Step,
-    /// What the system says of it, where the step says a cause.
-    said: ErrorKind,
-    /// What the volume says when the start asks it.
-    volume: Volume,
-    /// Whether the start asked the volume.
-    asked: Cell<bool>,
+    /// How it fails.
+    fails: Fails,
 }
 
 impl Failing {
-    /// Returns the failure of `step` where it is the one that fails.
-    fn at(&self, step: Step) -> io::Result<()> {
-        if step == self.step {
-            Err(self.said.into())
-        } else {
-            Ok(())
+    /// Returns how `step` fails, where it is the one that does: what its crate names.
+    fn named(&self, step: Step) -> Result<(), Unopened> {
+        match self.fails {
+            Fails::Named(unopened) if step == self.step => Err(unopened),
+            Fails::Named(_) | Fails::Said(_) => Ok(()),
+        }
+    }
+
+    /// Returns how `step` fails, where it is the one that does: what the system answers.
+    fn said(&self, step: Step) -> io::Result<()> {
+        match self.fails {
+            Fails::Said(kind) if step == self.step => Err(kind.into()),
+            Fails::Said(_) | Fails::Named(_) => Ok(()),
         }
     }
 }
@@ -71,16 +85,18 @@ impl Disk for Failing {
         Ok(Locked(None))
     }
 
-    fn holds(&self, _: &Path) -> io::Result<bool> {
-        Ok(false)
+    fn holds(&self, path: &Path) -> io::Result<bool> {
+        let kept = path.ends_with("anchor") || path.ends_with("ledger");
+        Ok(self.holds == Holds::Both && kept)
     }
 
-    fn anchor_at(&self, _: &Path) -> Result<MemoryAnchor, Unsaid> {
-        Err(Unsaid)
+    fn anchor_at(&self, _: &Path) -> Result<MemoryAnchor, Unopened> {
+        self.named(Step::AnchorOpened)?;
+        Ok(MemoryAnchor::new())
     }
 
-    fn anchor_made(&self, _: &Path) -> Result<MemoryAnchor, Unsaid> {
-        self.at(Step::Anchor).map_err(|_| Unsaid)?;
+    fn anchor_made(&self, _: &Path) -> Result<MemoryAnchor, Unopened> {
+        self.named(Step::AnchorMade)?;
         Ok(MemoryAnchor::new())
     }
 
@@ -88,156 +104,238 @@ impl Disk for Failing {
         Ok(())
     }
 
-    fn ledger_made(&self, _: &Path, _: &Hands) -> Result<(), Unsaid> {
-        self.at(Step::Ledger).map_err(|_| Unsaid)
+    fn ledger_made(&self, _: &Path, _: &Hands) -> Result<(), Unopened> {
+        self.named(Step::LedgerMade)
     }
 
     fn moved(&self, _: &Path, _: &Path) -> io::Result<()> {
-        self.at(Step::Moved)
+        self.said(Step::Moved)
     }
 
     fn flushed(&self, _: &Path) -> io::Result<()> {
-        self.at(Step::Flushed)
+        self.said(Step::Flushed)
     }
 
-    fn ledger_at(&self, _: &Path, hands: Hands) -> Result<Place, Unsaid> {
-        self.at(Step::Opened).map_err(|_| Unsaid)?;
+    fn ledger_at(&self, _: &Path, hands: Hands) -> Result<Place, Unopened> {
+        self.named(Step::LedgerOpened)?;
         Memory::new("kept", hands)
             .map(Place::Memory)
-            .map_err(|_| Unsaid)
-    }
-
-    fn room(&self, _: &Path) -> io::Result<()> {
-        self.asked.set(true);
-        match self.volume {
-            Volume::Room => Ok(()),
-            Volume::Full => Err(ErrorKind::StorageFull.into()),
-        }
+            .map_err(|_| Unopened::Other)
     }
 }
 
-/// Returns what a start on an empty data directory comes to where `step` fails, saying `said`
-/// where it says a cause, on `volume`; and whether it asked the volume.
-fn kept(step: Step, said: ErrorKind, volume: Volume) -> (Option<Error>, bool) {
-    let disk = Failing {
-        step,
-        said,
-        volume,
-        asked: Cell::new(false),
-    };
+/// Returns what a start on a data directory that holds `holds` comes to where `step` fails as
+/// `fails` says.
+fn kept(holds: Holds, step: Step, fails: Fails) -> Option<Error> {
+    let disk = Failing { holds, step, fails };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let came = runtime.block_on(directory(&disk, Path::new("kept"), Hands::System));
-    (came.err(), disk.asked.get())
+    runtime
+        .block_on(directory(&disk, Path::new("kept"), Hands::System))
+        .err()
 }
 
-/// Each step that writes in the data directory is a full volume where the system says the volume
-/// or the quota is full, or, saying nothing the start can read, where the volume says so when
-/// asked; and a store or an anchor not opened otherwise.
+/// A full volume, as a step that fails answers it.
+const FULL: Option<Error> = Some(Error::Unstarted(Unstarted::Full));
+
+/// A store or an anchor at another version, as a step that fails answers it.
+const VERSION: Option<Error> = Some(Error::Unstarted(Unstarted::Version));
+
+/// A store or an anchor not opened, as a step that fails answers it.
+const UNOPENED: Option<Error> = Some(Error::Unstarted(Unstarted::Unopened));
+
+/// Each case of a step that fails: what the directory holds, the step, how it fails, and what the
+/// start comes to.
+const CASES: [(Holds, Step, Fails, Option<Error>); 15] = [
+    (
+        Holds::Nothing,
+        Step::AnchorMade,
+        Fails::Named(Unopened::Full),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::AnchorMade,
+        Fails::Named(Unopened::Other),
+        UNOPENED,
+    ),
+    (
+        Holds::Nothing,
+        Step::LedgerMade,
+        Fails::Named(Unopened::Full),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::LedgerMade,
+        Fails::Named(Unopened::Other),
+        UNOPENED,
+    ),
+    (
+        Holds::Nothing,
+        Step::LedgerOpened,
+        Fails::Named(Unopened::Full),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::Moved,
+        Fails::Said(ErrorKind::StorageFull),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::Moved,
+        Fails::Said(ErrorKind::QuotaExceeded),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::Moved,
+        Fails::Said(ErrorKind::PermissionDenied),
+        UNOPENED,
+    ),
+    (
+        Holds::Nothing,
+        Step::Flushed,
+        Fails::Said(ErrorKind::StorageFull),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::Flushed,
+        Fails::Said(ErrorKind::QuotaExceeded),
+        FULL,
+    ),
+    (
+        Holds::Nothing,
+        Step::Flushed,
+        Fails::Said(ErrorKind::PermissionDenied),
+        UNOPENED,
+    ),
+    (
+        Holds::Both,
+        Step::AnchorOpened,
+        Fails::Named(Unopened::Version),
+        VERSION,
+    ),
+    (
+        Holds::Both,
+        Step::AnchorOpened,
+        Fails::Named(Unopened::Other),
+        UNOPENED,
+    ),
+    (
+        Holds::Both,
+        Step::LedgerOpened,
+        Fails::Named(Unopened::Version),
+        VERSION,
+    ),
+    (
+        Holds::Both,
+        Step::LedgerOpened,
+        Fails::Named(Unopened::Other),
+        UNOPENED,
+    ),
+];
+
+/// Each step in the data directory answers what failed as what it calls names it: a full volume
+/// or quota, a store or an anchor at another version, or else a store or an anchor not opened.
 ///
-/// Scenario: a start on an empty data directory whose disk fails one step in turn: making the
-/// anchor, making the ledger's draft and opening the ledger, which say no cause, each on a volume
-/// with no room and on one with room; and moving the draft and flushing the directory, which say
-/// theirs: a full volume, a full quota, and no permission on a volume with no room.
+/// Scenario: starts on a data directory whose disk fails one step in turn. On an empty directory:
+/// making the anchor, making the ledger's draft and opening the ledger, each as its crate names a
+/// full volume and as it names another cause; moving the draft and flushing the directory, each as
+/// the system answers a full volume, a spent quota and no permission. On a directory that holds an
+/// anchor and a ledger: opening the anchor and opening the ledger, each as its crate names another
+/// version and another cause, as a ledger that is no database is.
 ///
 /// Expected behavior:
-/// - each step that says no cause is `Unstarted::Full` on the volume with no room, and
-///   `Unstarted::Unopened` on the one with room, the volume asked each time;
-/// - each step that says a full volume or quota is `Unstarted::Full`, the volume not asked;
-/// - each step that says another cause is `Unstarted::Unopened`, the volume not asked, though it
-///   has no room.
+/// - each full volume or spent quota is `Unstarted::Full`, refused `volume_full`;
+/// - each other version is `Unstarted::Version`, refused `store_unopened`;
+/// - each other cause is `Unstarted::Unopened`, refused `store_unopened`.
 #[test]
-fn each_step_that_writes_is_a_full_volume_where_the_volume_or_the_step_says_so() {
-    let full = Some(Error::Unstarted(Unstarted::Full));
-    let unopened = Some(Error::Unstarted(Unstarted::Unopened));
-    let cases = [
-        (Step::Anchor, ErrorKind::Other, Volume::Full, (full, true)),
-        (
-            Step::Anchor,
-            ErrorKind::Other,
-            Volume::Room,
-            (unopened, true),
-        ),
-        (Step::Ledger, ErrorKind::Other, Volume::Full, (full, true)),
-        (
-            Step::Ledger,
-            ErrorKind::Other,
-            Volume::Room,
-            (unopened, true),
-        ),
-        (Step::Opened, ErrorKind::Other, Volume::Full, (full, true)),
-        (
-            Step::Opened,
-            ErrorKind::Other,
-            Volume::Room,
-            (unopened, true),
-        ),
-        (
-            Step::Moved,
-            ErrorKind::StorageFull,
-            Volume::Room,
-            (full, false),
-        ),
-        (
-            Step::Moved,
-            ErrorKind::QuotaExceeded,
-            Volume::Room,
-            (full, false),
-        ),
-        (
-            Step::Moved,
-            ErrorKind::PermissionDenied,
-            Volume::Full,
-            (unopened, false),
-        ),
-        (
-            Step::Flushed,
-            ErrorKind::StorageFull,
-            Volume::Room,
-            (full, false),
-        ),
-        (
-            Step::Flushed,
-            ErrorKind::QuotaExceeded,
-            Volume::Room,
-            (full, false),
-        ),
-        (
-            Step::Flushed,
-            ErrorKind::PermissionDenied,
-            Volume::Full,
-            (unopened, false),
-        ),
-    ];
+fn each_step_answers_what_failed_as_what_it_calls_names_it() {
+    let cases = CASES;
 
-    let came: Vec<(Option<Error>, bool)> = cases
+    let came: Vec<Option<Error>> = cases
         .iter()
-        .map(|(step, said, volume, _)| kept(*step, *said, *volume))
+        .map(|(holds, step, fails, _)| kept(*holds, *step, *fails))
         .collect();
 
-    let expected: Vec<(Option<Error>, bool)> = cases.iter().map(|case| case.3).collect();
+    let expected: Vec<Option<Error>> = cases.iter().map(|case| case.3).collect();
     assert_eq!(came, expected);
 }
 
-/// A store that fails is a fault of the program in memory, and in a data directory a full volume
-/// where the volume says so, and else what the step's own failure says.
+/// A store that fails is a fault of the program in memory, and in a data directory the step's own
+/// reason.
 ///
 /// Scenario: a space not made, `Unstarted::Unmade`, where the start keeps what it serves in
-/// memory, on a volume it would call full; and in the directory `kept`, on a volume with room
-/// and on one with none.
+/// memory, and in the directory `kept`.
 ///
 /// Expected behavior:
 /// - in memory, it is `Unstarted::Unrun`;
-/// - in the directory, it is `Unstarted::Unmade` with room, and `Unstarted::Full` with none.
+/// - in the directory, it is `Unstarted::Unmade`.
 #[test]
-fn a_store_that_fails_is_a_fault_in_memory_and_in_a_directory_its_volume_s_or_its_own() {
+fn a_store_that_fails_is_a_fault_in_memory_and_in_a_directory_its_own() {
     let directory = Storage::Directory(PathBuf::from("kept"));
 
-    let in_memory = unserved(&Storage::Memory, Unstarted::Unmade, || true);
-    let with_room = unserved(&directory, Unstarted::Unmade, || false);
-    let with_none = unserved(&directory, Unstarted::Unmade, || true);
+    let in_memory = unserved(&Storage::Memory, Unstarted::Unmade);
+    let in_a_directory = unserved(&directory, Unstarted::Unmade);
 
-    assert_eq!(in_memory, Unstarted::Unrun);
-    assert_eq!((with_room, with_none), (Unstarted::Unmade, Unstarted::Full));
+    assert_eq!(
+        (in_memory, in_a_directory),
+        (Unstarted::Unrun, Unstarted::Unmade)
+    );
+}
+
+/// The system's disk keeps each cause that the store's and the anchor's crates name: a full
+/// volume, another version, and the rest as another cause.
+///
+/// Scenario: each way the store's crate says a file was not made or opened, a full volume, a
+/// schema at version 99 where it reads 12, a setting not taken and a store it could not reach; and
+/// each way the anchor's crate says it, a full volume, a format of 2 where it reads 1, and a file
+/// that holds no anchor.
+///
+/// Expected behavior:
+/// - the store's are, in order, `Full`, `Version`, `Other` and `Other`;
+/// - the anchor's are, in order, `Full`, `Version` and `Other`.
+#[test]
+fn the_system_s_disk_keeps_each_cause_the_crates_name() {
+    let setting = store_embedded::Unopened::Setting {
+        setting: "journal_mode",
+        answered: "delete".to_owned(),
+        given: "wal".to_owned(),
+    };
+    let store_causes = [
+        store_embedded::Unopened::Full,
+        store_embedded::Unopened::Version {
+            holds: 99,
+            reads: 12,
+        },
+        setting,
+        store_embedded::Unopened::Store(store::Error::Unavailable),
+    ];
+    let anchor_causes = [
+        anchor_file::Unopened::Full,
+        anchor_file::Unopened::Version { holds: 2, reads: 1 },
+        anchor_file::Unopened::Anchor(store::Error::Unreadable),
+    ];
+
+    let stored: Vec<Unopened> = store_causes.iter().map(stored).collect();
+    let anchored: Vec<Unopened> = anchor_causes.iter().map(anchored).collect();
+
+    assert_eq!(
+        stored,
+        [
+            Unopened::Full,
+            Unopened::Version,
+            Unopened::Other,
+            Unopened::Other
+        ]
+    );
+    assert_eq!(
+        anchored,
+        [Unopened::Full, Unopened::Version, Unopened::Other]
+    );
 }

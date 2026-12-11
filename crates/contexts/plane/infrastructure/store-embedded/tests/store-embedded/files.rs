@@ -68,7 +68,11 @@ impl Factory for Files {
         let made = self.made.fetch_add(1, Ordering::SeqCst);
         let path = path(&format!("{}-{made}.db", self.word));
         remove(&path);
-        ready(File::new(&path, Backward::default()).map(|file| Placed { file, path }))
+        ready(
+            File::new(&path, Backward::default())
+                .map(|file| Placed { file, path })
+                .map_err(Error::from),
+        )
     }
 
     fn open(&self, place: &Placed) -> impl Future<Output = Result<Self::Opened, Error>> + Send {

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a start asks of the system in its data directory, as one value, [`Disk`]: each call that
 //! keeps or opens the store and the anchor there, so that a test answers any one as a full volume
-//! would; and whether the volume has room for what a start keeps there, which the start asks
-//! where a step that writes failed and said no cause it can read.
-//!
-//! The store's and the anchor's crates keep the words of a failure to themselves, so a full
-//! volume there is known only by asking the volume: [`SystemDisk`] writes as much as a start keeps
-//! beside its token, [`ROOM`], flushes it and removes it.
+//! would. Each step answers what failed as the system or the crate it calls names it: a full
+//! volume, a file of a later version, or another cause; none is learnt any other way.
 
-use std::fs::{File as Opened, OpenOptions};
-use std::io::{self, Write as _};
+use std::fs::File as Opened;
+use std::io;
 use std::path::Path;
 
 use anchor_file::FileAnchor;
@@ -19,19 +15,20 @@ use store_embedded::File;
 use super::super::clock::Hands;
 use super::{Locked, Place};
 
-/// What a start keeps in its data directory beside its token, with room to spare: a new ledger
-/// with its log, about half a mebibyte at its making, and its anchor, a few hundred bytes.
-pub const ROOM: usize = 1 << 20;
-
-/// The file that a start writes [`ROOM`] to, to ask its volume, and then removes.
-pub const PROBE: &str = "room.probe";
-
-/// A step that failed and said no cause that the start can read.
+/// Why a step that makes or opens the store or the anchor failed, as the crate it calls names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Unsaid;
+pub enum Unopened {
+    /// The volume, or this user's quota on it, has no room for what the step writes.
+    Full,
+    /// The file is at another version or format than the one this program reads.
+    Version,
+    /// Any other cause the crate names: a file it cannot read, a setting not taken, a store or an
+    /// anchor it could not reach.
+    Other,
+}
 
 /// What a start asks of the system in its data directory: one call for each step of keeping or
-/// opening its store and its anchor there, and whether the volume has room for them.
+/// opening its store and its anchor there.
 pub trait Disk {
     /// The anchor that it makes and opens.
     type Anchor: Anchor + Send + Sync + 'static;
@@ -54,15 +51,15 @@ pub trait Disk {
     ///
     /// # Errors
     ///
-    /// [`Unsaid`] where it could not be opened.
-    fn anchor_at(&self, path: &Path) -> Result<Self::Anchor, Unsaid>;
+    /// Why it could not be opened, as the anchor's crate names it.
+    fn anchor_at(&self, path: &Path) -> Result<Self::Anchor, Unopened>;
 
     /// Makes the anchor at `path`, a write.
     ///
     /// # Errors
     ///
-    /// [`Unsaid`] where it could not be made.
-    fn anchor_made(&self, path: &Path) -> Result<Self::Anchor, Unsaid>;
+    /// Why it could not be made, as the anchor's crate names it.
+    fn anchor_made(&self, path: &Path) -> Result<Self::Anchor, Unopened>;
 
     /// Removes the file at `path`, what a draft cut short left.
     ///
@@ -75,8 +72,8 @@ pub trait Disk {
     ///
     /// # Errors
     ///
-    /// [`Unsaid`] where it could not be made.
-    fn ledger_made(&self, path: &Path, hands: &Hands) -> Result<(), Unsaid>;
+    /// Why it could not be made, as the store's crate names it.
+    fn ledger_made(&self, path: &Path, hands: &Hands) -> Result<(), Unopened>;
 
     /// Moves the file at `from` to `to`, a write of the directory.
     ///
@@ -96,15 +93,8 @@ pub trait Disk {
     ///
     /// # Errors
     ///
-    /// [`Unsaid`] where it could not be opened.
-    fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unsaid>;
-
-    /// Says whether the volume of `directory` has room for what a start keeps there.
-    ///
-    /// # Errors
-    ///
-    /// What the system said where it did not.
-    fn room(&self, directory: &Path) -> io::Result<()>;
+    /// Why it could not be opened, as the store's crate names it.
+    fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unopened>;
 }
 
 /// The system's own file system.
@@ -124,20 +114,22 @@ impl Disk for SystemDisk {
         path.try_exists()
     }
 
-    fn anchor_at(&self, path: &Path) -> Result<FileAnchor, Unsaid> {
-        FileAnchor::at(path).map_err(|_| Unsaid)
+    fn anchor_at(&self, path: &Path) -> Result<FileAnchor, Unopened> {
+        FileAnchor::at(path).map_err(|unopened| anchored(&unopened))
     }
 
-    fn anchor_made(&self, path: &Path) -> Result<FileAnchor, Unsaid> {
-        FileAnchor::new(path).map_err(|_| Unsaid)
+    fn anchor_made(&self, path: &Path) -> Result<FileAnchor, Unopened> {
+        FileAnchor::new(path).map_err(|unopened| anchored(&unopened))
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
     }
 
-    fn ledger_made(&self, path: &Path, hands: &Hands) -> Result<(), Unsaid> {
-        File::new(path, hands.clone()).map(drop).map_err(|_| Unsaid)
+    fn ledger_made(&self, path: &Path, hands: &Hands) -> Result<(), Unopened> {
+        File::new(path, hands.clone())
+            .map(drop)
+            .map_err(|unopened| stored(&unopened))
     }
 
     fn moved(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -148,23 +140,29 @@ impl Disk for SystemDisk {
         Opened::open(directory)?.sync_all()
     }
 
-    fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unsaid> {
-        File::at(path, hands).map(Place::File).map_err(|_| Unsaid)
+    fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unopened> {
+        File::at(path, hands)
+            .map(Place::File)
+            .map_err(|unopened| stored(&unopened))
     }
+}
 
-    fn room(&self, directory: &Path) -> io::Result<()> {
-        let probe = directory.join(PROBE);
-        let written = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&probe)
-            .and_then(|mut file| {
-                file.write_all(&vec![0; ROOM])?;
-                file.sync_all()
-            });
-        // The probe is the start's own, and is gone whatever the write came to.
-        let _removed = std::fs::remove_file(&probe);
-        written
+/// Returns why the anchor's file was not made or opened, as its crate names it.
+pub(super) const fn anchored(unopened: &anchor_file::Unopened) -> Unopened {
+    match unopened {
+        anchor_file::Unopened::Full => Unopened::Full,
+        anchor_file::Unopened::Version { .. } => Unopened::Version,
+        anchor_file::Unopened::Anchor(_) => Unopened::Other,
+    }
+}
+
+/// Returns why the store's file was not made or opened, as its crate names it.
+pub(super) const fn stored(unopened: &store_embedded::Unopened) -> Unopened {
+    match unopened {
+        store_embedded::Unopened::Full => Unopened::Full,
+        store_embedded::Unopened::Version { .. } => Unopened::Version,
+        store_embedded::Unopened::Setting { .. } | store_embedded::Unopened::Store(_) => {
+            Unopened::Other
+        }
     }
 }
