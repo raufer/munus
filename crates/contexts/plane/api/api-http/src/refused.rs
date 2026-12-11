@@ -6,7 +6,7 @@
 //! The plane's refusal of an act or a signal is 409. What the machine took to no answer is
 //! answered by what it says: not built 501, whatever the call, and never as though nothing changed;
 //! a store that did not answer, or a commit whose answer was lost, 503, the one status of the code
-//! `transient`; a fault 500.
+//! `transient`, as a wait the server holds no room for, `busy`; a fault 500.
 
 use hyper::StatusCode;
 use machine::Failed;
@@ -40,6 +40,8 @@ pub(crate) enum Refused {
     NotBuilt(String),
     /// The store did not answer, or a commit's answer was lost.
     Unavailable,
+    /// The waits hold their whole share of the connections, so this wait was not held.
+    Busy,
     /// A fault, whose words the answer does not carry.
     Fault,
     /// The plane refused the act or the signal, by the guard `rule` where one did.
@@ -62,7 +64,7 @@ impl Refused {
             Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Malformed(_) => StatusCode::BAD_REQUEST,
             Self::NotBuilt(_) => StatusCode::NOT_IMPLEMENTED,
-            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::Fault => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Plane { .. } => StatusCode::CONFLICT,
         }
@@ -81,6 +83,7 @@ impl Refused {
             Self::UnknownSpace(space) => echoed(&space, ECHO, Refusal::unknown_space),
             Self::NotBuilt(stop) => echoed(&stop, SAID, Refusal::not_built),
             Self::Unavailable => Refusal::unavailable(),
+            Self::Busy => Refusal::busy(),
             Self::Fault => Refusal::internal_error(),
             Self::Plane { refusal, rule } => return (*refusal, rule),
         };

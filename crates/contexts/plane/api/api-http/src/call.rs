@@ -5,8 +5,12 @@
 //!
 //! The host comes first, for every call. Health answers without a token; every other call needs
 //! it, so that a call that lacks it learns nothing more, whatever its path. A call answered before
-//! its body is read, health or a refusal, has its body read off first (`body::read_off`). A wait is not served
-//! yet: it stops as not built, which says that nothing changed, as a wait changes nothing.
+//! its body is read, health or a refusal, has its body read off first (`body::read_off`).
+//!
+//! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
+//! connections, and is refused `busy` where the share is full. The held clock's route asks the
+//! token and no principal, as it moves the server's time and is no one's act; where the server
+//! holds no clock it is no route.
 
 use std::sync::Arc;
 
@@ -14,17 +18,21 @@ use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use machine::{Acted, Heard, Speak};
-use wire::{Act, Read, Signal, Text};
+use tokio::sync::Semaphore;
+use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
 use crate::body::{self, Cut};
 use crate::bounds::Bounds;
 use crate::caller::{self, Token};
+use crate::clock::{Clock, HeldClock};
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
+use crate::wait;
 
 /// What every connection of a server shares: the machine it asks, the token it lets calls in by,
-/// the mode it states, and the bounds it holds callers to.
+/// the mode it states, the clock it holds, the bounds it holds callers to, and the waits' share of
+/// the connections.
 pub(crate) struct Serving<M> {
     /// The machine, which every call is asked of.
     pub(crate) machine: Arc<M>,
@@ -32,14 +40,20 @@ pub(crate) struct Serving<M> {
     pub(crate) token: Token,
     /// The mode every answer states.
     pub(crate) mode: Mode,
+    /// The clock the store reads, held or the system's.
+    pub(crate) clock: Clock,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
+    /// The waits' share of the connections, a permit for each wait held.
+    pub(crate) waits: Semaphore,
 }
 
 /// A call whose head was taken.
 enum Admitted {
     /// A call on health.
     Health,
+    /// A move of the held clock.
+    Clock(Arc<HeldClock>),
     /// A call on the space the machine serves, by the principal it states.
     Call {
         /// The call.
@@ -63,9 +77,20 @@ impl<M: Speak> Serving<M> {
                 body::read_off(&head, body, &self.bounds).await?;
                 return Ok(answer::healthy(self.mode));
             }
+            Ok(Admitted::Clock(clock)) => match body::whole(&head, body, &self.bounds).await? {
+                Ok(bytes) => moved(&clock, &bytes).await,
+                Err(refused) => Err(refused),
+            },
             Ok(Admitted::Call { call, principal }) => {
                 match body::whole(&head, body, &self.bounds).await? {
-                    Ok(bytes) => self.called(call, &principal, &bytes).await,
+                    Ok(bytes) => {
+                        let called = Called {
+                            call,
+                            principal: &principal,
+                            query: head.uri.query(),
+                        };
+                        self.called(called, &bytes).await
+                    }
                     Err(refused) => Err(refused),
                 }
             }
@@ -81,7 +106,7 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Takes the head `head`: its host, health, its token, its route and method, its principal
-    /// and its space, in that order.
+    /// and its space, in that order; the held clock's route, no principal and no space.
     fn admitted(&self, head: &Parts) -> Result<Admitted, Refused> {
         if !caller::names_us(head) {
             return Err(Refused::ForeignHost);
@@ -94,7 +119,11 @@ impl<M: Speak> Serving<M> {
         if !self.token.lets_in(&head.headers) {
             return Err(Refused::Unauthenticated);
         }
-        let Some(route) = route else {
+        let holding = match &self.clock {
+            Clock::Held(clock) => Some(clock),
+            Clock::System => None,
+        };
+        let Some(route) = route.filter(|route| *route != Route::Clock || holding.is_some()) else {
             return Err(Refused::UnknownRoute(path.to_owned()));
         };
         if head.method != route.method() {
@@ -103,9 +132,11 @@ impl<M: Speak> Serving<M> {
                 allowed: route.allowed(),
             });
         }
-        let (space, call) = match route {
-            Route::Health => return Ok(Admitted::Health),
-            Route::Call { space, call } => (space, call),
+        let (space, call) = match (route, holding) {
+            (Route::Health, _) => return Ok(Admitted::Health),
+            (Route::Clock, Some(clock)) => return Ok(Admitted::Clock(Arc::clone(clock))),
+            (Route::Clock, None) => return Err(Refused::UnknownRoute(path.to_owned())),
+            (Route::Call { space, call }, _) => (space, call),
         };
         let principal = caller::principal(&head.headers).map_err(Refused::Malformed)?;
         let served = (route::decoded(space))
@@ -117,10 +148,11 @@ impl<M: Speak> Serving<M> {
         Ok(Admitted::Call { call, principal })
     }
 
-    /// Returns what the machine answers `call` by `principal`, whose body is `bytes`, written as
-    /// the wire writes it.
-    async fn called(&self, call: Call, principal: &Text, bytes: &[u8]) -> Result<String, Refused> {
-        match call {
+    /// Returns what the machine answers `called`, whose body is `bytes`, written as the wire writes
+    /// it.
+    async fn called(&self, called: Called<'_>, bytes: &[u8]) -> Result<String, Refused> {
+        let principal = called.principal;
+        match called.call {
             Call::Act => {
                 let act: Act = shaped(serde_json::from_slice(bytes))?;
                 match self.machine.act(principal, &act).await? {
@@ -147,13 +179,40 @@ impl<M: Speak> Serving<M> {
                     &self.machine.viewed(principal, &read).await?,
                 ))
             }
-            Call::Wait => Err(Refused::NotBuilt(
-                "a wait, the held read of `waits`, is not served by this version of the server; \
-                 nothing was read or changed"
-                    .to_owned(),
-            )),
+            Call::Wait => {
+                let read: Read = shaped(serde_json::from_slice(bytes))?;
+                let seconds = wait::seconds(called.query).map_err(Refused::Malformed)?;
+                let Ok(_share) = self.waits.try_acquire() else {
+                    return Err(Refused::Busy);
+                };
+                let waited = self.machine.waited(principal, &read, seconds).await?;
+                written(serde_json::to_string(&waited))
+            }
         }
     }
+}
+
+/// A call on the space, with what of its head it is answered by.
+struct Called<'a> {
+    /// The call.
+    call: Call,
+    /// The principal it states.
+    principal: &'a Text,
+    /// Its route's query, which gives a wait's length.
+    query: Option<&'a str>,
+}
+
+/// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once
+/// the courier's loop has passed at it, written as the wire writes it.
+///
+/// # Errors
+///
+/// `malformed`, where the body is not a move.
+async fn moved(clock: &HeldClock, bytes: &[u8]) -> Result<String, Refused> {
+    let advance: Advance = shaped(serde_json::from_slice(bytes))?;
+    let now = clock.moved(advance.to.get());
+    clock.passed(now).await;
+    written(serde_json::to_string(&Advanced::new(Natural::from(now))))
 }
 
 /// Returns a body as the wire's reader `read` it into a shape.

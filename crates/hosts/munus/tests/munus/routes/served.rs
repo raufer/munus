@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use api_http::{Bounds, Mode, Server, Token, Unserved};
+use api_http::{Bounds, Clock as Clocked, Mode, Server, Token, Unserved};
 use client::Client;
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
@@ -153,12 +153,18 @@ impl World {
                 .unwrap();
             runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
-                Server::new(listener, serving, Token::new(TOKEN), Mode::Development)
-                    .bounded(bounds)
-                    .run(async {
-                        let _stopped = stopped.await;
-                    })
-                    .await
+                Server::new(
+                    listener,
+                    serving,
+                    Token::new(TOKEN),
+                    Mode::Development,
+                    Clocked::System,
+                )
+                .bounded(bounds)
+                .run(async {
+                    let _stopped = stopped.await;
+                })
+                .await
             })
         });
         let world = Self {
@@ -185,34 +191,50 @@ impl World {
     /// A client of the server by the principal `who`, seated at `agent/<who>`, that tries a call
     /// again quickly.
     pub fn client(&self, who: &str) -> Client {
-        Client::new(self.address, TOKEN, &Text::new(who).unwrap())
-            .unwrap()
-            .seated(AgentSeat::new(Text::new(&format!("agent/{who}")).unwrap()))
-            .backoff(Duration::from_millis(1), Duration::from_millis(8))
-            .deadline(Duration::from_secs(2))
+        client_of(self.address, who)
     }
 
     /// The bytes of a `POST` of `body` to the route `route` of `dev`, by `who`, with the token.
     pub fn post(&self, who: &str, route: &str, body: &str) -> Vec<u8> {
-        format!(
-            "POST /v1/spaces/dev/{route} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {TOKEN}\r\nmunus-principal: {who}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
-            self.address.port(),
-            body.len()
-        )
-        .into_bytes()
+        posted(self.address, who, &format!("/v1/spaces/dev/{route}"), body)
     }
 
     /// Writes `bytes` on a connection of its own, and reads every byte of the answer.
     pub fn sent(&self, bytes: &[u8]) -> Vec<u8> {
-        let mut stream = TcpStream::connect(self.address).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .unwrap();
-        stream.write_all(bytes).unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
-        answer
+        sent_to(self.address, bytes)
     }
+}
+
+/// A client of the server at `address` by the principal `who`, seated at `agent/<who>`, that tries
+/// a call again quickly.
+pub fn client_of(address: SocketAddr, who: &str) -> Client {
+    Client::new(address, TOKEN, &Text::new(who).unwrap())
+        .unwrap()
+        .seated(AgentSeat::new(Text::new(&format!("agent/{who}")).unwrap()))
+        .backoff(Duration::from_millis(1), Duration::from_millis(8))
+        .deadline(Duration::from_secs(2))
+}
+
+/// The bytes of a `POST` of `body` to `path` of the server at `address`, by `who`, with the token.
+pub fn posted(address: SocketAddr, who: &str, path: &str, body: &str) -> Vec<u8> {
+    format!(
+        "POST {path} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {TOKEN}\r\nmunus-principal: {who}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        address.port(),
+        body.len()
+    )
+    .into_bytes()
+}
+
+/// Writes `bytes` on a connection of its own to `address`, and reads every byte of the answer.
+pub fn sent_to(address: SocketAddr, bytes: &[u8]) -> Vec<u8> {
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    stream.write_all(bytes).unwrap();
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).unwrap();
+    answer
 }
 
 impl Drop for World {

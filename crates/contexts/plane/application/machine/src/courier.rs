@@ -51,6 +51,10 @@ pub struct Passed {
 /// What one call of the courier's loop came to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Passes {
+    /// The store's time the call read and passed at: what was due by it, of the spaces it passed.
+    /// A report of an earlier call, made before a time was moved, says an earlier time, so that a
+    /// caller waiting for a pass at the time it moved to is never answered by it.
+    pub at: Time,
     /// Each space passed, once each, in the order the due list first named them.
     pub spaces: Vec<Passed>,
     /// Where the call stopped short of the list's end, at its limit of spaces: the last item it
@@ -224,6 +228,7 @@ async fn calls<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
             if passed.len() >= limit {
                 let read = ended && items.peek().is_none();
                 return Ok(Passes {
+                    at: now,
                     spaces: passed,
                     more: (!read).then_some(item),
                 });
@@ -232,6 +237,7 @@ async fn calls<C: Ledger + Courier, S: Ledger + Beside, A: Anchor>(
         }
         if ended {
             return Ok(Passes {
+                at: now,
                 spaces: passed,
                 more: None,
             });

@@ -6,14 +6,15 @@
 use std::future::{Future, ready};
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use machine::{Acted, Failed, Heard, Speak};
-use munus_api_http::{Bounds, Mode, Server, Token, Unserved};
-use tokio::sync::oneshot;
+use munus_api_http::{Bounds, Clock, Mode, Server, Token, Unserved};
+use tokio::sync::{Notify, oneshot};
 use wire::{Act, Problem, Read, Seen, Signal, Text, Waited};
 
 /// The token the server lets a call in by.
@@ -29,7 +30,7 @@ pub const ANA: &str = "ana";
 const ANSWERED: Duration = Duration::from_secs(3);
 
 /// The bounds a test holds its server to: a body of 1 KiB, a quarter of a second to send a head
-/// or a body, and eight connections.
+/// or a body, and eight connections, six of them for waits.
 pub const QUICK: Bounds = Bounds {
     body: 1_024,
     head: 16_384,
@@ -37,17 +38,59 @@ pub const QUICK: Bounds = Bounds {
     head_time: Duration::from_millis(250),
     body_time: Duration::from_millis(250),
     connections: 8,
+    waits: 6,
 };
 
 /// One call the scripted machine was asked: what it was, by whom, and its value as JSON.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
-    /// `act`, `heard` or `viewed`.
+    /// `act`, `heard`, `viewed` or `waited`.
     pub call: &'static str,
     /// The principal the call was made by.
     pub principal: String,
-    /// The act, signal or read, written as JSON.
+    /// The act, signal or read, written as JSON; for a wait, then ` for ` and its seconds, or
+    /// ` for none`.
     pub value: String,
+}
+
+/// The waits a scripted machine holds: how many it holds now, how many were let go before they
+/// were answered, and what answers those it holds.
+#[derive(Debug, Default)]
+pub struct Waits {
+    /// How many it holds now.
+    pub held: AtomicUsize,
+    /// How many were let go, dropped before they were answered.
+    pub let_go: AtomicUsize,
+    /// What answers every wait held, once notified.
+    pub answer: Notify,
+}
+
+/// One wait the scripted machine holds, until it is answered or dropped.
+struct Holding<'a> {
+    /// The waits it is among.
+    waits: &'a Waits,
+    /// Whether it was answered.
+    answered: bool,
+}
+
+impl<'a> Holding<'a> {
+    /// Holds one more wait among `waits`.
+    fn new(waits: &'a Waits) -> Self {
+        waits.held.fetch_add(1, Ordering::SeqCst);
+        Self {
+            waits,
+            answered: false,
+        }
+    }
+}
+
+impl Drop for Holding<'_> {
+    fn drop(&mut self) {
+        self.waits.held.fetch_sub(1, Ordering::SeqCst);
+        if !self.answered {
+            self.waits.let_go.fetch_add(1, Ordering::SeqCst);
+        }
+    }
 }
 
 /// A machine that answers each call with a fixed value, and keeps what it was asked.
@@ -59,18 +102,25 @@ pub struct Scripted {
     pub heard: Result<Heard, Failed>,
     /// What a read is answered.
     pub viewed: Result<Seen, Failed>,
+    /// What a wait is answered: at once, or once [`Waits::answer`] is notified, where it holds.
+    pub waited: Result<Waited, Failed>,
+    /// Whether a wait is held until [`Waits::answer`] is notified, or answered at once.
+    pub holds: bool,
+    /// The waits it holds.
+    pub waits: Waits,
     /// Each call asked, in order.
     pub asked: Mutex<Vec<Asked>>,
 }
 
 impl Scripted {
-    /// A machine that answers every call `failed`.
+    /// A machine that answers every call `failed`, a wait among them.
     pub fn failing(failed: &Failed) -> Self {
         Self::answering(
             Err(failed.clone()),
             Err(failed.clone()),
             Err(failed.clone()),
         )
+        .waiting(Err(failed.clone()), Holds::AtOnce)
     }
 
     /// A machine that answers an act `acted`, a signal `heard` and a read `viewed`.
@@ -83,7 +133,19 @@ impl Scripted {
             acted,
             heard,
             viewed,
+            waited: Ok(Waited::Nothing),
+            holds: false,
+            waits: Waits::default(),
             asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The same machine, answering a wait `waited`, at once or, where it `holds`, once notified.
+    pub fn waiting(self, waited: Result<Waited, Failed>, holds: Holds) -> Self {
+        Self {
+            waited,
+            holds: holds == Holds::Held,
+            ..self
         }
     }
 
@@ -136,14 +198,32 @@ impl Speak for Scripted {
 
     fn waited(
         &self,
-        _: &Text,
-        _: &Read,
-        _: Option<u64>,
+        principal: &Text,
+        read: &Read,
+        seconds: Option<u64>,
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
-        ready(Err(Failed::Fault(
-            "the scripted machine holds no wait".to_owned(),
-        )))
+        let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
+        let value = format!("{} for {length}", serde_json::to_string(read).unwrap());
+        self.ask("waited", principal, value);
+        let holding = Holding::new(&self.waits);
+        async move {
+            let mut holding = holding;
+            if self.holds {
+                self.waits.answer.notified().await;
+            }
+            holding.answered = true;
+            self.waited.clone()
+        }
     }
+}
+
+/// Whether a scripted machine holds a wait until it is told to answer it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Holds {
+    /// It answers at once.
+    AtOnce,
+    /// It holds the wait until [`Waits::answer`] is notified.
+    Held,
 }
 
 /// A server running on a thread of its own, on a runtime of one thread of its own, until it is
@@ -165,8 +245,14 @@ pub struct Served {
 }
 
 impl Served {
-    /// Starts a server over `machine` on a port of `127.0.0.1`, within `bounds`.
+    /// Starts a server over `machine` on a port of `127.0.0.1`, within `bounds`, on the system's
+    /// clock.
     pub fn start(machine: Scripted, bounds: Bounds) -> Self {
+        Self::clocked(machine, bounds, Clock::System)
+    }
+
+    /// Starts a server over `machine` on a port of `127.0.0.1`, within `bounds`, on `clock`.
+    pub fn clocked(machine: Scripted, bounds: Bounds, clock: Clock) -> Self {
         let listening = Listening::bind("127.0.0.1:0").unwrap();
         let address = listening.local_addr().unwrap();
         listening.set_nonblocking(true).unwrap();
@@ -182,12 +268,18 @@ impl Served {
                 .unwrap();
             let run = runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
-                Server::new(listener, serving, Token::new(TOKEN), Mode::Development)
-                    .bounded(bounds)
-                    .run(async {
-                        let _stopped = stopped.await;
-                    })
-                    .await
+                Server::new(
+                    listener,
+                    serving,
+                    Token::new(TOKEN),
+                    Mode::Development,
+                    clock,
+                )
+                .bounded(bounds)
+                .run(async {
+                    let _stopped = stopped.await;
+                })
+                .await
             });
             let _told = tell.send(run);
             let _ended = ending.recv();
@@ -387,4 +479,17 @@ fn parsed(raw: Vec<u8>) -> Answer {
         body: body.to_owned(),
         raw,
     }
+}
+
+/// Says whether `holds` comes to hold within the time a test waits, looked at every few
+/// milliseconds; it never sleeps the thread, but waits on a channel that nothing answers.
+pub fn eventually(holds: impl Fn() -> bool) -> bool {
+    let (_kept, pause) = channel::<()>();
+    for _ in 0..300 {
+        if holds() {
+            return true;
+        }
+        let _paused = pause.recv_timeout(Duration::from_millis(10));
+    }
+    holds()
 }

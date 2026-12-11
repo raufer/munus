@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A wait: answered what the machine answers, for its `seconds`, 0 among them and none where none
+//! is given; refused past 300; let go when its caller leaves, or at a stop; and held within the
+//! waits' share of the connections, so that an act is still served beside them, and a wait past
+//! the share is refused `busy`.
+
+use std::io::Write as _;
+use std::net::TcpStream;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use wire::{Open, Position, Reason, Seen, TaskSeen, Waited};
+
+use crate::routes::{ACT, READ, a_seat, answering};
+use crate::served::{Holds, QUICK, Served, eventually, read};
+
+/// A wait on `t1`, as the wire carries it.
+const WAIT: &str = r#"{"as":{"seat":"agent/ana"},"of":{"task":"t1"}}"#;
+
+/// What the scripted machine answers a wait: `t1` has ended, closed.
+fn ended() -> Waited {
+    Waited::Ended(vec![Seen::Task(TaskSeen::new(Position::Closed))])
+}
+
+/// A wait is answered what the machine answers, for the seconds it gives: 0 is a length, never
+/// none, and a wait that gives none is given none.
+///
+/// Scenario: a server over a machine that answers a wait at once, `t1` ended. Ana waits on `t1`
+/// giving no `seconds`, `seconds=0`, `seconds=60` and `seconds=300`.
+///
+/// Expected behavior:
+/// - each is answered 200, `{"waited":"ended",…}`, as the wire writes the machine's answer;
+/// - the machine was asked each, for none, 0, 60 and 300 seconds.
+#[test]
+fn a_wait_is_answered_what_the_machine_answers_for_its_seconds_0_among_them() {
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(ended()), Holds::AtOnce),
+        QUICK,
+    );
+    let route = "/v1/spaces/dev/waits";
+
+    let answers = ["", "?seconds=0", "?seconds=60", "?seconds=300"]
+        .map(|query| served.call("POST", &format!("{route}{query}"), WAIT).send());
+
+    let expected = serde_json::to_string(&ended()).unwrap();
+    for answer in &answers {
+        assert_eq!(
+            (answer.status, &answer.body),
+            (200, &expected),
+            "{answer:?}"
+        );
+    }
+    let lengths: Vec<String> = (served.machine.asked().iter())
+        .map(|asked| asked.value.rsplit(" for ").next().unwrap().to_owned())
+        .collect();
+    assert_eq!(lengths, ["none", "0", "60", "300"]);
+}
+
+/// A wait past 300 seconds, or whose `seconds` is no whole number, or that gives another parameter,
+/// is refused `malformed`, and the machine is not asked it.
+///
+/// Scenario: a server over a machine that answers every wait. Ana waits on `t1` with
+/// `seconds=301`, `seconds=-1`, `seconds=ten`, `seconds` twice, and `deadline=5`.
+///
+/// Expected behavior:
+/// - each is answered 400 `malformed`, whose `said` names `seconds`;
+/// - the machine is asked nothing.
+#[test]
+fn a_wait_past_300_seconds_or_of_no_length_is_refused_malformed() {
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(ended()), Holds::AtOnce),
+        QUICK,
+    );
+    let queries = [
+        "seconds=301",
+        "seconds=-1",
+        "seconds=ten",
+        "seconds=5&seconds=6",
+        "deadline=5",
+    ];
+
+    let answers = queries
+        .map(|query| (served.call("POST", &format!("/v1/spaces/dev/waits?{query}"), WAIT)).send());
+
+    for answer in &answers {
+        let problem = answer.problem();
+        assert_eq!(
+            (answer.status, problem.refusal().reason()),
+            (400, &Open::Known(Reason::Malformed)),
+            "{answer:?}"
+        );
+        let said = problem.refusal().details()["said"].as_str().unwrap();
+        assert!(said.contains("`seconds`"), "{said}");
+    }
+    assert_eq!(served.machine.asked(), []);
+}
+
+/// A caller that leaves lets its wait go: the machine's wait is dropped, unanswered.
+///
+/// Scenario: a server over a machine that holds every wait until it is told to answer. Ana sends a
+/// wait on a connection of her own, the machine holds it, and she closes the connection.
+///
+/// Expected behavior:
+/// - the machine holds one wait, then none, and has let one go unanswered.
+#[test]
+fn a_caller_that_leaves_lets_its_wait_go() {
+    let served = Served::start(answering(a_seat()).waiting(Ok(ended()), Holds::Held), QUICK);
+    let waits = &served.machine.waits;
+    let mut caller = TcpStream::connect(served.address).unwrap();
+    caller
+        .write_all(&served.post("waits", WAIT).bytes())
+        .unwrap();
+
+    let held = eventually(|| waits.held.load(Ordering::SeqCst) == 1);
+    drop(caller);
+    let let_go = eventually(|| waits.let_go.load(Ordering::SeqCst) == 1);
+
+    assert!(held, "the wait was never held");
+    assert!(let_go, "the wait was kept after its caller left");
+    assert_eq!(waits.held.load(Ordering::SeqCst), 0);
+}
+
+/// A stop lets every wait go: each is dropped unanswered, and each caller's connection closes with
+/// no answer.
+///
+/// Scenario: a server over a machine that holds every wait. Three callers each send a wait, the
+/// machine holds the three, and the server is stopped.
+///
+/// Expected behavior:
+/// - the run returns without a failure;
+/// - the machine holds none, and has let the three go unanswered;
+/// - each caller's connection is closed with no answer.
+#[test]
+fn a_stop_lets_every_wait_go() {
+    let mut served = Served::start(answering(a_seat()).waiting(Ok(ended()), Holds::Held), QUICK);
+    let bytes = served.post("waits", WAIT).bytes();
+    let mut callers: Vec<TcpStream> = (0..3)
+        .map(|_| {
+            let mut caller = TcpStream::connect(served.address).unwrap();
+            caller.write_all(&bytes).unwrap();
+            caller
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            caller
+        })
+        .collect();
+    let held = eventually(|| served.machine.waits.held.load(Ordering::SeqCst) == 3);
+
+    let ran = served.stop();
+    let cut: Vec<_> = callers.iter_mut().map(read).collect();
+
+    assert!(held, "the three waits were never held");
+    assert!(ran.is_ok(), "{ran:?}");
+    let waits = &served.machine.waits;
+    assert_eq!(
+        (
+            waits.held.load(Ordering::SeqCst),
+            waits.let_go.load(Ordering::SeqCst)
+        ),
+        (0, 3)
+    );
+    assert!(
+        cut.iter()
+            .all(|answer| answer.closed && answer.raw.is_empty()),
+        "{cut:?}"
+    );
+}
+
+/// Waits hold at most their share of the connections: past it a wait is refused `busy`, 503, with
+/// `Retry-After`, and an act and a read are still served beside the waits held.
+///
+/// Scenario: a server of eight connections, six of them for waits, over a machine that holds every
+/// wait. Six callers each send a wait, the machine holds the six; then ana sends a seventh wait, an
+/// act and a read; then the machine answers the waits held.
+///
+/// Expected behavior:
+/// - the seventh wait is answered 503 `busy`, of the code `transient`, with `Retry-After: 1`;
+/// - the act and the read are each answered 200 while the six waits are held;
+/// - each of the six is then answered 200.
+#[test]
+fn past_their_share_a_wait_is_refused_busy_and_an_act_is_still_served() {
+    let served = Served::start(answering(a_seat()).waiting(Ok(ended()), Holds::Held), QUICK);
+    let bytes = served.post("waits", WAIT).bytes();
+    let mut waiting: Vec<TcpStream> = (0..6)
+        .map(|_| {
+            let mut caller = TcpStream::connect(served.address).unwrap();
+            caller.write_all(&bytes).unwrap();
+            caller
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            caller
+        })
+        .collect();
+    let waits = &served.machine.waits;
+    let held = eventually(|| waits.held.load(Ordering::SeqCst) == 6);
+
+    let busy = served.post("waits", WAIT).send();
+    let act = served.post("acts", ACT).send();
+    let read_of = served.post("reads", READ).send();
+    let still_held = waits.held.load(Ordering::SeqCst);
+    waits.answer.notify_waiters();
+    let answered: Vec<u16> = waiting
+        .iter_mut()
+        .map(|caller| read(caller).status)
+        .collect();
+
+    assert!(held, "the six waits were never held");
+    let problem = busy.problem();
+    assert_eq!(
+        (busy.status, problem.refusal().reason()),
+        (503, &Open::Known(Reason::Busy))
+    );
+    assert_eq!(busy.header("retry-after"), Some("1"));
+    assert_eq!((act.status, read_of.status, still_held), (200, 200, 6));
+    assert_eq!(answered, [200; 6]);
+}

@@ -118,25 +118,28 @@ fn the_plane_s_refusal_is_answered_409_with_its_reason_and_rule() {
 }
 
 /// What the machine has not built is answered 501 `not_built` in its own words, and nothing more,
-/// for an act as for a read; a wait, not served yet, likewise.
+/// for an act as for a pull, a read and a wait.
 ///
 /// Scenario: a server over a machine that stops every call as not built, naming a capacity. Ana
-/// posts an act, a pull and a read; and a wait.
+/// posts an act, a pull, a read and a wait.
 ///
 /// Expected behavior:
-/// - the act, the pull and the read are each answered 501, byte for byte the problem
-///   `not_built` at 501 whose one detail, `stop`, is the machine's words, its message and fix the
-///   registry's, and no word of its own that says that nothing changed;
-/// - the wait is answered 501 `not_built`, whose `stop` names the waits, and the machine is not
-///   asked it.
+/// - each is answered 501, byte for byte the problem `not_built` at 501 whose one detail, `stop`,
+///   is the machine's words, its message and fix the registry's, and no word of its own that says
+///   that nothing changed;
+/// - the machine is asked each of the four.
 #[test]
 fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_more() {
     let stop = "the machine reads no act from the wire that names a capacity";
     let served = Served::start(Scripted::failing(&Failed::NotBuilt(stop.to_owned())), QUICK);
 
-    let answers = [("acts", ACT), ("signals", PULL), ("reads", READ)]
-        .map(|(route, body)| served.post(route, body).send());
-    let wait = served.post("waits", READ).send();
+    let answers = [
+        ("acts", ACT),
+        ("signals", PULL),
+        ("reads", READ),
+        ("waits", READ),
+    ]
+    .map(|(route, body)| served.post(route, body).send());
 
     let problem = Problem::new(Refusal::not_built(&Text::new(stop).unwrap()), 501, None).unwrap();
     let expected = serde_json::to_string(&problem).unwrap();
@@ -148,10 +151,7 @@ fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_m
         );
         assert_eq!(answer.problem(), problem);
     }
-    assert_eq!(refused(&wait), (501, Open::Known(Reason::NotBuilt)));
-    let said = wait.problem().refusal().details()["stop"].clone();
-    assert!(said.as_str().unwrap().contains("`waits`"), "{said}");
-    assert_eq!(served.machine.asked().len(), 3);
+    assert_eq!(served.machine.asked().len(), 4);
 }
 
 /// A fault of the machine is answered 500 `internal_error`, carrying no word of the fault.
