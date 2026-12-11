@@ -7,6 +7,8 @@ use munus_wire::{
 };
 use serde_json::{Value, json};
 
+use crate::compat::breaks;
+use crate::derived;
 use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
 use crate::shapes::{shape_breaks, spelt};
 
@@ -38,18 +40,24 @@ fn seen_key(seen: &Seen) -> &str {
 
 /// Every valid signal is written back byte for byte, and each of its forms is there.
 ///
-/// Scenario: the signals that every language reads as valid, one a line, each
-/// made as `agent/bo`: a pull of one task, a pull that names two out of the
-/// head's order, a pull that names none, which the plane refuses and the
-/// reader does not, a cursor shown through a task, and a heartbeat, a signal
-/// this version does not know (§1.3, §4.6).
+/// Scenario: the signals that every language reads as valid, one a line: made
+/// as `agent/bo`, a pull of one task, a pull that names two out of the head's
+/// order, a pull that names none, which the plane refuses and the reader does
+/// not, a cursor shown through a task, a heartbeat, a signal this version does
+/// not know, and a pull whose tasks are at the seat `desk/r`; then a pull and a
+/// cursor made as the seat whose text is `owner`, which is a seat and not the
+/// scope's owner (§1.3, §4.6).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the signals are, in order, three pulls, a cursor and the key `heartbeat`,
-///   kept with its value;
-/// - the pulls fetch, in order, one task, two in the order named, and none;
-/// - each pull and the cursor is made as the agent's seat `agent/bo`.
+/// - the signals are, in order, three pulls, a cursor, the key `heartbeat`,
+///   kept with its value, two pulls and a cursor;
+/// - the pulls fetch, in order, one task, two in the order named, none, and
+///   one task twice;
+/// - the fourth pull's tasks are at `desk/r`, and every other pull names no
+///   seat for them;
+/// - the first four pulls and the first cursor are made as the agent's seat
+///   `agent/bo`, and the last pull and cursor as the seat `owner`.
 #[test]
 fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
     let signals: Vec<Signal> = written_back(SIGNAL_VALID).unwrap();
@@ -62,18 +70,49 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
             _ => "a signal that this test does not name",
         })
         .collect();
-    assert_eq!(kinds, ["pull", "pull", "pull", "cursor", "heartbeat"]);
-    let fetched: Vec<Vec<&str>> = signals
+    assert_eq!(
+        kinds,
+        [
+            "pull",
+            "pull",
+            "pull",
+            "cursor",
+            "heartbeat",
+            "pull",
+            "pull",
+            "cursor"
+        ]
+    );
+    let pulls: Vec<&munus_wire::Pull> = signals
         .iter()
         .filter_map(|signal| {
             let Signal::Pull(pull) = signal else {
                 return None;
             };
-            Some(pull.tasks.iter().map(munus_wire::Text::as_str).collect())
+            Some(pull)
         })
         .collect();
-    assert_eq!(fetched, [vec!["t1"], vec!["t3", "t1"], Vec::new()]);
+    let fetched: Vec<Vec<&str>> = pulls
+        .iter()
+        .map(|pull| pull.tasks.iter().map(Text::as_str).collect())
+        .collect();
+    assert_eq!(
+        fetched,
+        [
+            vec!["t1"],
+            vec!["t3", "t1"],
+            Vec::new(),
+            vec!["t1"],
+            vec!["t1"]
+        ]
+    );
+    let at: Vec<Option<&str>> = pulls
+        .iter()
+        .map(|pull| pull.at.as_ref().map(Text::as_str))
+        .collect();
+    assert_eq!(at, [None, None, None, Some("desk/r"), None]);
     let bo = AgentSeat::new(Text::new("agent/bo").unwrap());
+    let owner = AgentSeat::new(Text::new("owner").unwrap());
     let made_as: Vec<&AgentSeat> = signals
         .iter()
         .filter_map(|signal| {
@@ -86,7 +125,7 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
             }
         })
         .collect();
-    assert_eq!(made_as, [&bo, &bo, &bo, &bo]);
+    assert_eq!(made_as, [&bo, &bo, &bo, &bo, &bo, &owner, &owner]);
 }
 
 /// Every valid read is written back byte for byte, and each thing it names is there.
@@ -281,10 +320,10 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 16, 12, 14 and 8.
+///   are its `rust`, as many for each shape as it holds: 17, 12, 14 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
-    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(16));
+    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(17));
     assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
     assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(14));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
@@ -421,4 +460,38 @@ fn a_schema_of_the_read_side_changes_only_as_an_older_client_reads() {
         }),
         Some(Vec::new())
     );
+}
+
+/// A pull's `at` enters as no break, and would break were it required.
+///
+/// Scenario: the schema that the type of a signal derives, against that schema
+/// with the pull's `at` taken out, as a client of the version before it was
+/// added reads it; and the derived schema against itself with `at` made
+/// required.
+///
+/// Expected behavior:
+/// - the schema before `at` against the derived one: no break;
+/// - `at` made required breaks once, naming it.
+#[test]
+fn a_pull_s_at_enters_as_no_break_and_would_break_were_it_required() {
+    let derived = derived::schema("signal").unwrap();
+    let mut before = derived.clone();
+    before["$defs"]["Pull"]["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("at")
+        .unwrap();
+
+    let added = breaks(&before, &derived);
+    let required = shape_breaks("signal", |schema| {
+        schema["$defs"]["Pull"]["required"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("at"));
+    })
+    .unwrap();
+
+    assert_eq!(added, Vec::<String>::new());
+    assert_eq!(required.len(), 1);
+    assert!(required[0].contains("`at`"), "{required:?}");
 }

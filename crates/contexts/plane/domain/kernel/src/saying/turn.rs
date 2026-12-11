@@ -13,7 +13,7 @@ use crate::shape::ask::Fault;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
 use crate::shape::seats::{Hold, Holder, Live, Seat};
 use crate::shape::task::Acted;
-use crate::shape::turn::{By, Ended, Fetched, Open, Served, Turn};
+use crate::shape::turn::{By, Ended, Fetched, Head, Open, Served, Turn};
 
 /// How many showings in a row, each ended unfinished, set a task aside, by default: the line of
 /// showings (§4.5, §6.7).
@@ -72,6 +72,13 @@ pub fn fetched(turn: &Turn) -> &[Fetched] {
         Turn::Open(open) => &open.fetched,
         Turn::Ended(ended) => &ended.fetched,
     }
+}
+
+/// Returns the position a cursor reported at `reported` leaves, over the position `kept` where one
+/// was: the furthest, so that one behind leaves it where it is (§4.6).
+#[must_use]
+pub fn furthest(kept: Option<Head>, reported: Head) -> Head {
+    kept.map_or(reported, |kept| kept.max(reported))
 }
 
 /// Returns whether a turn is open at `now`: not ended by `attend`, and within its hour (§4.6). Its

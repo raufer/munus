@@ -64,11 +64,20 @@ crate::open::keyed_sum!(
     [Pull(Pull) = PULL, Cursor(Cursor) = CURSOR]
 );
 
-/// A pull, made as an agent's seat its author attends: the turn it names, and the tasks it fetches among those its runtime holds at that seat (§4.6).
+/// A pull, made as an agent's seat its author attends: the seat its tasks are at, the turn it names, and the tasks it fetches among those its runtime holds at that seat (§4.6).
 ///
-/// The plane fetches them in the order of the seat's head, each once,
-/// whatever the order they are named in; a pull that names no task is
-/// refused by the plane, not by the reader.
+/// Its tasks are at the seat it is made as, unless it names another in
+/// `at`, a seat that parties hold, which the registration of the seat it is
+/// made as covers. The plane fetches them in the order of the seat's head,
+/// each once, whatever the order they are named in; a pull that names no
+/// task is refused by the plane, not by the reader.
+///
+/// The plane cannot know that an answer never came, and an `attend` may end
+/// any task its turn fetched. So a runtime owes this: before it attends a turn
+/// of which a pull went unanswered, it pulls again, after its last take and
+/// naming every task it holds, until a pull is answered with the tasks it
+/// shows. A refused pull shows nothing, and one given up may still land after a
+/// later one, with tasks that only the later one's answer can have shown.
 ///
 /// # Examples
 ///
@@ -86,9 +95,13 @@ pub struct Pull {
     /// The agent's seat it is made as, whose registration's the turn is (§2, §4.6).
     #[serde(rename = "as")]
     pub made_as: AgentSeat,
+    /// The seat its tasks are at, where it is not the seat it is made as (§4.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub at: Option<Text>,
     /// The turn it names, by its name (§4.6).
     pub turn: Text,
-    /// The tasks it fetches, by their ids, in the order named (§4.6).
+    /// The tasks it fetches, by their ids, in the order named (§4.6). Before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with the tasks it shows: a refused pull shows nothing, and one given up may still land after a later one.
     pub tasks: Vec<Text>,
 }
 
@@ -99,6 +112,9 @@ struct PullFields {
     /// The seat it is made as.
     #[serde(rename = "as")]
     made_as: AgentSeat,
+    /// The seat its tasks are at, where it names one.
+    #[serde(default, deserialize_with = "expect::present")]
+    at: Option<Text>,
     /// The turn it names.
     turn: Text,
     /// The tasks it fetches, from a list.
@@ -109,21 +125,24 @@ struct PullFields {
 expect::own_object!(Pull, fields PullFields, "a pull, which is a JSON object");
 
 impl Pull {
-    /// Returns the pull made as `made_as` into the turn named `turn`, fetching `tasks`.
+    /// Returns the pull made as `made_as` into the turn named `turn`, fetching `tasks` at the seat it is made as; a caller sets [`Pull::at`] where they are at another.
     ///
     /// # Examples
     ///
     /// ```
     /// use munus_wire::{AgentSeat, Pull, Text};
     ///
-    /// let pull = Pull::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("u1")?, Vec::new());
-    /// assert!(pull.tasks.is_empty());
-    /// # Ok::<(), munus_wire::Error>(())
+    /// let mut pull = Pull::new(AgentSeat::new(Text::new("agent/bo")?), Text::new("u1")?, Vec::new());
+    /// assert!(pull.tasks.is_empty() && pull.at.is_none());
+    /// pull.at = Some(Text::new("desk/r")?);
+    /// assert_eq!(serde_json::to_string(&pull)?, r#"{"as":{"seat":"agent/bo"},"at":"desk/r","turn":"u1","tasks":[]}"#);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
     pub const fn new(made_as: AgentSeat, turn: Text, tasks: Vec<Text>) -> Self {
         Self {
             made_as,
+            at: None,
             turn,
             tasks,
         }

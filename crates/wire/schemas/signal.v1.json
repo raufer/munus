@@ -54,6 +54,11 @@
           "$ref": "#/$defs/AgentSeat",
           "description": "The agent's seat it is made as, whose registration's the turn is (§2, §4.6)."
         },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat its tasks are at, where it is not the seat it is made as (§4.6)."
+        },
         "turn": {
           "type": "string",
           "minLength": 1,
@@ -65,7 +70,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "The tasks it fetches, by their ids, in the order named (§4.6)."
+          "description": "The tasks it fetches, by their ids, in the order named (§4.6). Before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with the tasks it shows: a refused pull shows nothing, and one given up may still land after a later one."
         }
       },
       "required": [
@@ -73,7 +78,7 @@
         "turn",
         "tasks"
       ],
-      "description": "A pull, made as an agent's seat its author attends: the turn it names, and the tasks it fetches among those its runtime holds at that seat (§4.6)."
+      "description": "A pull, made as an agent's seat its author attends: the seat its tasks are at, the turn it names, and the tasks it fetches among those its runtime holds at that seat (§4.6)."
     },
     "AgentSeat": {
       "description": "What a signal is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends; never `owner`, and no other form.",

@@ -14,15 +14,23 @@
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
 //! capacity or states a generation stop as not built before the plane reads them, writing nothing.
 //!
-//! A refusal is answered once the plane has counted it and committed what fell due on its author's
-//! own facts on its way, such as the end of a hold of its author's whose term ran out (§8.1, step
-//! 4): as the refusal of the reason its code names, where the wire's registry holds one, and as a
-//! stop as not built otherwise, naming the code and the guard that refused, where one did. Such a
-//! stop is no promise that nothing was written.
+//! A refusal of an act is answered once the plane has counted it and committed what fell due on its
+//! author's own facts on its way, such as the end of a hold of its author's whose term ran out
+//! (§8.1, step 4): as the refusal of the reason its code names, where the wire's registry holds
+//! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
+//! did. Such a stop is no promise that nothing was written.
+//!
+//! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
+//! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
+//! wait, which write nothing, are in `speak/reads.rs`.
 
 mod forms;
+mod reads;
+mod signals;
 #[cfg(test)]
 mod tests;
+
+pub use signals::Heard;
 
 use kernel::acts::{Made, Stated, Taking};
 use kernel::shape::ledger::{Digest, Id, Outcome, Space};
@@ -243,21 +251,36 @@ fn conflict(values: &Values) -> Result<Refusal, Failed> {
     }
 }
 
-/// Returns the wire's answer to an act the kernel refused with `refusal`: the refusal of the
-/// reason the kernel's code names, and the guard that refused, where one did.
+/// Returns the wire's answer to an act the kernel refused with `refusal`.
+///
+/// # Errors
+///
+/// As [`reason`]: the plane has counted the refusal by then, and committed what fell due on its
+/// author's own facts.
+fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
+    let (refusal, rule) = reason("act", refusal)?;
+    Ok(Acted::Refused { refusal, rule })
+}
+
+/// Returns the wire's refusal of the reason the kernel's code in `refusal` names, of what is named
+/// `what`, an act or a signal, and the guard that refused, where one did: the one place where a
+/// kernel's code finds its reason.
 ///
 /// # Errors
 ///
 /// Not built, naming the code and the guard that refused, where one did, for a code the wire's
-/// registry does not hold: the plane has counted the refusal by then, and committed what fell due
-/// on its author's own facts.
-fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
+/// registry does not hold; and a fault, where the kernel's refusal does not carry what its reason
+/// names, or the guard's name is no text.
+pub(super) fn reason(
+    what: &str,
+    refusal: &machine::Refusal,
+) -> Result<(Refusal, Option<Text>), Failed> {
     let code = refusal.code.0.as_str();
     let Some((_, made)) = REASONS.iter().find(|(known, _)| *known == code) else {
         let by = (refusal.rule.as_ref())
             .map_or_else(String::new, |rule| format!(", by the guard `{}`", rule.0));
         return Err(Failed::NotBuilt(format!(
-            "the plane refused the act `{code}`, a code the wire's registry does not hold{by}"
+            "the plane refused the {what} `{code}`, a code the wire's registry does not hold{by}"
         )));
     };
     let rule = match &refusal.rule {
@@ -267,8 +290,5 @@ fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
         ),
         None => None,
     };
-    Ok(Acted::Refused {
-        refusal: made(&refusal.values)?,
-        rule,
-    })
+    Ok((made(&refusal.values)?, rule))
 }
