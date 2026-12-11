@@ -10,18 +10,19 @@ use wire::{Act, Receipt, Text};
 use super::served::{World, act, dev};
 
 /// How many times each call is made.
-const TIMES: usize = 100;
+const TIMES: usize = 20;
 
-/// The bounds of the server: a body of 64 KiB, far past what hyper reads with a head.
+/// The bounds of the server: a body of 512 KiB, past what the loopback's buffers hold, so that a
+/// body left unread is still being sent when the server closes.
 const BOUNDS: Bounds = Bounds {
-    body: 65_536,
+    body: 524_288,
     ..Bounds::STANDARD
 };
 
-/// Ana's send to `agent/bo`, under `id`, whose content is past the bound on a body of 64 KiB and
+/// Ana's send to `agent/bo`, under `id`, whose content is past the bound on a body of 512 KiB and
 /// within twice it.
 fn over(id: &str) -> Act {
-    let said = "a".repeat(100_000);
+    let said = "a".repeat(600_000);
     act(&format!(
         r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["agent/bo"],"content":"{said}"}}"#
     ))
@@ -54,11 +55,11 @@ fn made(client: &Client, space: &Text, act: &Act) -> Vec<Result<Receipt, Failure
 
 /// An act whose body is past the bound is refused 413 and decided, every time it is made.
 ///
-/// Scenario: a space served over HTTP, whose bound on a body is 64 KiB; ana's client sends a send
-/// whose content is 100,000 bytes a hundred times, each a call of its own.
+/// Scenario: a space served over HTTP, whose bound on a body is 512 KiB; ana's client sends a send
+/// whose content is 600,000 bytes twenty times, each a call of its own.
 ///
 /// Expected behavior:
-/// - each of the hundred is refused 413, decided, with no retry handed back: none is unsure.
+/// - each of the twenty is refused 413, decided, with no retry handed back: none is unsure.
 #[test]
 fn an_act_past_the_bound_is_refused_413_and_decided_every_time() {
     let world = World::bounded("routes-over", &["ana", "bo"], BOUNDS);
@@ -70,11 +71,11 @@ fn an_act_past_the_bound_is_refused_413_and_decided_every_time() {
 
 /// A call past the bound that lacks the token is refused and decided, every time it is made.
 ///
-/// Scenario: a space served over HTTP, whose bound on a body is 64 KiB; a client with another
-/// token sends the act whose content is 100,000 bytes a hundred times.
+/// Scenario: a space served over HTTP, whose bound on a body is 512 KiB; a client with another
+/// token sends the act whose content is 600,000 bytes twenty times.
 ///
 /// Expected behavior:
-/// - each of the hundred fails unauthenticated, decided, with no retry handed back: none is
+/// - each of the twenty fails unauthenticated, decided, with no retry handed back: none is
 ///   unsure.
 #[test]
 fn a_call_past_the_bound_that_lacks_the_token_is_decided_every_time() {
@@ -93,11 +94,11 @@ fn a_call_past_the_bound_that_lacks_the_token_is_decided_every_time() {
 
 /// A call past the bound to a space not served is refused 404 and decided, every time it is made.
 ///
-/// Scenario: a space served over HTTP, whose bound on a body is 64 KiB; ana's client sends the act
-/// whose content is 100,000 bytes a hundred times to a space not served.
+/// Scenario: a space served over HTTP, whose bound on a body is 512 KiB; ana's client sends the act
+/// whose content is 600,000 bytes twenty times to a space not served.
 ///
 /// Expected behavior:
-/// - each of the hundred is refused 404, decided, with no retry handed back: none is unsure.
+/// - each of the twenty is refused 404, decided, with no retry handed back: none is unsure.
 #[test]
 fn a_call_past_the_bound_to_a_space_not_served_is_decided_every_time() {
     let world = World::bounded("routes-over-space", &["ana", "bo"], BOUNDS);

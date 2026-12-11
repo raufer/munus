@@ -31,15 +31,16 @@ fn refused(raw: &[u8]) -> (u16, Problem) {
 /// What the store or the anchor failed is answered by its own status and reason, each read once,
 /// byte for byte.
 ///
-/// Scenario: a space served over HTTP where ana and bo registered. Ana sends bo four acts, each by
-/// itself: as the store fails its next commit before taking it; as it loses the answer to its next
-/// commit; as the anchor answers its next call that the call is not built; and as the anchor
-/// answers its next call that what it holds does not read back.
+/// Scenario: a space served over HTTP where ana and bo registered. Ana sends bo five acts, each by
+/// itself: as the store fails its next commit before taking it, which the machine cannot tell
+/// from a commit whose answer was lost; as it loses the answer to its next commit; as the anchor
+/// does not answer its next call; as the anchor answers its next call that the call is not built;
+/// and as the anchor answers its next call that what it holds does not read back.
 ///
 /// Expected behavior:
-/// - the first two are answered 503 `unavailable`, of the code `transient`;
-/// - the third 501 `not_built`, its `stop` the store's own words;
-/// - the fourth 500 `internal_error`, with no detail.
+/// - the first three are answered 503 `unavailable`, of the code `transient`;
+/// - the fourth 501 `not_built`, its `stop` the store's own words;
+/// - the fifth 500 `internal_error`, with no detail.
 #[test]
 fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
     let world = World::new("routes-failed", &["ana", "bo"]);
@@ -49,10 +50,12 @@ fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
     let unanswered = world.sent(&world.post("ana", "acts", &send("a1", "one?")));
     world.machine.store().arm(Point::BeforeTheAnswer);
     let lost = world.sent(&world.post("ana", "acts", &send("a2", "two?")));
+    arm(Error::Unavailable);
+    let unanswering = world.sent(&world.post("ana", "acts", &send("a3", "three?")));
     arm(Error::NotBuilt);
-    let not_built = world.sent(&world.post("ana", "acts", &send("a3", "three?")));
+    let not_built = world.sent(&world.post("ana", "acts", &send("a4", "four?")));
     arm(Error::Unreadable);
-    let unreadable = world.sent(&world.post("ana", "acts", &send("a4", "four?")));
+    let unreadable = world.sent(&world.post("ana", "acts", &send("a5", "five?")));
 
     let reason = |(status, problem): (u16, Problem)| (status, problem.refusal().reason().clone());
     let known = |reason| Open::Known(reason);
@@ -61,6 +64,10 @@ fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
         (503, known(Reason::Unavailable))
     );
     assert_eq!(reason(refused(&lost)), (503, known(Reason::Unavailable)));
+    assert_eq!(
+        reason(refused(&unanswering)),
+        (503, known(Reason::Unavailable))
+    );
     let (status, problem) = refused(&not_built);
     assert_eq!(
         (status, problem.refusal().details()["stop"].as_str()),
