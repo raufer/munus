@@ -2,16 +2,20 @@
 //! When a wait runs out, by the store's time in whole seconds: once that time is past its length
 //! after the second it began in, never at its length, which on the system's clock may be less than
 //! its length after it began; when the follower already waits for a later time, at its own
-//! deadline, not at the follower's next interval; and a wait of no length at its first look.
+//! deadline, not at the follower's next interval; and a wait of no length at its first look,
+//! whatever it finds there: open, ended, or nothing the waiter sees.
 
 use std::pin::pin;
 
+use kernel::project::Thing;
 use kernel::saying::task::Position;
-use kernel::shape::ledger::Time;
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::task::{By, Ending};
 use munus_machine::follow;
 
-use super::{Told, follows, held, message, once, poll, reading, sent, task_1, told};
-use crate::space::principal;
+use super::{Told, act, follows, held, message, once, poll, reading, sent, task_1, told};
+use crate::showing::landed;
+use crate::space::{agent, answer, principal, take};
 
 /// A wait held while the follower waits for a later time runs out the second past its length,
 /// woken by the follower then, not at the follower's next interval, and not at its length.
@@ -71,4 +75,51 @@ fn a_wait_of_no_length_is_answered_at_its_first_look() {
         waited,
         Told::NotEnded(vec![task_1(Position::Waiting, None)])
     );
+}
+
+/// A wait of no length on what has ended is answered "ended" at its first look, and one on what
+/// its waiter sees nothing of is answered "nothing": no length turns either into "not ended".
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`; `bo` takes `task-1` and answers it; no
+/// follower runs, and the clock stands at 0. `ana` waits for 0 seconds on `message-1`, which has
+/// ended; then on `message-9`, which names nothing; each polled once.
+///
+/// Expected behavior:
+/// - the first is answered "ended" at that poll, `task-1` closed, ended `completed` by `answer`;
+/// - the second is answered "nothing" at that poll.
+#[test]
+fn a_wait_of_no_length_on_an_ending_or_on_nothing_says_so_at_its_first_look() {
+    let (_world, machine, _bells) = sent("no length ended", None);
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "answer",
+        answer("task-1"),
+    ));
+    let ana = principal("ana");
+    let unknown = reading("ana", Thing::Message(Id("message-9".to_owned())));
+
+    let ended = told(once(machine.wait(
+        &ana,
+        &reading("ana", message()),
+        Some(Time(0)),
+    )));
+    let nothing = told(once(machine.wait(&ana, &unknown, Some(Time(0)))));
+
+    assert_eq!(
+        ended,
+        Told::Ended(vec![task_1(
+            Position::Closed,
+            Some(Ending::Completed(By::Answer))
+        )])
+    );
+    assert_eq!(nothing, Told::Nothing);
 }

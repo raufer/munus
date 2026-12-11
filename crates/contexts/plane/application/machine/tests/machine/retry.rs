@@ -121,7 +121,7 @@ fn as_recorded(own: Entry, receipt: Option<Receipt>) -> Admission {
 /// - the ledger and the anchor are as the first send left them, its entry once in the ledger.
 #[test]
 fn a_send_whose_answer_was_lost_is_answered_again_with_the_one_act() {
-    let world = registered("lost");
+    let world = registered("the answer to a send lost");
     world.machine.store().inner().arm(Lost::BeforeTheAnswer);
 
     let first = by(&world, "ana", &sending("status?"));

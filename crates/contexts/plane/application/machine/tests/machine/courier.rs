@@ -413,7 +413,7 @@ fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end()
 /// - `work`'s ledger holds the `end` of `task-1` once.
 #[test]
 fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
-    let (world, play) = two("lost", Play::Plain);
+    let (world, play) = two("the answer to a pass lost", Play::Plain);
     world.machine.store().inner().arm(Lost::BeforeTheAnswer);
     world.at(10);
 

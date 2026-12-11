@@ -6,6 +6,7 @@
 //! where the store is not the one the anchor vouches for: restored under another era, or a space
 //! the anchor holds no generation of. A call the head moves under at every try, in `overtaken`.
 
+mod faulted;
 mod overtaken;
 
 use kernel::project::Thing;

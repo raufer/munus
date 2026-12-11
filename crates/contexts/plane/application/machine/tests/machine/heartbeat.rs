@@ -211,7 +211,7 @@ fn a_runtime_that_heartbeats_keeps_its_registration_past_its_silence() {
 /// - his new registration and his takes of both tasks land.
 #[test]
 fn a_runtime_whose_heartbeats_stop_is_lapsed_at_its_last_heartbeat_and_its_silence() {
-    let (mut world, registrations) = registered("stopped", &["bo", "ana"]);
+    let (mut world, registrations) = registered("heartbeats stopped", &["bo", "ana"]);
     let (bo, ana) = (&registrations[0], &registrations[1]);
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "status?")));
     world.at(30);
@@ -347,7 +347,7 @@ fn a_heartbeat_by_another_principal_renews_nothing() {
 ///   and `ana`'s at 90.
 #[test]
 fn a_heartbeat_decided_before_a_step_that_moved_its_registration_is_decided_again() {
-    let (mut world, registrations) = registered("overtaken", &["bo", "ana"]);
+    let (mut world, registrations) = registered("a heartbeat overtaken", &["bo", "ana"]);
     let (bo, ana) = (&registrations[0], &registrations[1]);
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "status?")));
     let (another, hand) = (world.another(), world.hand());
