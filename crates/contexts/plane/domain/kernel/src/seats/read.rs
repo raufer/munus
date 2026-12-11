@@ -20,7 +20,11 @@ pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
     units(holders) < role.places.lower
 }
 
-/// Returns the `owner` seat of `scope`: the seat of its one built-in role, `owner`, at the point
+/// The name of a scope's one built-in role, `owner` (§6.1), which no `rule` declares: so that no
+/// principal takes the owner's seat and reads what is served to it.
+pub const OWNER: &str = "owner";
+
+/// Returns the `owner` seat of `scope`: the seat of its one built-in role, [`OWNER`], at the point
 /// that names the scope, as a seat is a role at a scope with a rulebook (§3.1, §6.1); none for a
 /// scope other than a space, whose seat no fact of the kernel names yet.
 #[must_use]
@@ -28,7 +32,7 @@ pub fn owner(scope: &Scope) -> Option<Seat> {
     match scope {
         Scope::Space(space) => Some(Seat {
             space: space.clone(),
-            role: Name("owner".into()),
+            role: Name(OWNER.into()),
             point: space.0.clone(),
         }),
         Scope::Installation(_) | Scope::Compartment(_) | Scope::Enactment(_) => None,
