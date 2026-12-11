@@ -17,6 +17,7 @@
 
 pub(super) mod http;
 pub(super) mod paired;
+mod released;
 mod showing;
 mod space;
 pub(super) mod unread;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use kernel::acts::{Answering, Made, Stated, Taking};
+use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
 use kernel::project::{Read, Reader, Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
@@ -275,6 +276,12 @@ impl Driver for InProcess {
     fn answer(&mut self, agent: &Agent, task: &Task, id: &str, text: &str) -> Answer<()> {
         let answer = Stated::Answer(Answering::Task(Id(task.0.clone())));
         unit(self.admit(&agent.0, Some(seat(&agent.0)), id, answer, text.as_bytes()))
+    }
+
+    fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let id = self.next();
+        let release = Stated::Release(Releasing::Task(Id(task.0.clone())));
+        unit(self.admit(&agent.0, Some(seat(&agent.0)), &id, release, b""))
     }
 
     fn advance(&mut self, seconds: u64) -> Answer<()> {

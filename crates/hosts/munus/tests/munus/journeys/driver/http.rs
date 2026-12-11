@@ -336,7 +336,18 @@ impl Driver for Http {
             "declared": [["task", task.0]], "content": text});
         let came = self.unit(&agent.0, &answer);
         if came == Answer::Done(()) {
-            self.runtime(agent).answered(task);
+            self.runtime(agent).let_go(task);
+        }
+        came
+    }
+
+    fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let id = self.next();
+        let release = json!({"id": id, "act": "release", "as": {"seat": at(&agent.0)},
+            "declared": [["task", task.0]]});
+        let came = self.unit(&agent.0, &release);
+        if came == Answer::Done(()) {
+            self.runtime(agent).let_go(task);
         }
         came
     }

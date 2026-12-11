@@ -136,8 +136,9 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with one of four flaws: a pull that leaves out what a cursor passed; a start that
 /// loses what was in hand; an attend that ends what a cursor passed; a turn that outlives its
-/// session. Four journeys start a session where another was: this one, and three whose sessions
-/// die showing a task until it is set aside, and which report no cursor until their last.
+/// session. Five journeys start a session where another was: this one, three whose sessions die
+/// showing a task until it is set aside, and one whose sessions die showing a task around a turn
+/// that finished; none reports a cursor until its last.
 ///
 /// Expected behavior:
 /// - with the pull that leaves out what a cursor passed, and with the attend that ends what a
@@ -147,7 +148,11 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 ///   `a-task-set-aside`, `two-tasks-set-aside-in-one-pull` and
 ///   `a-pull-whose-tasks-are-all-set-aside`: the first flaw loses the task their sessions die
 ///   showing, and the second makes their turns one, which never ends unfinished, so the task is
-///   never set aside.
+///   never set aside;
+/// - with the start that loses what was in hand, they are also
+///   `a-finished-turn-starts-the-count-again`, whose second session finds nothing to pull; the turn
+///   that outlives its session leaves it held, since its task is shown in every turn and set aside
+///   in none.
 #[test]
 fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_takes_over() {
     let alone: &[&str] = &["a-session-taken-over"];
@@ -157,9 +162,10 @@ fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_take
         "two-tasks-set-aside-in-one-pull",
         "a-pull-whose-tasks-are-all-set-aside",
     ];
+    let lost: &[&str] = &[both, &["a-finished-turn-starts-the-count-again"]].concat();
     for (flaw, due) in [
         (Flaw::PullLeavesOutWhatACursorPassed, alone),
-        (Flaw::StartLosesWhatWasInHand, both),
+        (Flaw::StartLosesWhatWasInHand, lost),
         (Flaw::AttendEndsWhatACursorPassed, alone),
         (Flaw::TurnsOutliveTheirSession, both),
     ] {
