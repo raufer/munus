@@ -303,13 +303,13 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."
         }
         Reason::NoSession => {
-            "Run the session's start, as its start hook does, or `munus register` at this key; then run the same command again."
+            "Run the same command again in the session's own worktree, with `MUNUS_KEY` as its start set it; if no session is kept there either, give the act up and tell the person who runs the session."
         }
         Reason::NotRunning => {
-            "Start `munus serve` at the address that the session names, or run `munus register --server` naming the server that runs; then run the same command again."
+            "Give the act up, and tell the person who runs munus that no server answers at the session's address."
         }
         Reason::Unsure => {
-            "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or records it once."
+            "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or, where it never landed, decides it now, and may refuse it."
         }
     }
 }
@@ -357,7 +357,7 @@ mod start {
 /// named for its reason, so that [`causes`] keeps one line for each.
 mod session {
     /// The usual causes of `no_session`.
-    pub(super) const NO_SESSION: &str = "The session's start has not run at this key, or ran at another: `MUNUS_KEY` names another key than the start's, or the command runs in another worktree than the session's, whose name is the key where `MUNUS_KEY` is unset; or the session's file was removed.";
+    pub(super) const NO_SESSION: &str = "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.";
     /// The usual causes of `not_running`.
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
     /// The usual causes of `unsure`.
@@ -382,19 +382,22 @@ mod tests {
         }
     }
 
-    /// The fix of each reason a leaf gives about its session names the command that clears it.
+    /// The fix of each reason a leaf gives about its session says what it must, and never has an
+    /// agent register or start a server (P35, amended): a key may be another agent's, a session
+    /// registered again ends its own open turn, and a server started without its data directory
+    /// serves an empty store at the fleet's address.
     ///
-    /// Scenario: the fixes of `no_session`, `not_running` and `unsure`.
+    /// Scenario: the fixes of `no_session`, `not_running` and `unsure`, each read for the commands
+    /// it quotes and for its words.
     ///
     /// Expected behavior:
-    /// - `no_session`'s names `munus register`, which makes a session at the key;
-    /// - `not_running`'s names `munus serve`, which starts a server, and `munus register --server`,
-    ///   which names one that runs;
-    /// - `unsure`'s names `munus again <id>`, which sends the same act again under its id, and no
-    ///   other command.
+    /// - `unsure`'s quotes `munus again <id>`, which sends the same act again under its id, and no
+    ///   other command;
+    /// - `no_session`'s names the session's own worktree and `MUNUS_KEY`, and quotes no command;
+    /// - neither `no_session`'s nor `not_running`'s holds the word `register` or `serve`.
     #[test]
-    fn each_session_reason_s_fix_names_the_command_that_clears_it() {
-        let named = |reason: Reason| -> Vec<String> {
+    fn each_session_reason_s_fix_says_what_it_must_and_never_registers_or_serves() {
+        let quoted = |reason: Reason| -> Vec<String> {
             reason
                 .fix()
                 .split('`')
@@ -404,12 +407,30 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
+        let words = |reason: Reason| -> Vec<String> {
+            reason
+                .fix()
+                .split(|letter: char| !letter.is_alphanumeric() && letter != '_')
+                .map(str::to_lowercase)
+                .collect()
+        };
 
-        assert_eq!(named(Reason::NoSession), ["munus register"]);
-        assert_eq!(
-            named(Reason::NotRunning),
-            ["munus serve", "munus register --server"]
+        assert_eq!(quoted(Reason::Unsure), ["munus again <id>"]);
+        let no_session = Reason::NoSession.fix();
+        assert!(
+            no_session.contains("the session's own worktree") && no_session.contains("`MUNUS_KEY`"),
+            "{no_session}"
         );
-        assert_eq!(named(Reason::Unsure), ["munus again <id>"]);
+        assert!(quoted(Reason::NoSession).is_empty(), "{no_session}");
+        for reason in [Reason::NoSession, Reason::NotRunning] {
+            let said = words(reason);
+            assert!(
+                !said
+                    .iter()
+                    .any(|word| word == "register" || word == "serve"),
+                "{reason:?}: {}",
+                reason.fix()
+            );
+        }
     }
 }
