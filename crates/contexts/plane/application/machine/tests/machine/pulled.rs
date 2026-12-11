@@ -199,7 +199,7 @@ fn what_followed_on_a_pull_s_way_lands_in_one_step_with_its_turn() {
         let (mut world, _) = sent(&format!("followed {lost_at:?}"));
         landed(world.act("bo", Some(agent("bo")), take("task-1")));
         let before = world.ledger();
-        let head = before.last().map_or(0, |entry| entry.revision.0);
+        let revision = before.last().map_or(0, |entry| entry.revision.0);
         let pull = Pull {
             credential: Credential("bo".to_owned()),
             seat: agent("bo"),
@@ -214,7 +214,7 @@ fn what_followed_on_a_pull_s_way_lands_in_one_step_with_its_turn() {
         let kept = world.shown("task-1").len();
         let between = world.ledger();
         let again = hear();
-        let last = world.ledger().last().map(|entry| entry.id.0.clone());
+        let newest = world.ledger().last().map(|entry| entry.id.0.clone());
 
         assert_eq!(lost, Err(Failed::Unsure(Error::Unavailable)), "{lost_at:?}");
         let landed_first = lost_at == Lost::BeforeTheAnswer;
@@ -222,14 +222,14 @@ fn what_followed_on_a_pull_s_way_lands_in_one_step_with_its_turn() {
         let followed = |at: u64| Some(format!("followed at {at}"));
         assert_eq!(kept, usize::from(landed_first), "{lost_at:?}");
         if landed_first {
-            assert_eq!(first, followed(head), "{lost_at:?}");
+            assert_eq!(first, followed(revision), "{lost_at:?}");
         } else {
             assert_eq!(between, before, "{lost_at:?}");
         }
         assert!(again.is_ok(), "{lost_at:?}: {again:?}");
         assert_eq!(world.shown("task-1").len(), 1, "{lost_at:?}");
-        let second = if landed_first { head + 1 } else { head };
-        assert_eq!(last, followed(second), "{lost_at:?}");
+        let second = if landed_first { revision + 1 } else { revision };
+        assert_eq!(newest, followed(second), "{lost_at:?}");
     }
 }
 

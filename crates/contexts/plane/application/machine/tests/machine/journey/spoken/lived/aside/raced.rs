@@ -101,38 +101,74 @@ fn showings(world: &World) -> u32 {
     }
 }
 
-/// Holds, wherever `landing` lands while bo's fourth session pulls both tasks at the time `at`,
-/// that the pull's answer and the turn it keeps agree, and that the showings counted once that
-/// session dies follow the answer: before each of the reads an undisturbed pull makes, and before
-/// its commit, where the pull, decided already, is moved and refused.
-fn agree(landing: Landing, at: u64) {
+/// One pull of both tasks into `fourth` with a step on `task-1` landing in one window, and what
+/// came of it.
+struct Run {
+    /// The window, in words.
+    place: String,
+    /// Where the step landed.
+    window: Point,
+    /// How `task-1` reads after the pull, to ana.
+    position: String,
+    /// The tasks the pull's answer shows.
+    shown: Vec<String>,
+    /// The tasks its turn keeps.
+    kept: Vec<String>,
+    /// The showings in a row of `task-2` once bo's fourth session has died.
+    showings: u32,
+}
+
+impl Run {
+    /// Whether the step landed, the answer shows what the turn keeps, and `task-2` counts the
+    /// third session's showing, and one more only where the answer showed it.
+    fn agrees(&self) -> bool {
+        self.position == "closed"
+            && self.shown == self.kept
+            && self.showings == 1 + u32::from(!self.shown.is_empty())
+    }
+}
+
+/// What an undisturbed pull of both tasks at the time `at` shows, and each run with `landing`
+/// landing in a window of its own: before each of the reads that pull makes, then before its
+/// commit, the last.
+fn raced(landing: Landing, at: u64) -> (Vec<String>, Vec<Run>) {
     let quiet = three_died(&format!("raced-quiet-{landing:?}"), at);
     let before = quiet.machine.store().reads();
     let undisturbed = shown_by(&signalled(&quiet, "bo", &fourth()));
     let reads = quiet.machine.store().reads() - before;
-    assert_eq!(undisturbed, ["task-2"], "{landing:?}");
+    let runs = ((0..reads).map(Point::Read).chain([Point::Commit]))
+        .map(|window| {
+            let place = format!("raced-{landing:?}-{window:?}");
+            let world = three_died(&place, at);
+            arm(&world, window, landing);
+            let shown = shown_by(&signalled(&world, "bo", &fourth()));
+            let kept = kept_by_fourth(&world);
+            lands(&world, "bo", &session(5));
+            Run {
+                position: position(&world, "task-1"),
+                showings: showings(&world),
+                place,
+                window,
+                shown,
+                kept,
+            }
+        })
+        .collect();
+    (undisturbed, runs)
+}
 
-    for window in (0..reads).map(Point::Read).chain([Point::Commit]) {
-        let place = format!("raced-{landing:?}-{window:?}");
-        let world = three_died(&place, at);
-        arm(&world, window, landing);
+/// The places of the runs that do not agree.
+fn disagreeing(runs: &[Run]) -> Vec<&str> {
+    (runs.iter())
+        .filter(|run| !run.agrees())
+        .map(|run| run.place.as_str())
+        .collect()
+}
 
-        let heard = signalled(&world, "bo", &fourth());
-        let kept = kept_by_fourth(&world);
-        lands(&world, "bo", &session(5));
-
-        let shown = shown_by(&heard);
-        assert_eq!(position(&world, "task-1"), "closed", "{place}");
-        assert_eq!(shown, kept, "{place}");
-        assert_eq!(
-            showings(&world),
-            1 + u32::from(!shown.is_empty()),
-            "{place}"
-        );
-        if window == Point::Commit {
-            assert!(shown.is_empty(), "{place}");
-        }
-    }
+/// Whether the last run's step landed before the commit, and its pull was refused.
+fn refused_at_the_commit(runs: &[Run]) -> bool {
+    runs.last()
+        .is_some_and(|run| run.window == Point::Commit && run.shown.is_empty())
 }
 
 /// Wherever its sender's cancel of the task at the line lands while the pull is made, the pull's
@@ -146,6 +182,7 @@ fn agree(landing: Landing, at: u64) {
 /// before its commit. Then his fourth session dies too.
 ///
 /// Expected behavior:
+/// - where nothing lands, the pull shows `task-2`;
 /// - wherever it lands, `task-1` reads `closed` after the pull;
 /// - the tasks the pull's answer shows are the tasks its turn `fourth` keeps: `task-2`, or none
 ///   where the pull is refused `not_held`;
@@ -155,7 +192,11 @@ fn agree(landing: Landing, at: u64) {
 ///   refused `not_held` and keeps no turn.
 #[test]
 fn the_answer_and_the_turn_kept_agree_wherever_a_cancel_of_the_task_at_the_line_lands() {
-    agree(Landing::Cancel, 0);
+    let (undisturbed, runs) = raced(Landing::Cancel, 0);
+
+    assert_eq!(undisturbed, ["task-2"]);
+    assert_eq!(disagreeing(&runs), Vec::<&str>::new());
+    assert!(refused_at_the_commit(&runs));
 }
 
 /// Wherever the courier's pass that ends the task at the line `expired` lands while the pull is
@@ -168,6 +209,7 @@ fn the_answer_and_the_turn_kept_agree_wherever_a_cancel_of_the_task_at_the_line_
 /// courier's pass, through another machine, which ends `task-1` `expired`.
 ///
 /// Expected behavior:
+/// - where nothing lands, the pull shows `task-2`;
 /// - wherever it lands, `task-1` reads `closed` after the pull;
 /// - the tasks the pull's answer shows are the tasks its turn `fourth` keeps: `task-2`, or none
 ///   where the pull is refused `not_held`;
@@ -177,5 +219,9 @@ fn the_answer_and_the_turn_kept_agree_wherever_a_cancel_of_the_task_at_the_line_
 ///   keeps no turn.
 #[test]
 fn the_answer_and_the_turn_kept_agree_wherever_the_courier_s_expiry_of_the_task_lands() {
-    agree(Landing::Expiry, 7_200);
+    let (undisturbed, runs) = raced(Landing::Expiry, 7_200);
+
+    assert_eq!(undisturbed, ["task-2"]);
+    assert_eq!(disagreeing(&runs), Vec::<&str>::new());
+    assert!(refused_at_the_commit(&runs));
 }
