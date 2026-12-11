@@ -3,9 +3,11 @@
 //! the data directory ([`kept`]); the store's clock, the system's or the held one ([`clock`]);
 //! one machine for the one space, made where it is new; the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
-//! started again after a pause when it fails, the failure written to the log ([`loops`]); and
-//! `api-http` on `127.0.0.1` at the start's port, on a runtime of tokio's on several threads,
-//! until `SIGINT` or `SIGTERM`.
+//! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
+//! call's, said once and then counted while it repeats ([`repeats`]); and `api-http` on
+//! `127.0.0.1` at the start's port, on a runtime of tokio's on several threads, until `SIGINT` or
+//! `SIGTERM`. On the system's clock, a data directory that keeps a time ahead of it is refused
+//! ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
@@ -14,6 +16,7 @@
 mod clock;
 mod kept;
 mod loops;
+mod repeats;
 mod seam;
 
 use std::future::poll_fn;
@@ -36,6 +39,7 @@ use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use self::clock::Hands;
 use self::kept::{Locked, Place};
+use self::repeats::Repeats;
 use self::seam::Seam;
 
 /// How long a stopped server's runtime waits for its tasks to end before it leaves them.
@@ -88,6 +92,8 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
     port: u16,
     /// The signals that stop it, `SIGINT` and `SIGTERM`.
     signals: (Signal, Signal),
+    /// The failures told to the log, whose counts are written at the stop.
+    repeats: Arc<Repeats>,
     /// Where the store is kept, held while the server stands.
     _place: Place,
 }
@@ -95,7 +101,8 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
 /// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
 /// then gives back the data directory's lock where it holds one; starts the follower and the
 /// courier's loop; and listens on the start's address, all on `runtime`; the clock held where
-/// `held` is one, which starts at the store's own time.
+/// `held` is one, which starts at the store's own time, and refused on the system's clock where
+/// the store keeps a time ahead of it.
 fn listening<A: Anchor + Send + Sync + 'static>(
     runtime: Runtime,
     start: &Serve,
@@ -113,11 +120,17 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     );
     let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
     let unmade = Error::Unstarted(Unstarted::Unmade);
-    if let Some(held) = &held {
-        let kept = runtime
-            .block_on(machine.store().time())
-            .map_err(|_| unmade)?;
-        held.moved(kept.0);
+    let kept = runtime
+        .block_on(machine.store().time())
+        .map_err(|_| unmade)?;
+    match &held {
+        Some(held) => {
+            held.moved(kept.0);
+        }
+        None if clock::ahead(kept, clock::seconds()) => {
+            return Err(Error::Unstarted(Unstarted::Ahead));
+        }
+        None => {}
     }
     runtime.block_on(machine.make()).map_err(|_| unmade)?;
     drop(lock);
@@ -145,20 +158,23 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     };
     let machine = Arc::new(machine);
     let space = start.space().to_owned();
+    let repeats = Arc::new(Repeats::new(log));
     loops::spawn(
         &runtime,
         (&machine, courier, &seam, held.as_ref()),
-        (&space, &log),
+        (&space, &repeats),
     );
     let clock = held.map_or(Clock::System, Clock::Held);
     let token = Token::new(start.token().as_str());
+    let telling = Arc::clone(&repeats);
     let server = Server::new(listener, machine, token, Mode::Development, clock)
-        .telling(move |failed| loops::told(&*log, &space, Event::CallFailed, failed));
+        .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
     Ok(Box::new(Listening {
         runtime,
         server,
         port,
         signals,
+        repeats,
         _place: place,
     }))
 }
@@ -173,6 +189,7 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
             runtime,
             server,
             signals: (mut interrupt, mut terminate),
+            repeats,
             ..
         } = *self;
         let mut why = None;
@@ -180,6 +197,7 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
             why = Some(stopped(&mut interrupt, &mut terminate).await);
         }));
         runtime.shutdown_timeout(ENDING);
+        repeats.ended();
         ran.map_err(|_| Error::Unstarted(Unstarted::Unbound))?;
         why.ok_or(Error::Ended)
     }

@@ -2,7 +2,11 @@
 //! The events of a development server's log: each a fixed name, under the
 //! key `event`, and fields of ids, counts and states, never a message's
 //! content. A failure's note is the program's own words of what failed, which
-//! no answer carries, so that the log is where a fault is read.
+//! no answer carries, so that the log is where a fault is read. A failure that
+//! comes again is said once, then by how many times it came again
+//! (`repeated`), and lines the log had no room for by their count
+//! (`log.dropped`); each count is a whole number of 64 bits, so it is written
+//! as a string, as the wire writes one.
 //!
 //! [`Event::NAMES`] is the one list of the names a reader of the log can
 //! meet. A line of the log is the wire's written form of the event's value,
@@ -45,17 +49,21 @@ pub enum Event {
     /// A call on a space that the server answered with no word of what failed, `internal_error`
     /// or `unavailable`: `call.failed`.
     CallFailed(Failed),
+    /// The log had no room for this many lines, told while its reader took none, and wrote
+    /// them nowhere: `log.dropped`.
+    Dropped(u64),
     /// The server stopped, its held calls dropped: `server.stopped`.
     Stopped(Why),
 }
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 5] = [
+    pub const NAMES: [&'static str; 6] = [
         "server.ready",
         "courier.failed",
         "follower.failed",
         "call.failed",
+        "log.dropped",
         "server.stopped",
     ];
 
@@ -67,6 +75,7 @@ impl Event {
             Self::CourierFailed(_) => "courier.failed",
             Self::FollowerFailed(_) => "follower.failed",
             Self::CallFailed(_) => "call.failed",
+            Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
         }
     }
@@ -84,6 +93,12 @@ impl Event {
                 value.insert("space".to_owned(), json!(failed.space));
                 value.insert("kind".to_owned(), json!(failed.kind.name()));
                 value.insert("note".to_owned(), json!(failed.note));
+                if failed.repeated > 0 {
+                    value.insert("repeated".to_owned(), json!(failed.repeated.to_string()));
+                }
+            }
+            Self::Dropped(lines) => {
+                value.insert("lines".to_owned(), json!(lines.to_string()));
             }
             Self::Stopped(why) => {
                 value.insert("why".to_owned(), json!(why.name()));
@@ -171,15 +186,15 @@ impl Ready {
     }
 }
 
-/// What failed, in a space, as an event of the log says it: the space, the kind of failure, and
-/// the program's own words of it.
+/// What failed, in a space, as an event of the log says it: the space, the kind of failure, the
+/// program's own words of it, and how many times it came again since the log last said it.
 ///
 /// # Examples
 ///
 /// ```
 /// use munus_cli::serve::{Event, Failed, Failure};
 ///
-/// let failed = Failed { space: "dev".to_owned(), kind: Failure::Store, note: "unavailable".to_owned() };
+/// let failed = Failed { space: "dev".to_owned(), kind: Failure::Store, note: "unavailable".to_owned(), repeated: 0 };
 /// assert_eq!(Event::CallFailed(failed).value()["note"], "unavailable");
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -190,6 +205,9 @@ pub struct Failed {
     pub kind: Failure,
     /// The program's own words of what failed: ids, counts and states, never a message's content.
     pub note: String,
+    /// How many times the same failure came again since the log last said it: `0` on the line
+    /// that says it first, which carries no `repeated`.
+    pub repeated: u64,
 }
 
 /// What failed in a loop's call or a call on a space, as the machine says it.
@@ -257,12 +275,13 @@ mod tests {
     use super::{Event, Failed, Failure, Ready, Why};
     use crate::serve::{Serve, Token};
 
-    /// Returns a failure of `kind` in `space`, with the note `note`.
+    /// Returns a failure of `kind` in `space`, with the note `note`, said for the first time.
     fn failed(space: &str, kind: Failure, note: &str) -> Failed {
         Failed {
             space: space.to_owned(),
             kind,
             note: note.to_owned(),
+            repeated: 0,
         }
     }
 
@@ -270,12 +289,12 @@ mod tests {
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
     /// start of a line with no option and a token that the test gives, a courier's failure, a
-    /// follower's failure, a call's failure, and a stop.
+    /// follower's failure, a call's failure, lines the log dropped, and a stop.
     ///
     /// Expected behavior:
     /// - their names are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`,
-    ///   `follower.failed`, `call.failed` and `server.stopped`, none twice.
+    ///   `follower.failed`, `call.failed`, `log.dropped` and `server.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -285,6 +304,7 @@ mod tests {
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
+            Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
         ];
         let names: Vec<&str> = each.iter().map(Event::name).collect();
@@ -296,6 +316,7 @@ mod tests {
                 "courier.failed",
                 "follower.failed",
                 "call.failed",
+                "log.dropped",
                 "server.stopped"
             ]
         );
@@ -332,5 +353,40 @@ mod tests {
             let read: serde_json::Value = serde_json::from_str(&event.line().unwrap()).unwrap();
             assert_eq!(read, json!(event.value()));
         }
+    }
+
+    /// A count is written as a string, as the wire writes every whole number of 64 bits: a
+    /// failure's `repeated` last, and only where it came again; and the lines the log dropped.
+    ///
+    /// Scenario: a follower's failure in `dev` said for the first time, the same failure said
+    /// with the count of 18446744073709551615 times it came again, and the log's word that it
+    /// dropped 7 lines.
+    ///
+    /// Expected behavior:
+    /// - the first line carries no `repeated`, asserted whole;
+    /// - the count's line carries `repeated` after `note`, as a string, asserted whole;
+    /// - the dropped lines' line is `log.dropped` with `lines` as a string, asserted whole.
+    #[test]
+    fn a_count_is_written_as_a_string_and_a_first_line_carries_none() {
+        let first = failed("dev", Failure::Store, "unavailable");
+        let again = Failed {
+            repeated: u64::MAX,
+            ..first.clone()
+        };
+
+        let lines = [
+            Event::FollowerFailed(first).line().unwrap(),
+            Event::FollowerFailed(again).line().unwrap(),
+            Event::Dropped(7).line().unwrap(),
+        ];
+
+        assert_eq!(
+            lines,
+            [
+                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable"}"#,
+                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable","repeated":"18446744073709551615"}"#,
+                r#"{"event":"log.dropped","lines":"7"}"#,
+            ]
+        );
     }
 }
