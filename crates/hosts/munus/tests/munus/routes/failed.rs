@@ -2,8 +2,10 @@
 //! What the store or the anchor failed is answered by what failed, as the client reads its status:
 //! a store that did not answer, or whose answer to a commit was lost, 503 `unavailable`, the one
 //! status of `transient`; a call the store has not built 501 `not_built`; any other failure 500
-//! `internal_error`.
+//! `internal_error`; and the server tells its host each, with the store's own words, which no
+//! answer carries.
 
+use machine::Failed;
 use store::Error;
 use store_suite::Point;
 use wire::{Open, Problem, Reason};
@@ -40,7 +42,9 @@ fn refused(raw: &[u8]) -> (u16, Problem) {
 /// Expected behavior:
 /// - the first three are answered 503 `unavailable`, of the code `transient`;
 /// - the fourth 501 `not_built`, its `stop` the store's own words;
-/// - the fifth 500 `internal_error`, with no detail.
+/// - the fifth 500 `internal_error`, with no detail;
+/// - the server told its host of each of the five, in order, as the machine failed it: the first
+///   two unsure, the last three the store's error.
 #[test]
 fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
     let world = World::new("routes-failed", &["ana", "bo"]);
@@ -79,4 +83,14 @@ fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
         (500, &known(Reason::InternalError))
     );
     assert!(problem.refusal().details().is_empty());
+    assert_eq!(
+        *world.told.lock().unwrap(),
+        [
+            Failed::Unsure(Error::Unavailable),
+            Failed::Unsure(Error::Unavailable),
+            Failed::Store(Error::Unavailable),
+            Failed::Store(Error::NotBuilt),
+            Failed::Store(Error::Unreadable),
+        ]
+    );
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The leaf `serve`: a development server's start, checked, with its token,
-//! and the events that the server's log is made of.
+//! The leaf `serve`: a development server's start, checked, with its token;
+//! what serves it, the program's [`Server`]; and the events that the server's
+//! log is made of.
 //!
 //! In development, a server listens on `127.0.0.1` alone: no option names
 //! another address, so [`LOOPBACK`] is the only one a start can hold, and a
@@ -17,37 +18,46 @@
 //! made and kept there whole with the mode `0600` when it has none, and
 //! reused only from a directory and a file that the start's user owns and
 //! whose modes let no other user change them, nor read the file
-//! ([`Token::kept`]); with nothing kept otherwise. Its result is the start, [`Serve`], the value a
-//! serving program is handed; serving it is not built, so the program prints
-//! the start as the leaf's result, like any other. A server's log is a run of
-//! [`Event`]s, one line each, which [`log`](crate::log) writes in the line's
-//! form; their names are one list, [`Event::NAMES`].
+//! ([`Token::kept`]); with nothing kept otherwise. Its result is the start,
+//! [`Serve`], within the leaf's time limit. [`crate::run`], which serves
+//! nothing, prints it as any leaf's result; the program, [`crate::main`],
+//! hands it to its [`Server`] in its place, and prints the server's log: a
+//! run of [`Event`]s, one line each, written by [`crate::Log`] in the line's
+//! form, their names one list, [`Event::NAMES`]. The log begins with
+//! `server.ready` once the server listens, and ends with `server.stopped`
+//! after a signal; a start that does not come to listen prints one refusal
+//! instead, as a fault of the start whose note says the change. The leaf's
+//! time limit holds its run, the check and the token; what it serves after
+//! `server.ready` runs until it is stopped.
 
 mod data;
 mod event;
 mod files;
 mod look;
+mod server;
 mod start;
 mod token;
 
 use std::num::NonZeroU32;
 
 pub use data::FILE;
-pub use event::{Event, Failure, Ready, Why};
+pub use event::{Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 use serde_json::{Map, Value, json};
+pub use server::{Logs, Server, Serving};
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::Ran;
-use crate::{Command, Error, Tree};
+use crate::{Answered, Command, Error, Tree};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
 
-/// The longest that a start takes, in seconds: it reads its line and keeps a token.
+/// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
+/// serves after has no limit: it runs until it is stopped.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(5) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
@@ -62,7 +72,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Checks a development server's start, on this machine's loopback address alone, and makes its token, kept with `--data`; serving it is not built.",
+            "Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.",
         )?,
         Text::new(
             "munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]",
@@ -93,7 +103,7 @@ fn parameters() -> Value {
         "type": "object",
         "properties": {
             "data": {
-                "description": "A directory that keeps the token, made when it is missing; with none, nothing is kept.",
+                "description": "A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": DIRECTORY
@@ -147,6 +157,29 @@ fn run(_: &Tree, args: Map<String, Value>) -> Ran {
     })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
+}
+
+/// Returns the start that `answered` gives where it is the leaf's own result: its arguments, and
+/// the token its run made or kept, as the result carries it. None for any other answer: another
+/// leaf's, a refusal, or the leaf's help.
+///
+/// # Errors
+///
+/// [`Error::Json`] where the result carries a token that is none, or arguments of another type
+/// than the leaf declares, which the leaf's run never gives: a fault of the program.
+pub(crate) fn started(answered: &Answered) -> Result<Option<Serve>, Error> {
+    let output = answered.output();
+    if output.command().as_str() != PATH {
+        return Ok(None);
+    }
+    let Outcome::Result { args, result } = output.outcome() else {
+        return Ok(None);
+    };
+    let Some(token) = result.get("serve").and_then(|start| start.get("token")) else {
+        return Ok(None);
+    };
+    let token = token.as_str().and_then(Token::read).ok_or(Error::Json)?;
+    Serve::read(args, |_| Ok(token)).map(Some)
 }
 
 #[cfg(test)]
