@@ -352,19 +352,54 @@ fn the_takeover_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     );
 }
 
+/// The journey of a task set aside holds in process, with no fault and under each fault armed at
+/// the fourth session's pull.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` tells `bo` one thing,
+/// and `bo`'s runtime takes it. Two of `bo`'s sessions in a row pull it into the turn `work` and
+/// make no more calls, each followed at his seat by a new start of his registration (§3.3), which
+/// ends the turn before it unfinished. `ana` tells `bo` a second thing; a third session takes it,
+/// pulls both, and makes no more calls. A fourth session pulls both into `work`; then names both
+/// again in a pull of that turn, as a runtime does that was never told it lost one; then, as the
+/// refusal's fix says, pulls each alone. It reports the cursor shown through the second and
+/// attends. `ana` reads her endings, her head and whether the first waits; `bo` reads his head; the
+/// owner's seat is read from the store. Under each fault, the fault is armed for the fourth
+/// session's pull; where its write failed, the pull is made again.
+///
+/// Expected behavior:
+/// - each of the three runs holds: each session that dies is shown what it pulled, each once, with
+///   what `ana` said; the fourth session's pull, or that pull made again, shows the second alone,
+///   the first being set aside at its line of showings (§4.5); the pull that names both again, and
+///   the pull of the first alone, are refused `not_held`; the pull of the second alone shows it;
+///   after the attend `ana` is served the second's ending, completed by attention, once, and no
+///   ending of the first; `ana` and the owner's seat are each served one `aside` of the first, and
+///   `bo` none; and the first still waits.
+#[test]
+fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
+    assert_eq!(
+        came("aside", "a-task-set-aside"),
+        [
+            Under::Nothing,
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| (under, Came::Held))
+    );
+}
+
 /// The kit's line, in both forms, is what its two files hold.
 ///
 /// Scenario: every journey run in process twice. Once through the paired driver, which makes each
 /// call in two spaces, through the wire's words and as the kernel's, and answers the journey from
 /// the wire's. After each call it compares the two answers as the kit reads them: an act done or
 /// refused, with its code and rule; the tasks a pull shows, each with its message's author, kind
-/// and text; the position a cursor leaves; the endings served, the tasks that wait and whether a
-/// task waits. It compares the two ledgers too, entry by entry with the content kept beside each.
-/// It compares no other field the wire carries, such as a receipt's. Once more through the
-/// in-process driver alone. The paired runs are folded with the floors read from
-/// `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first rung's part of
-/// the machine's counted over the vectors in its slice, into the scoreboard; `SNAPSHOTS` not set
-/// to `overwrite`.
+/// and text; the position a cursor leaves; the endings served, the words that a task was set
+/// aside, the tasks that wait and whether a task waits. It compares the two ledgers too, entry by
+/// entry with the content kept beside each. It compares no other field the wire carries, such as
+/// a receipt's. Once more through the in-process driver alone. The paired runs are folded with the
+/// floors read from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first
+/// rung's part of the machine's counted over the vectors in its slice, into the scoreboard;
+/// `SNAPSHOTS` not set to `overwrite`.
 ///
 /// Expected behavior:
 /// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
