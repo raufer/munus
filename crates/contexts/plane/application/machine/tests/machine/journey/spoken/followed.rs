@@ -224,10 +224,10 @@ fn his(world: &World, hold: &str, turn: &str) -> [Seen; 4] {
 /// entry before its own (§4.4), and where another has it, the release is refused.
 fn in_hand(world: &World, task: &str) -> bool {
     let before = world.ledger().len();
-    let release = format!(
+    let line = format!(
         r#"{{"id":"checked-{task}","act":"release","as":{{"seat":"agent/bo"}},"declared":[["task","{task}"]]}}"#
     );
-    let released = spoken(world, "bo", &release);
+    let released = spoken(world, "bo", &line);
     matches!(released, Ok(Acted::Receipt(_))) && world.ledger().len() == before + 1
 }
 
