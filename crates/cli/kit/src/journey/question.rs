@@ -14,7 +14,7 @@
 //! sender nothing, so no read here tells an answer made again under its id from one made under a
 //! new id: the journey holds no invariant of ids.
 
-use crate::driver::{Agent, Completion, Driver, Ending, Fault, Task};
+use crate::driver::{Agent, Completion, Driver, Ending, Fault, Shown, Task};
 use crate::invariant::Invariant;
 use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, held, sent, served, shown};
 
@@ -38,6 +38,9 @@ pub const JOURNEY: Journey = Journey {
 /// How long the question may stay open, in seconds: fifteen minutes.
 const WITHIN: u64 = 900;
 
+/// What the sender asks.
+const ASKS: &str = "which branch?";
+
 /// The recipient's turn.
 const TURN: &str = "work";
 
@@ -55,7 +58,7 @@ fn run(driver: &mut dyn Driver, under: Under) -> Came {
 /// The question asked, shown and answered: each `?` ends the run where a step did not come as
 /// expected.
 fn asked(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
-    let (ana, bo, task) = sent(driver, "which branch?", WITHIN)?;
+    let (ana, bo, task) = sent(driver, ASKS, WITHIN)?;
     done("take", driver.take(&bo, &task))?;
     pulled(driver, &bo, &task, under)?;
     served("read while shown", driver.endings(&ana, &task), &[])?;
@@ -67,13 +70,14 @@ fn asked(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     )
 }
 
-/// Pulls the task into the recipient's turn, under `under`, and holds that the turn has fetched
-/// it alone, once: at once where no fault is armed, and after the pull is made again where the
+/// Pulls the task into the recipient's turn, under `under`, and holds that the turn shows it alone,
+/// once, with what the sender asked: at once where no fault is armed, and after the pull is made again where the
 /// armed fault met its keep.
 fn pulled(driver: &mut dyn Driver, bo: &Agent, task: &Task, under: Under) -> Result<(), Came> {
     let fetch = core::slice::from_ref(task);
+    let due = [Shown::saying(task, ASKS)];
     match under {
-        Under::Nothing => shown("pull", driver.pull(bo, TURN, fetch), task),
+        Under::Nothing => shown("pull", driver.pull(bo, TURN, fetch), &due),
         Under::Fault(fault) => {
             done("arm the fault for the pull", driver.arm(fault))?;
             let pull = driver.pull(bo, TURN, fetch);
@@ -82,7 +86,7 @@ fn pulled(driver: &mut dyn Driver, bo: &Agent, task: &Task, under: Under) -> Res
                 pull,
                 || Ok(ANSWERED_OVER.to_owned()),
             )?;
-            shown("pull again", driver.pull(bo, TURN, fetch), task)
+            shown("pull again", driver.pull(bo, TURN, fetch), &due)
         }
     }
 }

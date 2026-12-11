@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use kit::floor::{self, Floor, Floors};
 use kit::journey::{Came, Under};
 use kit::scoreboard::{self, Scoreboard, Tier};
-use kit::{Answer, Driver, Refusal};
+use kit::{Answer, Driver, Refusal, Shown};
 
 use driver::InProcess;
 
@@ -207,8 +207,8 @@ fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
 /// the answer's commit, `ana` reads her endings, and the answer is made again under its id.
 ///
 /// Expected behavior:
-/// - each of the three runs holds: the turn has fetched the task alone, once, after the pull or
-///   the pull made again; `ana` is served no ending while it is shown; between the faulted answer
+/// - each of the three runs holds: the turn shows the task alone, once, with what `ana` asked,
+///   after the pull or the pull made again; `ana` is served no ending while it is shown; between the faulted answer
 ///   and its retry she is served the ending completed by the answer where the write landed, and
 ///   nothing where it failed; and after the answer she is served that ending, once.
 #[test]
@@ -234,7 +234,8 @@ fn the_question_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// Expected behavior:
 /// - the pull before the take is refused `not_held`, naming no rule;
 /// - the take is done;
-/// - the pull after the take is answered with a turn that has fetched the task alone, once.
+/// - the pull after the take is answered with a turn that shows the task alone, once, with what
+///   `ana` asked.
 #[test]
 fn a_pull_before_the_take_is_refused_not_held_in_process() {
     let mut driver = InProcess::named("not-held");
@@ -251,7 +252,10 @@ fn a_pull_before_the_take_is_refused_not_held_in_process() {
     };
     assert_eq!(before, Answer::Refused(not_held));
     assert_eq!(taken, Answer::Done(()));
-    assert_eq!(after, Answer::Done(vec![task]));
+    assert_eq!(
+        after,
+        Answer::Done(vec![Shown::saying(&task, "which branch?")])
+    );
 }
 
 /// The journey of a tell attended holds in process: an attend completes the tell only once a
@@ -264,7 +268,7 @@ fn a_pull_before_the_take_is_refused_not_held_in_process() {
 /// cursor.
 ///
 /// Expected behavior:
-/// - the run holds: each turn has fetched the task alone, once; after `first` is attended, and
+/// - the run holds: each turn shows the task alone, once, with what `ana` said; after `first` is attended, and
 ///   after the cursor, `ana` is served nothing; the pull into `first` once it has ended is refused
 ///   `turn_ended`; after `second` is attended she is served the ending completed by attention,
 ///   once.
@@ -291,6 +295,35 @@ fn the_taken_journey_holds_in_process_and_the_task_expires_at_its_deadline() {
     assert_eq!(
         came("taken", "taken-never-shown"),
         [(Under::Nothing, Came::Held)]
+    );
+}
+
+/// The journey of a session taken over holds in process, with no fault and under each fault armed
+/// at the second session's pull.
+///
+/// Scenario: through the machine over the embedded store in memory, `ana` tells `bo` three things;
+/// `bo`'s session takes the three tasks, pulls them into the turn `work`, reports the cursor shown
+/// through the last, and makes no more calls. A second session of `bo` registers at the same seat,
+/// a new start of its registration (§3.3), reads its seat, pulls the first and the last into its
+/// own turn `work`, reports the cursor shown through the last and attends; `ana` reads her endings.
+/// Under each fault, the fault is armed for the second session's pull, and the pull is made again.
+///
+/// Expected behavior:
+/// - each of the three runs holds: the first session's turn shows the three, each once, with what
+///   `ana` said; all three wait at `bo` when the second session starts; its turn shows the first
+///   and the last alone, each once, with what `ana` said, after the pull or the pull made again;
+///   after the attend `ana` is served the ending of each of those two completed by attention,
+///   once, and the middle one alone still waits at `bo`.
+#[test]
+fn the_takeover_journey_holds_in_process_with_no_fault_and_under_each_fault() {
+    assert_eq!(
+        came("takeover", "a-session-taken-over"),
+        [
+            Under::Nothing,
+            Under::Fault(kit::Fault::LoseTheNextAnswer),
+            Under::Fault(kit::Fault::FailTheNextCommit),
+        ]
+        .map(|under| (under, Came::Held))
     );
 }
 

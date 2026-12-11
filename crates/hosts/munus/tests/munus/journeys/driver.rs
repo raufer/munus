@@ -30,7 +30,7 @@ use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::{self, By};
 use kernel::shape::turn::Item;
-use kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+use kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
 use machine::{Admission, Failed, Machine, Pass, Setting};
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
@@ -250,7 +250,7 @@ impl Driver for InProcess {
         unit(self.admit(&agent.0, Some(seat(&agent.0)), &id, take, b""))
     }
 
-    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         self.pulled(agent, turn, tasks)
     }
 

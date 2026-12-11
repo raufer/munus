@@ -9,7 +9,9 @@
 mod showing;
 
 use munus_kit::journey::{Came, JOURNEYS, Journey};
-use munus_kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+use munus_kit::{
+    Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+};
 
 use showing::Turned;
 
@@ -108,6 +110,22 @@ pub enum Flaw {
     AnswersOverTheFault,
     /// A cursor ends its task, completed by attention, before any attend.
     CursorIsDone,
+    /// A pull leaves out of what it shows each task a cursor has passed, whichever session of its
+    /// agent reported the cursor.
+    PullLeavesOutWhatACursorPassed,
+    /// A session that starts where another was loses what that one had in hand: it waits nowhere,
+    /// and no one is told.
+    StartLosesWhatWasInHand,
+    /// Its attend ends each task in its agent's hands that a cursor has passed, whether or not the
+    /// turn it ends showed it.
+    AttendEndsWhatACursorPassed,
+    /// A turn outlives the session that opened it: the next session's turn of the same name is
+    /// the same turn.
+    TurnsOutliveTheirSession,
+    /// A pull gives what was said of a task at its first showing alone.
+    SaysItOnce,
+    /// A pull that names several tasks fetches the first alone.
+    PullFetchesTheFirstAlone,
 }
 
 /// The limit for a pair at its default.
@@ -139,6 +157,7 @@ struct Told {
 pub struct Ideal {
     flaw: Flaw,
     now: u64,
+    /// The agents, each once for each session of it that started.
     agents: Vec<Agent>,
     tasks: Vec<Kept>,
     armed: Option<Fault>,
@@ -150,6 +169,8 @@ pub struct Ideal {
     turns: Vec<Turned>,
     /// Each task a cursor was shown through, by the agent whose runtime reported it.
     cursors: Vec<(Agent, Task)>,
+    /// Each task a pull showed with what was said, which only a flaw answers from.
+    said: Vec<Task>,
 }
 
 impl Ideal {
@@ -165,6 +186,7 @@ impl Ideal {
             told: Vec::new(),
             turns: Vec::new(),
             cursors: Vec::new(),
+            said: Vec::new(),
         }
     }
 
@@ -312,6 +334,10 @@ impl Driver for Ideal {
     }
 
     fn register(&mut self, agent: &Agent) -> Answer<()> {
+        if self.flaw == Flaw::StartLosesWhatWasInHand {
+            self.tasks
+                .retain(|kept| kept.custodian.as_ref() != Some(agent));
+        }
         self.agents.push(agent.clone());
         Answer::Done(())
     }
@@ -341,7 +367,7 @@ impl Driver for Ideal {
         self.take_task(agent, task)
     }
 
-    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+    fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         self.pull_turn(agent, turn, tasks)
     }
 
