@@ -6,15 +6,16 @@ A crate of the row `cli`. It imports `wire` alone of the workspace, and never a 
 ## Rules
 
 - **The client speaks the wire and nothing else:** it sends one of the wire's shapes, reads one back or a problem, and holds no rule of the plane, so that a server's answer is never the client's guess. What a call is made as is the caller's, filled from the session's seat only where it states nothing (`Client::made_as`).
-- **The status alone says which shape an answer is read as:** 200 the call's, 401 none, 400 to 599 a problem; anything else is not the shape (`src/attempt.rs`), so that a problem is never read as an answer.
-- **Every attempt of a call sends the same bytes, and only no answer or the code `transient` is tried again** (`src/retries.rs`), so that an act is retried under its id and a refusal never is.
-- **An act left unsure hands back its id and its literal retry** (§9, clause 3): no whole answer, an answer it cannot read, or a status from 500 but 501, a stop as not built, which is decided (`Failure::of_act`).
+- **The status of an answer's line alone says which shape it is read as:** 200 the call's, 401 none, 400 to 599 a problem that says the same status; anything else is not the shape (`src/attempt.rs`), so that a problem is never read as an answer. A receipt is an act's only with its id and digest.
+- **Every attempt of a call sends the same bytes, and only no answer or the code `transient` is tried again** (`src/retries.rs`), so that an act is retried under its id and a refusal never is. A dropped wait asks again for the seconds left, so that none is cut while the server holds it.
+- **An act is sure only of what an answer says of it, over every attempt** (§9, clause 3): the table of `src/lib.rs` is the rule, `src/verdict.rs` its code and `tests/client/verdict.rs` what holds it, so that an act that may have landed is never called decided.
+- **A literal retry names its server and its principal, is written and read back, and holds no token** (`src/retry.rs`), so that a later process sends it, and no other author does. Held by `tests/client/retry.rs`.
 - **Its tests run against a scripted server on the loopback address** (`tests/client/scripted.rs`), which answers fixed values of the wire and holds no machine.
 
 ## Commands
 
 ```sh
-cargo nextest run -p munus-client     # each route, each class of failure, what a call is made as, the retries and a wait
+cargo nextest run -p munus-client     # each route, each class of failure, what a call is made as, the retries, the verdict on an act and its retry
 cargo test --doc -p munus-client      # every public item's example
 ```
 

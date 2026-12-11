@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-client"]
+text = "An act is sure only where an answer says whether it was recorded, over every attempt of it: a receipt counts with the act's own id and digest alone, a problem with the status of its answer's line alone, and once an attempt may have landed only a receipt or an `id_conflict` decides; its literal `Retry` names the server and the principal too, is written as JSON and read back by a later process, and is withheld from a client of any other; a wait is at most `Client::LONGEST_WAIT`, 300 seconds, and a dropped one asks again for the seconds left; and a failure has one more class, `Withheld`, for a call the client did not send."

@@ -5,17 +5,21 @@
 //! and the server answers a retry as the act was recorded. A refusal of any
 //! other code is the server's decision, and is never tried again. A pause is
 //! drawn at random between nothing and its cap ("full jitter"), so that clients
-//! that failed together do not come back together. Time is read from tokio's
-//! timers alone: no clock is read.
+//! that failed together do not come back together. A call that the server
+//! holds asks, in each attempt, for the whole seconds that are left of it, so
+//! that it ends within its own time whenever an attempt dropped. Time is read
+//! from tokio's timers alone.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use tokio::time::Instant;
 use wire::Code;
 
 use crate::failure::{Class, Transport};
+use crate::verdict::{Ended, Landed};
 
 /// How a call is timed and tried again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,27 +47,38 @@ impl Retries {
     };
 }
 
-/// Returns the answer of the first attempt that `attempt` makes whole, or the failure that ends the call: one the server decided, the last attempt's, or the one that stood when the deadline passed; `held` is how long the call holds the server, which every time is given beyond its own.
+/// Returns the answer of the first attempt that `attempt` makes whole, or how the call ended: by a failure the server decided, the last attempt's, or the one that stood when the deadline passed.
+///
+/// `held` is how long the call holds the server, which every time is given
+/// beyond its own: the deadline the whole of it, and each attempt what is left
+/// of it, which `attempt` is called with. `landed` is what was known of an act
+/// before the call.
 pub(crate) async fn tried<T, F, A>(
     retries: &Retries,
     held: Duration,
+    mut landed: Landed,
     mut attempt: F,
-) -> Result<T, Class>
+) -> Result<T, Ended>
 where
-    F: FnMut() -> A,
+    F: FnMut(Duration) -> A,
     A: Future<Output = Result<T, Class>>,
 {
     let mut standing: Option<Class> = None;
     let calls = async {
         let mut made = 0_u32;
+        let mut begun: Option<Instant> = None;
         loop {
             standing = None;
-            let timed = tokio::time::timeout(retries.answer.saturating_add(held), attempt()).await;
+            let now = Instant::now();
+            let left = left(held, now.duration_since(*begun.get_or_insert(now)));
+            let timed =
+                tokio::time::timeout(retries.answer.saturating_add(left), attempt(left)).await;
             let failed = match timed {
                 Ok(Ok(answer)) => return Ok(answer),
                 Ok(Err(class)) => class,
                 Err(_) => Class::Transport(Transport::Late),
             };
+            landed = landed.after(&failed);
             made = made.saturating_add(1);
             if !worth_again(&failed) || made >= retries.attempts.get() {
                 return Err(failed);
@@ -74,10 +89,20 @@ where
         }
     };
     let ended = tokio::time::timeout(retries.deadline.saturating_add(held), calls).await;
-    match ended {
-        Ok(answered) => answered,
-        Err(_) => Err(standing.unwrap_or(Class::Transport(Transport::Late))),
-    }
+    let class = match ended {
+        Ok(Ok(answer)) => return Ok(answer),
+        Ok(Err(class)) => class,
+        Err(_) => standing.unwrap_or(Class::Transport(Transport::Late)),
+    };
+    Err(Ended {
+        landed: landed.after(&class),
+        class,
+    })
+}
+
+/// Returns what is left of `held` once `elapsed` has passed, in whole seconds, and never more than is left.
+fn left(held: Duration, elapsed: Duration) -> Duration {
+    Duration::from_secs(held.saturating_sub(elapsed).as_secs())
 }
 
 /// Says whether the same call may succeed later: no answer came, or the server refused it with the code `transient`.
@@ -85,7 +110,7 @@ fn worth_again(class: &Class) -> bool {
     match class {
         Class::Transport(_) => true,
         Class::Refused(problem) => problem.refusal().code() == Code::Transient,
-        Class::Unauthenticated | Class::NotTheShape { .. } => false,
+        Class::Unauthenticated | Class::NotTheShape { .. } | Class::Withheld(_) => false,
     }
 }
 
@@ -107,9 +132,95 @@ fn draw() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::time::Duration;
 
-    use super::{Retries, pause};
+    use wire::{Problem, Refusal, Text};
+
+    use super::{Retries, left, pause, tried};
+    use crate::failure::{Class, Transport};
+    use crate::verdict::{Ended, Landed};
+
+    /// An attempt asks for the whole seconds that are left of what its call holds, and never more.
+    ///
+    /// Scenario: a call that the server holds for 300 s, the longest wait, and one that it does
+    /// not hold; the time since the call's first attempt, from nothing to past its end.
+    ///
+    /// Expected behavior:
+    /// - at the first attempt, all 300 s are left;
+    /// - after a millisecond, 299 s are; after 250.5 s, 49 s; after 299.5 s and after 400 s, none;
+    /// - of a call that is not held, nothing is ever left;
+    /// - no attempt asks past the end of what its call holds.
+    #[test]
+    fn an_attempt_asks_for_the_whole_seconds_left_of_what_its_call_holds_and_never_more() {
+        let longest = Duration::from_secs(300);
+        let cases = [
+            (longest, Duration::ZERO, 300),
+            (longest, Duration::from_millis(1), 299),
+            (longest, Duration::from_millis(250_500), 49),
+            (longest, Duration::from_millis(299_500), 0),
+            (longest, Duration::from_secs(400), 0),
+            (Duration::ZERO, Duration::from_secs(1), 0),
+        ];
+        for (held, elapsed, seconds) in cases {
+            let asked = left(held, elapsed);
+            assert_eq!(asked, Duration::from_secs(seconds), "{elapsed:?}");
+            assert!(asked.is_zero() || elapsed + asked <= held, "{elapsed:?}");
+        }
+    }
+
+    /// A call's end says whether any of its attempts may have landed, and not the last alone.
+    ///
+    /// Scenario: a call whose first attempt finds no connection, or is dropped, and whose second is
+    /// refused with a problem of 404, with no pause between them; for each, nothing known before
+    /// the call, then an act that may have landed before it.
+    ///
+    /// Expected behavior:
+    /// - each call ends refused with that problem;
+    /// - after no connection, and with nothing known before, no attempt may have landed;
+    /// - after a dropped attempt, or with an act that may have landed before the call, one may have.
+    #[test]
+    fn a_call_s_end_says_whether_any_of_its_attempts_may_have_landed() {
+        let refused = Class::Refused(Box::new(
+            Problem::new(Refusal::unknown_name(&Text::new("dev").unwrap()), 404, None).unwrap(),
+        ));
+        let cases = [
+            (Landed::No, Transport::Unreached, Landed::No),
+            (Landed::No, Transport::Dropped, Landed::Maybe),
+            (Landed::Maybe, Transport::Unreached, Landed::Maybe),
+            (Landed::Maybe, Transport::Dropped, Landed::Maybe),
+        ];
+        let at_once = Retries {
+            first: Duration::ZERO,
+            ..Retries::DEFAULT
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        for (before, first, landed) in cases {
+            let made = Cell::new(0);
+
+            let ended: Result<(), Ended> =
+                runtime.block_on(tried(&at_once, Duration::ZERO, before, |_| {
+                    made.set(made.get() + 1);
+                    std::future::ready(Err(if made.get() == 1 {
+                        Class::Transport(first)
+                    } else {
+                        refused.clone()
+                    }))
+                }));
+
+            assert_eq!(
+                ended,
+                Err(Ended {
+                    class: refused.clone(),
+                    landed
+                }),
+                "{before:?}, then {first:?}"
+            );
+        }
+    }
 
     /// A pause is drawn under a cap that doubles from the first and stops at the most.
     ///
