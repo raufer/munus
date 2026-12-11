@@ -26,7 +26,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a reaction it has not built, asks only
     /// what the machine has not built, or records what the step cannot hold yet; a fault, where
     /// its answers do not fit together; the store's error, where a call fails, and its
-    /// `unavailable` where the head moves under 16 passes in a row; and unsure, where the commit
+    /// `unavailable` where the head moves under 64 passes in a row; and unsure, where the commit
     /// was made and not answered.
     pub async fn react(&self) -> Result<Pass, Failed> {
         for _ in 0..AGAIN {

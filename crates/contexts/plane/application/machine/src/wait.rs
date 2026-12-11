@@ -79,7 +79,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// another era than the anchor's; a fault, where a read's answers do not fit together; and the
     /// store's error, where a call fails, a held wait among them when its follower fails and its
     /// store does not answer: "not ended" would tell a position it cannot read; its `unavailable`
-    /// where the head moves under 16 looks in a row. A call that is dropped is let go by the
+    /// where the head moves under 64 looks in a row. A call that is dropped is let go by the
     /// follower.
     pub async fn wait(
         &self,

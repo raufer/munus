@@ -34,7 +34,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// at another era than the anchor's, or in a space the anchor holds no generation of; a
     /// fault, where its answers do not fit together, or the act is in a space the machine does not
     /// serve; the store's error, where a call fails, and its `unavailable` where the head moves
-    /// under 16 decisions in a row, the act written by none of them; and unsure, where the commit
+    /// under 64 decisions in a row, the act written by none of them; and unsure, where the commit
     /// was made and not answered.
     pub async fn admit(
         &self,

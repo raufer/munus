@@ -44,7 +44,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only
     /// what the machine has not built, or the store reads at another era than the anchor's; a
     /// fault, where its answers do not fit together; and the store's error, where a call fails,
-    /// and its `unavailable` where the head moves under 16 reads in a row. A read the head moved
+    /// and its `unavailable` where the head moves under 64 reads in a row. A read the head moved
     /// under is made again from the time.
     pub async fn read(&self, acting: &Principal, read: &Read) -> Result<Seen, Failed> {
         Ok(self.projected(acting, read, Fill::Nothing).await?.0)

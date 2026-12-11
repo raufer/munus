@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A call that another writer overtakes at every try: each of its conversations finds the head
-//! moved, since a step lands before each read it makes, and once its tries are spent it answers the
+//! moved, since a step lands before its second read, and once its tries are spent it answers the
 //! store's `unavailable`, as a store busy past its lock does, and never a fault: other writers'
 //! steps landed first, none of its tries landed its own, and the same call made again may land.
 
@@ -29,12 +29,14 @@ struct Writer {
     landed: AtomicUsize,
 }
 
-/// Lets `writer` land a seat before each read `machine` makes from now on, while `on` holds.
+/// Lets `writer` land a seat before the second read `machine` makes from now on, and again before
+/// the second read after that one, while `on` holds: each conversation pins its head at its first
+/// read and finds it moved at its second.
 fn overtaking(machine: Weak<Nudged>, writer: Arc<Writer>, on: Arc<AtomicBool>) {
     let Some(overtaken) = machine.upgrade() else {
         return;
     };
-    overtaken.store().arm(Point::Read(0), move || {
+    overtaken.store().arm(Point::Read(1), move || {
         if on.load(Ordering::SeqCst) {
             let who = format!("p{}", writer.landed.fetch_add(1, Ordering::SeqCst));
             let seat = made(&who, None, &format!("{who}'s seat"), register(&who));
@@ -45,23 +47,43 @@ fn overtaking(machine: Weak<Nudged>, writer: Arc<Writer>, on: Arc<AtomicBool>) {
     });
 }
 
+/// What `call` comes to through a machine of a space where `ana` has sent `status?` to `agent/bo`,
+/// due at 5, the clock at `at`, while another machine on the same store lands a seat of a principal
+/// of its own before every second read the first makes; and how many seats it landed.
+fn overtaken(at: u64, call: impl FnOnce(&Nudged) -> Option<Failed>) -> (Option<Failed>, usize) {
+    let (world, machine, _bells) = sent("overtaken", Some(5));
+    world.at(at);
+    let machine = Arc::new(machine);
+    let writer = Arc::new(Writer {
+        machine: world.another(),
+        landed: AtomicUsize::new(0),
+    });
+    let on = Arc::new(AtomicBool::new(true));
+    overtaking(
+        Arc::downgrade(&machine),
+        Arc::clone(&writer),
+        Arc::clone(&on),
+    );
+    let failed = call(&machine);
+    on.store(false, Ordering::SeqCst);
+    (failed, writer.landed.load(Ordering::SeqCst))
+}
+
 /// Every call that another writer overtakes at each of its tries answers the store's
 /// `unavailable`, never a fault: an act, a read, a wait, a pull, the wire's pull and a pass of the
 /// courier.
 ///
-/// Scenario: `ana` has sent `status?` to `agent/bo`, due at 5, through a machine; another machine
-/// on the same store lands a seat of a principal of its own before every read the first makes.
-/// Through the first, in turn, each with a writer of its own: `ana` sends `ping?` to `agent/bo`;
-/// `bo` reads his seat; `ana` waits on `message-1`; `bo` pulls `task-1` in the turn `u1`, then in
-/// the wire's words in the turn `u2`; and, the clock at 5, the courier passes over the space.
+/// Scenario: in a space of its own for each, where `ana` has sent `status?` to `agent/bo`, due at
+/// 5, another machine on the same store lands a seat of a principal of its own before every second
+/// read the first machine makes. Through the first: `ana` sends `ping?` to `agent/bo`; `bo` reads
+/// his seat; `ana` waits on `message-1`; `bo` pulls `task-1` in the turn `u1`, and in the wire's
+/// words; and, the clock at 5, the courier passes over the space.
 ///
 /// Expected behavior:
 /// - each of the six fails with the store's `unavailable`;
-/// - the other writer landed seats under each, more than one for each of them.
+/// - the other writer landed more than one seat under each.
 #[test]
 fn every_call_overtaken_at_each_try_answers_the_store_s_unavailable_never_a_fault() {
-    let (world, machine, _bells) = sent("overtaken", Some(5));
-    let machine = Arc::new(machine);
     let (ana, bo) = (principal("ana"), principal("bo"));
     let seat = Read {
         reader: Reader {
@@ -79,7 +101,7 @@ fn every_call_overtaken_at_each_try_answers_the_store_s_unavailable_never_a_faul
         fetch: vec![Id("task-1".to_owned())],
     };
     let spoken: Signal = serde_json::from_str(
-        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u2","tasks":["task-1"]}}"#,
+        r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["task-1"]}}"#,
     )
     .unwrap();
     let ping = made(
@@ -88,33 +110,22 @@ fn every_call_overtaken_at_each_try_answers_the_store_s_unavailable_never_a_faul
         "ping?",
         send(agent("bo"), "ping?"),
     );
-    let writer = Arc::new(Writer {
-        machine: world.another(),
-        landed: AtomicUsize::new(0),
-    });
-    let overtaken = |call: &dyn Fn() -> Option<Failed>| {
-        let before = writer.landed.load(Ordering::SeqCst);
-        let on = Arc::new(AtomicBool::new(true));
-        overtaking(
-            Arc::downgrade(&machine),
-            Arc::clone(&writer),
-            Arc::clone(&on),
-        );
-        let failed = call();
-        on.store(false, Ordering::SeqCst);
-        (failed, writer.landed.load(Ordering::SeqCst) - before)
-    };
 
     let calls = [
-        overtaken(&|| answered(machine.admit(&ana, &ping, b"content")).err()),
-        overtaken(&|| answered(machine.read(&bo, &seat)).err()),
-        overtaken(&|| answered(machine.wait(&ana, &reading("ana", message()), None)).err()),
-        overtaken(&|| answered(machine.signal::<Fetch>(&bo, &pull)).err()),
-        overtaken(&|| answered(machine.heard(&Text::new("bo").unwrap(), &spoken)).err()),
-        {
-            world.at(5);
-            overtaken(&|| answered(machine.react()).err())
-        },
+        overtaken(0, |machine| {
+            answered(machine.admit(&ana, &ping, b"content")).err()
+        }),
+        overtaken(0, |machine| answered(machine.read(&bo, &seat)).err()),
+        overtaken(0, |machine| {
+            answered(machine.wait(&ana, &reading("ana", message()), None)).err()
+        }),
+        overtaken(0, |machine| {
+            answered(machine.signal::<Fetch>(&bo, &pull)).err()
+        }),
+        overtaken(0, |machine| {
+            answered(machine.heard(&Text::new("bo").unwrap(), &spoken)).err()
+        }),
+        overtaken(5, |machine| answered(machine.react()).err()),
     ];
 
     for (failed, landed) in calls {

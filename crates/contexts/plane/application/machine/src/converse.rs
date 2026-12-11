@@ -21,8 +21,11 @@ use crate::machine::{Failed, Machine};
 pub(crate) const ROUNDS: usize = 16;
 
 /// The most times an act is decided, or a read made, again from the time, the head having moved
-/// under it.
-pub(crate) const AGAIN: usize = 16;
+/// under it. Each move is another writer's step landing first, so a call that loses a round
+/// against a dozen writers at once loses the next most of the time: against twelve senders at
+/// once, 16 tries left one act in six without an answer and 64 one in six hundred, in the same
+/// time for them all, since each try spent here spares its caller a pause and a call again.
+pub(crate) const AGAIN: usize = 64;
 
 /// Returns what a call answers once the head moved under it [`AGAIN`] times in a row: the store's
 /// `unavailable`, as for a store that waited for its lock past its bound. Other writers' steps

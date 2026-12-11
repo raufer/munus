@@ -54,7 +54,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
     /// the machine has not built; a fault, where its answers do not fit together; the store's
-    /// error, where a call fails, and its `unavailable` where what it rests on moves under 16
+    /// error, where a call fails, and its `unavailable` where what it rests on moves under 64
     /// decisions in a row; and unsure, where a keep or a commit was made and not answered.
     pub async fn signal<D: Decider<Output = Heard>>(
         &self,
