@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A refusal: what an output carries when the command did not do what was asked.
 
+mod http;
 mod plane;
 
 use serde_json::{Map, Value};

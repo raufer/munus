@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus-client", "output.v1", "description.v1", "registry.v1", "munus-api-http"]
+text = "The crate `munus-api-http` serves the wire over HTTP, in development, on `127.0.0.1` alone: an act, a signal and a read each `POST`ed to its route under `/v1/spaces/{space}/`, answered with the machine's answer, and `GET /livez` and `/readyz`. A call names `127.0.0.1` or `localhost` as its host, carries `authorization: Bearer <token>` and states its principal in `munus-principal`; every answer says `munus-mode: development`, and every refusal is the wire's problem, its status the line's. What is seen gains `nothing`, `{\"nothing\":{}}`, which a read of what does not exist and one of what its reader may not see both answer, with 200, and which the client gives its caller as an answer. The registry gains the API's reasons: `unauthenticated`, `foreign_host`, `unknown_route`, `wrong_method`, `too_large`, `malformed`, `unknown_space`, `not_built` and `unavailable`."

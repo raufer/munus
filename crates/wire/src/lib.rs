@@ -73,8 +73,8 @@ pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
     Act, ActName, ActOutcome, AgentSeat, Author, Capacity, Content, Cursor, CursorKept, Detail,
     Digest, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, Item, MadeAs, MessageSeen,
-    Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen, Seen, Served, Shown, Signal,
-    Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
+    NothingSeen, Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen, Seen, Served, Shown,
+    Signal, Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};

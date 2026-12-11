@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Each route through the client answers as the machine does in process; nothing there reaches
+//! the client as an answer; and a hidden thing is answered as a missing one, byte for byte.
+
+use machine::Speak;
+use wire::{AgentSeat, Fact, FactKind, MadeAs, Pull, Read, Seen, Signal, Signalled, Text, Thing};
+
+use super::served::{World, act, dev};
+
+/// Ana's send to `agent/bo`, which opens `task-1`.
+const SEND: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
+/// Bo's take of `task-1`.
+const TAKE: &str =
+    r#"{"id":"b2","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#;
+
+/// What `future` gives, on a runtime of its own.
+fn answered<T>(future: impl Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+/// The read of `thing` made as `agent/<who>`.
+fn read(who: &str, thing: Thing) -> Read {
+    Read::new(
+        MadeAs::Seat(Text::new(&format!("agent/{who}")).unwrap()),
+        thing,
+    )
+}
+
+/// The text `text`.
+fn text(text: &str) -> Text {
+    Text::new(text).unwrap()
+}
+
+/// An act, a signal and a read through the client answer what the machine answers in process,
+/// and nothing there reaches the client as an answer.
+///
+/// Scenario: a space served over HTTP, where the owner declared `agent` and ana and bo registered.
+/// Through the client: ana sends bo `status?`; bo takes `task-1` and pulls it in the turn `u1`;
+/// and bo reads `task-1`, his seat, and `task-9`, which names nothing. Then the machine is asked
+/// each again in process: the send and the take as retries, the pull again in its turn, and each
+/// read.
+///
+/// Expected behavior:
+/// - the send's receipt names `task-1`, opened as a task;
+/// - the pull shows `task-1`, with ana's message saying `status?`;
+/// - each answer through the client is the machine's in process: a retry's receipt, the pull's
+///   showing made again, and what each read sees;
+/// - `task-9` reaches the client as nothing seen, `{"nothing":{}}`, not as a failure.
+#[test]
+fn each_route_through_the_client_answers_as_the_machine_does_in_process() {
+    let world = World::new("routes-each", &["ana", "bo"]);
+    let (ana, bo) = (world.client("ana"), world.client("bo"));
+    let pull = Signal::Pull(Pull::new(
+        AgentSeat::new(text("agent/bo")),
+        text("u1"),
+        vec![text("task-1")],
+    ));
+    let reads = [
+        read("bo", Thing::Task(text("task-1"))),
+        read("bo", Thing::Seat(text("agent/bo"))),
+        read("bo", Thing::Task(text("task-9"))),
+    ];
+
+    let sent = ana.act(&dev(), &act(SEND)).unwrap();
+    let taken = bo.act(&dev(), &act(TAKE)).unwrap();
+    let pulled = bo.signal(&dev(), &pull).unwrap();
+    let seen = reads.clone().map(|read| bo.read(&dev(), &read).unwrap());
+
+    let machine = &*world.machine;
+    let (ana_text, bo_text) = (text("ana"), text("bo"));
+    let again = [
+        answered(Speak::act(machine, &ana_text, &act(SEND))),
+        answered(Speak::act(machine, &bo_text, &act(TAKE))),
+    ];
+    let heard_again = answered(Speak::heard(machine, &bo_text, &pull));
+    let in_process = reads.map(|read| answered(Speak::viewed(machine, &bo_text, &read)).unwrap());
+
+    assert_eq!(sent.opened, [Fact::new(FactKind::Task, text("task-1"))]);
+    let Signalled::Pull(showing) = &pulled else {
+        panic!("a pull answered {pulled:?}");
+    };
+    let shown = serde_json::to_value(&showing.shown).unwrap();
+    assert_eq!(shown[0]["task"], "task-1");
+    assert_eq!(shown[0]["message"]["author"], "agent/ana");
+    assert_eq!(shown[0]["message"]["text"], "status?");
+    assert_eq!(
+        again,
+        [
+            Ok(machine::Acted::Receipt(sent)),
+            Ok(machine::Acted::Receipt(taken))
+        ]
+    );
+    assert_eq!(heard_again, Ok(machine::Heard::Kept(pulled)));
+    assert_eq!(seen, in_process);
+    assert_eq!(
+        serde_json::to_string(&seen[2]).unwrap(),
+        r#"{"nothing":{}}"#
+    );
+    assert!(matches!(seen[2], Seen::Nothing(_)));
+}
+
+/// A read of what its reader may not see is answered as one of what does not exist, byte for
+/// byte: the same status, the same headers and the same body.
+///
+/// Scenario: a space served over HTTP where ana sent bo `status?`, opening `task-1`, and cy holds
+/// `agent/cy`. Cy reads, as `agent/cy`, byte for byte: `task-1` beside `task-9`, which names
+/// nothing; bo's seat beside `agent/zed`, which nobody holds; and bo's head beside `agent/zed`'s.
+///
+/// Expected behavior:
+/// - in each pair, the two answers are the same bytes;
+/// - each is answered 200, `{"nothing":{}}`.
+#[test]
+fn a_hidden_thing_is_answered_as_a_missing_one_byte_for_byte() {
+    let world = World::new("routes-hidden", &["ana", "bo", "cy"]);
+    world.client("ana").act(&dev(), &act(SEND)).unwrap();
+    let as_cy = |of: &str| format!(r#"{{"as":{{"seat":"agent/cy"}},"of":{of}}}"#);
+    let pairs = [
+        (r#"{"task":"task-1"}"#, r#"{"task":"task-9"}"#),
+        (r#"{"seat":"agent/bo"}"#, r#"{"seat":"agent/zed"}"#),
+        (r#"{"head":"agent/bo"}"#, r#"{"head":"agent/zed"}"#),
+    ];
+
+    let answers = pairs.map(|(hidden, missing)| {
+        let [hidden, missing] =
+            [hidden, missing].map(|of| world.sent(&world.post("cy", "reads", &as_cy(of))));
+        (hidden, missing)
+    });
+
+    for (hidden, missing) in &answers {
+        assert_eq!(
+            String::from_utf8_lossy(hidden),
+            String::from_utf8_lossy(missing)
+        );
+        let answer = String::from_utf8_lossy(hidden);
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+        assert!(answer.ends_with("\r\n\r\n{\"nothing\":{}}"), "{answer}");
+    }
+}

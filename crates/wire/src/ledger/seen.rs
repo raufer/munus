@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task, a seat, or a seat's head.
+//! What a reader sees: of a task, a seat, or a seat's head; or nothing there.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,13 +7,14 @@ use serde_json::Value;
 
 use crate::{Detail, Ending, Item, Natural, Open, Position, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a seat or a seat's head, each with the fields of §13's read of it that this version carries.
+/// What a reader sees of what it read (§8.3): a task, a seat or a seat's head, each with the fields of §13's read of it that this version carries; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
 /// later version may answer another thing, such as a message or a set: this
 /// one keeps a key it does not know, as an [`Unknown<Seen>`], with its value
-/// as it came. What does not exist, or what its reader may not see, is no
-/// `Seen`: it is answered as an id that names nothing.
+/// as it came. What does not exist and what its reader may not see are seen
+/// alike, as [`Seen::Nothing`], `{"nothing":{}}`: an answer, never a failure,
+/// and one that does not say whether the thing exists.
 ///
 /// # Examples
 ///
@@ -33,6 +34,8 @@ pub enum Seen {
     Seat(SeatSeen),
     /// A seat's head (§13, the read `{head}`).
     Head(HeadSeen),
+    /// Nothing there: no fact has the id, or its reader may not see it; one answer for both.
+    Nothing(NothingSeen),
     /// What this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -44,20 +47,23 @@ impl Seen {
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head seen.
     pub const HEAD: &'static str = "head";
+    /// The key of nothing there.
+    pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 3] = [Self::TASK, Self::SEAT, Self::HEAD];
+    pub const KEYS: [&'static str; 4] = [Self::TASK, Self::SEAT, Self::HEAD, Self::NOTHING];
 }
 
 crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `seat` or `head`",
-    "What a reader sees of what it read: an object of one key, `task`, `seat` or `head`.",
+    "what is seen holds one key, `task`, `seat`, `head` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `seat`, `head` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
         Seat(SeatSeen) = SEAT,
         Head(HeadSeen) = HEAD,
+        Nothing(NothingSeen) = NOTHING,
     ]
 );
 
@@ -278,5 +284,45 @@ impl Served {
             word: Open::Known(word),
             fact,
         }
+    }
+}
+
+/// What a reader sees where there is nothing to see: no fact has the id it read, or it may not see the fact; one answer for both, so that it never says whether the thing exists (§8.3).
+///
+/// It carries no field in this version, and is written `{}`; a later version
+/// may add one, which this one ignores.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{NothingSeen, Seen};
+///
+/// let seen = Seen::Nothing(NothingSeen::new());
+/// assert_eq!(serde_json::to_string(&seen)?, r#"{"nothing":{}}"#);
+/// assert_eq!(serde_json::from_str::<Seen>(r#"{"nothing":{}}"#)?, seen);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct NothingSeen {}
+
+/// How nothing seen is read: an object, whose fields this version does not know.
+#[derive(Deserialize)]
+#[serde(remote = "NothingSeen")]
+struct NothingSeenFields {}
+
+expect::own_object!(NothingSeen, fields NothingSeenFields, "nothing seen, which is a JSON object");
+
+impl NothingSeen {
+    /// Returns nothing seen.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::NothingSeen::new(), munus_wire::NothingSeen::default());
+    /// ```
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {}
     }
 }

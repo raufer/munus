@@ -8,6 +8,50 @@
 
 use super::Reason;
 
+/// What a reason says, read from the reason: its message, its causes and its fix, each the text
+/// of its arm below.
+impl Reason {
+    /// Returns what happened, as a refusal for this reason says it; it is also what the reason means.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(
+    ///     munus_wire::Reason::MissingOption.message(),
+    ///     "An option that the command requires is not given.",
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        message(self)
+    }
+
+    /// Returns the usual causes of the reason, for its reference page.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_wire::Reason::UnknownOption.causes().ends_with('.'));
+    /// ```
+    #[must_use]
+    pub const fn causes(self) -> &'static str {
+        causes(self)
+    }
+
+    /// Returns what to do, as an instruction; the fix of a refusal for this reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let reason = munus_wire::Reason::InvalidValue;
+    /// assert_ne!(reason.fix(), reason.message());
+    /// ```
+    #[must_use]
+    pub const fn fix(self) -> &'static str {
+        fix(self)
+    }
+}
+
 /// Returns what happened, as a refusal for `reason` says it; it is also what the reason means.
 pub(super) const fn message(reason: Reason) -> &'static str {
     match reason {
@@ -44,6 +88,17 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing."
         }
         Reason::FetchUnnamed => "The pull names no task.",
+        Reason::Unauthenticated => "The server did not let the call in.",
+        Reason::ForeignHost => "The call named a host other than `127.0.0.1` or `localhost`.",
+        Reason::UnknownRoute => "No route of the API has this path.",
+        Reason::WrongMethod => "The route takes no call of this method.",
+        Reason::TooLarge => "The call's body is longer than the server takes.",
+        Reason::Malformed => "The call is not in the form that its route takes.",
+        Reason::UnknownSpace => "The server serves no space of this name.",
+        Reason::NotBuilt => "The plane has not built what the call asks for.",
+        Reason::Unavailable => {
+            "The plane's store did not answer, and what was asked may or may not have been done."
+        }
     }
 }
 
@@ -107,6 +162,15 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::FetchUnnamed => {
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
         }
+        Reason::Unauthenticated => call::UNAUTHENTICATED,
+        Reason::ForeignHost => call::FOREIGN_HOST,
+        Reason::UnknownRoute => call::UNKNOWN_ROUTE,
+        Reason::WrongMethod => call::WRONG_METHOD,
+        Reason::TooLarge => call::TOO_LARGE,
+        Reason::Malformed => call::MALFORMED,
+        Reason::UnknownSpace => call::UNKNOWN_SPACE,
+        Reason::NotBuilt => call::NOT_BUILT,
+        Reason::Unavailable => call::UNAVAILABLE,
     }
 }
 
@@ -155,6 +219,29 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
+        Reason::Unauthenticated => {
+            "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
+        }
+        Reason::ForeignHost => {
+            "Call the server at `127.0.0.1` or `localhost`, on the port that its `server.ready` line gives."
+        }
+        Reason::UnknownRoute => {
+            "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`."
+        }
+        Reason::WrongMethod => {
+            "Make the call again with the method that the answer's `Allow` header names."
+        }
+        Reason::TooLarge => {
+            "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead."
+        }
+        Reason::Malformed => "Correct the call where `said` points, then send it again.",
+        Reason::UnknownSpace => "Call the space that the server's `server.ready` line names.",
+        Reason::NotBuilt => {
+            "Give the call up: made again, it meets the same stop until a version of `munus` builds what `stop` names."
+        }
+        Reason::Unavailable => {
+            "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
+        }
         Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
         Reason::NoSuchTurn => {
             "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
@@ -164,4 +251,27 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         }
         Reason::FetchUnnamed => "Give the pull up.",
     }
+}
+
+/// The usual causes of the HTTP API's reasons, the refusals of a call before or around the plane,
+/// each named for its reason, so that [`causes`] keeps one line for each.
+mod call {
+    /// The usual causes of `unauthenticated`.
+    pub(super) const UNAUTHENTICATED: &str = "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.";
+    /// The usual causes of `foreign_host`.
+    pub(super) const FOREIGN_HOST: &str = "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`.";
+    /// The usual causes of `unknown_route`.
+    pub(super) const UNKNOWN_ROUTE: &str = "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.";
+    /// The usual causes of `wrong_method`.
+    pub(super) const WRONG_METHOD: &str = "The call was a `GET` of a route that takes `POST`, or of another method than the route takes.";
+    /// The usual causes of `too_large`.
+    pub(super) const TOO_LARGE: &str = "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.";
+    /// The usual causes of `malformed`.
+    pub(super) const MALFORMED: &str = "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.";
+    /// The usual causes of `unknown_space`.
+    pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
+    /// The usual causes of `not_built`.
+    pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
+    /// The usual causes of `unavailable`.
+    pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
 }

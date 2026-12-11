@@ -2,7 +2,7 @@
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
 //! A reason is added by a change to this file, one to its texts in
-//! `reason/texts.rs` and one to `refusal.rs` or `refusal/plane.rs`: a member of [`Reason`], its place
+//! `reason/texts.rs` and one to `refusal.rs` or `refusal/`: a member of [`Reason`], its place
 //! in [`Reason::ALL`] and an arm in each `match` below, which the compiler then
 //! asks for, here; its message, its causes and its fix, an arm each, there; and
 //! its constructor on [`Refusal`](crate::Refusal), beside the others. The tests of
@@ -78,6 +78,24 @@ pub enum Reason {
     NotHeld,
     /// The pull names no task.
     FetchUnnamed,
+    /// The server did not let the call in.
+    Unauthenticated,
+    /// The call named a host other than `127.0.0.1` or `localhost`.
+    ForeignHost,
+    /// No route of the API has this path.
+    UnknownRoute,
+    /// The route takes no call of this method.
+    WrongMethod,
+    /// The call's body is longer than the server takes.
+    TooLarge,
+    /// The call is not in the form that its route takes.
+    Malformed,
+    /// The server serves no space of this name.
+    UnknownSpace,
+    /// The plane has not built what the call asks for.
+    NotBuilt,
+    /// The plane's store did not answer, and what was asked may or may not have been done.
+    Unavailable,
 }
 
 impl Reason {
@@ -109,6 +127,15 @@ impl Reason {
         Self::NoSuchTurn,
         Self::NotHeld,
         Self::FetchUnnamed,
+        Self::Unauthenticated,
+        Self::ForeignHost,
+        Self::UnknownRoute,
+        Self::WrongMethod,
+        Self::TooLarge,
+        Self::Malformed,
+        Self::UnknownSpace,
+        Self::NotBuilt,
+        Self::Unavailable,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -140,6 +167,15 @@ impl Reason {
             Self::NoSuchTurn => "no_such_turn",
             Self::NotHeld => "not_held",
             Self::FetchUnnamed => "fetch_unnamed",
+            Self::Unauthenticated => "unauthenticated",
+            Self::ForeignHost => "foreign_host",
+            Self::UnknownRoute => "unknown_route",
+            Self::WrongMethod => "wrong_method",
+            Self::TooLarge => "too_large",
+            Self::Malformed => "malformed",
+            Self::UnknownSpace => "unknown_space",
+            Self::NotBuilt => "not_built",
+            Self::Unavailable => "unavailable",
         }
     }
 
@@ -160,10 +196,14 @@ impl Reason {
             | Self::MissingOption
             | Self::InvalidValue
             | Self::InvalidUsage
-            | Self::InvalidSetting => Code::Usage,
-            Self::UnknownName => Code::NotFound,
-            Self::TimedOut => Code::Transient,
-            Self::InternalError => Code::Generic,
+            | Self::InvalidSetting
+            | Self::ForeignHost
+            | Self::WrongMethod => Code::Usage,
+            Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace => Code::NotFound,
+            Self::TimedOut | Self::Unavailable => Code::Transient,
+            Self::InternalError | Self::NotBuilt => Code::Generic,
+            Self::Unauthenticated => Code::Unauthenticated,
+            Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
             | Self::Pair
             | Self::TurnEnded
@@ -175,46 +215,6 @@ impl Reason {
             | Self::NotHeld
             | Self::FetchUnnamed => Code::Refused,
         }
-    }
-
-    /// Returns what happened, as a refusal for this reason says it; it is also what the reason means.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert_eq!(
-    ///     munus_wire::Reason::MissingOption.message(),
-    ///     "An option that the command requires is not given.",
-    /// );
-    /// ```
-    #[must_use]
-    pub const fn message(self) -> &'static str {
-        texts::message(self)
-    }
-
-    /// Returns the usual causes of the reason, for its reference page.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert!(munus_wire::Reason::UnknownOption.causes().ends_with('.'));
-    /// ```
-    #[must_use]
-    pub const fn causes(self) -> &'static str {
-        texts::causes(self)
-    }
-
-    /// Returns what to do, as an instruction; the fix of a refusal for this reason.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let reason = munus_wire::Reason::InvalidValue;
-    /// assert_ne!(reason.fix(), reason.message());
-    /// ```
-    #[must_use]
-    pub const fn fix(self) -> &'static str {
-        texts::fix(self)
     }
 
     /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
@@ -251,6 +251,15 @@ impl Reason {
                 ("value", "The value, as it was set."),
                 ("expected", "The values that the setting takes."),
             ],
+            Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
+            Self::WrongMethod => &[("method", "The method of the call, as it came.")],
+            Self::TooLarge => &[(
+                "bound",
+                "The most bytes that the server takes in a call's body.",
+            )],
+            Self::Malformed => &[("said", "What the server's reader said of the call.")],
+            Self::UnknownSpace => &[("space", "The space that the route named, as it came.")],
+            Self::NotBuilt => &[("stop", "What the plane has not built, in its own words.")],
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError
@@ -263,7 +272,10 @@ impl Reason {
             | Self::NotOwed
             | Self::NoSuchTurn
             | Self::NotHeld
-            | Self::FetchUnnamed => &[],
+            | Self::FetchUnnamed
+            | Self::Unauthenticated
+            | Self::ForeignHost
+            | Self::Unavailable => &[],
             // jscpd:ignore-end
         }
     }
@@ -355,6 +367,15 @@ mod tests {
             Reason::NoSuchTurn => Refusal::no_such_turn(),
             Reason::NotHeld => Refusal::not_held(),
             Reason::FetchUnnamed => Refusal::fetch_unnamed(),
+            Reason::Unauthenticated => Refusal::unauthenticated(),
+            Reason::ForeignHost => Refusal::foreign_host(),
+            Reason::UnknownRoute => Refusal::unknown_route(&text("/v")),
+            Reason::WrongMethod => Refusal::wrong_method(&text("GET")),
+            Reason::TooLarge => Refusal::too_large(&text("1")),
+            Reason::Malformed => Refusal::malformed(&text("s")),
+            Reason::UnknownSpace => Refusal::unknown_space(&text("s")),
+            Reason::NotBuilt => Refusal::not_built(&text("s")),
+            Reason::Unavailable => Refusal::unavailable(),
         }
     }
 
@@ -432,13 +453,18 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the nineteen reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the twenty-eight reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
-    ///   `generic`; and the plane's `id_conflict`, `pair`, `turn_ended`,
+    ///   `generic`; the plane's `id_conflict`, `pair`, `turn_ended`,
     ///   `repeat`, `not_holder`, `not_custodian`, `not_owed`, `no_such_turn`,
-    ///   `not_held` and `fetch_unnamed` the code `refused`.
+    ///   `not_held` and `fetch_unnamed` the code `refused`; and the HTTP API's
+    ///   `unauthenticated` the code `unauthenticated`, `foreign_host` and
+    ///   `wrong_method` the code `usage`, `unknown_route` the code `not_found`,
+    ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
+    ///   the code `not_found`, `not_built` the code `generic` and `unavailable`
+    ///   the code `transient`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -467,6 +493,15 @@ mod tests {
                 ("no_such_turn", Code::Refused),
                 ("not_held", Code::Refused),
                 ("fetch_unnamed", Code::Refused),
+                ("unauthenticated", Code::Unauthenticated),
+                ("foreign_host", Code::Usage),
+                ("unknown_route", Code::NotFound),
+                ("wrong_method", Code::Usage),
+                ("too_large", Code::InvalidInput),
+                ("malformed", Code::InvalidInput),
+                ("unknown_space", Code::NotFound),
+                ("not_built", Code::Generic),
+                ("unavailable", Code::Transient),
             ]
         );
     }
