@@ -58,7 +58,7 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
     assert_eq!(made, ("wal".to_owned(), "12".to_owned()));
     assert_eq!(
         (again, pragma(&file, "user_version")),
-        (Some(Error::Unavailable), "12".to_owned())
+        (Some(Unopened::Store(Error::Unavailable)), "12".to_owned())
     );
     remove(&file);
 }
@@ -158,7 +158,8 @@ fn the_opener_leaves_a_file_that_holds_another_database_or_none_as_it_was() {
 
     let made = [&other, &none].map(|each| File::new(each, Backward::default()).err());
 
-    assert_eq!(made, [Some(Error::Unavailable), Some(Error::Unavailable)]);
+    let unavailable = Some(Unopened::Store(Error::Unavailable));
+    assert_eq!(made, [unavailable.clone(), unavailable]);
     let tables: Vec<String> = Connection::open(&other)
         .unwrap()
         .prepare("SELECT name FROM sqlite_schema")
@@ -355,7 +356,10 @@ fn a_file_of_the_seventh_version_is_opened_by_no_path_and_left_as_it_was() {
     );
     assert_eq!(
         (handle, anew),
-        (Some(Error::Unreadable), Some(Error::Unavailable))
+        (
+            Some(Error::Unreadable),
+            Some(Unopened::Store(Error::Unavailable))
+        )
     );
     let tables: i64 = Connection::open(&seventh)
         .unwrap()

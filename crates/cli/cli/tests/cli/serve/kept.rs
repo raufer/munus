@@ -195,7 +195,7 @@ fn cases() -> Vec<Case> {
 /// What varies is the case.
 ///
 /// Expected behavior:
-/// - each start refuses `internal_error`, exit class 1;
+/// - each start refuses `data_unusable`, exit class 1;
 /// - its note, asserted whole, names what is wrong and the change that clears it;
 /// - every entry of the folder, its kind, mode and what it holds, is as it was before the
 ///   start: nothing is made, written, followed into or given another mode.
@@ -211,12 +211,12 @@ fn a_kept_token_another_user_could_read_or_change_is_refused_with_its_change_and
         let (status, line, err) = started(&folder.join("data"))?;
         assert_eq!(
             (status, &line["error"]["reason"]),
-            (1, &json!("internal_error")),
+            (1, &json!("data_unusable")),
             "{name}"
         );
         assert_eq!(
             err,
-            format!("note: `munus` stopped on a fault of its own: {note}.\n"),
+            format!("note: `munus serve` did not start: {note}.\n"),
             "{name}"
         );
         assert_eq!(state(&folder)?, before, "{name}");
@@ -231,7 +231,7 @@ fn a_kept_token_another_user_could_read_or_change_is_refused_with_its_change_and
 /// and holds a token of `0600`.
 ///
 /// Expected behavior:
-/// - the link to the directory of `0777` is refused `internal_error`, its note, asserted
+/// - the link to the directory of `0777` is refused `data_unusable`, its note, asserted
 ///   whole, that the directory lets group or others write to it;
 /// - the link to the directory of `0700` starts with the kept token;
 /// - every entry of each folder is as it was before the start.
@@ -245,11 +245,11 @@ fn a_link_at_data_is_held_by_what_it_names() -> Result<(), Failed> {
     let (status, line, err) = started(&shared.join("data"))?;
     assert_eq!(
         (status, &line["error"]["reason"]),
-        (1, &json!("internal_error"))
+        (1, &json!("data_unusable"))
     );
     assert_eq!(
         err,
-        "note: `munus` stopped on a fault of its own: the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`.\n"
+        "note: `munus serve` did not start: the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`.\n"
     );
     assert_eq!(state(&shared)?, before);
 
@@ -300,7 +300,7 @@ fn a_kept_token_of_0600_in_a_directory_of_0755_is_served() -> Result<(), Failed>
 /// mode `0200`, then of `0000`. The tests are not run as root, which reads any file.
 ///
 /// Expected behavior:
-/// - each start refuses `internal_error`, exit class 1;
+/// - each start refuses `data_unusable`, exit class 1;
 /// - its note, asserted whole, says that this user cannot read the file, and to make it `0600`
 ///   or remove it, and says nothing of another directory;
 /// - the directory holds that file alone, of the same mode and text.
@@ -319,12 +319,12 @@ fn a_kept_token_its_own_user_cannot_read_is_refused_about_the_file_and_left_as_i
         mode(&data.join("token"), 0o600)?;
         assert_eq!(
             (status, &line["error"]["reason"]),
-            (1, &json!("internal_error")),
+            (1, &json!("data_unusable")),
             "{bits:o}"
         );
         assert_eq!(
             err,
-            "note: `munus` stopped on a fault of its own: this user cannot read the data directory's file `token`: make it 0600, or remove it.\n",
+            "note: `munus serve` did not start: this user cannot read the data directory's file `token`: make it 0600, or remove it.\n",
             "{bits:o}"
         );
         assert_eq!(after, bits);
@@ -345,7 +345,7 @@ fn a_kept_token_its_own_user_cannot_read_is_refused_about_the_file_and_left_as_i
 /// root, which reads any directory.
 ///
 /// Expected behavior:
-/// - on the empty one, the start refuses `internal_error`, and its note, asserted whole, says
+/// - on the empty one, the start refuses `data_unusable`, and its note, asserted whole, says
 ///   that this start could not keep a token there and to name another directory; the directory
 ///   is left empty;
 /// - on the other, the start gives the kept token, and the directory holds it alone.
@@ -373,11 +373,11 @@ fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_wh
     let (status, line, err) = none?;
     assert_eq!(
         (status, &line["error"]["reason"]),
-        (1, &json!("internal_error"))
+        (1, &json!("data_unusable"))
     );
     assert_eq!(
         err,
-        "note: `munus` stopped on a fault of its own: this start could not keep a token in the data directory: name another with `--data`.\n"
+        "note: `munus serve` did not start: this start could not keep a token in the data directory: name another with `--data`.\n"
     );
     assert_eq!(state(&empty)?, Vec::<String>::new());
     let (status, line, _) = one?;

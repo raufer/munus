@@ -56,6 +56,7 @@ mod turns;
 // reach it as `crate::keys`.
 use store::kept::keys;
 
-pub use file::{File, Unopened};
+pub use fault::Unopened;
+pub use file::File;
 pub use handle::{Clock, Embedded};
 pub use memory::Memory;

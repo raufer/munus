@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The crate's one error: a fault of the program itself, never a refusal.
+//! The crate's one error: what stopped the program before it had an output to print.
 //!
 //! A refusal is data: an [`Output`](wire::Output) that carries it is printed
-//! like any other. A fault means the program could not make an output at all,
-//! and no reason of the registry names that, so it is noted on standard error
-//! and the program exits with the class `1`.
+//! like any other. An error means the program could not make that output: a
+//! fault of the program, which no reason of the registry names, answered
+//! `internal_error`; or a state that a start of `serve` met in its port, its
+//! data directory or its store, answered with that reason ([`Error::refusal`]).
+//! Either way its own text is noted on standard error, and the program exits
+//! with the class `1`.
 
 use std::fmt;
+
+use wire::Refusal;
 
 /// What stopped the program before it had an output to print.
 ///
@@ -35,11 +40,12 @@ pub enum Error {
     /// The system gave no random bytes for a development token.
     Random,
     /// A development token could not be kept in its data directory, or reused from it, for
-    /// what the directory holds: a state that stays until it is changed, so the message says
-    /// the change.
+    /// what the directory holds: a state that stays until it is changed, refused as
+    /// `data_unusable`, or `volume_full` where it has no room, and the message says the change.
     Kept(Unkept),
-    /// A development server did not come to listen, for what its start met: the message says
-    /// the change that clears it.
+    /// A development server did not come to listen, for what its start met: refused with the
+    /// reason of its port, its data directory or its store, or a fault of the program where no
+    /// change of the line clears it; the message says what it met.
     Unstarted(Unstarted),
     /// A development server's log was not read: once the server stopped, what the log still
     /// held, `server.stopped` among it, was not written within its bound.
@@ -48,8 +54,9 @@ pub enum Error {
 
 /// Why a data directory keeps no development token, each with the change that clears it.
 ///
-/// The registry has no reason for these, so each is a fault of the start, and
-/// its note says the change that clears it.
+/// Each is refused `data_unusable`, whose fix, another directory, clears every one, but a full
+/// volume, refused `volume_full`, which another directory on the same volume would not clear;
+/// its note says the change that clears it in this one.
 ///
 /// # Examples
 ///
@@ -134,8 +141,9 @@ impl fmt::Display for Unkept {
 
 /// Why a development server's start did not come to listen, each with the change that clears it.
 ///
-/// The registry has no reason for these, so each is a fault of the start, as a
-/// token that cannot be kept is, and its note says the change.
+/// Each is refused with the reason of what it met, [`Error::refusal`] says which, and its note
+/// says the change; but [`Unstarted::Unbound`] and [`Unstarted::Unrun`], which no change of the
+/// line clears, are faults of the program.
 ///
 /// # Examples
 ///
@@ -147,18 +155,25 @@ impl fmt::Display for Unkept {
 pub enum Unstarted {
     /// Another program listens at the port that `--port` names on `127.0.0.1`.
     Taken,
-    /// The system would not let the start listen at that port, for another reason.
+    /// The system refused to let the start listen on `127.0.0.1`, and did not say that the port
+    /// is in use.
     Unbound,
     /// The data directory holds a store or an anchor that the start cannot open, or one of the
     /// two without the other, which the start never makes again beside it.
     Unopened,
     /// The store or the anchor refused to make the space, or to read whether it is made.
     Unmade,
+    /// The data directory's volume, or this user's quota on it, has no room for the store or the
+    /// anchor that the start keeps there, as the step that writes them said.
+    Full,
+    /// The data directory holds a store or an anchor at another version or format than this
+    /// program reads, as the crate that opens it said.
+    Version,
     /// The data directory keeps a time ahead of the system's clock, by more than the lead
     /// allowed for the clock's skew: served on that clock, its time would stand still until the
     /// clock caught up.
     Ahead,
-    /// The server's runtime or its threads could not be started.
+    /// The server's runtime, its threads or its store in memory could not be started.
     Unrun,
 }
 
@@ -169,7 +184,7 @@ impl fmt::Display for Unstarted {
                 "another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses"
             }
             Self::Unbound => {
-                "the system would not let this start listen at the port that `--port` names on 127.0.0.1: name another port with `--port`, `0` for one the system chooses"
+                "the system refused to let this start listen on 127.0.0.1 at the port that `--port` names, and did not say that the port is in use"
             }
             Self::Unopened => {
                 "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
@@ -177,10 +192,18 @@ impl fmt::Display for Unstarted {
             Self::Unmade => {
                 "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
             }
+            Self::Full => {
+                "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or name with `--data` a directory on another volume"
+            }
+            Self::Version => {
+                "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or name another directory with `--data`"
+            }
             Self::Ahead => {
                 "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
             }
-            Self::Unrun => "the server's runtime could not be started: start again",
+            Self::Unrun => {
+                "the server's runtime, its threads or its store in memory could not be started: start again"
+            }
         })
     }
 }
@@ -211,6 +234,61 @@ impl fmt::Display for Error {
     }
 }
 
+impl Error {
+    /// Returns the refusal of a start of `serve` that met this: `port_taken` where another program
+    /// listens at its port; `data_unusable` where its data directory keeps no token, or keeps a
+    /// time ahead of the system's clock that it is started on; `volume_full` where the directory's
+    /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
+    /// opened, or the space made. None for a fault of the program, which is answered
+    /// `internal_error`: a bind that the system refuses whatever the port among them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_cli::{Error, Unkept, Unstarted};
+    ///
+    /// let taken = Error::Unstarted(Unstarted::Taken).refusal().ok_or("a refusal")?;
+    /// assert_eq!(taken.reason(), &wire::Open::Known(wire::Reason::PortTaken));
+    /// assert!(Error::Kept(Unkept::Shared).refusal().is_some());
+    /// assert_eq!(Error::Write.refusal(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn refusal(self) -> Option<Refusal> {
+        match self {
+            Self::Unstarted(Unstarted::Taken) => Some(Refusal::port_taken()),
+            Self::Kept(Unkept::Full) | Self::Unstarted(Unstarted::Full) => {
+                Some(Refusal::volume_full())
+            }
+            Self::Kept(
+                Unkept::NotADirectory
+                | Unkept::Failed
+                | Unkept::Shared
+                | Unkept::Foreign
+                | Unkept::Link
+                | Unkept::Unusual
+                | Unkept::Planted
+                | Unkept::Exposed
+                | Unkept::Unreadable
+                | Unkept::Spoilt
+                | Unkept::Taken,
+            )
+            | Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
+            Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
+                Some(Refusal::store_unopened())
+            }
+            Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
+            | Self::Wire(_)
+            | Self::Json
+            | Self::Thread
+            | Self::Ended
+            | Self::Write
+            | Self::Random
+            | Self::Unread => None,
+        }
+    }
+}
+
 impl std::error::Error for Error {}
 
 impl From<wire::Error> for Error {
@@ -228,5 +306,99 @@ impl From<serde_json::Error> for Error {
 impl From<std::io::Error> for Error {
     fn from(_: std::io::Error) -> Self {
         Self::Write
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Unkept, Unstarted};
+
+    /// Returns the name of the reason that `error` is refused with, none for a fault.
+    fn refused(error: Error) -> Option<&'static str> {
+        error.refusal().and_then(|refusal| match refusal.reason() {
+            wire::Open::Known(reason) => Some(reason.name()),
+            wire::Open::Unknown(_) => None,
+        })
+    }
+
+    /// Each failure of a start is refused with the reason of the one move that clears it, and
+    /// one that no change of the line clears is a fault of the program.
+    ///
+    /// Scenario: every way a start does not come to listen, `Unstarted`'s, and every way a data
+    /// directory keeps no token, `Unkept`'s, each as the error it is; then a fault of the program,
+    /// a stream not written.
+    ///
+    /// Expected behavior:
+    /// - a port another program holds is `port_taken`; a bind the system refuses otherwise, and a
+    ///   runtime not started, are faults, which `internal_error` answers;
+    /// - a store or an anchor not opened, one at another version, and a space not made, are
+    ///   `store_unopened`, and a volume with no room for them is `volume_full`;
+    /// - a kept time ahead of the clock is `data_unusable`;
+    /// - a full volume is `volume_full`, and every other state of the directory or its token is
+    ///   `data_unusable`;
+    /// - a stream not written is a fault.
+    #[test]
+    fn each_failure_of_a_start_is_refused_with_the_reason_of_the_move_that_clears_it() {
+        let started: Vec<Option<&str>> = [
+            Unstarted::Taken,
+            Unstarted::Unbound,
+            Unstarted::Unopened,
+            Unstarted::Unmade,
+            Unstarted::Full,
+            Unstarted::Version,
+            Unstarted::Ahead,
+            Unstarted::Unrun,
+        ]
+        .map(|why| refused(Error::Unstarted(why)))
+        .into();
+        let kept: Vec<Option<&str>> = [
+            Unkept::NotADirectory,
+            Unkept::Failed,
+            Unkept::Full,
+            Unkept::Shared,
+            Unkept::Foreign,
+            Unkept::Link,
+            Unkept::Unusual,
+            Unkept::Planted,
+            Unkept::Exposed,
+            Unkept::Unreadable,
+            Unkept::Spoilt,
+            Unkept::Taken,
+        ]
+        .map(|why| refused(Error::Kept(why)))
+        .into();
+
+        assert_eq!(
+            started,
+            [
+                Some("port_taken"),
+                None,
+                Some("store_unopened"),
+                Some("store_unopened"),
+                Some("volume_full"),
+                Some("store_unopened"),
+                Some("data_unusable"),
+                None
+            ]
+        );
+        let unusable = Some("data_unusable");
+        assert_eq!(
+            kept,
+            [
+                unusable,
+                unusable,
+                Some("volume_full"),
+                unusable,
+                unusable,
+                unusable,
+                unusable,
+                unusable,
+                unusable,
+                unusable,
+                unusable,
+                unusable
+            ]
+        );
+        assert_eq!(refused(Error::Write), None);
     }
 }

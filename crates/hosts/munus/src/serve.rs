@@ -20,7 +20,8 @@ mod repeats;
 mod seam;
 
 use std::future::poll_fn;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
+use std::net::SocketAddrV4;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -38,7 +39,7 @@ use tokio::runtime::Runtime;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use self::clock::Hands;
-use self::kept::{Locked, Place};
+use self::kept::{Locked, Place, SystemDisk};
 use self::repeats::Repeats;
 use self::seam::Seam;
 
@@ -67,14 +68,43 @@ impl cli::serve::Server for Composed {
         match start.storage() {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(hands)?;
-                listening(runtime, start, (place, anchor, None, held, seam), log)
+                listening(
+                    runtime,
+                    start,
+                    (place, anchor, None, held, seam),
+                    log,
+                    bound,
+                )
             }
             Storage::Directory(directory) => {
-                let (place, anchor, lock) = runtime.block_on(kept::directory(directory, hands))?;
-                listening(runtime, start, (place, anchor, Some(lock), held, seam), log)
+                let kept = kept::directory(&SystemDisk, directory, hands);
+                let (place, anchor, lock) = runtime.block_on(kept)?;
+                listening(
+                    runtime,
+                    start,
+                    (place, anchor, Some(lock), held, seam),
+                    log,
+                    bound,
+                )
             }
         }
     }
+}
+
+/// The listener a start binds, as the system gives it before the runtime takes it.
+type Listener = std::net::TcpListener;
+
+/// The address a start binds.
+type Address = SocketAddrV4;
+
+/// How a start binds its address: the system's way, [`bound`], or a test's.
+type Bind = fn(Address) -> io::Result<Listener>;
+
+/// Binds `address` on the system, a listener that never blocks, as the runtime takes one.
+fn bound(address: Address) -> io::Result<Listener> {
+    let listener = Listener::bind(address)?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
 }
 
 /// What a start is served on: where the store is kept, the anchor, the data directory's lock where
@@ -100,16 +130,18 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
 
 /// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
 /// then gives back the data directory's lock where it holds one; starts the follower and the
-/// courier's loop; and listens on the start's address, all on `runtime`; the clock held where
-/// `held` is one, which starts at the store's own time, and refused on the system's clock where
-/// the store keeps a time ahead of it.
+/// courier's loop; and listens on the start's address, bound by `bind`, all on `runtime`; the clock
+/// held where `held` is one, which starts at the store's own time, and refused on the system's
+/// clock where the store keeps a time ahead of it.
 fn listening<A: Anchor + Send + Sync + 'static>(
     runtime: Runtime,
     start: &Serve,
     (place, anchor, lock, held, seam): Composing<A>,
     log: Arc<dyn Logs>,
+    bind: Bind,
 ) -> Result<Box<dyn Serving>, Error> {
-    let unopened = |_| Error::Unstarted(Unstarted::Unopened);
+    let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
+    let unopened = |_| unserved(Unstarted::Unopened);
     let (store, courier) = (
         place.open().map_err(unopened)?,
         place.open().map_err(unopened)?,
@@ -119,10 +151,10 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         Principal(Name(start.owner().to_owned())),
     );
     let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
-    let unmade = Error::Unstarted(Unstarted::Unmade);
+    let unmade = || unserved(Unstarted::Unmade);
     let kept = runtime
         .block_on(machine.store().time())
-        .map_err(|_| unmade)?;
+        .map_err(|_| unmade())?;
     match &held {
         Some(held) => {
             held.moved(kept.0);
@@ -132,18 +164,14 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         }
         None => {}
     }
-    runtime.block_on(machine.make()).map_err(|_| unmade)?;
+    runtime.block_on(machine.make()).map_err(|_| unmade())?;
     drop(lock);
-    let listener = runtime
-        .block_on(TcpListener::bind(start.address()))
-        .map_err(|error| {
-            let taken = error.kind() == ErrorKind::AddrInUse;
-            Error::Unstarted(if taken {
-                Unstarted::Taken
-            } else {
-                Unstarted::Unbound
-            })
-        })?;
+    let listener =
+        bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
+    let listener = {
+        let _entered = runtime.enter();
+        TcpListener::from_std(listener).map_err(|_| Error::Unstarted(Unstarted::Unrun))?
+    };
     let port = listener
         .local_addr()
         .map_err(|_| Error::Unstarted(Unstarted::Unbound))?
@@ -203,6 +231,17 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
     }
 }
 
+/// Returns why a start did not come to listen where its bind failed as `kind` says: another
+/// program at the port, which another port clears; or a refusal of the system's own, which no port
+/// named is sure to clear.
+fn unlistened(kind: ErrorKind) -> Unstarted {
+    if kind == ErrorKind::AddrInUse {
+        Unstarted::Taken
+    } else {
+        Unstarted::Unbound
+    }
+}
+
 /// Returns once `interrupt` or `terminate` is received, saying which.
 async fn stopped(interrupt: &mut Signal, terminate: &mut Signal) -> Why {
     poll_fn(|context| {
@@ -216,3 +255,6 @@ async fn stopped(interrupt: &mut Signal, terminate: &mut Signal) -> Why {
     })
     .await
 }
+
+#[cfg(test)]
+mod tests;

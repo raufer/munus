@@ -264,3 +264,35 @@ fn the_ticks_wait_while_no_fold_is_open() {
     assert!(each.iter().all(|pause| *pause == TICK));
     assert_eq!(told(&log), [courier("busy", 0), courier("busy", 1)]);
 }
+
+/// A failure that comes at every tick is written six times in its first minute, at its first
+/// coming and as its windows of 1, 2, 4, 8 and 16 ticks end, then once a minute at most, as its
+/// windows of 32 ticks and of the longest end.
+///
+/// Scenario: the courier's failure `busy` told once, then told once more before each of 130
+/// ticks; the ticks after which the log holds one more line than before are read, the first
+/// coming's as tick 0.
+///
+/// Expected behavior:
+/// - the log is told a line, asserted whole, at the ticks 0, 1, 3, 7, 15, 31, 63 and 123: six
+///   within the first sixty, and sixty ticks apart from the 63rd on.
+#[test]
+fn a_failure_at_every_tick_is_written_six_times_in_its_first_minute_then_once_a_minute() {
+    let (repeats, log) = kept();
+    let mut written = Vec::new();
+
+    courier_failed(&repeats, "busy", 1);
+    if told(&log).len() == 1 {
+        written.push(0);
+    }
+    for tick in 1..=130 {
+        let before = told(&log).len();
+        courier_failed(&repeats, "busy", 1);
+        repeats.tick();
+        if told(&log).len() > before {
+            written.push(tick);
+        }
+    }
+
+    assert_eq!(written, [0, 1, 3, 7, 15, 31, 63, 123]);
+}

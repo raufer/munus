@@ -97,7 +97,9 @@ impl Factory for Files {
     fn place(&self) -> impl Future<Output = Result<Place, Error>> + Send {
         let made = self.made.fetch_add(1, Ordering::SeqCst);
         let path = self.scratch.path(&format!("{made}.db"));
-        let place = File::new(&path, Still).map(|_| Place { path });
+        let place = File::new(&path, Still)
+            .map(|_| Place { path })
+            .map_err(Error::from);
         std::future::ready(place)
     }
 

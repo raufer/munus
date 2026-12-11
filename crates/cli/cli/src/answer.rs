@@ -26,7 +26,7 @@ use wire::{NextAction, Outcome, Output, Refusal, Text};
 use crate::bound::{REFUSAL, cut, echoed, too_long};
 use crate::command::Ran;
 use crate::form::OUTPUT;
-use crate::line::{Reading, read};
+use crate::line::{Reading, help, read};
 use crate::{Command, Error, Form, Settings, Tree, shell};
 
 /// What waits for a leaf's run: as long as its limit, or, in a test, not at all.
@@ -252,6 +252,13 @@ pub(crate) fn retried(
         return Ok((outcome, Vec::new()));
     }
     Ok((outcome, next_actions))
+}
+
+/// Returns the refusal `refusal` under `command`, the path of a leaf, with its `args` echoed and
+/// the leaf's help as its next action, which shows the options its fix names.
+pub(crate) fn helped(command: &str, args: Option<Map<String, Value>>, refusal: Refusal) -> Ran {
+    let outcome = echoing(Outcome::Refusal { args, refusal });
+    Ok((outcome, vec![help(command)?]))
 }
 
 /// Runs `command` with `args` on a thread of its own, and gives what it ran

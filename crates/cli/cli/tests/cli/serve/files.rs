@@ -9,14 +9,16 @@ use std::cell::RefCell;
 use std::fs::{self, File, Metadata};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use munus_cli::serve::{Files, SystemFiles, Token};
-use munus_cli::{Error, Unkept};
+use munus_cli::{Colour, Error, Ran, Settings, Streams, SystemClock, Tree, Unkept};
+use serde_json::{Map, Value, json};
+use wire::Outcome;
 
 use super::fresh;
 use super::kept::{KEPT, file, mode, state};
-use crate::planted::Failed;
+use crate::planted::{Failed, planted, with};
 
 /// What a start reads the owner of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -324,6 +326,74 @@ fn a_full_volume_is_refused_as_full_at_whatever_step_it_says_so() -> Result<(), 
     assert_eq!(
         Error::Kept(Unkept::Full).to_string(),
         "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume"
+    );
+    Ok(())
+}
+
+/// Keeps a token, as a start's run does, in the directory `serve-full-run` of the test's own,
+/// through a file system whose volume is full when the draft is made.
+fn kept_on_a_full_volume(_: &Tree, args: Map<String, Value>) -> Ran {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("serve-full-run");
+    let full = Failing {
+        step: Step::Draft,
+        error: || io::Error::from_raw_os_error(28),
+    };
+    Token::kept_through(&full, &data)?;
+    let result = json!({});
+    Ok((Outcome::Result { args, result }, Vec::new()))
+}
+
+/// A start whose volume is full is refused `volume_full` through the outermost writer, its fix
+/// another volume or space freed there, and its note what the start met.
+///
+/// Scenario: the program's tree with one more leaf, `full`, whose run keeps a token as a start
+/// does, through a file system whose volume has no room when the draft is made (`ENOSPC`); the
+/// line `full`, run by the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - it exits with the class 1;
+/// - its line is, asserted whole, the refusal `volume_full` with the code `generic`, its
+///   message, no details, its fix, and one next action, `munus full --help`;
+/// - its note, asserted whole, says that the start did not start, since the volume or the quota
+///   is full, and the change.
+#[test]
+fn a_start_whose_volume_is_full_is_refused_volume_full_through_the_writer() -> Result<(), Failed> {
+    fresh("serve-full-run")?;
+    let tree = with(planted("full", kept_on_a_full_volume)?)?;
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let status = {
+        let mut streams = Streams::new((&mut out, Colour::Off), (&mut err, Colour::Off));
+        let words = ["full".to_owned()];
+        munus_cli::run(
+            Ok(&tree),
+            &words,
+            &Settings::default(),
+            &SystemClock,
+            &mut streams,
+        )
+    };
+
+    assert_eq!(status, 1);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out)?,
+        json!({
+            "ok": false,
+            "command": "full",
+            "args": {},
+            "error": {
+                "code": "generic",
+                "reason": "volume_full",
+                "message": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.",
+                "details": {}
+            },
+            "fix": "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.",
+            "next_actions": [{ "command": "munus full --help", "description": "Show the form and the options that `full` takes" }]
+        })
+    );
+    assert_eq!(
+        String::from_utf8(err)?,
+        "note: `munus serve` did not start: the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume.\n"
     );
     Ok(())
 }

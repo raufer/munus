@@ -12,8 +12,12 @@
 //! A lock on the file itself would not do: the rename puts another file at its path, which a second
 //! writer would lock while the first holds the old one. The lock file is never removed, and holds
 //! no byte; a `<name>.next` that an ended process left is emptied by the next write and never read.
+//!
+//! Where the file is made or opened, a call the file system answers with no room on the volume or
+//! in the quota is named, [`Unopened::Full`]; a change of what an anchor holds answers it as
+//! unavailable, as every other failure.
 
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use store::kept::anchor as format;
@@ -82,13 +86,26 @@ pub(crate) fn found<D: Disk>(disk: &D, path: &Path) -> Result<Paths, Error> {
     Ok(Paths::beside(folder, &name))
 }
 
+/// Returns what a call of the file system that failed with `failure` answers: a volume or a quota
+/// with no room, where the system said so, and otherwise unavailable.
+fn failed(failure: &io::Error) -> Unopened {
+    if matches!(
+        failure.kind(),
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded
+    ) {
+        Unopened::Full
+    } else {
+        Unopened::Anchor(Error::Unavailable)
+    }
+}
+
 /// Takes the lock at `path`, again where a signal cut the wait short.
-fn locked<D: Disk>(disk: &D, path: &Path) -> Result<D::Lock, Error> {
+fn locked<D: Disk>(disk: &D, path: &Path) -> Result<D::Lock, Unopened> {
     loop {
         match disk.lock(path) {
             Ok(lock) => return Ok(lock),
             Err(failure) if failure.kind() == ErrorKind::Interrupted => {}
-            Err(_) => return Err(Error::Unavailable),
+            Err(failure) => return Err(failed(&failure)),
         }
     }
 }
@@ -106,9 +123,9 @@ pub(crate) fn held<D: Disk>(disk: &D, paths: &Paths) -> Result<Anchored, Error> 
 
 /// Writes the whole file anew: its bytes to the next file, flushed, renamed over the file, and the
 /// folder flushed.
-fn put<D: Disk>(disk: &D, paths: &Paths, held: &Anchored) -> Result<(), Error> {
+fn put<D: Disk>(disk: &D, paths: &Paths, held: &Anchored) -> Result<(), Unopened> {
     let bytes = format::written(held)?;
-    let failed = |_| Error::Unavailable;
+    let failed = |failure: io::Error| failed(&failure);
     let mut next = disk.create(&paths.next).map_err(failed)?;
     disk.write(&mut next, &bytes).map_err(failed)?;
     disk.sync(&next).map_err(failed)?;
@@ -140,12 +157,14 @@ pub(crate) fn changed<D: Disk>(
 ///
 /// # Errors
 ///
-/// [`Error::Unavailable`] when something is at the file's path already, which is left as it was,
-/// when the lock cannot be taken, or when a call of the file system fails.
-pub(crate) fn made<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Error> {
+/// [`Unopened::Full`] when a call of the file system says that the volume or the quota has no
+/// room; and [`Unopened::Anchor`] with [`Error::Unavailable`] when something is at the file's path
+/// already, which is left as it was, when the lock cannot be taken, or when a call of the file
+/// system fails otherwise.
+pub(crate) fn made<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Unopened> {
     let lock = locked(disk, &paths.lock)?;
     if disk.exists(&paths.file).map_err(|_| Error::Unavailable)? {
-        return Err(Error::Unavailable);
+        return Err(Unopened::Anchor(Error::Unavailable));
     }
     put(disk, paths, &Anchored::default())?;
     drop(lock);
@@ -157,9 +176,10 @@ pub(crate) fn made<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// [`Unopened::Version`] when the file holds an anchor at another format; [`Unopened::Anchor`]
-/// with [`Error::Unavailable`] when the lock cannot be taken or the file read, and with
-/// [`Error::Unreadable`] when it holds no anchor.
+/// [`Unopened::Version`] when the file holds an anchor at another format; [`Unopened::Full`] when
+/// the lock's file cannot be made for no room; [`Unopened::Anchor`] with [`Error::Unavailable`]
+/// when the lock cannot be taken otherwise or the file read, and with [`Error::Unreadable`] when it
+/// holds no anchor.
 pub(crate) fn opened<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Unopened> {
     drop(locked(disk, &paths.lock)?);
     let bytes = disk.read(&paths.file).map_err(|_| Error::Unavailable)?;
