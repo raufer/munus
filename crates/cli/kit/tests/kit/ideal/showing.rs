@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The showing in the driver in memory: a take moves custody, which stays with the agent when a
 //! new session of it starts; a pull fetches held tasks into an open turn of its session, each
-//! once, and shows them with what was said; a cursor passes a held task and every task before it
+//! once, and shows them with what was said, but sets aside, in place of fetching it, a task that
+//! three turns in a row fetched and that ended unfinished, their sessions ended before them,
+//! telling its sender and the owner; a cursor passes a held task and every task before it
 //! at its address, whichever session reported it; an attend ends its session's turn and completes
 //! each task the turn fetched that a cursor passed and no answer took on; an answer completes its
 //! task, and one made again under its id is the one act. Each answer is read from what it holds,
 //! but where a flaw says otherwise; a fault armed falls on a pull's keep or an answer's write.
 
-use munus_kit::{Agent, Answer, Completion, Ending, Fault, Refusal, Shown, Task};
+use munus_kit::{Address, Agent, Answer, Completion, Ending, Fault, Refusal, Shown, Task};
 
 use super::{Flaw, Ideal, Kept};
 
@@ -20,6 +22,10 @@ pub struct Turned {
     fetched: Vec<Task>,
     ended: bool,
 }
+
+/// How many turns in a row that fetched a task and ended unfinished set it aside: the line of
+/// showings.
+const SHOWINGS: usize = 3;
 
 /// A refusal with `code`, and no rule.
 fn refusal<T>(code: &str) -> Answer<T> {
@@ -59,6 +65,56 @@ impl Ideal {
         (self.cursors.iter()).any(|(by, through)| {
             by == agent && place(task).is_some_and(|at| place(through) >= Some(at))
         })
+    }
+
+    /// Whether `task` has met its line of showings: as many turns in a row fetched it and ended
+    /// unfinished, their session ended before them, since the last that fetched it and was
+    /// attended. Never, where the flaw keeps no line.
+    fn at_the_line(&self, task: &Task) -> bool {
+        let turns = self.turns.iter().filter(|turn| turn.fetched.contains(task));
+        let showings = turns.fold(0, |showings, turn| {
+            if turn.ended {
+                0
+            } else if turn.session < self.session(&turn.agent) {
+                showings + 1
+            } else {
+                showings
+            }
+        });
+        showings >= SHOWINGS && self.flaw != Flaw::ShownAFourthTime
+    }
+
+    /// Sets `task` aside: takes it back from its custodian, and tells its sender and the owner,
+    /// each once, but where a flaw tells another or forgets the task.
+    fn set_aside(&mut self, task: &Task) {
+        let flaw = self.flaw;
+        let Some(kept) = self.tasks.iter_mut().find(|kept| kept.task == *task) else {
+            return;
+        };
+        kept.custodian = None;
+        let mut told = vec![Address::Agent(kept.sender.clone()), Address::Owner];
+        if flaw == Flaw::SenderNotTold {
+            told.retain(|at| *at == Address::Owner);
+        }
+        if flaw == Flaw::OwnerNotTold {
+            told.retain(|at| *at != Address::Owner);
+        }
+        if flaw == Flaw::AgentToldToo {
+            told.push(Address::Agent(kept.to.clone()));
+        }
+        self.asides
+            .extend(told.into_iter().map(|at| (at, task.clone())));
+        if flaw == Flaw::ForgetsWhatItSetsAside {
+            self.tasks.retain(|kept| kept.task != *task);
+        }
+    }
+
+    /// How many words that `task` was set aside it served to `at`.
+    pub(super) fn told_aside(&self, at: &Address, task: &Task) -> usize {
+        let asides = self.asides.iter();
+        asides
+            .filter(|(to, aside)| (to, aside) == (at, task))
+            .count()
     }
 
     /// Takes the open task `task`, addressed to `agent`, into its runtime's custody.
@@ -115,6 +171,10 @@ impl Ideal {
         if !tasks.iter().all(|task| self.held(agent, task).is_some()) {
             return refusal("not_held");
         }
+        let line = tasks.iter().any(|task| self.at_the_line(task));
+        if line && self.flaw == Flaw::PullStopsWholeAtTheLine {
+            return Answer::NotBuilt("a pull of a task at its line of showings".to_owned());
+        }
         let armed = self.armed.take();
         if armed == Some(Fault::FailTheNextCommit) {
             return Answer::Unsure;
@@ -136,9 +196,13 @@ impl Ideal {
             tasks
         };
         for task in fetch {
-            let fetched = &mut self.turns[at].fetched;
-            if !fetched.contains(task) || self.flaw == Flaw::PullCountedTwice {
-                fetched.push(task.clone());
+            let before = self.turns[at].fetched.contains(task);
+            if !before && self.at_the_line(task) {
+                self.set_aside(task);
+                continue;
+            }
+            if !before || self.flaw == Flaw::PullCountedTwice {
+                self.turns[at].fetched.push(task.clone());
             }
             if self.flaw == Flaw::ShownIsDone
                 && let Some(kept) = self.held(agent, task)

@@ -10,7 +10,7 @@ mod showing;
 
 use munus_kit::journey::{Came, JOURNEYS, Journey};
 use munus_kit::{
-    Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
 };
 
 use showing::Turned;
@@ -126,6 +126,18 @@ pub enum Flaw {
     SaysItOnce,
     /// A pull that names several tasks fetches the first alone.
     PullFetchesTheFirstAlone,
+    /// A pull that names a task at its line of showings stops whole, as not built.
+    PullStopsWholeAtTheLine,
+    /// It keeps no line of showings: a task is shown a fourth time, and never set aside.
+    ShownAFourthTime,
+    /// It tells the owner alone that a task was set aside, and not its sender.
+    SenderNotTold,
+    /// It tells the sender alone that a task was set aside, and not the owner.
+    OwnerNotTold,
+    /// It tells the agent too that a task was set aside.
+    AgentToldToo,
+    /// It forgets a task it sets aside, which then waits nowhere.
+    ForgetsWhatItSetsAside,
 }
 
 /// The limit for a pair at its default.
@@ -171,6 +183,8 @@ pub struct Ideal {
     cursors: Vec<(Agent, Task)>,
     /// Each task a pull showed with what was said, which only a flaw answers from.
     said: Vec<Task>,
+    /// Each word that a task was set aside, by the address it was served to.
+    asides: Vec<(Address, Task)>,
 }
 
 impl Ideal {
@@ -187,6 +201,7 @@ impl Ideal {
             turns: Vec::new(),
             cursors: Vec::new(),
             said: Vec::new(),
+            asides: Vec::new(),
         }
     }
 
@@ -423,6 +438,10 @@ impl Driver for Ideal {
         };
         let times = if self.flaw == Flaw::ServesTwice { 2 } else { 1 };
         Answer::Done(ending.map_or_else(Vec::new, |ending| vec![ending; times]))
+    }
+
+    fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize> {
+        Answer::Done(self.told_aside(at, task))
     }
 
     fn waiting(&mut self, agent: &Agent) -> Answer<usize> {
