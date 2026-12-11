@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The constructors of the refusals that the HTTP API gives of a call before or around the plane: who calls, its route, its form and its bounds, and what the plane could not answer.
+//!
+//! Each echoes only what the call itself sent, as it came; a server cuts a
+//! long value before it is given here, and never echoes a token.
+
+use crate::{Reason, Refusal, Text};
+
+impl Refusal {
+    /// Returns the refusal of a call that the server did not let in; it declares no key, and says nothing more, whatever the call.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// let refusal = Refusal::unauthenticated();
+    /// assert_eq!(refusal.code(), Code::Unauthenticated);
+    /// assert!(refusal.details().is_empty());
+    /// ```
+    #[must_use]
+    pub fn unauthenticated() -> Self {
+        Self::new(Reason::Unauthenticated, &[])
+    }
+
+    /// Returns the refusal of a call that named a host other than `127.0.0.1` or `localhost`; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::foreign_host().code(), Code::Usage);
+    /// ```
+    #[must_use]
+    pub fn foreign_host() -> Self {
+        Self::new(Reason::ForeignHost, &[])
+    }
+
+    /// Returns the refusal of a call to a path that no route of the API has.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let refusal = munus_wire::Refusal::unknown_route(&munus_wire::Text::new("/v1/space/dev/acts")?);
+    /// assert_eq!(refusal.details()["path"], "/v1/space/dev/acts");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn unknown_route(path: &Text) -> Self {
+        Self::new(Reason::UnknownRoute, &[path])
+    }
+
+    /// Returns the refusal of a call of a method that its route does not take; the answer's `Allow` header names the one it takes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let refusal = munus_wire::Refusal::wrong_method(&munus_wire::Text::new("GET")?);
+    /// assert_eq!(refusal.details()["method"], "GET");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn wrong_method(method: &Text) -> Self {
+        Self::new(Reason::WrongMethod, &[method])
+    }
+
+    /// Returns the refusal of a call whose body is longer than the server takes, `bound` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::too_large(&Text::new("1048576")?);
+    /// assert_eq!(refusal.code(), Code::InvalidInput);
+    /// assert_eq!(refusal.details()["bound"], "1048576");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn too_large(bound: &Text) -> Self {
+        Self::new(Reason::TooLarge, &[bound])
+    }
+
+    /// Returns the refusal of a call that is not in the form that its route takes, with what the server's reader `said` of it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::malformed(&Text::new("missing field `of`")?);
+    /// assert_eq!(refusal.code(), Code::InvalidInput);
+    /// assert_eq!(refusal.details()["said"], "missing field `of`");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn malformed(said: &Text) -> Self {
+        Self::new(Reason::Malformed, &[said])
+    }
+
+    /// Returns the refusal of a call to a space that the server does not serve.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let refusal = munus_wire::Refusal::unknown_space(&munus_wire::Text::new("deev")?);
+    /// assert_eq!(refusal.details()["space"], "deev");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn unknown_space(space: &Text) -> Self {
+        Self::new(Reason::UnknownSpace, &[space])
+    }
+
+    /// Returns the refusal of a call that asks for what the plane has not built, with the plane's own words of the `stop`.
+    ///
+    /// It never says that nothing changed: an act may meet such a stop after
+    /// the plane committed what fell due on its author's own facts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::not_built(&Text::new("an act that names a capacity")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["stop"], "an act that names a capacity");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn not_built(stop: &Text) -> Self {
+        Self::new(Reason::NotBuilt, &[stop])
+    }
+
+    /// Returns the refusal of a call that the plane's store did not answer, which may or may not have been done; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::unavailable().code(), Code::Transient);
+    /// ```
+    #[must_use]
+    pub fn unavailable() -> Self {
+        Self::new(Reason::Unavailable, &[])
+    }
+}

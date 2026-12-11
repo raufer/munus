@@ -286,7 +286,7 @@ impl Client {
         self.sent(|_| route(space, "signals"), signal, Duration::ZERO)
     }
 
-    /// Returns what `read` sees, in the space `space`.
+    /// Returns what `read` sees, in the space `space`: nothing there, where it names what does not exist or what its reader may not see, is an answer, [`Seen::Nothing`].
     ///
     /// # Errors
     ///

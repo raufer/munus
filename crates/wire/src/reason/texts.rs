@@ -32,6 +32,17 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
         }
+        Reason::Unauthenticated => "The server did not let the call in.",
+        Reason::ForeignHost => "The call named a host other than `127.0.0.1` or `localhost`.",
+        Reason::UnknownRoute => "No route of the API has this path.",
+        Reason::WrongMethod => "The route takes no call of this method.",
+        Reason::TooLarge => "The call's body is longer than the server takes.",
+        Reason::Malformed => "The call is not in the form that its route takes.",
+        Reason::UnknownSpace => "The server serves no space of this name.",
+        Reason::NotBuilt => "The plane has not built what the call asks for.",
+        Reason::Unavailable => {
+            "The plane's store did not answer, and what was asked may or may not have been done."
+        }
     }
 }
 
@@ -80,6 +91,33 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's."
         }
+        Reason::Unauthenticated => {
+            "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token."
+        }
+        Reason::ForeignHost => {
+            "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`."
+        }
+        Reason::UnknownRoute => {
+            "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`."
+        }
+        Reason::WrongMethod => {
+            "The call was a `GET` of a route that takes `POST`, or of another method than the route takes."
+        }
+        Reason::TooLarge => {
+            "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared."
+        }
+        Reason::Malformed => {
+            "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range."
+        }
+        Reason::UnknownSpace => {
+            "The space is misspelt, or the server was started with another `--space`: a server serves one space."
+        }
+        Reason::NotBuilt => {
+            "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which."
+        }
+        Reason::Unavailable => {
+            "The store was busy or stopped, the answer to a commit was lost, or the server was stopping."
+        }
     }
 }
 
@@ -127,6 +165,29 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         }
         Reason::NotHolder => {
             "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up."
+        }
+        Reason::Unauthenticated => {
+            "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
+        }
+        Reason::ForeignHost => {
+            "Call the server at `127.0.0.1` or `localhost`, on the port that its `server.ready` line gives."
+        }
+        Reason::UnknownRoute => {
+            "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`."
+        }
+        Reason::WrongMethod => {
+            "Make the call again with the method that the answer's `Allow` header names."
+        }
+        Reason::TooLarge => {
+            "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead."
+        }
+        Reason::Malformed => "Correct the call where `said` points, then send it again.",
+        Reason::UnknownSpace => "Call the space that the server's `server.ready` line names.",
+        Reason::NotBuilt => {
+            "Give the call up: made again, it meets the same stop until a version of `munus` builds what `stop` names."
+        }
+        Reason::Unavailable => {
+            "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
         }
     }
 }

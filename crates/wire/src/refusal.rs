@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A refusal: what an output carries when the command did not do what was asked.
 
+mod http;
+
 use serde_json::{Map, Value};
 
 use crate::{Code, Open, Reason, Text};

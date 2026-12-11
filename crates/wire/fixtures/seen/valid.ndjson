@@ -5,4 +5,5 @@
 {"seat":{"unattended":"18446744073709551615","gated":"0"}}
 {"head":{"items":[{"word":"task","fact":"t1"},{"word":"ending","fact":"t1"},{"word":"a_later_word","fact":"x1"}]}}
 {"head":{"items":[]}}
+{"nothing":{}}
 {"message":{"author":"agent/ana","kind":"post"}}

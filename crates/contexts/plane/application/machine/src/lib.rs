@@ -41,5 +41,5 @@ pub mod wait;
 
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::Shown;
-pub use speak::{Acted, Heard};
+pub use speak::{Acted, Heard, Speak};
 pub use wait::Waited;

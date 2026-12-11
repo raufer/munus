@@ -2,11 +2,11 @@
   {
     "example": "{}",
     "because": "What is seen holds one key, which names what was read.",
-    "rust": "what is seen holds one key, `task`, `seat` or `head`"
+    "rust": "what is seen holds one key, `task`, `seat`, `head` or `nothing`"
   },
   {
     "example": "\"nothing\"",
-    "because": "What does not exist is no answer of a read, which is always an object.",
+    "because": "Nothing there is seen as the object `{\"nothing\":{}}`, never as a text.",
     "rust": "expected what is seen, which is a JSON object of one key, not the text \"nothing\""
   },
   {
@@ -67,6 +67,16 @@
   {
     "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true},\"seat\":{\"unattended\":\"0\",\"gated\":\"0\"}}",
     "because": "A read sees one thing, and holds one key.",
-    "rust": "what is seen holds one key, `task`, `seat` or `head`"
+    "rust": "what is seen holds one key, `task`, `seat`, `head` or `nothing`"
+  },
+  {
+    "example": "{\"nothing\":null}",
+    "because": "Nothing seen is an object, never null.",
+    "rust": "expected nothing seen, which is a JSON object, not `null`"
+  },
+  {
+    "example": "{\"nothing\":[]}",
+    "because": "Nothing seen is an object, never a list.",
+    "rust": "expected nothing seen, which is a JSON object, not a list"
   }
 ]

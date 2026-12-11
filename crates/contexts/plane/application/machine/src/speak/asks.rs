@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a driving adapter asks of a machine, in the wire's words alone: [`Speak`], which every
+//! machine speaks, so that an adapter is generic over it and names no kernel type and no port.
+
+use std::future::Future;
+
+use store::{Anchor, Beside, Ledger};
+use wire::{Act, NothingSeen, Read, Seen, Signal, Text, Waited};
+
+use super::{Acted, Heard};
+use crate::machine::{Failed, Machine};
+
+/// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
+/// a route names, and each call of the API, an act, a signal, a read and a wait, answered as the
+/// machine answers it.
+///
+/// Every machine speaks it, over any store and anchor, so that an adapter is generic over it and
+/// names neither the kernel's types nor the store's port; a test of an adapter speaks it with
+/// answers of its own.
+pub trait Speak: Send + Sync {
+    /// Returns whether it serves the space named `space`, as a route names it.
+    fn serves_named(&self, space: &Text) -> bool;
+
+    /// Admits `act`, made by the principal named `principal`, as [`Machine::act`] does.
+    fn act(
+        &self,
+        principal: &Text,
+        act: &Act,
+    ) -> impl Future<Output = Result<Acted, Failed>> + Send;
+
+    /// Hears `signal`, made by the principal named `principal`, as [`Machine::heard`] does.
+    fn heard(
+        &self,
+        principal: &Text,
+        signal: &Signal,
+    ) -> impl Future<Output = Result<Heard, Failed>> + Send;
+
+    /// Reads `read`, made by the principal named `principal`, as [`Machine::viewed`] does, and
+    /// answers nothing there as [`Seen::Nothing`], for an id that names nothing and for a thing
+    /// its reader may not see alike.
+    fn viewed(
+        &self,
+        principal: &Text,
+        read: &Read,
+    ) -> impl Future<Output = Result<Seen, Failed>> + Send;
+
+    /// Waits as `read` says, made by the principal named `principal`, for `seconds` or the
+    /// default where none is given, as [`Machine::waited`] does.
+    fn waited(
+        &self,
+        principal: &Text,
+        read: &Read,
+        seconds: Option<u64>,
+    ) -> impl Future<Output = Result<Waited, Failed>> + Send;
+}
+
+impl<S, A> Speak for Machine<S, A>
+where
+    S: Ledger + Beside + Send + Sync,
+    A: Anchor + Send + Sync,
+{
+    fn serves_named(&self, space: &Text) -> bool {
+        self.setting.space.0.0 == space.as_str()
+    }
+
+    fn act(
+        &self,
+        principal: &Text,
+        act: &Act,
+    ) -> impl Future<Output = Result<Acted, Failed>> + Send {
+        Self::act(self, principal, act)
+    }
+
+    fn heard(
+        &self,
+        principal: &Text,
+        signal: &Signal,
+    ) -> impl Future<Output = Result<Heard, Failed>> + Send {
+        Self::heard(self, principal, signal)
+    }
+
+    async fn viewed(&self, principal: &Text, read: &Read) -> Result<Seen, Failed> {
+        let seen = Self::viewed(self, principal, read).await?;
+        Ok(seen.unwrap_or_else(|| Seen::Nothing(NothingSeen::new())))
+    }
+
+    fn waited(
+        &self,
+        principal: &Text,
+        read: &Read,
+        seconds: Option<u64>,
+    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
+        Self::waited(self, principal, read, seconds)
+    }
+}

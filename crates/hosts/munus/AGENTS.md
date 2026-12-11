@@ -1,7 +1,7 @@
 <!-- begin generated line -->
 The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
 <!-- end generated line -->
-A crate of the row `hosts`. It imports `cli`; in its tests `wire`, and the kit with the program's own crates.
+A crate of the row `hosts`. It imports `cli`; in its tests `wire`, the kit, the client and the HTTP API with the program's own crates.
 
 ## Rules
 

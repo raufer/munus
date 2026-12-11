@@ -8,7 +8,8 @@
 //! `spoken/signals.rs`, `spoken/reads.rs` and `spoken/waits.rs`, what a shown message says in
 //! `spoken/content.rs`, and what a pull shows again of a task that moved since in
 //! `spoken/moved.rs`; an agent's sessions, through them all, in `spoken/lived.rs`,
-//! and walks drawn from a seed in `spoken/walk.rs`.
+//! and walks drawn from a seed in `spoken/walk.rs`. Each call as a driving adapter makes it,
+//! through `Speak` alone, is in `spoken/speaks.rs`.
 
 mod content;
 mod followed;
@@ -18,6 +19,7 @@ mod moved;
 mod reads;
 mod refused;
 mod signals;
+mod speaks;
 mod waits;
 mod walk;
 

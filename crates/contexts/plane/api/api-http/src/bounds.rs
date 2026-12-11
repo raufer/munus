@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The bounds on what a caller may send and hold, in one place: the size of a call's head and
+//! body, the time to send each, the calls held at once; and how much of a caller's own text, or of
+//! a reader's words, a refusal echoes.
+
+use std::time::Duration;
+
+/// The bounds a server holds every caller to.
+///
+/// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API
+/// needs, so that one caller cannot hold the others up, nor make the server hold what it sends.
+///
+/// # Examples
+///
+/// ```
+/// use munus_api_http::Bounds;
+///
+/// assert_eq!(Bounds::STANDARD.body, 1_048_576);
+/// assert_eq!(Bounds::STANDARD.connections, 128);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    /// The most bytes of a call's body: past it, the call is refused `too_large`.
+    pub body: usize,
+    /// The most bytes of a call's head, its line and headers together, which is what the server
+    /// reads a head into: past it, the head is answered 431 before the routes run.
+    pub head: usize,
+    /// The most headers a call's head holds: past it, the head is answered 431.
+    pub headers: usize,
+    /// The longest a caller takes to send a whole head, from its connection: past it, the
+    /// connection is closed with no answer.
+    pub head_time: Duration,
+    /// The longest a caller takes to send a whole body, from its head: past it, the connection is
+    /// closed with no answer.
+    pub body_time: Duration,
+    /// The most connections the server holds at once: past it, it accepts the next only when one
+    /// has closed.
+    pub connections: usize,
+}
+
+impl Bounds {
+    /// The bounds a server holds its callers to, each chosen so:
+    ///
+    /// - `body`, 1 MiB: an act's content is a message to an agent, a prompt, a question or a
+    ///   result, and the ledger keeps every byte of it for good; a long content is sent as where
+    ///   its reader can fetch it. It is the default limit of common HTTP servers, nginx's among them.
+    /// - `head`, 16 KiB, and `headers`, 32: a call of the API sends six headers of a few dozen
+    ///   bytes; 16 KiB is twice the smallest buffer hyper reads a head into, and leaves room for a
+    ///   proxy's headers on the way.
+    /// - `head_time` and `body_time`, 10 s each: on the loopback address a whole call takes
+    ///   milliseconds; a caller that dribbles its bytes holds a connection no longer than this.
+    /// - `connections`, 128: a fleet of agents on one machine makes a few calls at once, a wait
+    ///   holding one each; it stays below macOS's default limit of 256 open files, which the
+    ///   store's files share.
+    pub const STANDARD: Self = Self {
+        body: 1_048_576,
+        head: 16_384,
+        headers: 32,
+        head_time: Duration::from_secs(10),
+        body_time: Duration::from_secs(10),
+        connections: 128,
+    };
+}
+
+/// The most characters of a caller's own text, a path, a method or a space, that a refusal echoes;
+/// a longer text is cut there, and [`MARK`] says that it was.
+pub(crate) const ECHO: usize = 128;
+
+/// The most characters of what a reader said of a call, or of the plane's words of what it has not
+/// built, that a refusal carries; a longer text is cut there, and [`MARK`] says that it was.
+pub(crate) const SAID: usize = 512;
+
+/// What ends a text that was cut.
+pub(crate) const MARK: char = '…';
+
+/// Returns `text`, or its first `most` characters and [`MARK`] when it is longer.
+pub(crate) fn cut(text: &str, most: usize) -> String {
+    match text.char_indices().nth(most) {
+        Some((end, _)) => format!("{}{MARK}", text.get(..end).unwrap_or_default()),
+        None => text.to_owned(),
+    }
+}
