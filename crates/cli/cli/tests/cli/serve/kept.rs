@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The data directory on a real file system: a kept token is reused only from
 //! a regular file that is no link and grants group and others nothing, in a
-//! directory neither may write; every other start is refused with the change
-//! that clears it, and leaves the directory as it is; a token is never
-//! written through what is at its path, and carries its 128 bits.
+//! directory neither may write, reached through a link or not; every other
+//! start is refused with the change that clears it, and leaves the directory
+//! as it is; a token is never written through what is at its path, leaves no
+//! draft beside it, and carries its 128 bits.
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -17,23 +18,23 @@ use super::{answered, fresh};
 use crate::planted::Failed;
 
 /// A token of the token's form, which a case keeps.
-const KEPT: &str = "dev_0123456789abcdef0123456789abcdef";
+pub(super) const KEPT: &str = "dev_0123456789abcdef0123456789abcdef";
 
 /// Gives `path` the mode `mode`.
-fn mode(path: &Path, mode: u32) -> Result<(), Failed> {
+pub(super) fn mode(path: &Path, mode: u32) -> Result<(), Failed> {
     fs::set_permissions(path, Permissions::from_mode(mode))?;
     Ok(())
 }
 
 /// Writes `text` to `file` with the mode `bits`.
-fn file(file: &Path, text: &str, bits: u32) -> Result<(), Failed> {
+pub(super) fn file(file: &Path, text: &str, bits: u32) -> Result<(), Failed> {
     fs::write(file, text)?;
     mode(file, bits)
 }
 
 /// Returns each entry under `folder`, in order: its path under `folder`, its kind, its mode
 /// and what it holds, a file's text or a link's target.
-fn state(folder: &Path) -> Result<Vec<String>, Failed> {
+pub(super) fn state(folder: &Path) -> Result<Vec<String>, Failed> {
     let mut found = Vec::new();
     let mut entries: Vec<PathBuf> = fs::read_dir(folder)?
         .map(|entry| entry.map(|entry| entry.path()))
@@ -62,7 +63,7 @@ fn state(folder: &Path) -> Result<Vec<String>, Failed> {
 
 /// Returns what the outermost writer gives for `serve --data <data>`: its status, its line
 /// and its standard error.
-fn started(data: &Path) -> Result<(u8, Value, String), Failed> {
+pub(super) fn started(data: &Path) -> Result<(u8, Value, String), Failed> {
     let data = data
         .to_str()
         .ok_or("a path of the build's folder in UTF-8")?;
@@ -88,23 +89,46 @@ fn started(data: &Path) -> Result<(u8, Value, String), Failed> {
 
 /// A case: its name, how it lays out its folder, whose directory `data` is given as
 /// `--data`, and the note the start's refusal ends with.
-type Case = (&'static str, fn(&Path) -> Result<(), Failed>, &'static str);
+type Case = (
+    &'static str,
+    Box<dyn Fn(&Path) -> Result<(), Failed>>,
+    &'static str,
+);
+
+/// Returns each case of a directory of `0700` whose token's file grants the group the bits the
+/// case gives.
+fn granted_to_the_group() -> Vec<Case> {
+    [("group-read", 0o640), ("group-write", 0o620)]
+        .map(|(name, bits)| -> Case {
+            let lay_out = move |folder: &Path| {
+                fs::create_dir(folder.join("data"))?;
+                file(&folder.join("data/token"), &format!("{KEPT}\n"), bits)?;
+                mode(&folder.join("data"), 0o700)
+            };
+            (
+                name,
+                Box::new(lay_out),
+                "the data directory's file `token` grants group or others access: make it 0600, or remove it",
+            )
+        })
+        .into()
+}
 
 /// Returns each case of a data directory whose token another user could read or change.
 fn cases() -> Vec<Case> {
     vec![
         (
             "lax",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir(folder.join("data"))?;
                 mode(&folder.join("data"), 0o755)?;
                 file(&folder.join("data/token"), &format!("{KEPT}\n"), 0o644)
-            },
+            }),
             "the data directory's file `token` grants group or others access: make it 0600, or remove it",
         ),
         (
             "link",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir(folder.join("data"))?;
                 fs::create_dir(folder.join("elsewhere"))?;
                 file(
@@ -114,46 +138,46 @@ fn cases() -> Vec<Case> {
                 )?;
                 symlink(folder.join("elsewhere/planted"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o755)
-            },
+            }),
             "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
         ),
         (
             "dangling",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir(folder.join("data"))?;
                 symlink(folder.join("absent"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o700)
-            },
+            }),
             "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
         ),
         (
             "group",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir(folder.join("data"))?;
                 file(&folder.join("data/token"), &format!("{KEPT}\n"), 0o600)?;
                 mode(&folder.join("data"), 0o770)
-            },
+            }),
             "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`",
         ),
         (
             "world",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir(folder.join("data"))?;
                 mode(&folder.join("data"), 0o777)
-            },
+            }),
             "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`",
         ),
         (
             "folder",
-            |folder| {
+            Box::new(|folder| {
                 fs::create_dir_all(folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o700)
-            },
+            }),
             "the data directory's `token` is not a regular file: remove it, so that the start makes the token there",
         ),
         (
             "file",
-            |folder| file(&folder.join("data"), "notes\n", 0o600),
+            Box::new(|folder| file(&folder.join("data"), "notes\n", 0o600)),
             "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes",
         ),
     ]
@@ -162,12 +186,13 @@ fn cases() -> Vec<Case> {
 /// A kept token that another user could read or change is refused with the change that clears
 /// it, and the directory is left as it is.
 ///
-/// Scenario: a table of seven folders of the test's own, each holding a directory `data`
+/// Scenario: a table of nine folders of the test's own, each holding a directory `data`
 /// given as `--data` to `serve` through the outermost writer: a token's file of the mode
-/// `0644` in a directory of `0755`; a token that is a link to a file of `0600` elsewhere; a
-/// token that is a link to nothing; a directory of `0770` and one of `0777`, the first
-/// holding a token of `0600`; a token that is a directory; and a `data` that is a file. What
-/// varies is the case.
+/// `0644` in a directory of `0755`; one of `0640` and one of `0620`, which grant the group
+/// alone, each in a directory of `0700`; a token that is a link to a file of `0600`
+/// elsewhere; a token that is a link to nothing; a directory of `0770` and one of `0777`, the
+/// first holding a token of `0600`; a token that is a directory; and a `data` that is a file.
+/// What varies is the case.
 ///
 /// Expected behavior:
 /// - each start refuses `internal_error`, exit class 1;
@@ -177,7 +202,7 @@ fn cases() -> Vec<Case> {
 #[test]
 fn a_kept_token_another_user_could_read_or_change_is_refused_with_its_change_and_left_as_it_is()
 -> Result<(), Failed> {
-    for (name, lay_out, note) in cases() {
+    for (name, lay_out, note) in cases().into_iter().chain(granted_to_the_group()) {
         let folder = fresh(&format!("serve-unkept-{name}"))?;
         fs::create_dir_all(&folder)?;
         mode(&folder, 0o755)?;
@@ -196,6 +221,50 @@ fn a_kept_token_another_user_could_read_or_change_is_refused_with_its_change_and
         );
         assert_eq!(state(&folder)?, before, "{name}");
     }
+    Ok(())
+}
+
+/// A link at `--data` is held by what it names, and the directory it names is left as it is.
+///
+/// Scenario: two folders of the test's own, each holding a directory `named` and a link `data`
+/// to it, given as `--data` to `serve`: in one, `named` is of `0777`; in the other, of `0700`,
+/// and holds a token of `0600`.
+///
+/// Expected behavior:
+/// - the link to the directory of `0777` is refused `internal_error`, its note, asserted
+///   whole, that the directory lets group or others write to it;
+/// - the link to the directory of `0700` starts with the kept token;
+/// - every entry of each folder is as it was before the start.
+#[test]
+fn a_link_at_data_is_held_by_what_it_names() -> Result<(), Failed> {
+    let shared = fresh("serve-linked-shared")?;
+    fs::create_dir_all(shared.join("named"))?;
+    mode(&shared.join("named"), 0o777)?;
+    symlink(shared.join("named"), shared.join("data"))?;
+    let before = state(&shared)?;
+    let (status, line, err) = started(&shared.join("data"))?;
+    assert_eq!(
+        (status, &line["error"]["reason"]),
+        (1, &json!("internal_error"))
+    );
+    assert_eq!(
+        err,
+        "note: `munus` stopped on a fault of its own: the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`.\n"
+    );
+    assert_eq!(state(&shared)?, before);
+
+    let closed = fresh("serve-linked-closed")?;
+    fs::create_dir_all(closed.join("named"))?;
+    file(&closed.join("named/token"), &format!("{KEPT}\n"), 0o600)?;
+    mode(&closed.join("named"), 0o700)?;
+    symlink(closed.join("named"), closed.join("data"))?;
+    let before = state(&closed)?;
+    let (status, line, _) = started(&closed.join("data"))?;
+    assert_eq!(
+        (status, &line["result"]["serve"]["token"]),
+        (0, &json!(KEPT))
+    );
+    assert_eq!(state(&closed)?, before);
     Ok(())
 }
 
@@ -224,6 +293,105 @@ fn a_kept_token_of_0600_in_a_directory_of_0755_is_served() -> Result<(), Failed>
     Ok(())
 }
 
+/// A kept token that its own user cannot read is refused about the file, and left as it is.
+///
+/// Scenario: a directory of the test's own of `0700`, given to `serve` through the outermost
+/// writer, whose file `token` is the user's own, holds a token and grants nobody reading: of the
+/// mode `0200`, then of `0000`. The tests are not run as root, which reads any file.
+///
+/// Expected behavior:
+/// - each start refuses `internal_error`, exit class 1;
+/// - its note, asserted whole, says that this user cannot read the file, and to make it `0600`
+///   or remove it, and says nothing of another directory;
+/// - the directory holds that file alone, of the same mode and text.
+#[test]
+fn a_kept_token_its_own_user_cannot_read_is_refused_about_the_file_and_left_as_it_is()
+-> Result<(), Failed> {
+    for bits in [0o200, 0o000] {
+        let data = fresh(&format!("serve-unreadable-{bits:o}"))?;
+        fs::create_dir_all(&data)?;
+        mode(&data, 0o700)?;
+        file(&data.join("token"), &format!("{KEPT}\n"), bits)?;
+
+        let (status, line, err) = started(&data)?;
+
+        let after = fs::metadata(data.join("token"))?.permissions().mode() & 0o777;
+        mode(&data.join("token"), 0o600)?;
+        assert_eq!(
+            (status, &line["error"]["reason"]),
+            (1, &json!("internal_error")),
+            "{bits:o}"
+        );
+        assert_eq!(
+            err,
+            "note: `munus` stopped on a fault of its own: this user cannot read the data directory's file `token`: make it 0600, or remove it.\n",
+            "{bits:o}"
+        );
+        assert_eq!(after, bits);
+        assert_eq!(
+            state(&data)?,
+            [format!("token file 600 {:?}", format!("{KEPT}\n"))],
+            "{bits:o}"
+        );
+    }
+    Ok(())
+}
+
+/// A directory its user can write and not read gives the token it keeps, and is refused where it
+/// keeps none.
+///
+/// Scenario: two directories of the test's own of the mode `0300`, given to `serve` through the
+/// outermost writer: one empty, and one that keeps a token of `0600`. The tests are not run as
+/// root, which reads any directory.
+///
+/// Expected behavior:
+/// - on the empty one, the start refuses `internal_error`, and its note, asserted whole, says
+///   that this start could not keep a token there and to name another directory; the directory
+///   is left empty;
+/// - on the other, the start gives the kept token, and the directory holds it alone.
+#[test]
+fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_where_it_has_none()
+-> Result<(), Failed> {
+    let (empty, kept) = (
+        fresh("serve-unlisted-empty")?,
+        fresh("serve-unlisted-kept")?,
+    );
+    for data in [&empty, &kept] {
+        fs::create_dir_all(data)?;
+    }
+    file(&kept.join("token"), &format!("{KEPT}\n"), 0o600)?;
+    for data in [&empty, &kept] {
+        mode(data, 0o300)?;
+    }
+
+    let (none, one) = (started(&empty), started(&kept));
+
+    // Read again before anything is asserted, so that the next run can remove them.
+    for data in [&empty, &kept] {
+        mode(data, 0o700)?;
+    }
+    let (status, line, err) = none?;
+    assert_eq!(
+        (status, &line["error"]["reason"]),
+        (1, &json!("internal_error"))
+    );
+    assert_eq!(
+        err,
+        "note: `munus` stopped on a fault of its own: this start could not keep a token in the data directory: name another with `--data`.\n"
+    );
+    assert_eq!(state(&empty)?, Vec::<String>::new());
+    let (status, line, _) = one?;
+    assert_eq!(
+        (status, &line["result"]["serve"]["token"]),
+        (0, &json!(KEPT))
+    );
+    assert_eq!(
+        state(&kept)?,
+        [format!("token file 600 {:?}", format!("{KEPT}\n"))]
+    );
+    Ok(())
+}
+
 /// Keeping a token never writes through a file or a link at its path.
 ///
 /// Scenario: a folder of the test's own, of the mode `0700`; a token kept at three paths of
@@ -234,7 +402,8 @@ fn a_kept_token_of_0600_in_a_directory_of_0755_is_served() -> Result<(), Failed>
 /// - at the file, the keep fails with `Unkept::Taken`, and the file still holds `notes`;
 /// - at the link, the keep fails with `Unkept::Taken`, and the file it names is not made;
 /// - where nothing is, the keep makes a file of the mode `0600` that holds the token and a
-///   newline.
+///   newline;
+/// - the folder then holds those three paths and no draft.
 #[test]
 fn keeping_a_token_never_writes_through_a_file_or_a_link_at_its_path() -> Result<(), Failed> {
     let folder = fresh("serve-keep")?;
@@ -259,6 +428,11 @@ fn keeping_a_token_never_writes_through_a_file_or_a_link_at_its_path() -> Result
         (fs::read_to_string(folder.join("made"))?, made),
         (format!("{KEPT}\n"), 0o600)
     );
+    let left: Vec<String> = state(&folder)?
+        .iter()
+        .filter_map(|entry| entry.split_whitespace().next().map(str::to_owned))
+        .collect();
+    assert_eq!(left, ["dangling", "made", "present"]);
     Ok(())
 }
 

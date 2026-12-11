@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
-use crate::answer::retry;
+use crate::answer::retried;
 use crate::render::{self, render};
 use crate::serve::Event;
 use crate::shell::PROGRAM;
@@ -212,11 +212,8 @@ fn internal_error(
     } else {
         settings.form().ok().flatten()
     };
-    let outcome = Outcome::Refusal {
-        args,
-        refusal: Refusal::internal_error(),
-    };
-    let output = Output::new(Text::new(command)?, outcome, retry(words)?)?;
+    let (outcome, next_actions) = retried(command, args, Refusal::internal_error(), words)?;
+    let output = Output::new(Text::new(command)?, outcome, next_actions)?;
     Ok(Answered::new(output, form.unwrap_or(Form::Json)))
 }
 
