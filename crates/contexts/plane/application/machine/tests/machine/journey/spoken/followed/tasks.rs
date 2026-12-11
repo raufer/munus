@@ -268,12 +268,12 @@ fn a_principal_refused_over_what_another_took_as_its_seat_gives_the_act_up() {
     assert_live(&world, "eve", "bo", "hold-6");
 }
 
-/// A principal refused `not_owed` gives the act up, and the task it would have cancelled stands.
+/// A principal refused `not_owed` gives the act up, and the task it would have canceled stands.
 ///
 /// Scenario: bo is at work at `agent/bo`, with the turn `u` open and `task-1`, which ana sent him,
 /// in hand; `task-2`, which she sent to `agent/cy`, waits. In a space of its own each time, one who
 /// did not send the task makes a `cancel` of it (§4.5), and gives it up: bo, of the task in his
-/// hand; bo, of `task-2`, while it waits and once ana cancelled it; eve, who took `agent/ana` after
+/// hand; bo, of `task-2`, while it waits and once ana canceled it; eve, who took `agent/ana` after
 /// ana left it, of `task-1`, as that seat; and the owner of the space, of `task-1`, as `owner`.
 ///
 /// Expected behavior:

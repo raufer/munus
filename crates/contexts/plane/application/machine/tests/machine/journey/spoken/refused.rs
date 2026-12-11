@@ -159,7 +159,7 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
 /// naming the code, once the plane counted it.
 ///
 /// Scenario: through the machine, where the owner declared `agent` and bo and ana registered, ana
-/// sent `status?` to `agent/bo` and cancelled it, and bo takes `task-1`, as `{"seat":"agent/bo"}`:
+/// sent `status?` to `agent/bo` and canceled it, and bo takes `task-1`, as `{"seat":"agent/bo"}`:
 /// the kernel refuses it `closed` (§8.1), by no guard, a code the wire's registry does not hold;
 /// nothing has fallen due on bo's facts. Then bo makes the same take by hand, under another id.
 ///
