@@ -82,6 +82,17 @@ pub const fn unserved(storage: &Storage, step: Unstarted) -> Unstarted {
     }
 }
 
+/// Returns the reason of a later step of a start on its store, the handles' opening, the time's
+/// read or the space's making, that failed with `error`: a full volume or quota, as the store or the
+/// anchor names it, is [`Unstarted::Full`] (P31, P33); any other failure the step's own `step`.
+pub const fn stepped(error: &store::Error, step: Unstarted) -> Unstarted {
+    if matches!(error, store::Error::Unusable(store::Cause::Full(_))) {
+        Unstarted::Full
+    } else {
+        step
+    }
+}
+
 /// The lock of a data directory's token file, held while a start makes or opens what the
 /// directory keeps, and given back when it is dropped; none where a test's disk holds no file.
 #[derive(Debug)]

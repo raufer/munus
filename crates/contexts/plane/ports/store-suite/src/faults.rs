@@ -4,9 +4,11 @@
 //! beside the ledger, of a pull's turn and of a signal's last value, plain or over the value read,
 //! are the calls beside the commit that may or may not have kept what they were given.
 //!
-//! Both points answer [`Error::Unavailable`], which the port gives where "the step may or may
-//! not have landed": before the call, the store never sees it; before the answer, the store
-//! takes it and its answer is lost. A point is armed for the next of those calls alone. Every
+//! The two points of a lost call answer [`Error::Unavailable`], which the port gives where "the
+//! step may or may not have landed": before the call, the store never sees it; before the answer,
+//! the store takes it and its answer is lost. A third refuses the call before the store sees it
+//! with the error a test gives, as a store that cannot be used, nothing landed. A point is armed
+//! for the next of those calls alone. Every
 //! other call of every group passes through, so a wrapped store has exactly the groups of the
 //! store it holds. A call the port gives a default does not stop this crate's build when it is
 //! added, so the wrapper names every call of the port, defaulted or not, and a test of its own
@@ -39,6 +41,9 @@ pub enum Point {
     BeforeTheCommit,
     /// After the call and before its answer: the store takes it, and its answer is lost.
     BeforeTheAnswer,
+    /// Before the call, refused with the error given: the store never sees it, and nothing lands
+    /// or is kept, as where the store cannot be used.
+    Refusing(Error),
 }
 
 /// Holds a store, and injects a fault into its next commit or keep at the point armed.
@@ -143,32 +148,21 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
     }
 
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
-        let armed = self.take();
-        async move {
-            match armed {
-                Some(Point::BeforeTheCommit) => Err(Error::Unavailable),
-                Some(Point::BeforeTheAnswer) => {
-                    // The answer is lost on its way back, whatever it was: the writer is told
-                    // only that the step may or may not have landed.
-                    let _lost = self.store.commit(step).await;
-                    Err(Error::Unavailable)
-                }
-                None => self.store.commit(step).await,
-            }
-        }
+        at(self.take(), move || self.store.commit(step))
     }
 }
 
-/// Makes the keep of a signal's value that `call` makes as the point `armed` says: before the
-/// call, not at all, and unavailable; before its answer, made, and unavailable in place of what it
-/// answered, as a commit's: the value may be kept, and its signaller is told only that it may or
-/// may not have been; with none armed, made.
+/// Makes the commit or the keep that `call` makes as the point `armed` says: before the call, not
+/// at all, and unavailable, or the error a refusal gives; before its answer, made, and unavailable
+/// in place of what it answered, whatever it was, so that its caller is told only that the step,
+/// the turn or the value may or may not have landed; with none armed, made.
 async fn at<T, F: Future<Output = Result<T, Error>>>(
     armed: Option<Point>,
     call: impl FnOnce() -> F,
 ) -> Result<T, Error> {
     match armed {
         Some(Point::BeforeTheCommit) => Err(Error::Unavailable),
+        Some(Point::Refusing(error)) => Err(error),
         Some(Point::BeforeTheAnswer) => {
             let _lost = call().await;
             Err(Error::Unavailable)
@@ -197,19 +191,7 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         turn: Turn,
         read: Option<&[u8]>,
     ) -> impl Future<Output = Result<Keep, Error>> + Send {
-        let armed = self.take();
-        async move {
-            match armed {
-                Some(Point::BeforeTheCommit) => Err(Error::Unavailable),
-                Some(Point::BeforeTheAnswer) => {
-                    // As a commit's: the turn may be kept, and the puller is told only that it
-                    // may or may not have been.
-                    let _lost = self.store.pull(space, turn, read).await;
-                    Err(Error::Unavailable)
-                }
-                None => self.store.pull(space, turn, read).await,
-            }
-        }
+        at(self.take(), move || self.store.pull(space, turn, read))
     }
 
     // jscpd:ignore-start: a wrapper names each call as the port states it

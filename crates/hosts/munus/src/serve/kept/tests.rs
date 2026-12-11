@@ -12,7 +12,7 @@ use store::MemoryAnchor;
 
 use super::super::clock::Hands;
 use super::disk::{anchored, stored};
-use super::{Disk, Locked, Place, Unopened, directory, memory, unserved};
+use super::{Disk, Locked, Place, Unopened, directory, memory, stepped, unserved};
 
 /// A step of a start in its data directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,4 +338,50 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
         anchored,
         [Unopened::Full, Unopened::Version, Unopened::Other]
     );
+}
+
+/// A full volume at a later step of a start is `volume_full`, as the store or the anchor names it,
+/// and any other failure there the step's own reason.
+///
+/// Scenario: a later step of a start, the handles' opening and the space's making, failed with a
+/// full volume as SQLite names it, as the file system names it under the anchor, with each other
+/// cause of a store that cannot be used, and with each other member of the store's error.
+///
+/// Expected behavior:
+/// - each full volume is `Unstarted::Full`, refused `volume_full`;
+/// - every other failure is the step's own reason, `Unopened` and `Unmade` alike.
+#[test]
+fn a_full_volume_at_a_later_step_is_volume_full_and_any_other_failure_the_step_s_own() {
+    let full = [
+        store::Cause::Full(store::Code::Sqlite("SQLITE_FULL")),
+        store::Cause::Full(store::Code::Sqlite("SQLITE_IOERR_SHMSIZE")),
+        store::Cause::Full(store::Code::System(ErrorKind::StorageFull)),
+    ]
+    .map(store::Error::Unusable);
+    let others: Vec<store::Error> = (store::Cause::ALL.iter())
+        .filter(|cause| !matches!(cause, store::Cause::Full(_)))
+        .map(|cause| store::Error::Unusable(*cause))
+        .chain(
+            store::Error::ALL
+                .iter()
+                .copied()
+                .filter(|error| !full.contains(error)),
+        )
+        .filter(|error| !matches!(error, store::Error::Unusable(store::Cause::Full(_))))
+        .collect();
+
+    let steps = [Unstarted::Unopened, Unstarted::Unmade];
+    let at_full: Vec<Unstarted> = (steps.iter())
+        .flat_map(|step| full.iter().map(|error| stepped(error, *step)))
+        .collect();
+    let at_others: Vec<(Unstarted, Unstarted)> = (steps.iter())
+        .flat_map(|step| others.iter().map(|error| (*step, stepped(error, *step))))
+        .collect();
+
+    assert_eq!(at_full, [Unstarted::Full; 6]);
+    assert!(
+        at_others.iter().all(|(step, reason)| step == reason),
+        "{at_others:?}"
+    );
+    assert_eq!(at_others.len(), 2 * (5 + 14));
 }

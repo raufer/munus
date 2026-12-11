@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use store::kept::anchor as format;
-use store::{Advance, Anchored, Era, Error};
+use store::{Advance, Anchored, Cause, Code, Era, Error};
 
-use super::{Paths, changed, found, held, made, opened, placed};
+use super::{Paths, changed, found, held, made, opened, placed, sorted};
 use crate::disk::Disk;
 use crate::unopened::Unopened;
 
@@ -237,7 +237,8 @@ fn a_refused_advance_reads_under_the_lock_and_writes_nothing() {
 ///
 /// Expected behavior:
 /// - the first advance takes the lock again and lands era 1;
-/// - the second is answered `Unavailable`, having asked the lock once and nothing else;
+/// - the second is answered `Unusable`, unopenable, named by the system's `PermissionDenied`: no
+///   wait clears it; it asked the lock once and nothing else;
 /// - the file then holds era 1.
 #[test]
 fn a_lock_cut_short_by_a_signal_is_taken_again_and_no_other_failure_is() {
@@ -258,7 +259,8 @@ fn a_lock_cut_short_by_a_signal_is_taken_again_and_no_other_failure_is() {
         first_calls.get(..3),
         Some(lines(&["lock anchor.lock", "lock anchor.lock", "read anchor"]).as_slice())
     );
-    assert_eq!(second, Err(Error::Unavailable));
+    let denied = Cause::Unopenable(Code::System(ErrorKind::PermissionDenied));
+    assert_eq!(second, Err(Error::Unusable(denied)));
     assert_eq!(disk.calls(), lines(&["lock anchor.lock"]));
     assert_eq!(held(&disk, &paths), Ok(one));
 }
@@ -270,8 +272,9 @@ fn a_lock_cut_short_by_a_signal_is_taken_again_and_no_other_failure_is() {
 ///
 /// Expected behavior:
 /// - the second making is refused as unavailable, having written nothing;
-/// - the advance on the gone file is refused as unavailable and makes no file;
-/// - the read is unavailable.
+/// - the advance on the gone file is refused as unusable, unopenable, named by the system's
+///   `NotFound`, and makes no file;
+/// - the read is refused the same.
 #[test]
 fn nothing_is_made_where_a_file_is_and_no_file_is_made_where_it_is_gone() {
     let (disk, paths, _) = with_a_new_anchor();
@@ -287,9 +290,12 @@ fn nothing_is_made_where_a_file_is_and_no_file_is_made_where_it_is_gone() {
         again_calls,
         lines(&["lock anchor.lock", "exists anchor", "unlock anchor.lock"])
     );
-    assert_eq!(advanced, Err(Error::Unavailable));
+    let gone = Err(Error::Unusable(Cause::Unopenable(Code::System(
+        ErrorKind::NotFound,
+    ))));
+    assert_eq!(advanced, gone);
     assert!(!disk.kept().files.contains_key(&paths.file));
-    assert_eq!(read, Err(Error::Unavailable));
+    assert_eq!(read, gone);
 }
 
 /// An anchor opened at a path follows its links once, and refuses a file at another format.
@@ -369,5 +375,61 @@ fn making_an_anchor_names_a_full_volume_at_whatever_call_says_so() {
         Err(Unopened::Anchor(Error::Unavailable)),
     ];
     let expected: Vec<Result<(), Unopened>> = verbs.iter().flat_map(|_| each.clone()).collect();
+    assert_eq!(answered, expected);
+}
+
+/// A kind of failure the file system answers, with the cause it is sorted into.
+type Sorting = (ErrorKind, fn(Code) -> Cause);
+
+/// Every kind of failure the file system answers is sorted: unavailable where time clears it, and
+/// else unusable for its cause, named by the kind.
+///
+/// Scenario: every kind the anchor sorts by name, and three it sorts as any other: a failure of no
+/// kind the system names, too many links, and a stale handle on a network file system; each run
+/// through the sorter.
+///
+/// Expected behavior:
+/// - a signal, a lock or a call that would wait, a timeout, a busy file, a deadlock and memory
+///   answer `unavailable`;
+/// - a full volume or quota, and a file past its size, answer `unusable`, full;
+/// - a read-only file system answers `unusable`, read-only;
+/// - a permission, a file or a folder missing, a folder or a file where the other is, and a name the
+///   system takes for none, answer `unusable`, unopenable;
+/// - the three others answer `unusable`, an input or an output, each named by its kind.
+#[test]
+fn every_kind_the_file_system_answers_is_sorted() {
+    let unavailable = [
+        ErrorKind::Interrupted,
+        ErrorKind::WouldBlock,
+        ErrorKind::TimedOut,
+        ErrorKind::ResourceBusy,
+        ErrorKind::Deadlock,
+        ErrorKind::OutOfMemory,
+    ];
+    let unusable: [Sorting; 12] = [
+        (ErrorKind::StorageFull, Cause::Full),
+        (ErrorKind::QuotaExceeded, Cause::Full),
+        (ErrorKind::FileTooLarge, Cause::Full),
+        (ErrorKind::ReadOnlyFilesystem, Cause::ReadOnly),
+        (ErrorKind::PermissionDenied, Cause::Unopenable),
+        (ErrorKind::NotFound, Cause::Unopenable),
+        (ErrorKind::NotADirectory, Cause::Unopenable),
+        (ErrorKind::IsADirectory, Cause::Unopenable),
+        (ErrorKind::InvalidFilename, Cause::Unopenable),
+        (ErrorKind::Other, Cause::Io),
+        (ErrorKind::TooManyLinks, Cause::Io),
+        (ErrorKind::StaleNetworkFileHandle, Cause::Io),
+    ];
+    let mut expected: Vec<(ErrorKind, Error)> = (unavailable.iter())
+        .map(|kind| (*kind, Error::Unavailable))
+        .collect();
+    expected.extend(
+        (unusable.iter()).map(|(kind, cause)| (*kind, Error::Unusable(cause(Code::System(*kind))))),
+    );
+
+    let answered: Vec<(ErrorKind, Error)> = (expected.iter())
+        .map(|(kind, _)| (*kind, sorted(*kind)))
+        .collect();
+
     assert_eq!(answered, expected);
 }

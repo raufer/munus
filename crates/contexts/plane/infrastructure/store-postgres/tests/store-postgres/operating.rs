@@ -9,7 +9,7 @@ use std::sync::Arc;
 use kernel::shape::ledger::{Id, Measure, Signal, Space, Time};
 use store::kept::export::{self, Kind};
 use store::records::{self, Field, Format};
-use store::{Appended, Beside, By, Era, Error, Kept, Ledger, Operator, Sink, Supply};
+use store::{Appended, Beside, By, Cause, Code, Era, Error, Kept, Ledger, Operator, Sink, Supply};
 use tokio_postgres::Client;
 use tokio_postgres::types::Type;
 
@@ -430,7 +430,8 @@ fn as_role(role: &str) -> String {
     format!("host={host} port={port} dbname={database} user={role}")
 }
 
-/// A restore by a role that does not own the store's tables is unavailable and puts nothing back.
+/// A restore by a role that does not own the store's tables is unusable and puts nothing back:
+/// no call made again by that role restores.
 ///
 /// Scenario: a store on a real Postgres whose space holds one entry, and its backup; a role the
 /// tests make, given every right on the store's tables but their ownership, opens the store and
@@ -438,11 +439,12 @@ fn as_role(role: &str) -> String {
 /// the role is then removed.
 ///
 /// Expected behavior:
-/// - the restore answers `unavailable`;
+/// - the restore answers `unusable`, unopenable, named `SQLSTATE 42501`, the server's refusal of
+///   a privilege;
 /// - the store reads at era 0 at its head, its entry there, and its trigger refuses a removal and
 ///   a change of an entry.
 #[test]
-fn a_restore_by_a_role_that_does_not_own_the_store_s_tables_is_unavailable() {
+fn a_restore_by_a_role_that_does_not_own_the_store_s_tables_is_unusable() {
     runtime().block_on(async {
         let admin = connected().await;
         let (_place, store) = opened("owner").await;
@@ -483,7 +485,8 @@ fn a_restore_by_a_role_that_does_not_own_the_store_s_tables_is_unavailable() {
         let read = store.read(&home(), By::Entry(Id("one".to_owned()))).await;
         let refused_after = changed(&admin, &schema).await;
 
-        assert_eq!(restored, Err(Error::Unavailable));
+        let denied = Cause::Unopenable(Code::Sqlstate(*b"42501"));
+        assert_eq!(restored, Err(Error::Unusable(denied)));
         let read = read.unwrap();
         assert_eq!((read.era, read.head, read.rows.len()), (Era(0), head(1), 1));
         assert_eq!(refused_after, refused());

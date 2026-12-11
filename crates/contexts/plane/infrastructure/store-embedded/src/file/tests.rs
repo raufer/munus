@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use kernel::shape::ledger::Time;
 use rusqlite::{Connection, ErrorCode, ffi};
-use store::Error;
+use store::{Cause, Code, Error};
 
 use super::{Attempt, Unopened, again, connect, settings, settled};
 use crate::scratch::Scratch;
@@ -110,8 +110,9 @@ fn busy() -> Attempt {
 /// Expected behavior:
 /// - the first opens, made three times;
 /// - the second answers `unavailable`, made three times;
-/// - the third answers `unavailable`, made once;
-/// - the fourth answers `unavailable`, made once;
+/// - the third answers `unusable`, a file that cannot be opened, named `SQLITE_CANTOPEN`, made
+///   once;
+/// - the fourth answers `unusable`, unexpected, named `SQLITE_LOCKED`, made once;
 /// - the fifth answers its refusal, made once;
 /// - the sixth answers a full volume, `Unopened::Full`, made once.
 #[test]
@@ -157,6 +158,10 @@ fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_
         )))
     };
 
+    let (unopenable, unexpected) = (
+        Error::Unusable(Cause::Unopenable(Code::Sqlite("SQLITE_CANTOPEN"))),
+        Error::Unusable(Cause::Unexpected(Code::Sqlite("SQLITE_LOCKED"))),
+    );
     let found = [
         scripted(2, || Ok(7)),
         scripted(u32::MAX, || Ok(7)),
@@ -171,8 +176,8 @@ fn an_opening_that_answers_busy_is_made_again_three_times_in_all_and_on_nothing_
         [
             (Ok(7), 3),
             (Err(Unopened::Store(Error::Unavailable)), 3),
-            (Err(Unopened::Store(Error::Unavailable)), 1),
-            (Err(Unopened::Store(Error::Unavailable)), 1),
+            (Err(Unopened::Store(unopenable)), 1),
+            (Err(Unopened::Store(unexpected)), 1),
             (Err(Unopened::Version { holds: 3, reads: 4 }), 1),
             (Err(Unopened::Full), 1),
         ]

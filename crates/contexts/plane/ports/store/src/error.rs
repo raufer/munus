@@ -4,10 +4,20 @@
 //! A head or a signal that moved since the read, and a cursor that is too old, are answers,
 //! and no error: [`Commit::Moved`](crate::Commit::Moved) and
 //! [`Feed::TooOld`](crate::Feed::TooOld) carry them. Each member here is a condition with a
-//! stable code. A message names no value but the two that say which bytes were given: the number
-//! of a format that is not the one read, and the kind of record a store does not keep.
+//! stable code. A message names no value but three: the number of a format that is not the one
+//! read, the kind of record a store does not keep, and why a store cannot be used, with its
+//! database's own code (`cause`).
+//!
+//! A failure is [`Error::Unavailable`] only where the same call, made again unchanged after a
+//! pause, can succeed with nobody acting: a lock held past its bound, a server not reached or that
+//! did not answer, writers whose steps landed first. One that waits on someone changing the
+//! store's place, its volume, its files or its server, is [`Error::Unusable`], with its cause.
+
+mod cause;
 
 use std::fmt;
+
+pub use cause::{Cause, Code};
 
 use crate::kind::Kind;
 
@@ -28,6 +38,7 @@ pub enum Error {
     NotBuilt,
     /// The store or the anchor could not be reached, did not answer, or was busy: a call waited
     /// for a lock past its bound, or other writers' steps landed first each time it was decided.
+    /// The same call, made again unchanged after a pause, may succeed.
     Unavailable,
     /// What is read does not hold what was written: a backup, an export, or the store's own
     /// data.
@@ -67,6 +78,9 @@ pub enum Error {
     /// What is imported or restored is of a store that kept less of this kind of record than the
     /// store asked to take it keeps: none of it, or fewer than what else it holds says there were.
     Incomplete(Kind),
+    /// The store cannot be used as it stands, for its cause: no call made again succeeds until
+    /// someone changes its place, its volume, its files or its server.
+    Unusable(Cause),
 }
 
 impl Error {
@@ -86,6 +100,7 @@ impl Error {
         Self::TooLarge,
         Self::OtherFormat(1),
         Self::Incomplete(Kind::Begun),
+        Self::Unusable(Cause::Full(Code::Sqlite("SQLITE_FULL"))),
     ];
 
     /// Returns the member's code, which is stable: a caller and a log name the condition by
@@ -113,6 +128,7 @@ impl Error {
             Self::TooLarge => "too_large",
             Self::OtherFormat(_) => "other_format",
             Self::Incomplete(_) => "incomplete",
+            Self::Unusable(_) => "unusable",
         }
     }
 
@@ -141,6 +157,7 @@ impl Error {
             Self::Incomplete(_) => {
                 "what is taken is of a store that kept less than the store it is taken into keeps"
             }
+            Self::Unusable(_) => "the store cannot be used as it stands",
         }
     }
 }
@@ -151,6 +168,7 @@ impl fmt::Display for Error {
         match self {
             Self::OtherFormat(number) => write!(formatter, ": it is in format {number}"),
             Self::Incomplete(kind) => write!(formatter, ": not every record of `{}`", kind.word()),
+            Self::Unusable(cause) => write!(formatter, ": {cause}"),
             Self::NotBuilt
             | Self::Unavailable
             | Self::Unreadable
