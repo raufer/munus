@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The machine speaks the wire for acts: each act of the first fleet's journeys, as the wire
+//! The machine speaks the wire: each act of the first fleet's journeys, as the wire
 //! carries it, lands as the kernel's act it reads as does, and is answered in the wire's words;
 //! what an act is made as, each form an act states, and what stops as not built, in
 //! `spoken/forms.rs`; the refusals, carrying their reason and their rule, and a retry under an
 //! id, in `spoken/refused.rs`; and a fix followed as an agent follows it, in
-//! `spoken/followed.rs`.
+//! `spoken/followed.rs`. Its signals, reads and waits are answered as the kernel's in
+//! `spoken/signals.rs`, `spoken/reads.rs` and `spoken/waits.rs`, what a shown message says in
+//! `spoken/content.rs`, and what a pull shows again of a task that moved since in
+//! `spoken/moved.rs`; an agent's sessions, through them all, in `spoken/lived.rs`,
+//! and walks drawn from a seed in `spoken/walk.rs`.
 
+mod content;
 mod followed;
 mod forms;
+mod lived;
+mod moved;
+mod reads;
 mod refused;
+mod signals;
+mod waits;
+mod walk;
 
 use kernel::acts::{Canceling, Made, Releasing, Stated};
 use kernel::saying::on::{Refuse, Report};

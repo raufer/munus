@@ -10,11 +10,11 @@ use kernel::admit::pull::Fetch;
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
 use kernel::saying::turn::{Pull, Show};
-use kernel::shape::ledger::{Id, Name, Signal};
+use kernel::shape::ledger::{Id, Name, Signal, Signalled};
 use kernel::shape::parties::Credential;
 use kernel::shape::task::{By, Ending, Task};
 use kernel::shape::turn::{Head, Turn};
-use munus_machine::{Admission, Failed, spell};
+use munus_machine::{Admission, spell};
 use store::Beside;
 
 use crate::moving::Point;
@@ -216,7 +216,7 @@ fn a_cursor_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_comp
 }
 
 /// Two cursors at once never move the kept position back: one decided over a position that a
-/// cursor further on has since moved is decided again, and stops as behind it.
+/// cursor further on has since moved is decided again, and is answered the one further on.
 ///
 /// Holds `shown-before-done`.
 ///
@@ -224,7 +224,7 @@ fn a_cursor_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_comp
 /// keep another machine reports one shown through the second (§4.6).
 ///
 /// Expected behavior:
-/// - the first is decided again and stops as not built, behind the one kept;
+/// - the first is decided again, behind the one kept, and is heard at that one's position;
 /// - the position kept is the second's: through the head's second item.
 #[test]
 fn two_cursors_at_once_never_move_the_kept_position_back() {
@@ -237,6 +237,9 @@ fn two_cursors_at_once_never_move_the_kept_position_back() {
 
     let behind = world.show("bo", "task-1");
 
-    assert!(matches!(behind, Err(Failed::NotBuilt(_))), "{behind:?}");
+    let Ok(Some(Signalled::Cursor { position, .. })) = behind.unwrap().kept else {
+        panic!("the cursor behind kept no position");
+    };
+    assert_eq!(position, Head(2));
     assert_eq!(kept_position(&world, &registration), Some(Head(2)));
 }

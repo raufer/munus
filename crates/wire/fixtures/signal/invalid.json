@@ -78,5 +78,10 @@
     "example": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"\"}}",
     "because": "A task's id holds at least one character.",
     "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"at\":null,\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
+    "because": "The seat a pull's tasks are at, where it is present, is never null.",
+    "rust": "expected a text, not `null`"
   }
 ]

@@ -120,7 +120,7 @@ impl JsonSchema for MadeAs {
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let seat = generator.subschema_for::<Text>();
         json_schema!({
-            "description": "What an act is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+            "description": "What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
             "oneOf": [
                 {
                     "type": "object",

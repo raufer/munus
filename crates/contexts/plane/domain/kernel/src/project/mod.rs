@@ -133,6 +133,23 @@ pub enum Seen {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Project;
 
+/// The stop of a reader that does not attend the seat it reads as.
+const UNATTENDED: &str = "a reader that does not attend the seat it reads as";
+
+/// The stop of a reader that no party of what it reads names.
+const NO_STAKEHOLDER: &str = "a reader that is no stakeholder of what it reads";
+
+/// The stop of a reader of a seat, or of its head, that does not read as that seat.
+const ANOTHER_SEAT: &str = "a reader that reads a seat other than its own";
+
+/// Returns whether `stop`, the words a read stopped by, say that its reader may not see what it
+/// reads, of a fact by its parties, a seat or a head: a caller answers such a read as that of an
+/// id that names nothing, so that a stop tells nobody that the thing exists (§8.3).
+#[must_use]
+pub fn unseen(stop: &str) -> bool {
+    [UNATTENDED, NO_STAKEHOLDER, ANOTHER_SEAT].contains(&stop)
+}
+
 /// The measures a seat's read counts: its unattended tasks and its gated ones (§6.7).
 const COUNTED: [&str; 2] = ["unattended", "gated"];
 
@@ -362,9 +379,7 @@ fn own_registration(
             tokens: Vec::new(),
         });
     }
-    Err(Stop::NotBuilt(NotBuilt(
-        "a reader that does not attend the seat it reads as",
-    )))
+    Err(Stop::NotBuilt(NotBuilt(UNATTENDED)))
 }
 
 /// What a reader sees of a task's budget on a meter: a stakeholder of the task sees it, and
@@ -396,9 +411,7 @@ fn stakeholder(envelope: &Envelope, party: &As<'_>) -> Result<(), Stop> {
     if envelope.parties.iter().any(|(_, party)| named(party)) {
         Ok(())
     } else {
-        Err(Stop::NotBuilt(NotBuilt(
-            "a reader that is no stakeholder of what it reads",
-        )))
+        Err(Stop::NotBuilt(NotBuilt(NO_STAKEHOLDER)))
     }
 }
 
@@ -407,9 +420,7 @@ fn own(read: &Seat, seat: &As<'_>) -> Result<(), Stop> {
     if seat.is(read) {
         Ok(())
     } else {
-        Err(Stop::NotBuilt(NotBuilt(
-            "a reader that reads a seat other than its own",
-        )))
+        Err(Stop::NotBuilt(NotBuilt(ANOTHER_SEAT)))
     }
 }
 

@@ -246,7 +246,7 @@
       "description": "The word of an act, or of a reaction of the plane, as an entry names it (§1.1, `act`)."
     },
     "MadeAs": {
-      "description": "What an act is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+      "description": "What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
       "oneOf": [
         {
           "type": "object",
