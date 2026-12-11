@@ -162,9 +162,9 @@
     {
       "name": "not_holder",
       "code": "refused",
-      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold it names is another's, or has ended; or the task it would take is at a seat it does not hold.",
-      "causes": "A registration ended, by its release, its term or its lease, or never began; an act was made as another's seat, or as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; a `release` named a hold already released, or another's; or a `take` named a task that was sent to another seat.",
-      "fix": "Before taking anything, read the principal's own seat, as that seat. If the read shows it, the principal attends it: never take it again, which would end its open turn; act as that seat, and leave alone a task sent to another seat, and a hold that is another's or has ended. If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then start from what waits there.",
+      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names is another's, or has ended; or the task the act would take is at a seat that the principal neither attends nor holds.",
+      "causes": "A registration ended, by its release, its term or its lease, or never began; an act was made as another's seat, or as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; a `release` named a hold already released, or another's; or a `take` named a task that was sent to a seat that the principal neither attends nor holds.",
+      "fix": "Look first at what the principal attends and holds: read its own seat, as that seat, and go through the holds that its receipts name. If the read shows the seat, the principal attends it: do not take that seat again, which would end its open turn, and set right the refused act alone, made as that seat and naming a hold of its own that is live, or a task at a seat that it attends or holds, or give that act up. If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then make the refused act again as that seat, unless it names a turn or a hold that has ended.",
       "details": {}
     }
   ]

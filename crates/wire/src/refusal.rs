@@ -311,8 +311,10 @@ impl Refusal {
     /// opened or holds, such as the task a send opened or the hold a take
     /// began, which its receipt named; and none where it opened and holds
     /// nothing, as an `answer` does, which the details say as `null`, so that
-    /// it is told apart from a refusal that does not say. The key is one the
-    /// reason does not declare, which every reader accepts.
+    /// it is told apart from a refusal that does not say. The plane gives no
+    /// such refusal yet: it answers an act under the id of one that opened
+    /// nothing as not built. The key is one the reason does not declare, which
+    /// every reader accepts.
     ///
     /// # Examples
     ///
@@ -383,7 +385,7 @@ impl Refusal {
         Self::new(Reason::Repeat, &[])
     }
 
-    /// Returns the plane's refusal of an act whose principal does not hold what the act needs: the seat it is made as, the hold it names, or the seat of the task it would take; it declares no key.
+    /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, does not hold the hold it names, or neither attends nor holds the seat of the task it would take; it declares no key.
     ///
     /// # Examples
     ///
