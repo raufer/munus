@@ -11,16 +11,29 @@
 //! and nothing else: the client holds no rule of the plane, and no word but
 //! the wire's.
 //!
-//! A call with no typed answer fails with one [`Failure`], whose [`Class`]
-//! says which: refused, with the problem the server answered; unauthenticated;
-//! [`Transport`], where no whole answer came; an answer that is not the call's
-//! shape; or [`Withheld`], where the client sent nothing.
+//! A client calls one [`Server`], named by its URL, `http://`, a host and a
+//! port. A call with no typed answer fails with one [`Failure`], whose
+//! [`Class`] says which: refused, with the problem the server answered;
+//! unauthenticated; [`Transport`], where no whole answer came; an answer that
+//! is not the call's shape; or [`Withheld`], where the client sent nothing, as
+//! for a call whose body is past the wire's [`BODY_BOUND`], which the server
+//! would refuse.
 //!
 //! What an act or a read is made as is the caller's to state, and the
 //! session's own seat where it states nothing ([`Client::made_as`]); the wire
 //! itself stays explicit.
 //!
 //! # Whether an act was recorded
+//!
+//! [`Client::act`] sends an act never sent before, and [`Client::again`] one
+//! that was: an act left unsure hands back its literal [`Retry`], and is sent
+//! again only through `again`, by this process or by a later one that read the
+//! retry back, never through `act` under the same id. The client keeps nothing
+//! of a call once it has answered, so `act` cannot tell an id it was given
+//! before, and takes the act as never sent: an answer that is not about its
+//! id would call it not recorded, though an earlier attempt may have landed.
+//! A retry holds the act whole, the message's content among it, so it is as
+//! private as the message.
 //!
 //! An act carries the id its author made before it was first sent, so every
 //! attempt sends the same bytes. Its call ends sure, where an answer says
@@ -41,6 +54,8 @@
 //! | no whole answer: the connection dropped, or the answer was late | unsure | unsure: it may have landed |
 //! | no connection, or no request that could be sent | unsure | unsure, as no answer came, though nothing landed |
 //! | a retry withheld from another server or principal | unsure, as it was | never read so |
+//! | an act withheld, its body past [`BODY_BOUND`] | unsure, as it was | sure: not recorded, as nothing was sent |
+//! | an act withheld, as no server could read it | never read so | sure: not recorded, as nothing was sent |
 //!
 //! A retry may have been sent before, by this process or by another that read
 //! it, so the first column is always [`Client::again`]'s.
@@ -49,14 +64,17 @@
 //! [`Signalled`]: wire::Signalled
 //! [`Seen`]: wire::Seen
 //! [`Waited`]: wire::Waited
+//! [`BODY_BOUND`]: wire::BODY_BOUND
 
 mod attempt;
 mod client;
 mod failure;
 mod retries;
 mod retry;
+mod server;
 mod verdict;
 
 pub use client::Client;
 pub use failure::{Class, Failure, Transport, Unsendable, Withheld};
 pub use retry::Retry;
+pub use server::{Server, Uncallable};

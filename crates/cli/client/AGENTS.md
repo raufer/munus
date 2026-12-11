@@ -5,12 +5,14 @@ A crate of the row `cli`. It imports `wire` alone of the workspace, and never a 
 
 ## Rules
 
-- **The client speaks the wire and nothing else:** it sends one of the wire's shapes, reads one back or a problem, and holds no rule of the plane, so that a server's answer is never the client's guess. What a call is made as is the caller's, filled from the session's seat only where it states nothing (`Client::made_as`).
-- **The status of an answer's line alone says which shape it is read as:** 200 the call's, 401 none, 400 to 599 a problem that says the same status; anything else is not the shape (`src/attempt.rs`), so that a problem is never read as an answer. A receipt is an act's only with its id and digest.
-- **Every attempt of a call sends the same bytes, and only no answer or the code `transient` is tried again** (`src/retries.rs`), so that an act is retried under its id and a refusal never is. A dropped wait asks again for the seconds left, so that none is cut while the server holds it.
-- **An act is sure only of what an answer says of it, over every attempt** (§9, clause 3): the table of `src/lib.rs` is the rule, `src/verdict.rs` its code and `tests/client/verdict.rs` what holds it, so that an act that may have landed is never called decided.
-- **A literal retry names its server and its principal, is written and read back, and holds no token** (`src/retry.rs`), so that a later process sends it, and no other author does. Held by `tests/client/retry.rs`.
-- **Its tests run against a scripted server on the loopback address** (`tests/client/scripted.rs`), which answers fixed values of the wire and holds no machine.
+- **The client speaks the wire alone and holds no rule of the plane,** so a server's answer is never its guess. A call is made as its caller states, else as the session's seat (`Client::made_as`).
+- **An answer's status line alone says its shape** (`src/attempt.rs`): 200 the call's, 401 none, 400 to 599 a problem of that status, else not the shape; so a problem is never read as an answer. A receipt is an act's only with its id and digest.
+- **Every attempt sends the same bytes; only no answer or `transient` is tried again** (`src/retries.rs`), so an act is retried under its id, a refusal never. A dropped wait asks for the seconds left.
+- **An act is sure only of what an answer says of it, over every attempt** (§9, clause 3): the table of `src/lib.rs`, coded in `src/verdict.rs`, held by `tests/client/verdict.rs` and `receipts.rs`; so an act that may have landed is never called decided.
+- **`act` takes an act never sent; one left unsure goes through `again`, in any process,** as the client keeps nothing to tell an id it was given (`Client::act`).
+- **A retry names its server's URL and its principal, outlives the process and holds no token** (`src/retry.rs`), so only its author resends it; it holds the message, so its `Debug` shows none of it. Held by `tests/client/retry.rs`.
+- **A call past the wire's `BODY_BOUND`, the server's own bound, is withheld,** so an act it would refuse is sure, never unsure from a reset. Held by `tests/client/bound.rs`.
+- **Its tests run against a scripted server on the loopback** (`tests/client/scripted.rs`), with no machine.
 
 ## Commands
 

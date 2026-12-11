@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire"]
+text = "The wire publishes `BODY_BOUND`, 1048576, the most bytes of a call's body that a server of the API takes, past which it refuses the call `too_large`."

@@ -78,6 +78,9 @@ impl Failure {
 
     /// Returns the literal retry of an act left unsure, and nothing for an act the server decided or a call that is not an act: the crate's table says which is which.
     ///
+    /// The retry holds the act whole, the message's content among it, and is as
+    /// private as the message: see [`Retry`].
+    ///
     /// # Examples
     ///
     /// ```
@@ -195,6 +198,8 @@ pub enum Withheld {
     AnotherPrincipal,
     /// The wait is longer than [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT).
     TooLong,
+    /// The call's body is longer than the wire's [`BODY_BOUND`](wire::BODY_BOUND): a server refuses it, and past twice the bound its refusal may reach the client as a reset.
+    TooLarge,
     /// No server could read the act, as one that holds a whole number past ±9007199254740991.
     Unreadable {
         /// What the wire's reader said of the act.
@@ -214,6 +219,11 @@ impl fmt::Display for Withheld {
             Self::TooLong => write!(
                 formatter,
                 "a wait is at most {LONGEST_WAIT} seconds, and is made again once it answers that nothing has ended"
+            ),
+            Self::TooLarge => write!(
+                formatter,
+                "the call's body is longer than the {} bytes a server takes; a long content is sent as where its reader can fetch it",
+                wire::BODY_BOUND
             ),
             Self::Unreadable { said } => write!(formatter, "no server could read the act: {said}"),
         }

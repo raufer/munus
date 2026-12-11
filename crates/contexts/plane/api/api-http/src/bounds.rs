@@ -46,9 +46,8 @@ pub struct Bounds {
 impl Bounds {
     /// The bounds a server holds its callers to, each chosen so:
     ///
-    /// - `body`, 1 MiB: an act's content is a message to an agent, a prompt, a question or a
-    ///   result, and the ledger keeps every byte of it for good; a long content is sent as where
-    ///   its reader can fetch it. It is the default limit of common HTTP servers, nginx's among them.
+    /// - `body`, 1 MiB: the wire's [`BODY_BOUND`](wire::BODY_BOUND), which says why, read from it
+    ///   so that what a client withholds is what the server refuses.
     /// - `head`, 16 KiB, and `headers`, 32: a call of the API sends six headers of a few dozen
     ///   bytes; 16 KiB is twice the smallest buffer hyper reads a head into, and leaves room for a
     ///   proxy's headers on the way.
@@ -62,7 +61,7 @@ impl Bounds {
     ///   once. A connection is taken before its route is read, so the share is one of the
     ///   connections, not a bound of its own beside them.
     pub const STANDARD: Self = Self {
-        body: 1_048_576,
+        body: wire::BODY_BOUND,
         head: 16_384,
         headers: 32,
         head_time: Duration::from_secs(10),
