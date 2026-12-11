@@ -14,7 +14,7 @@ use std::io;
 use std::path::Path;
 
 use anchor_file::FileAnchor;
-use cli::serve::FILE;
+use cli::serve::{FILE, Storage};
 use cli::{Error, Unstarted};
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
@@ -60,6 +60,16 @@ impl Place {
 pub fn memory(hands: Hands) -> Result<(Place, MemoryAnchor), Error> {
     let memory = Memory::new("serve", hands).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
     Ok((Place::Memory(memory), MemoryAnchor::new()))
+}
+
+/// Returns why a start on `storage` does not come to listen where its store cannot be opened, and
+/// where its space cannot be made or read: in memory, a fault of the program, which no directory
+/// named would clear; in a data directory, what that directory holds.
+pub const fn unserved(storage: &Storage) -> (Unstarted, Unstarted) {
+    match storage {
+        Storage::Memory => (Unstarted::Unrun, Unstarted::Unrun),
+        Storage::Directory(_) => (Unstarted::Unopened, Unstarted::Unmade),
+    }
 }
 
 /// The lock of a data directory's token file, held while a start makes or opens what the
@@ -123,4 +133,32 @@ fn drafted(directory: &Path, hands: &Hands) -> io::Result<()> {
     drop(File::new(&draft, hands.clone()).map_err(|_| io::Error::from(io::ErrorKind::Other))?);
     std::fs::rename(&draft, directory.join(LEDGER))?;
     Opened::open(directory)?.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use cli::Unstarted;
+    use cli::serve::Storage;
+
+    use super::unserved;
+
+    /// A store that fails in memory is a fault of the program, and in a data directory what the
+    /// directory holds.
+    ///
+    /// Scenario: the two places a start keeps what it serves: in memory, and in the directory
+    /// `kept`.
+    ///
+    /// Expected behavior:
+    /// - in memory, a store not opened and a space not made are each `Unstarted::Unrun`;
+    /// - in the directory, they are `Unstarted::Unopened` and `Unstarted::Unmade`.
+    #[test]
+    fn a_store_that_fails_in_memory_is_a_fault_and_in_a_directory_what_it_holds() {
+        let in_memory = unserved(&Storage::Memory);
+        let in_a_directory = unserved(&Storage::Directory(PathBuf::from("kept")));
+
+        assert_eq!(in_memory, (Unstarted::Unrun, Unstarted::Unrun));
+        assert_eq!(in_a_directory, (Unstarted::Unopened, Unstarted::Unmade));
+    }
 }

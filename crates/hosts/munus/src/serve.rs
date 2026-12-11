@@ -109,11 +109,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     (place, anchor, lock, held, seam): Composing<A>,
     log: Arc<dyn Logs>,
 ) -> Result<Box<dyn Serving>, Error> {
-    // A store in memory that fails is a fault of the program, which no directory named clears.
-    let (unopened, unmade) = match &place {
-        Place::Memory(_) => (Unstarted::Unrun, Unstarted::Unrun),
-        Place::File(_) => (Unstarted::Unopened, Unstarted::Unmade),
-    };
+    let (unopened, unmade) = kept::unserved(start.storage());
     let unopened = |_| Error::Unstarted(unopened);
     let (store, courier) = (
         place.open().map_err(unopened)?,
