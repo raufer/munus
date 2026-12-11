@@ -2,12 +2,13 @@
 //! The kit's driver in process: each call made through the machine, over the embedded store
 //! opened in memory behind the storage suite's wrapper that injects faults, with a clock the
 //! driver moves. It keeps nothing of what it was told but the clock and the count of its own
-//! acts: every answer is the machine's, so that a journey judges the machine and not the driver.
+//! acts: every answer is the machine's, so that a journey judges the machine and not the driver,
+//! but one. The words served to the owner's seat that a task was set aside are read from the
+//! store, as what it has served to that seat: the machine reads as a seat its reader attends, and
+//! no principal attends the owner's.
 //!
 //! Its space is `kit`, owned by `owner`, who declares the role `agent`, whose seats are keys and
 //! open to any principal; an agent named `ana` is the principal `ana` at the seat `agent/ana`.
-//! The owner's seat is read from the store, as what the store has served to it: the machine reads
-//! as a seat its reader attends, and no principal attends the owner's.
 //! The space is as the machine makes one: the anchor holds its first generation, and the lines
 //! that stand are those of §6.7 that a send meets, at their defaults. A store in memory
 //! answers each call at its first poll, so each future is polled once, with no runtime. An act on

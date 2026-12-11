@@ -72,10 +72,11 @@ impl Ideal {
     /// attended. Never, where the flaw keeps no line.
     fn at_the_line(&self, task: &Task) -> bool {
         let turns = self.turns.iter().filter(|turn| turn.fetched.contains(task));
+        let counted = self.flaw == Flaw::CountsFinishedTurns;
         let showings = turns.fold(0, |showings, turn| {
-            if turn.ended {
+            if turn.ended && !counted {
                 0
-            } else if turn.session < self.session(&turn.agent) {
+            } else if turn.ended || turn.session < self.session(&turn.agent) {
                 showings + 1
             } else {
                 showings
@@ -111,6 +112,12 @@ impl Ideal {
 
     /// How many words that `task` was set aside it served to `at`.
     pub(super) fn told_aside(&self, at: &Address, task: &Task) -> usize {
+        let last = (self.tasks.last()).map(|kept| Address::Agent(kept.sender.clone()));
+        let at = match (self.flaw, at) {
+            (Flaw::OwnerReadAtTheLastSender, Address::Owner) => last.as_ref().unwrap_or(at),
+            (Flaw::OwnerReadAtTheLastSender, _) if Some(at) == last.as_ref() => &Address::Owner,
+            _ => at,
+        };
         let asides = self.asides.iter();
         asides
             .filter(|(to, aside)| (to, aside) == (at, task))
@@ -175,6 +182,10 @@ impl Ideal {
         if line && self.flaw == Flaw::PullStopsWholeAtTheLine {
             return Answer::NotBuilt("a pull of a task at its line of showings".to_owned());
         }
+        let all = tasks.iter().all(|task| self.at_the_line(task));
+        if all && self.flaw == Flaw::RefusesAPullAllAtTheLine {
+            return refusal("not_held");
+        }
         let armed = self.armed.take();
         if armed == Some(Fault::FailTheNextCommit) {
             return Answer::Unsure;
@@ -195,10 +206,13 @@ impl Ideal {
         } else {
             tasks
         };
+        let mut set_aside = 0;
         for task in fetch {
             let before = self.turns[at].fetched.contains(task);
-            if !before && self.at_the_line(task) {
+            let one = self.flaw == Flaw::SetsAsideOneAPull && set_aside > 0;
+            if !before && self.at_the_line(task) && !one {
                 self.set_aside(task);
+                set_aside += 1;
                 continue;
             }
             if !before || self.flaw == Flaw::PullCountedTwice {

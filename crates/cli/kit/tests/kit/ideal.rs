@@ -82,15 +82,14 @@ pub enum Flaw {
     ResetsCountsOnRestart,
     /// It refuses an id sent again with other content as a repeat, not `id_conflict`.
     RefusesAsRepeat,
-    /// It answers a new send to a recipient that holds an open task of the same sender with that
-    /// task, and opens none; so its limit for a pair, which counts tasks, never cuts a loop off.
+    /// It answers a new send to a recipient holding an open task of its sender with that task: so
+    /// its limit for a pair, which counts tasks, never cuts a loop off.
     MergesSends,
     /// It answers a retry with the message the act said, not the task it opened.
     NamesTheMessage,
     /// It reads every task it holds as one that waits, ended or not.
     EverythingWaits,
-    /// It answers a pull with the tasks the pull names, whatever its turn has fetched, and refuses
-    /// none.
+    /// It answers a pull with the tasks it names, whatever its turn has fetched, refusing none.
     PullFromMemory,
     /// A pull made again in its turn fetches again a task the turn fetched before.
     PullCountedTwice,
@@ -102,8 +101,7 @@ pub enum Flaw {
     CursorKeepsNothing,
     /// Its attend completes each task its turn fetched, whether or not a cursor showed it.
     AttendWithoutCursor,
-    /// It refuses an answer made again under its id whose first landed, as on a task that has
-    /// ended.
+    /// It refuses an answer made again under its id whose first landed, as on an ended task.
     RefusesAnAnswerMadeAgain,
     /// Its answer never meets a fault armed for it: the write lands and is answered as done, and
     /// the fault falls on nothing.
@@ -138,6 +136,14 @@ pub enum Flaw {
     AgentToldToo,
     /// It forgets a task it sets aside, which then waits nowhere.
     ForgetsWhatItSetsAside,
+    /// It reads the owner's words at the last sender's address, and that sender's at the owner's.
+    OwnerReadAtTheLastSender,
+    /// It counts a turn that finished towards the line of showings.
+    CountsFinishedTurns,
+    /// A pull sets aside the first of its tasks at the line, and shows the rest a fourth time.
+    SetsAsideOneAPull,
+    /// A pull whose tasks are all at the line is refused `not_held`.
+    RefusesAPullAllAtTheLine,
 }
 
 /// The limit for a pair at its default.

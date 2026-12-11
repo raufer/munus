@@ -23,6 +23,8 @@ mod retry;
 #[cfg(test)]
 mod scoreboard;
 #[cfg(test)]
+mod showings;
+#[cfg(test)]
 mod taken;
 #[cfg(test)]
 mod takeover;
