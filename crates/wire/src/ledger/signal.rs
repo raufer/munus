@@ -72,6 +72,13 @@ crate::open::keyed_sum!(
 /// each once, whatever the order they are named in; a pull that names no
 /// task is refused by the plane, not by the reader.
 ///
+/// The plane cannot know that an answer never came, and an `attend` may end
+/// any task its turn fetched. So a runtime owes this: before it attends a turn
+/// of which a pull went unanswered, it pulls again, after its last take and
+/// naming every task it holds, until a pull is answered with the tasks it
+/// shows. A refused pull shows nothing, and one given up may still land after a
+/// later one, with tasks that only the later one's answer can have shown.
+///
 /// # Examples
 ///
 /// ```
@@ -94,7 +101,7 @@ pub struct Pull {
     pub at: Option<Text>,
     /// The turn it names, by its name (§4.6).
     pub turn: Text,
-    /// The tasks it fetches, by their ids, in the order named (§4.6).
+    /// The tasks it fetches, by their ids, in the order named (§4.6). Before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with the tasks it shows: a refused pull shows nothing, and one given up may still land after a later one.
     pub tasks: Vec<Text>,
 }
 

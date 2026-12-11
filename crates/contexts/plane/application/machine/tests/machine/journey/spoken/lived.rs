@@ -138,6 +138,41 @@ fn a_task_whose_answer_was_lost_for_good_is_shown_by_the_next_pull_of_another() 
     }
 }
 
+/// A pull given up that lands after a later one was answered leaves the attend nothing unseen, where
+/// the later one named every task its runtime held.
+///
+/// Holds `shown-before-done` and `nothing-lost`.
+///
+/// Scenario: bo pulls `task-1` into `u`, the pull not arriving, and gives it up. As the wire says a
+/// runtime does, he pulls every task he holds, `task-1` and `task-2`, into `u` and is answered. Then
+/// the pull given up lands, and its answer reaches nobody; bo reports a cursor of `task-2`, and
+/// attends `u`.
+///
+/// Expected behavior:
+/// - the pull answered shows both tasks, each with what it says;
+/// - the pull that lands late is kept, and one turn has fetched `task-1`, once;
+/// - the attend ends both by attention, each shown to bo before.
+#[test]
+fn a_pull_given_up_that_lands_late_leaves_the_attend_nothing_unseen() {
+    let world = taken("lived-given-up");
+    let given_up = pulling("u", &["task-1"]);
+
+    let answered = kept(signalled(
+        &world,
+        "bo",
+        &pulling("u", &["task-1", "task-2"]),
+    ));
+    let late = signalled(&world, "bo", &given_up);
+    kept(signalled(&world, "bo", &reporting("agent/bo", "task-2")));
+    let turns = world.shown("task-1").len();
+    lands(&world, "bo", &attending("m1", "u"));
+
+    assert_eq!(answered, showing(&["task-1", "task-2"]));
+    assert!(late.is_ok(), "{late:?}");
+    assert_eq!(turns, 1);
+    assert_eq!(ended(&world), by_attention());
+}
+
 /// A turn that ran out unattended ends nothing, and the next turn shows its tasks again.
 ///
 /// Holds `shown-before-done` and `nothing-lost`.

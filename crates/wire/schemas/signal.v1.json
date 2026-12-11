@@ -70,7 +70,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "The tasks it fetches, by their ids, in the order named (§4.6)."
+          "description": "The tasks it fetches, by their ids, in the order named (§4.6). Before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with the tasks it shows: a refused pull shows nothing, and one given up may still land after a later one."
         }
       },
       "required": [

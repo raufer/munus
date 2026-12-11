@@ -8,9 +8,10 @@
 //! before it, that is open and in the custody the kernel lets a pull fetch it in (`pull::held`), in
 //! the order of the seat's head. So the answer to a turn's last pull shows whatever its `attend`
 //! may then end, and a pull whose answer was lost, or any later one, shows the same tasks again,
-//! the turn's one showing of each counted once, the kernel fetching nothing twice. A runtime whose
-//! pull went unanswered, or that took a task of the turn again since, pulls before it attends:
-//! the plane cannot know what reached it. A cursor has no part in it: it is one position on the head, which outlives the turn and the session that reported
+//! the turn's one showing of each counted once, the kernel fetching nothing twice. The plane cannot
+//! know that an answer never came: what a runtime whose pull went unanswered owes before it attends
+//! is said where a pull is published (`wire::Pull`), and `tests/machine/journey/spoken/walk.rs`
+//! keeps to it. A cursor has no part in it: it is one position on the head, which outlives the turn and the session that reported
 //! it, and passes earlier tasks that nobody was shown.
 //!
 //! Each task comes with its message as the puller reads it: the seat it was said as, its kind, and

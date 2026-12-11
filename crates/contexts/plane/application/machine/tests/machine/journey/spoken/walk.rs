@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rule a pull and an `attend` keep between them, on walks drawn from a seed through the wire:
-//! whatever an attend ends, an answer its agent received in that turn showed, where the agent pulls
-//! before it attends if its last pull went unanswered or it took a task since.
+//! whatever an attend ends, an answer its agent received in that turn showed, where the agent keeps
+//! to what the wire says a runtime owes: before it attends a turn of which a pull went unanswered,
+//! it pulls again, after its last take and naming every task it holds, until a pull is answered.
 
 use std::collections::BTreeSet;
 
@@ -31,6 +32,8 @@ enum Answer {
     LostByTheStore,
     /// Nowhere: the machine gave it, and it never reached bo.
     LostToTheClient,
+    /// Nowhere: bo gave the pull up, and it lands later, after others.
+    GivenUp,
 }
 
 /// One walk: the space, where its numbers are drawn from, and what bo's runtime knows.
@@ -49,8 +52,10 @@ struct Walk {
     turn: String,
     /// The tasks shown in an answer bo received in that turn.
     shown: BTreeSet<String>,
-    /// Whether an answer reached bo since his last pull and his last take.
-    told: bool,
+    /// Whether a pull of that turn went unanswered.
+    unanswered: bool,
+    /// The pulls given up that have not landed yet.
+    late: Vec<String>,
     /// The steps taken, in words.
     steps: Vec<String>,
 }
@@ -71,7 +76,8 @@ impl Walk {
             made: 0,
             turn: "turn-0".to_owned(),
             shown: BTreeSet::new(),
-            told: false,
+            unanswered: false,
+            late: Vec::new(),
             steps: Vec::new(),
         }
     }
@@ -131,25 +137,21 @@ impl Walk {
         self.steps.push("ana sends".to_owned());
     }
 
-    /// Bo pulls `fetch` into his turn, and receives its answer or never does: lost on its way from
-    /// the store or to the client.
+    /// Bo pulls `fetch` into his turn, its answer going where `answer` says.
     fn pull(&mut self, fetch: &[String], answer: Answer) {
-        if answer == Answer::LostByTheStore {
-            self.world
-                .machine
-                .store()
-                .inner()
-                .arm(Lost::BeforeTheAnswer);
-        }
         let named: Vec<&str> = fetch.iter().map(String::as_str).collect();
-        let came = signalled(&self.world, "bo", &pulling(&self.turn, &named));
-        self.steps.push(format!(
-            "bo pulls {named:?} into {}, answer: {answer:?}",
-            self.turn
-        ));
-        self.told = answer == Answer::Received;
-        match came {
-            Ok(Heard::Kept(Signalled::Pull(kept))) if self.told => {
+        let line = pulling(&self.turn, &named);
+        self.steps
+            .push(format!("bo pulls {named:?} into {}, {answer:?}", self.turn));
+        self.unanswered |= answer != Answer::Received;
+        if answer == Answer::GivenUp {
+            return self.late.push(line);
+        }
+        if answer == Answer::LostByTheStore {
+            (self.world.machine.store().inner()).arm(Lost::BeforeTheAnswer);
+        }
+        match signalled(&self.world, "bo", &line) {
+            Ok(Heard::Kept(Signalled::Pull(kept))) if answer == Answer::Received => {
                 (self.shown).extend(
                     kept.shown
                         .iter()
@@ -161,23 +163,32 @@ impl Walk {
         }
     }
 
+    /// A pull bo gave up lands, if one is still on its way, its answer reaching nobody.
+    fn land(&mut self) {
+        if let Some(line) = self.late.pop() {
+            let came = signalled(&self.world, "bo", &line);
+            self.steps
+                .push(format!("late, {line} lands: {}", came.is_ok()));
+        }
+    }
+
     /// Bo leaves his turn as it stands, and goes on in a new one.
     fn leave(&mut self) {
         self.turn = self.next("turn");
         self.shown.clear();
-        self.told = false;
+        self.unanswered = false;
     }
 
-    /// Bo attends his turn, as a runtime does that was told what the turn holds: where its last
-    /// pull's answer was lost, or it took a task since, it pulls first. Returns how many tasks the
-    /// attend ended, each of which an answer bo received in the turn showed.
+    /// Bo attends his turn, as the wire says a runtime does: where a pull of it went unanswered, he
+    /// pulls every task he holds first, and is answered; a pull given up may land after that one.
+    /// Returns how many tasks the attend ended, each of which an answer bo received in the turn
+    /// showed.
     fn attend(&mut self) -> usize {
         let held = self.at(&["taken", "working"]);
-        if !self.told
-            && let Some(task) = self.one(&held)
-        {
-            self.pull(&[task], Answer::Received);
+        if self.unanswered && !held.is_empty() {
+            self.pull(&held, Answer::Received);
         }
+        self.land();
         let id = self.next("attend");
         let came = spoken(&self.world, "bo", &attending(&id, &self.turn));
         self.steps
@@ -208,16 +219,16 @@ impl Walk {
                 let waiting = self.at(&["waiting"]);
                 if let Some(task) = self.one(&waiting) {
                     self.act("bo", "take", &task);
-                    self.told = false;
                 }
             }
             4..=7 => {
                 let held = self.at(&["taken", "working"]);
                 let first = self.one(&held);
                 let fetch: BTreeSet<String> = first.into_iter().chain(self.one(&held)).collect();
-                let answer = match self.below(4) {
+                let answer = match self.below(6) {
                     0 => Answer::LostToTheClient,
                     1 => Answer::LostByTheStore,
+                    2 => Answer::GivenUp,
                     _ => Answer::Received,
                 };
                 if !fetch.is_empty() {
@@ -251,7 +262,8 @@ impl Walk {
                 self.world.react().unwrap();
                 self.steps.push(format!("the time is {}", self.now));
             }
-            13 => self.leave(),
+            13 if self.below(2) == 0 => self.leave(),
+            13 => self.land(),
             _ => return self.attend(),
         }
         0
@@ -264,11 +276,12 @@ impl Walk {
 ///
 /// Scenario: eight walks drawn from a seed, each of 48 steps through the wire: ana sends bo up to five
 /// tasks, some with a deadline, and cancels some; bo takes them, pulls one or two into his turn,
-/// the answer received, or lost for good on its way from the store or to him, reports a cursor of
-/// any task he holds, reports on one, releases or answers it, attends or leaves his turn, or dies
-/// and starts again at his seat; and the clock moves on, and the courier passes. Bo attends as a
-/// runtime does that was told what its turn holds: where the last pull's answer was lost, or it
-/// took a task since, it pulls first.
+/// the answer received, or lost for good on its way from the store or to him, or given up, the pull
+/// landing after others; he reports a cursor of any task he holds, reports on one, releases or
+/// answers it, attends or leaves his turn, or dies and starts again at his seat; and the clock
+/// moves on, and the courier passes. Bo attends as the wire says a runtime does: where a pull of
+/// the turn went unanswered, he first pulls every task he holds and is answered, and a pull he
+/// gave up may land between that answer and his attend.
 ///
 /// Expected behavior:
 /// - each task an attend ends was shown in an answer bo received in that turn;
