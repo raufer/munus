@@ -208,9 +208,10 @@ fn the_echo_loop_is_cut_off_in_process_by_the_limit_for_a_pair() {
 ///
 /// Expected behavior:
 /// - each of the three runs holds: the turn shows the task alone, once, with what `ana` asked,
-///   after the pull or the pull made again; `ana` is served no ending while it is shown; between the faulted answer
-///   and its retry she is served the ending completed by the answer where the write landed, and
-///   nothing where it failed; and after the answer she is served that ending, once.
+///   after the pull or the pull made again; `ana` is served no ending while it is shown; between
+///   the faulted answer and its retry she is served the ending completed by the answer where the
+///   write landed, and nothing where it failed; and after the answer she is served that ending,
+///   once.
 #[test]
 fn the_question_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     assert_eq!(
@@ -268,10 +269,10 @@ fn a_pull_before_the_take_is_refused_not_held_in_process() {
 /// cursor.
 ///
 /// Expected behavior:
-/// - the run holds: each turn shows the task alone, once, with what `ana` said; after `first` is attended, and
-///   after the cursor, `ana` is served nothing; the pull into `first` once it has ended is refused
-///   `turn_ended`; after `second` is attended she is served the ending completed by attention,
-///   once.
+/// - the run holds: each turn shows the task alone, once, with what `ana` said; after `first` is
+///   attended, and after the cursor, `ana` is served nothing; the pull into `first` once it has
+///   ended is refused `turn_ended`; after `second` is attended she is served the ending completed
+///   by attention, once.
 #[test]
 fn the_tell_journey_holds_in_process_once_a_cursor_has_shown_the_task() {
     assert_eq!(
