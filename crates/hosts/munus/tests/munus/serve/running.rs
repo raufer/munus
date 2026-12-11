@@ -57,11 +57,17 @@ impl Stream {
     /// Waits until what was written holds `wanted`, or the stream closes, or nothing more comes
     /// within [`WITHIN`]; returns whether it holds it.
     fn until(&self, wanted: impl Fn(&str) -> bool) -> bool {
+        self.until_quiet(wanted, WITHIN)
+    }
+
+    /// Waits until what was written holds `wanted`, or the stream closes, or nothing more comes
+    /// within `quiet`; returns whether it holds it.
+    fn until_quiet(&self, wanted: impl Fn(&str) -> bool, quiet: Duration) -> bool {
         loop {
             if wanted(&self.text()) {
                 return true;
             }
-            match self.wrote.recv_timeout(WITHIN) {
+            match self.wrote.recv_timeout(quiet) {
                 Ok(()) => {}
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                     return wanted(&self.text());
@@ -119,6 +125,20 @@ impl Running {
     /// server writes another first line, or none within [`WITHIN`].
     pub fn ready(&self) -> Option<serde_json::Value> {
         self.out.until(|text| text.contains('\n'));
+        self.first_line()
+    }
+
+    /// Returns what `server.ready` says, as [`Running::ready`] does, waiting for it up to `within`,
+    /// as long as a start that syncs its directory to a busy disk may take: the ready line is the
+    /// server's first, so nothing comes before it; none where the server writes another first
+    /// line, or none by then.
+    pub fn ready_within(&self, within: Duration) -> Option<serde_json::Value> {
+        self.out.until_quiet(|text| text.contains('\n'), within);
+        self.first_line()
+    }
+
+    /// Returns the first line written, where it is `server.ready`, in the form of JSON.
+    fn first_line(&self) -> Option<serde_json::Value> {
         let text = self.out.text();
         let line: serde_json::Value = serde_json::from_str(text.lines().next()?).ok()?;
         (line["event"] == "server.ready").then_some(line)

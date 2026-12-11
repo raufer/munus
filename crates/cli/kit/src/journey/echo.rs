@@ -14,6 +14,7 @@ pub const JOURNEY: Journey = Journey {
     says: "Two agents that always reply to each other, a minute apart, at the default lines: the first twenty messages land, and each side's next is refused by the limit for a pair, whose name the refusal carries.",
     holds: &[Invariant::LoopsAreCutOff],
     under: &[Under::Nothing],
+    restarts: false,
     run,
 };
 

@@ -4,8 +4,11 @@
 //! went unanswered, or in which it took again a task a pull of the turn named, it pulls again in
 //! that turn, naming each such task it still holds, a take whose answer was lost counting as held,
 //! and no other; a task such a pull is refused `not_held` for is given up a task at a time, as that
-//! reason's fix says. The duty is met once such a pull is answered, where nothing named is still
-//! held, or once the turn has ended, as a pull refused `turn_ended` tells.
+//! reason's fix says. An answered pull meets the duty for each task it named and its answer
+//! lists; one it named that the answer leaves out the runtime no longer holds, since a pull
+//! answers every task its turn fetched that is open and held; and every other task stays owed. The
+//! duty is met where nothing owed is still held, or once the turn has ended, as a pull refused
+//! `turn_ended` tells.
 //!
 //! A session that dies makes no more calls, so its runtime is dropped with it: a new start at the
 //! agent's address, a `register` made again, begins with nothing kept.
@@ -36,15 +39,23 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    /// Keeps what a pull of `tasks` into `turn` came to: an answer meets the turn's duty, as does a
-    /// refusal that says the turn has ended; an unanswered pull owes one; a pull of one task alone
-    /// refused `not_held` gives that task up.
+    /// Keeps what a pull of `tasks` into `turn` came to: an answer meets the duty for each task it
+    /// named and lists, and gives up each it named and leaves out, keeping the rest owed; a refusal
+    /// that says the turn has ended meets the whole of it; an unanswered pull owes each task it
+    /// named; a pull of one task alone refused `not_held` gives that task up.
     pub fn pulled(&mut self, turn: &str, tasks: &[Task], came: &Answer<Vec<Shown>>) {
         let named = self.named.entry(turn.to_owned()).or_default();
         named.extend(tasks.iter().cloned());
         match came {
-            Answer::Done(_) => {
-                self.owed.remove(turn);
+            Answer::Done(shown) => {
+                for task in tasks {
+                    if !shown.iter().any(|shown| shown.task == *task) {
+                        self.given_up.insert(task.clone());
+                    }
+                }
+                if let Some(owed) = self.owed.get_mut(turn) {
+                    owed.retain(|task| !tasks.contains(task));
+                }
             }
             Answer::Refused(refusal) if refusal.code == TURN_ENDED => {
                 self.owed.remove(turn);
@@ -100,7 +111,8 @@ impl Runtime {
 impl Http {
     /// Pulls again in `agent`'s turn `turn` until the runtime's duty before an attend is met: a
     /// pull names what it still owes, or once one is refused `not_held`, the first of it alone, so
-    /// that each task refused is given up; a pull answered, or refused `turn_ended`, meets it.
+    /// that each task refused is given up; an answered pull meets the duty for what it named, and a
+    /// pull refused `turn_ended` meets the whole of it.
     ///
     /// # Errors
     ///
@@ -116,7 +128,7 @@ impl Http {
                 _ => owed,
             };
             match self.pull(agent, turn, &named) {
-                Answer::Done(_) => return Ok(()),
+                Answer::Done(_) => {}
                 Answer::Refused(refusal) if refusal.code == TURN_ENDED => return Ok(()),
                 Answer::Refused(refusal) if refusal.code == NOT_HELD => alone = true,
                 Answer::Unsure if unanswered_in_a_row + 1 < DUTY => unanswered_in_a_row += 1,
@@ -191,88 +203,86 @@ enum Step {
     Answered(&'static str),
 }
 
-/// What a runtime owes a pull before it attends a turn follows what its pulls, takes and answers in
-/// that turn came to.
-///
-/// Scenario: a runtime that has kept nothing, and the turn `work`. Each case is a few of its calls
-/// and what each came to: a pull of `t1` and `t2` unanswered, alone or made again and unanswered,
-/// answered, refused `turn_ended`, refused `not_held` or failed; a pull of `t1` alone refused
-/// `not_held` after the unanswered one; `t1` answered after it; `t1` taken again after a pull
-/// named it, answered or refused; and a pull answered with no pull unanswered before it.
-///
-/// Expected behavior:
-/// - an unanswered pull owes `t1` and `t2`, in that order, once, however often it is made;
-/// - a pull answered, or refused `turn_ended`, after it owes nothing; one of both refused
-///   `not_held`, or failed, owes both still;
-/// - `t1` refused `not_held` alone, or answered, leaves `t2` alone owed;
-/// - `t1` taken again after a pull of the turn named it is owed, whatever that pull came to;
-/// - an answered pull with none unanswered owes nothing.
-#[test]
-fn what_a_runtime_owes_before_it_attends_follows_what_its_pulls_takes_and_answers_came_to() {
+/// The cases of the table of what a runtime owes: each a few calls, and the tasks owed after them.
+fn owing() -> Vec<(Vec<Step>, &'static [&'static str])> {
     let refused = |code: &str| {
         Answer::Refused(kit::Refusal {
             code: code.to_owned(),
             rule: None,
         })
     };
-    let both: &[&str] = &["t1", "t2"];
-    let first: &[&str] = &["t1"];
-    let shown = || Answer::Done(Vec::new());
-    let cases: Vec<(Vec<Step>, &[&str])> = vec![
+    let listing = |names: &[&str]| {
+        Answer::Done(
+            (names.iter())
+                .map(|name| Shown {
+                    task: Task((*name).to_owned()),
+                    text: None,
+                })
+                .collect(),
+        )
+    };
+    let both: &'static [&'static str] = &["t1", "t2"];
+    let first: &'static [&'static str] = &["t1"];
+    let after = |then: Step, due: &'static [&'static str]| {
+        (vec![Step::Pulled(both, Answer::Unsure), then], due)
+    };
+    vec![
         (vec![Step::Pulled(both, Answer::Unsure)], both),
-        (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(both, Answer::Unsure),
-            ],
+        after(Step::Pulled(both, Answer::Unsure), both),
+        after(Step::Pulled(both, listing(&[])), &[]),
+        after(Step::Pulled(both, refused(TURN_ENDED)), &[]),
+        after(Step::Pulled(both, refused(NOT_HELD)), both),
+        after(
+            Step::Pulled(both, Answer::Failed("a fault".to_owned())),
             both,
         ),
+        after(Step::Pulled(first, refused(NOT_HELD)), &["t2"]),
+        after(Step::Pulled(first, listing(first)), &["t2"]),
+        after(Step::Pulled(both, listing(first)), &[]),
+        after(Step::Answered("t1"), &["t2"]),
         (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(both, shown()),
-            ],
-            &[],
+            vec![Step::Pulled(first, listing(&[])), Step::Took("t1")],
+            first,
         ),
-        (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(both, refused(TURN_ENDED)),
-            ],
-            &[],
-        ),
-        (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(both, refused(NOT_HELD)),
-            ],
-            both,
-        ),
-        (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(both, Answer::Failed("a fault".to_owned())),
-            ],
-            both,
-        ),
-        (
-            vec![
-                Step::Pulled(both, Answer::Unsure),
-                Step::Pulled(first, refused(NOT_HELD)),
-            ],
-            &["t2"],
-        ),
-        (
-            vec![Step::Pulled(both, Answer::Unsure), Step::Answered("t1")],
-            &["t2"],
-        ),
-        (vec![Step::Pulled(first, shown()), Step::Took("t1")], first),
         (
             vec![Step::Pulled(first, refused(NOT_HELD)), Step::Took("t1")],
             first,
         ),
-        (vec![Step::Pulled(both, shown())], &[]),
-    ];
+        (vec![Step::Pulled(both, listing(&[]))], &[]),
+        (
+            vec![
+                Step::Pulled(first, listing(first)),
+                Step::Pulled(first, Answer::Unsure),
+            ],
+            first,
+        ),
+    ]
+}
+
+/// What a runtime owes a pull before it attends a turn follows what its pulls, takes and answers in
+/// that turn came to.
+///
+/// Scenario: a runtime that has kept nothing, and the turn `work`. Each case is a few of its calls
+/// and what each came to: a pull of `t1` and `t2` unanswered, alone or made again and unanswered,
+/// answered listing neither, refused `turn_ended`, refused `not_held` or failed; after it, a pull
+/// of `t1` alone refused `not_held`, or answered listing `t1`, and a pull of both answered listing
+/// `t1` alone; `t1` answered after the unanswered pull; `t1` taken again after a pull named it,
+/// answered or refused; a pull answered with no pull unanswered before it; and a pull of `t1`
+/// answered listing it, then one of `t1` unanswered.
+///
+/// Expected behavior:
+/// - an unanswered pull owes `t1` and `t2`, in that order, once, however often it is made;
+/// - a pull of both answered after it, whatever it lists, or one refused `turn_ended`, owes
+///   nothing; one of both refused `not_held`, or failed, owes both still;
+/// - `t1` refused `not_held` alone, answered, or pulled alone and listed, leaves `t2` alone owed:
+///   an answered pull meets the duty only for what it named;
+/// - `t1` taken again after a pull of the turn named it is owed, whatever that pull came to;
+/// - an answered pull with none unanswered owes nothing;
+/// - a task an answered pull named and listed is still held, so a pull of it unanswered after owes
+///   it.
+#[test]
+fn what_a_runtime_owes_before_it_attends_follows_what_its_pulls_takes_and_answers_came_to() {
+    let cases = owing();
     let task = |name: &str| Task(name.to_owned());
     for (number, (steps, due)) in cases.into_iter().enumerate() {
         let mut runtime = Runtime::default();

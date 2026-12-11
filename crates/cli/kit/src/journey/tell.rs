@@ -20,6 +20,7 @@ pub const JOURNEY: Journey = Journey {
         Invariant::EndingsReachTheSender,
     ],
     under: &[Under::Nothing],
+    restarts: false,
     run,
 };
 

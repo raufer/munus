@@ -306,19 +306,24 @@ fn the_first_rung_s_part_of_the_machine_floor_is_written_by_vector_and_by_scenar
 }
 
 /// A run through a running munus may come to not built only at a step the kit declares for its
-/// journey, and the scoreboard lists every other.
+/// journey, for the reason it declares, and the scoreboard lists every other.
 ///
 /// Scenario: runs made by hand. Through a running munus: one not built at each declared step, in
-/// the journey it is declared for; one of the echo loop not built at `restart`, a step declared for
-/// another journey; and one of the task set aside not built at `the fourth session's cursor`, a
-/// step of its own that no declaration names. Of the tell attended: one in process not built at
-/// `the cursor`, and through a running munus one that held and one that broke there.
+/// the journey it is declared for, saying its declared reason; one of the same journey and step
+/// saying another reason, as a driver that dropped the fault would; one of the echo loop not built
+/// at `the courier's pass under the fault`, a step declared for another journey; one of the retry
+/// through a restart not built at `restart`, which no declaration names; and one of the task set
+/// aside not built at `the fourth session's cursor`, a step of its own that none names. Of the tell
+/// attended: one in process not built at `the cursor`, and through a running munus one that held
+/// and one that broke there.
 ///
 /// Expected behavior:
 /// - each declared step names a journey that is written, and gives a reason;
-/// - each run not built at a declared step is read as that step, and none of them is listed;
-/// - the echo loop's run and the task set aside's run are listed, in that order, and no other:
-///   neither the run in process nor those that held or broke.
+/// - each run not built at a declared step for its reason is read as that step, and none of them
+///   is listed;
+/// - the run saying another reason, the echo loop's, the restart's and the task set aside's are
+///   listed, in that order, and no other: neither the run in process nor those that held or
+///   broke.
 #[test]
 fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step() {
     let journey = |word: &str| {
@@ -327,22 +332,25 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
             .find(|journey| journey.word == word)
             .unwrap()
     };
-    let through = |word: &str, step: &'static str| Run {
+    let through = |word: &str, step: &'static str, what: &str| Run {
         journey: journey(word),
         tier: Tier::ThroughARunningMunus,
         under: Under::Nothing,
         came: Came::NotBuilt {
             step,
-            what: "the driver's words".to_owned(),
+            what: what.to_owned(),
         },
     };
     let declared: Vec<Run> = DECLARED
         .iter()
-        .map(|step| through(step.journey(), step.step()))
+        .map(|step| through(step.journey(), step.step(), step.why()))
         .collect();
-    let cursor = through("a-tell-attended", "the cursor");
+    let courier = DECLARED[0];
+    let cursor = through("a-tell-attended", "the cursor", "a stop");
     let others = vec![
-        through("an-echo-loop-cut-off", "restart"),
+        through(courier.journey(), courier.step(), "another reason"),
+        through("an-echo-loop-cut-off", courier.step(), courier.why()),
+        through("retry-after-a-restart", "restart", "a stop"),
         Run {
             tier: Tier::InProcess,
             ..cursor.clone()
@@ -358,7 +366,7 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
             },
             ..cursor
         },
-        through("a-task-set-aside", "the fourth session's cursor"),
+        through("a-task-set-aside", "the fourth session's cursor", "a stop"),
     ];
 
     let read: Vec<Option<Declared>> = declared.iter().map(Declared::of).collect();
@@ -377,12 +385,23 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
     }
     assert_eq!(read, DECLARED.map(Some));
     let not_built =
-        |step: &str| format!("NotBuilt {{ step: {step:?}, what: \"the driver's words\" }}");
+        |step: &str, what: &str| format!("NotBuilt {{ step: {step:?}, what: {what:?} }}");
     assert_eq!(
         listed,
         [
-            ("an-echo-loop-cut-off", not_built("restart")),
-            ("a-task-set-aside", not_built("the fourth session's cursor")),
+            (
+                courier.journey(),
+                not_built(courier.step(), "another reason")
+            ),
+            (
+                "an-echo-loop-cut-off",
+                not_built(courier.step(), courier.why())
+            ),
+            ("retry-after-a-restart", not_built("restart", "a stop")),
+            (
+                "a-task-set-aside",
+                not_built("the fourth session's cursor", "a stop")
+            ),
         ]
     );
 }

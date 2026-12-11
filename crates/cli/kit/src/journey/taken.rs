@@ -16,6 +16,7 @@ pub const JOURNEY: Journey = Journey {
     says: "A sender sends with a fifteen-minute deadline; the recipient's runtime takes the task and never pulls it: the task still waits at the recipient, and nothing has ended after the take or a courier's pass a second before the deadline; once the courier passes after it, the task has ended expired, the sender is served that ending once, and nothing waits.",
     holds: &[Invariant::ShownBeforeDone, Invariant::EndingsReachTheSender],
     under: &[Under::Nothing],
+    restarts: false,
     run,
 };
 

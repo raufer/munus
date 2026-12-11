@@ -42,6 +42,7 @@ pub const JOURNEY: Journey = Journey {
         Under::Fault(Fault::LoseTheNextAnswer),
         Under::Fault(Fault::FailTheNextCommit),
     ],
+    restarts: false,
     run,
 };
 

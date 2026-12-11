@@ -9,16 +9,18 @@ use kit::{Answer, Refusal};
 use serde_json::Value;
 use wire::{Advance, Natural, Problem, Receipt, Seen, Signalled};
 
-use super::{Http, NOT_BUILT, OWNER, REFUSED, SPACE, text};
+use super::{Http, Made, NOT_BUILT, OWNER, REFUSED, SPACE, text};
+use crate::journeys::driver::unread::Unread;
 
 impl Http {
-    /// Sends the act that `line` writes as `who`, which `says` in the kit's words: through the
-    /// client's retry of the act left unsure that said the same under the same id, byte for byte,
-    /// else as an act never sent; through a fault where one is armed. A send's bytes name its
-    /// deadline, which moves with the clock, so what an act says, and not its bytes, tells a send
-    /// made again from a new one.
+    /// Sends the act that `line` writes as `who`, which `says` in the kit's words, through a fault
+    /// where one is armed. An act that says what an act sent before under the same principal and
+    /// id said is that act sent again, byte for byte: through the client's retry of it where its
+    /// call was left unsure, else as it was first sent. Any other is made from `line`, as an act
+    /// never sent. A send's bytes name its deadline, which moves with the clock, so what an act
+    /// says, and not its bytes, tells a send made again from a new one.
     pub(super) fn act(&mut self, who: &str, line: &Value, says: &str) -> Answer<Receipt> {
-        let act: wire::Act = match serde_json::from_value(line.clone()) {
+        let made: wire::Act = match serde_json::from_value(line.clone()) {
             Ok(act) => act,
             Err(said) => return Answer::Failed(format!("no act of the wire: {said}")),
         };
@@ -26,38 +28,34 @@ impl Http {
         let Some(served) = &self.served else {
             return unopened();
         };
-        let key = (who.to_owned(), act.id.as_str().to_owned());
-        let kept = (self.unsure.get(&key))
-            .filter(|(said, _)| said == says)
-            .map(|(_, retry)| retry.clone());
+        let key = (who.to_owned(), made.id.as_str().to_owned());
+        let again = (self.sent.get(&key)).filter(|sent| sent.says == says);
+        let (act, retry) =
+            again.map_or((made, None), |sent| (sent.act.clone(), sent.retry.clone()));
         if let Some(fault) = fault {
             served.relay.arm(fault);
         }
         let client = served.client(who);
-        let came = match &kept {
+        let came = match &retry {
             Some(retry) => client.again(retry),
             None => client.act(&text(SPACE), &act),
         };
-        match came {
-            Ok(receipt) => {
-                if kept.is_some() {
-                    self.unsure.remove(&key);
-                }
-                Answer::Done(receipt)
-            }
-            Err(failure) => {
-                match failure.retry() {
-                    Some(retry) => {
-                        self.unsure.insert(key, (says.to_owned(), retry.clone()));
-                    }
-                    None if kept.is_some() => {
-                        self.unsure.remove(&key);
-                    }
-                    None => {}
-                }
-                failed(&failure)
+        let first = Made {
+            says: says.to_owned(),
+            act,
+            retry: None,
+        };
+        let sent = self.sent.entry(key).or_insert(first);
+        if sent.says == says {
+            match &came {
+                Ok(_) => {}
+                Err(failure) => sent.retry = failure.retry().cloned().or(retry),
             }
         }
+        if let Ok(receipt) = &came {
+            self.unread.push(Unread::outcome(receipt));
+        }
+        came.map_or_else(|failure| failed(&failure), Answer::Done)
     }
 
     /// Sends the act that `line` writes as `who`, and answers it with nothing.
@@ -262,4 +260,56 @@ fn another_act_under_the_id_of_an_unsure_act_goes_as_itself_never_as_the_first_s
     };
     assert_eq!(sent, Answer::Refused(conflict));
     assert_eq!(driver.waiting(&bo), Answer::Done(1));
+}
+
+/// A cursor answers the position munus holds at the seat: the position of the task it was shown
+/// through, or the one already held where that is further on.
+///
+/// Scenario: through a running munus, `ana` tells `bo` three things, and `bo`'s runtime takes the
+/// three and pulls them into the turn `work`. It reports the cursor shown through the first, then
+/// through the third, then through the first again.
+///
+/// Expected behavior:
+/// - the pull shows the three, in the order told;
+/// - each cursor is done;
+/// - the first answers the position `1`, the first task's on `bo`'s head; the second `3`, the
+///   third task's; and the third `3` again, since a cursor behind the position held leaves it.
+#[test]
+fn a_cursor_answers_the_position_held_and_never_moves_it_back() {
+    use kit::Driver as _;
+
+    let mut driver = Http::default();
+    let (ana, bo, first) = kit::journey::sent(&mut driver, "one", 3_600).unwrap();
+    let mut tasks = vec![first];
+    for (text, id) in [("two", "ana-2"), ("three", "ana-3")] {
+        let said = kit::Said {
+            to: bo.clone(),
+            text: text.to_owned(),
+            within: 3_600,
+            id: id.to_owned(),
+        };
+        let Answer::Done(kit::Sent { task }) = driver.send(&ana, &said) else {
+            panic!("a send was not done");
+        };
+        tasks.push(task);
+    }
+    for task in &tasks {
+        assert_eq!(driver.take(&bo, task), Answer::Done(()));
+    }
+    let pulled = driver.pull(&bo, "work", &tasks);
+    let before = driver.unread().len();
+
+    let cursors = [&tasks[0], &tasks[2], &tasks[0]].map(|task| driver.cursor(&bo, task));
+
+    let Answer::Done(shown) = pulled else {
+        panic!("the pull answered {pulled:?}");
+    };
+    let shown: Vec<kit::Task> = shown.into_iter().map(|shown| shown.task).collect();
+    assert_eq!(shown, tasks);
+    assert_eq!(
+        cursors,
+        [Answer::Done(()), Answer::Done(()), Answer::Done(())]
+    );
+    let kept: Vec<Unread> = driver.unread()[before..].to_vec();
+    assert_eq!(kept, [1, 3, 3].map(|position| Unread::Kept(Some(position))));
 }
