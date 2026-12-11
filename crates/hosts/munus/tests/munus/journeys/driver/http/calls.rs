@@ -220,3 +220,46 @@ fn an_act_left_unsure_is_sent_again_byte_for_byte_and_never_made_anew() {
     assert!(matches!(again, Answer::Done(_)), "{again:?}");
     assert_eq!(driver.waiting(&bo), Answer::Done(1));
 }
+
+/// Another act sent under the id of an act still unsure goes as an act of its own, never as the
+/// retry of the first.
+///
+/// Scenario: through a running munus, `ana` and `bo` register; `ana`'s send to `bo` meets a fault
+/// that loses its answer after it landed, so the send is still unsure. `ana` then sends `bo` other
+/// text under the same id; `bo`'s seat is read.
+///
+/// Expected behavior:
+/// - the first send is unsure;
+/// - the other send is refused `id_conflict`, naming no rule: it was sent as itself, and the
+///   server holds another act under the id;
+/// - one task waits at `bo`, the first send's.
+#[test]
+fn another_act_under_the_id_of_an_unsure_act_goes_as_itself_never_as_the_first_s_retry() {
+    use kit::Driver as _;
+
+    let mut driver = Http::default();
+    let (ana, bo) = (kit::Agent::named("ana"), kit::Agent::named("bo"));
+    kit::journey::opened(&mut driver, &ana, &bo).unwrap();
+    let said = kit::Said {
+        to: bo.clone(),
+        text: "status?".to_owned(),
+        within: 3_600,
+        id: "ana-1".to_owned(),
+    };
+    let other = kit::Said {
+        text: "and now?".to_owned(),
+        ..said.clone()
+    };
+
+    assert_eq!(driver.arm(kit::Fault::LoseTheNextAnswer), Answer::Done(()));
+    let first = driver.send(&ana, &said);
+    let sent = driver.send(&ana, &other);
+
+    assert_eq!(first, Answer::Unsure);
+    let conflict = Refusal {
+        code: "id_conflict".to_owned(),
+        rule: None,
+    };
+    assert_eq!(sent, Answer::Refused(conflict));
+    assert_eq!(driver.waiting(&bo), Answer::Done(1));
+}
