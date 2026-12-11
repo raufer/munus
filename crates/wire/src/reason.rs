@@ -98,6 +98,8 @@ pub enum Reason {
     Unavailable,
     /// The server holds as many waits as it takes, so it did not hold this one.
     Busy,
+    /// The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
+    BuiltIn,
 }
 
 impl Reason {
@@ -139,6 +141,7 @@ impl Reason {
         Self::NotBuilt,
         Self::Unavailable,
         Self::Busy,
+        Self::BuiltIn,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -180,6 +183,7 @@ impl Reason {
             Self::NotBuilt => "not_built",
             Self::Unavailable => "unavailable",
             Self::Busy => "busy",
+            Self::BuiltIn => "built_in",
         }
     }
 
@@ -217,7 +221,8 @@ impl Reason {
             | Self::NotOwed
             | Self::NoSuchTurn
             | Self::NotHeld
-            | Self::FetchUnnamed => Code::Refused,
+            | Self::FetchUnnamed
+            | Self::BuiltIn => Code::Refused,
         }
     }
 
@@ -280,7 +285,8 @@ impl Reason {
             | Self::Unauthenticated
             | Self::ForeignHost
             | Self::Unavailable
-            | Self::Busy => &[],
+            | Self::Busy
+            | Self::BuiltIn => &[],
             // jscpd:ignore-end
         }
     }
@@ -382,6 +388,7 @@ mod tests {
             Reason::NotBuilt => Refusal::not_built(&text("s")),
             Reason::Unavailable => Refusal::unavailable(),
             Reason::Busy => Refusal::busy(),
+            Reason::BuiltIn => Refusal::built_in(),
         }
     }
 
@@ -459,18 +466,19 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the twenty-nine reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the thirty reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
     ///   `generic`; the plane's `id_conflict`, `pair`, `turn_ended`,
     ///   `repeat`, `not_holder`, `not_custodian`, `not_owed`, `no_such_turn`,
-    ///   `not_held` and `fetch_unnamed` the code `refused`; and the HTTP API's
+    ///   `not_held` and `fetch_unnamed` the code `refused`; the HTTP API's
     ///   `unauthenticated` the code `unauthenticated`, `foreign_host` and
     ///   `wrong_method` the code `usage`, `unknown_route` the code `not_found`,
     ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
     ///   the code `not_found`, `not_built` the code `generic`, and `unavailable`
-    ///   and `busy` the code `transient`.
+    ///   and `busy` the code `transient`; and the plane's `built_in` the code
+    ///   `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -509,6 +517,7 @@ mod tests {
                 ("not_built", Code::Generic),
                 ("unavailable", Code::Transient),
                 ("busy", Code::Transient),
+                ("built_in", Code::Refused),
             ]
         );
     }

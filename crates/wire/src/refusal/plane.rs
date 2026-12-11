@@ -175,4 +175,24 @@ impl Refusal {
     pub fn fetch_unnamed() -> Self {
         Self::new(Reason::FetchUnnamed, &[])
     }
+
+    /// Returns the plane's refusal of an act that would declare or amend a role named `owner`, or take or offer one of its seats; it declares no key.
+    ///
+    /// The scope's built-in role, `owner`, has its seat filled by appointment
+    /// and never taken (§3.2, §6.1), so that no principal reads what is served
+    /// to the scope's owner. The plane gives the code `built_in` for a role so
+    /// named; §1.5 gives it too for a declaration of a built-in meter, which no
+    /// act the plane reads from the wire states.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::built_in().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn built_in() -> Self {
+        Self::new(Reason::BuiltIn, &[])
+    }
 }

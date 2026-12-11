@@ -232,8 +232,10 @@ const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
 type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 
 /// Each code of the kernel's refusals, of an act or of a signal, that the wire's registry holds,
-/// with what makes its refusal. `not_held` and `fetch_unnamed` are a pull's alone.
-const REASONS: [Reasoned; 10] = [
+/// with what makes its refusal. `not_held` and `fetch_unnamed` are a pull's alone; `built_in` an
+/// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
+/// act the machine reads from the wire declares.
+const REASONS: [Reasoned; 11] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -244,6 +246,7 @@ const REASONS: [Reasoned; 10] = [
     ("no_such_turn", |_| Ok(Refusal::no_such_turn())),
     ("not_held", |_| Ok(Refusal::not_held())),
     ("fetch_unnamed", |_| Ok(Refusal::fetch_unnamed())),
+    ("built_in", |_| Ok(Refusal::built_in())),
 ];
 
 /// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which

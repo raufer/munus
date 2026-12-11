@@ -5,6 +5,8 @@
 //! the host's tests.
 
 #[cfg(test)]
+mod aside;
+#[cfg(test)]
 mod echo;
 #[cfg(test)]
 mod expiry;

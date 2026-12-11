@@ -147,8 +147,8 @@
       "name": "turn_ended",
       "code": "refused",
       "message": "The act or the pull named a turn that has ended.",
-      "causes": "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again.",
-      "fix": "Open another turn by a pull that names a turn not named before, and name that turn from then on.",
+      "causes": "The turn stayed open past its time, one hour by default from its first pull; or a pull, or an act made in it such as a `send`, named it after its `attend` ended it.",
+      "fix": "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.",
       "details": {}
     },
     {
@@ -195,7 +195,7 @@
       "name": "not_held",
       "code": "refused",
       "message": "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-      "causes": "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
+      "causes": "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
       "fix": "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
       "details": {}
     },
@@ -297,6 +297,14 @@
       "message": "The server holds as many waits as it takes, so it did not hold this one.",
       "causes": "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.",
       "fix": "Wait again after a pause; the answer's `Retry-After` gives one in seconds.",
+      "details": {}
+    },
+    {
+      "name": "built_in",
+      "code": "refused",
+      "message": "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.",
+      "causes": "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
+      "fix": "Give the act up: made again, under any id, by anyone, it never lands.",
       "details": {}
     }
   ]

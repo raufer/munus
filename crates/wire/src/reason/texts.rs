@@ -100,6 +100,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The plane's store did not answer, and what was asked may or may not have been done."
         }
         Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
+        Reason::BuiltIn => {
+            "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
+        }
     }
 }
 
@@ -140,7 +143,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it."
         }
         Reason::TurnEnded => {
-            "The turn was ended by `attend`, it stayed open past its time, one hour by default, or the registration that pulled it ended or started again."
+            "The turn stayed open past its time, one hour by default from its first pull; or a pull, or an act made in it such as a `send`, named it after its `attend` ended it."
         }
         Reason::Repeat => {
             "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default."
@@ -158,7 +161,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
         }
         Reason::NotHeld => {
-            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped."
+            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped."
         }
         Reason::FetchUnnamed => {
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
@@ -173,6 +176,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotBuilt => call::NOT_BUILT,
         Reason::Unavailable => call::UNAVAILABLE,
         Reason::Busy => call::BUSY,
+        Reason::BuiltIn => {
+            "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat."
+        }
     }
 }
 
@@ -213,7 +219,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
         }
         Reason::TurnEnded => {
-            "Open another turn by a pull that names a turn not named before, and name that turn from then on."
+            "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::Repeat => {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
@@ -255,6 +261,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
         }
         Reason::FetchUnnamed => "Give the pull up.",
+        Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",
     }
 }
 
