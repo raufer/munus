@@ -2,7 +2,7 @@
 //! Each call on its route of the API's version 1, answered with its typed answer, and what every
 //! call states in its headers.
 
-use wire::{Seen, Signalled, Text, Waited};
+use wire::{NothingSeen, Seen, Signalled, Text, Waited};
 
 use crate::given::{
     SEEN, SIGNALLED, TOKEN, WAITED, act, client, principal, pull, read, receipt, shape, space,
@@ -71,6 +71,27 @@ fn a_read_is_sent_to_its_space_s_route_of_reads_and_answered_with_what_is_seen()
     assert_eq!(answered, Ok(shape::<Seen>(SEEN)));
     assert_eq!(heard.line, "POST /v1/spaces/dev/reads HTTP/1.1");
     assert_eq!(heard.body, written(&read()));
+}
+
+/// Nothing there reaches the caller as an answer: a read that sees nothing is answered nothing
+/// seen, never a failure.
+///
+/// Scenario: a scripted server that answers 200 with `{"nothing":{}}`, as a server answers a read
+/// of what does not exist and of what its reader may not see alike; the client reads the task
+/// `t1` in the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers nothing seen;
+/// - the server heard one request.
+#[test]
+fn nothing_there_reaches_the_caller_as_an_answer_never_a_failure() {
+    let server = Scripted::start(vec![Step::Answer(200, r#"{"nothing":{}}"#.to_owned())]);
+
+    let answered = client(server.address()).read(&space(), &read());
+
+    assert_eq!(answered, Ok(Seen::Nothing(NothingSeen::new())));
+    let heard = [vec![server.heard()], server.rest()].concat();
+    assert_eq!(heard.len(), 1);
 }
 
 /// A wait is sent to its space's route of waits with its seconds, and answered with what it waited for.

@@ -4,7 +4,8 @@
 //! this file, one file for each stream and one, `.exit`, for the exit class;
 //! what `serve` prints (`serve`); and what holds of the process for every
 //! line: its exit status, the readable form, colour, a closed pipe and a
-//! hostile line's time. The
+//! hostile line's time; and the API's routes over the machine in process,
+//! through the client (`routes`). The
 //! census, in `cli`'s tests, holds each leaf to the contract through the
 //! outermost writer, and leaves these to the host.
 //!
@@ -15,6 +16,8 @@
 
 #[cfg(test)]
 mod journeys;
+#[cfg(test)]
+mod routes;
 #[cfg(test)]
 mod serve;
 

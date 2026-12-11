@@ -146,6 +146,15 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoSuchTurn => Some(Refusal::no_such_turn()),
             Reason::NotHeld => Some(Refusal::not_held()),
             Reason::FetchUnnamed => Some(Refusal::fetch_unnamed()),
+            Reason::Unauthenticated => Some(Refusal::unauthenticated()),
+            Reason::ForeignHost => Some(Refusal::foreign_host()),
+            Reason::UnknownRoute => Some(Refusal::unknown_route(&one)),
+            Reason::WrongMethod => Some(Refusal::wrong_method(&one)),
+            Reason::TooLarge => Some(Refusal::too_large(&one)),
+            Reason::Malformed => Some(Refusal::malformed(&one)),
+            Reason::UnknownSpace => Some(Refusal::unknown_space(&one)),
+            Reason::NotBuilt => Some(Refusal::not_built(&one)),
+            Reason::Unavailable => Some(Refusal::unavailable()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

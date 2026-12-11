@@ -558,6 +558,255 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "unauthenticated"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "foreign_host"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "usage"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "unknown_route"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "not_found"
+          },
+          "details": {
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "wrong_method"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "usage"
+          },
+          "details": {
+            "properties": {
+              "method": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "method"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "too_large"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "invalid_input"
+          },
+          "details": {
+            "properties": {
+              "bound": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "bound"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "malformed"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "invalid_input"
+          },
+          "details": {
+            "properties": {
+              "said": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "said"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "unknown_space"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "not_found"
+          },
+          "details": {
+            "properties": {
+              "space": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "space"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "not_built"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "stop": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "stop"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "unavailable"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "transient"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -711,6 +960,51 @@
           "type": "string",
           "const": "fetch_unnamed",
           "description": "The pull names no task."
+        },
+        {
+          "type": "string",
+          "const": "unauthenticated",
+          "description": "The server did not let the call in."
+        },
+        {
+          "type": "string",
+          "const": "foreign_host",
+          "description": "The call named a host other than `127.0.0.1` or `localhost`."
+        },
+        {
+          "type": "string",
+          "const": "unknown_route",
+          "description": "No route of the API has this path."
+        },
+        {
+          "type": "string",
+          "const": "wrong_method",
+          "description": "The route takes no call of this method."
+        },
+        {
+          "type": "string",
+          "const": "too_large",
+          "description": "The call's body is longer than the server takes."
+        },
+        {
+          "type": "string",
+          "const": "malformed",
+          "description": "The call is not in the form that its route takes."
+        },
+        {
+          "type": "string",
+          "const": "unknown_space",
+          "description": "The server serves no space of this name."
+        },
+        {
+          "type": "string",
+          "const": "not_built",
+          "description": "The plane has not built what the call asks for."
+        },
+        {
+          "type": "string",
+          "const": "unavailable",
+          "description": "The plane's store did not answer, and what was asked may or may not have been done."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

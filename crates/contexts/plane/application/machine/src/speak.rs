@@ -23,13 +23,18 @@
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
 //! wait, which write nothing, are in `speak/reads.rs`.
+//!
+//! What a driving adapter asks of a machine, each of these in the wire's words alone, is [`Speak`],
+//! in `speak/asks.rs`, which every machine speaks.
 
+mod asks;
 mod forms;
 mod reads;
 mod signals;
 #[cfg(test)]
 mod tests;
 
+pub use asks::Speak;
 pub use signals::Heard;
 
 use kernel::acts::{Made, Stated, Taking};

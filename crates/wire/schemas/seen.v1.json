@@ -1,5 +1,5 @@
 {
-  "description": "What a reader sees of what it read: an object of one key, `task`, `seat` or `head`.",
+  "description": "What a reader sees of what it read: an object of one key, `task`, `seat`, `head` or `nothing`.",
   "anyOf": [
     {
       "oneOf": [
@@ -38,6 +38,18 @@
             "head"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "nothing": {
+              "$ref": "#/$defs/NothingSeen"
+            }
+          },
+          "required": [
+            "nothing"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -51,7 +63,8 @@
           "enum": [
             "task",
             "seat",
-            "head"
+            "head",
+            "nothing"
           ]
         }
       }
@@ -375,6 +388,10 @@
         }
       ],
       "description": "The word under which a thing is served to a seat's head (§4.6; §13, the read `{head}`)."
+    },
+    "NothingSeen": {
+      "type": "object",
+      "description": "What a reader sees where there is nothing to see: no fact has the id it read, or it may not see the fact; one answer for both, so that it never says whether the thing exists (§8.3)."
     }
   }
 }

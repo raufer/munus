@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# The plane's first crate of `api`: a driving adapter, which imports the
+# machine and the wire of the workspace.
+[package]
+name = "munus-api-http"
+description = "The HTTP API of munus: the routes of its version 1 over a machine, who calls, the problem form and the bounds; a driving adapter that decides nothing."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+# A connection is served by hyper's HTTP/1.1 server over a tokio stream
+# (`hyper-util`'s `tokio` gives the stream and the timer to hyper), each on a
+# task of its own: tokio's `rt` for the tasks, `net` for the listener, `sync`
+# for the bound on connections, `time` for the bound on a body's time. The
+# host gives the runtime. serde_json reads a call's body into the wire's shape
+# and writes the machine's answer.
+[dependencies]
+hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+machine.workspace = true
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+# The token is compared by `subtle`, in a time that does not depend on where
+# the two differ; `core_hint_black_box` keeps the compiler from cutting it
+# short.
+subtle = { version = "2.6.1", default-features = false, features = ["core_hint_black_box"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }
+wire.workspace = true

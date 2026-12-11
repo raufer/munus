@@ -33,6 +33,7 @@ fn seen_key(seen: &Seen) -> &str {
         Seen::Task(_) => Seen::TASK,
         Seen::Seat(_) => Seen::SEAT,
         Seen::Head(_) => Seen::HEAD,
+        Seen::Nothing(_) => Seen::NOTHING,
         Seen::Unknown(key, _) => key.as_str(),
         _ => "a kind that this test does not name",
     }
@@ -178,12 +179,12 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// line: a task waiting and unattended; a task completed by attention; one
 /// expired, which has no detail; one whose position, ending and detail are
 /// members this version does not know; a seat at the largest count of 64 bits;
-/// a head with a word this version does not know; an empty head; and a message,
-/// a thing seen this version does not know (§4.5, §4.6, §13).
+/// a head with a word this version does not know; an empty head; nothing there;
+/// and a message, a thing seen this version does not know (§4.5, §4.6, §8.3, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - what is seen is, in order, four tasks, a seat, two heads and the key
+/// - what is seen is, in order, four tasks, a seat, two heads, nothing and the key
 ///   `message`, kept with its value;
 /// - the tasks' positions are `waiting`, `closed`, `closed` and the text
 ///   `a_later_position`; their endings none, `completed`, `expired` and the text
@@ -199,7 +200,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
     assert_eq!(
         keys,
         [
-            "task", "task", "task", "task", "seat", "head", "head", "message"
+            "task", "task", "task", "task", "seat", "head", "head", "nothing", "message"
         ]
     );
     let tasks: Vec<_> = seen
@@ -297,12 +298,12 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
 /// Expected behavior:
 /// - each line differs from its line written back, is read, and is written back
 ///   as that line, which is itself written back byte for byte, as many for each
-///   shape as it holds: 2, 1, 3 and 1.
+///   shape as it holds: 2, 1, 4 and 1.
 #[test]
 fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
     assert_eq!(newer_written_back::<Signal>(SIGNAL_NEWER), Ok(2));
     assert_eq!(newer_written_back::<Read>(READ_NEWER), Ok(1));
-    assert_eq!(newer_written_back::<Seen>(SEEN_NEWER), Ok(3));
+    assert_eq!(newer_written_back::<Seen>(SEEN_NEWER), Ok(4));
     assert_eq!(newer_written_back::<Waited>(WAITED_NEWER), Ok(1));
 }
 
@@ -313,19 +314,19 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// crate's reader says: among them an object of no key or of two, a member
 /// spelt in capitals or with a space, a count given as a JSON number, whether a
 /// task is unattended given as a text, an optional field given as `null`, the
-/// text `nothing` where an object is due, an answer `nothing` that sees
-/// something, a read or a signal that does not say what it is made as, a read
+/// text `nothing` where an object is due, nothing seen given as `null` or as a
+/// list, an answer `nothing` that sees something, a read or a signal that does not say what it is made as, a read
 /// made as the plane, and a signal made as the owner. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 17, 12, 14 and 8.
+///   are its `rust`, as many for each shape as it holds: 17, 12, 16 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
     assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(17));
     assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
-    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(14));
+    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(16));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
 }
 
@@ -494,4 +495,39 @@ fn a_pull_s_at_enters_as_no_break_and_would_break_were_it_required() {
     assert_eq!(added, Vec::<String>::new());
     assert_eq!(required.len(), 1);
     assert!(required[0].contains("`at`"), "{required:?}");
+}
+
+/// Nothing there enters what is seen as no break, and a client of the version before reads it as a thing it does not know.
+///
+/// Scenario: the schema that the type of what is seen derives, against that
+/// schema with the member `nothing` taken out and its key left out of the
+/// catch-all, as a client of the version before it was added reads it; and the
+/// line `{"nothing":{}}` read against the catch-all of that version (§8.3).
+///
+/// Expected behavior:
+/// - the schema before `nothing` against the derived one: no break;
+/// - the version before's catch-all admits the key `nothing`, so that its
+///   client reads the line as a thing it does not know;
+/// - this version reads the line as nothing seen, and writes it back as it came.
+#[test]
+fn nothing_there_enters_what_is_seen_as_no_break() {
+    let derived = derived::schema("seen").unwrap();
+    let mut before = derived.clone();
+    let members = before["anyOf"][0]["oneOf"].as_array_mut().unwrap();
+    members.retain(|member| member["required"] != json!(["nothing"]));
+    let known = before["anyOf"][1]["propertyNames"]["not"]["enum"]
+        .as_array_mut()
+        .unwrap();
+    known.retain(|key| key != "nothing");
+
+    let added = breaks(&before, &derived);
+    let line = r#"{"nothing":{}}"#;
+    let seen: Seen = serde_json::from_str(line).unwrap();
+
+    assert_eq!(added, Vec::<String>::new());
+    assert_eq!(before["anyOf"][0]["oneOf"].as_array().unwrap().len(), 3);
+    let left = &before["anyOf"][1]["propertyNames"]["not"]["enum"];
+    assert!(!left.as_array().unwrap().contains(&json!("nothing")));
+    assert!(matches!(seen, Seen::Nothing(_)));
+    assert_eq!(serde_json::to_string(&seen).unwrap(), line);
 }

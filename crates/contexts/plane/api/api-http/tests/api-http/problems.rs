@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Each refusal of a call is a problem whose status is its line's: of its route, its method, its
+//! space and its form; the plane's, carrying its reason and its rule; and what the machine took to
+//! no answer, as it says it, never saying that nothing changed of an act.
+
+use machine::{Acted, Failed, Heard};
+use wire::{Open, Problem, Reason, Refusal, Text};
+
+use crate::routes::{ACT, PULL, READ, a_seat, answering};
+use crate::served::{Answer, Call, QUICK, Scripted, Served};
+
+/// The status of `answer` and the reason of its problem, which says that same status.
+fn refused(answer: &Answer) -> (u16, Open<Reason>) {
+    (answer.status, answer.problem().refusal().reason().clone())
+}
+
+/// A call is refused by its route, its method, its space and its form, each a problem of its own
+/// status, and the machine is asked nothing.
+///
+/// Scenario: a server over a machine that answers every call. Ana, with the token: posts to a
+/// path no route has, of version 1 and of another; `GET`s `acts`; posts to `readyz`; posts a read
+/// to a space not served; posts an act that is no JSON, one that is not an act, and one made as
+/// `plane`; and posts a read that does not say what it is made as.
+///
+/// Expected behavior:
+/// - the two paths are answered 404 `unknown_route`, each echoing its path;
+/// - the `GET` is answered 405 `wrong_method`, echoing `GET`, with `Allow: POST`; the post to
+///   `readyz` 405, with `Allow: GET`;
+/// - the space is answered 404 `unknown_space`, echoing `elsewhere`;
+/// - the four bodies are answered 400 `malformed`, each saying what the reader said: that the
+///   read is made as a seat or `owner`, among them;
+/// - the machine is asked nothing.
+#[test]
+fn a_call_is_refused_by_its_route_method_space_and_form_each_a_problem_of_its_status() {
+    let served = Served::start(answering(a_seat()), QUICK);
+    let calls = [
+        served.call("POST", "/v1/spaces/dev/posts", ACT),
+        served.call("POST", "/v2/spaces/dev/acts", ACT),
+        served.call("GET", "/v1/spaces/dev/acts", ""),
+        served.call("POST", "/readyz", ""),
+        served.call("POST", "/v1/spaces/elsewhere/reads", READ),
+        served.post("acts", "{"),
+        served.post("acts", READ),
+        served.post(
+            "acts",
+            &ACT.replace(r#"{"seat":"agent/ana"}"#, r#""plane""#),
+        ),
+        served.post("reads", r#"{"of":{"task":"t1"}}"#),
+    ];
+
+    let answers: Vec<Answer> = calls.iter().map(Call::send).collect();
+
+    let known = |reason| Open::Known(reason);
+    let refusals: Vec<_> = answers.iter().map(refused).collect();
+    assert_eq!(
+        refusals,
+        [
+            (404, known(Reason::UnknownRoute)),
+            (404, known(Reason::UnknownRoute)),
+            (405, known(Reason::WrongMethod)),
+            (405, known(Reason::WrongMethod)),
+            (404, known(Reason::UnknownSpace)),
+            (400, known(Reason::Malformed)),
+            (400, known(Reason::Malformed)),
+            (400, known(Reason::Malformed)),
+            (400, known(Reason::Malformed)),
+        ]
+    );
+    let detail = |at: usize, key: &str| answers[at].problem().refusal().details()[key].clone();
+    assert_eq!(detail(0, "path"), "/v1/spaces/dev/posts");
+    assert_eq!(detail(1, "path"), "/v2/spaces/dev/acts");
+    assert_eq!(detail(2, "method"), "GET");
+    assert_eq!(
+        (answers[2].header("allow"), answers[3].header("allow")),
+        (Some("POST"), Some("GET"))
+    );
+    assert_eq!(detail(4, "space"), "elsewhere");
+    let said = detail(8, "said");
+    assert!(
+        said.as_str().unwrap().contains("missing field `as`"),
+        "{said}"
+    );
+    assert_eq!(served.machine.asked(), []);
+}
+
+/// The plane's refusal of an act or a signal is answered 409, carrying its reason and its rule.
+///
+/// Scenario: a server over a machine that refuses an act by the limit for a pair, and a signal as
+/// naming a turn that has ended. Ana posts the act, and the pull.
+///
+/// Expected behavior:
+/// - the act is answered 409, its problem exactly the refusal `pair` at 409 with the rule
+///   `limit for a pair`;
+/// - the pull is answered 409, its problem `turn_ended` with no rule.
+#[test]
+fn the_plane_s_refusal_is_answered_409_with_its_reason_and_rule() {
+    let rule = Text::new("limit for a pair").unwrap();
+    let machine = Scripted::answering(
+        Ok(Acted::Refused {
+            refusal: Refusal::pair(),
+            rule: Some(rule.clone()),
+        }),
+        Ok(Heard::Refused {
+            refusal: Refusal::turn_ended(),
+            rule: None,
+        }),
+        Ok(a_seat()),
+    );
+    let served = Served::start(machine, QUICK);
+
+    let act = served.post("acts", ACT).send();
+    let pull = served.post("signals", PULL).send();
+
+    let expected = Problem::new(Refusal::pair(), 409, Some(rule)).unwrap();
+    assert_eq!((act.status, act.problem()), (409, expected));
+    assert_eq!(refused(&pull), (409, Open::Known(Reason::TurnEnded)));
+    assert!(pull.problem().rule().is_none());
+}
+
+/// What the machine has not built is answered 501 `not_built` in its own words, and nothing more,
+/// for an act as for a read; a wait, not served yet, likewise.
+///
+/// Scenario: a server over a machine that stops every call as not built, naming a capacity. Ana
+/// posts an act, a pull and a read; and a wait.
+///
+/// Expected behavior:
+/// - the act, the pull and the read are each answered 501, byte for byte the problem
+///   `not_built` at 501 whose one detail, `stop`, is the machine's words, its message and fix the
+///   registry's, and no word of its own that says that nothing changed;
+/// - the wait is answered 501 `not_built`, whose `stop` names the waits, and the machine is not
+///   asked it.
+#[test]
+fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_more() {
+    let stop = "the machine reads no act from the wire that names a capacity";
+    let served = Served::start(Scripted::failing(&Failed::NotBuilt(stop.to_owned())), QUICK);
+
+    let answers = [("acts", ACT), ("signals", PULL), ("reads", READ)]
+        .map(|(route, body)| served.post(route, body).send());
+    let wait = served.post("waits", READ).send();
+
+    let problem = Problem::new(Refusal::not_built(&Text::new(stop).unwrap()), 501, None).unwrap();
+    let expected = serde_json::to_string(&problem).unwrap();
+    for answer in &answers {
+        assert_eq!(
+            (answer.status, &answer.body),
+            (501, &expected),
+            "{answer:?}"
+        );
+        assert_eq!(answer.problem(), problem);
+    }
+    assert_eq!(refused(&wait), (501, Open::Known(Reason::NotBuilt)));
+    let said = wait.problem().refusal().details()["stop"].clone();
+    assert!(said.as_str().unwrap().contains("`waits`"), "{said}");
+    assert_eq!(served.machine.asked().len(), 3);
+}
+
+/// A fault of the machine is answered 500 `internal_error`, carrying no word of the fault.
+///
+/// Scenario: a server over a machine that answers every call with a fault whose words hold a
+/// secret. Ana posts an act, a pull and a read.
+///
+/// Expected behavior:
+/// - each is answered 500, its problem `internal_error` with no detail;
+/// - no answer holds the fault's words.
+#[test]
+fn a_fault_is_answered_500_with_no_word_of_it() {
+    let words = "a secret of the fault";
+    let served = Served::start(Scripted::failing(&Failed::Fault(words.to_owned())), QUICK);
+
+    let answers = [("acts", ACT), ("signals", PULL), ("reads", READ)]
+        .map(|(route, body)| served.post(route, body).send());
+
+    for answer in &answers {
+        assert_eq!(refused(answer), (500, Open::Known(Reason::InternalError)));
+        assert!(answer.problem().refusal().details().is_empty());
+        assert!(!answer.body.contains(words), "{answer:?}");
+    }
+}
