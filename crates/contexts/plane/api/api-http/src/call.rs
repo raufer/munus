@@ -96,8 +96,9 @@ impl<M: Speak> Serving<M> {
                 allowed: route.allowed(),
             });
         }
-        let Route::Call { space, call } = route else {
-            return Ok(Admitted::Health);
+        let (space, call) = match route {
+            Route::Health => return Ok(Admitted::Health),
+            Route::Call { space, call } => (space, call),
         };
         let principal = caller::principal(&head.headers).map_err(Refused::Malformed)?;
         let served = (route::decoded(space))
