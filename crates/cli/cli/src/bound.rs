@@ -2,6 +2,8 @@
 //! The bounds on what a caller gives and on what a refusal gives back, so
 //! that no line is answered slowly or at a length the caller chose.
 
+use serde_json::{Map, Value};
+
 /// The most words that a line holds after the program's name; a longer line
 /// is refused at once, before any search, so that the reader's work is
 /// bounded by `WORDS` times [`ARGUMENT`].
@@ -29,7 +31,9 @@ pub const ECHO: usize = 128;
 pub const MARK: char = '…';
 
 /// The most bytes that the line of any output but a success holds, its
-/// newline aside; the census holds every line it runs to it.
+/// newline aside: a refusal's arguments are echoed, and its literal retry is
+/// left out where it would carry the line past this. The census holds every
+/// line it runs to it.
 pub const REFUSAL: usize = 4_096;
 
 /// Returns `text`, or its first [`ECHO`] characters and [`MARK`] when it is longer.
@@ -37,6 +41,24 @@ pub(crate) fn cut(text: &str) -> String {
     match text.char_indices().nth(ECHO) {
         Some((end, _)) => format!("{}{MARK}", text.get(..end).unwrap_or_default()),
         None => text.to_owned(),
+    }
+}
+
+/// Returns `args`, the arguments of a line, as a refusal echoes them: each text of them cut as
+/// [`cut`] cuts it, and every other value as it is.
+pub(crate) fn echoed(args: Map<String, Value>) -> Map<String, Value> {
+    args.into_iter()
+        .map(|(key, value)| (key, echoed_value(value)))
+        .collect()
+}
+
+/// Returns `value` with each text in it cut as [`cut`] cuts it.
+fn echoed_value(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(cut(&text)),
+        Value::Array(values) => Value::Array(values.into_iter().map(echoed_value).collect()),
+        Value::Object(held) => Value::Object(echoed(held)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => value,
     }
 }
 
@@ -61,7 +83,9 @@ pub(crate) fn too_long(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ARGUMENT, DIRECTORY, ECHO, WORDS, cut, past, past_for, too_long};
+    use serde_json::json;
+
+    use super::{ARGUMENT, DIRECTORY, ECHO, WORDS, cut, echoed, past, past_for, too_long};
 
     /// A text past `ECHO` is cut and marked, and a text no longer is kept whole.
     ///
@@ -79,6 +103,39 @@ mod tests {
         assert_eq!(cut_long.chars().count(), ECHO + 1);
         assert!(cut_long.ends_with('…'));
         assert_eq!(cut(&"é".repeat(ECHO)), "é".repeat(ECHO));
+    }
+
+    /// A refusal echoes each text of a line's arguments cut, and every other value whole.
+    ///
+    /// Scenario: the arguments of a line: a text `data` of `DIRECTORY` characters, a text
+    /// `space` of `ECHO` characters, the number `port`, the flag `yes`, and `to`, a list of a
+    /// text of one more than `ECHO` characters and of `b`.
+    ///
+    /// Expected behavior:
+    /// - the arguments are echoed, asserted whole: `data` and the list's first text cut to
+    ///   `ECHO` characters and `…`, and every other value as it was, under the same keys.
+    #[test]
+    fn a_refusal_echoes_each_text_of_the_arguments_cut_and_every_other_value_whole() {
+        let args = json!({
+            "data": "d".repeat(DIRECTORY),
+            "space": "s".repeat(ECHO),
+            "port": 7117,
+            "yes": true,
+            "to": ["t".repeat(ECHO + 1), "b"]
+        });
+        let cut_to = |text: &str| format!("{}…", text.repeat(ECHO));
+        assert_eq!(
+            args.as_object().cloned().map(echoed),
+            json!({
+                "data": cut_to("d"),
+                "space": "s".repeat(ECHO),
+                "port": 7117,
+                "yes": true,
+                "to": [cut_to("t"), "b"]
+            })
+            .as_object()
+            .cloned()
+        );
     }
 
     /// A word past `ARGUMENT` characters is too long, and a word of exactly `ARGUMENT` is not.
