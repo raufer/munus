@@ -1,14 +1,14 @@
 {
-  "journeys_written": 12,
+  "journeys_written": 13,
   "in_process": {
-    "runs": 23,
-    "held": 23,
+    "runs": 24,
+    "held": 24,
     "broke": 0,
     "not_built": 0
   },
   "through_a_running_munus": {
-    "runs": 23,
-    "held": 18,
+    "runs": 24,
+    "held": 19,
     "broke": 0,
     "not_built": 5
   },
@@ -152,6 +152,12 @@
       "came": "held"
     },
     {
+      "journey": "a-finished-turn-starts-the-count-again",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
       "journey": "expiry-to-an-absent-sender",
       "tier": "through a running munus",
       "under": "nothing",
@@ -295,6 +301,12 @@
     },
     {
       "journey": "a-pull-whose-tasks-are-all-set-aside",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-finished-turn-starts-the-count-again",
       "tier": "through a running munus",
       "under": "nothing",
       "came": "held"

@@ -34,7 +34,7 @@ pub struct Runtime {
     /// By turn, every task its pulls named.
     named: BTreeMap<String, BTreeSet<Task>>,
     /// The tasks it learnt it no longer holds: a pull of each alone refused `not_held`, or its
-    /// answer done.
+    /// answer or release done.
     given_up: BTreeSet<Task>,
 }
 
@@ -91,8 +91,9 @@ impl Runtime {
         }
     }
 
-    /// Keeps that the runtime answered `task`, which it then no longer holds.
-    pub fn answered(&mut self, task: &Task) {
+    /// Keeps that the runtime let `task` go, by an answer done or a release done: it then no longer
+    /// holds it.
+    pub fn let_go(&mut self, task: &Task) {
         self.given_up.insert(task.clone());
     }
 
@@ -294,7 +295,7 @@ fn what_a_runtime_owes_before_it_attends_follows_what_its_pulls_takes_and_answer
                     runtime.pulled("work", &tasks, &came);
                 }
                 Step::Took(name) => runtime.took(&task(name)),
-                Step::Answered(name) => runtime.answered(&task(name)),
+                Step::Answered(name) => runtime.let_go(&task(name)),
             }
         }
 

@@ -158,6 +158,11 @@ pub trait Driver {
     /// custody moves, and no duty.
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
 
+    /// Gives `task` back from the custody of `agent`'s runtime to its address, as no fault of the
+    /// task's: a release, which counts towards the task's line of releases and never its line of
+    /// showings. The runtime may take it again.
+    fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
+
     /// Pulls `tasks`, which `agent`'s runtime holds, into its turn named `turn`, opening the turn
     /// where it is not open, and returns every task the turn has fetched, each with what was said,
     /// as the implementation keeps them. A turn's name is its session's: under a name an earlier

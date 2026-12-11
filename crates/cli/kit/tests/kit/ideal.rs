@@ -6,6 +6,7 @@
 //! a flaw says it answers from what it told a journey before. The showing, a take, a pull into a
 //! turn, a cursor, an attend and an answer, is in `ideal/showing.rs`.
 
+mod flaw;
 mod showing;
 
 use munus_kit::journey::{Came, JOURNEYS, Journey};
@@ -13,6 +14,7 @@ use munus_kit::{
     Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
 };
 
+pub use flaw::Flaw;
 use showing::Turned;
 
 /// The journey named `word`.
@@ -39,113 +41,6 @@ pub fn ran(journey: &Journey, flaw: Flaw) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// The one way the driver fails, or none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flaw {
-    /// It fails in no way.
-    None,
-    /// It serves each ending twice.
-    ServesTwice,
-    /// It ends an expired task as completed.
-    EndsCompleted,
-    /// It answers an ending from the deadline it was told, not from what has ended.
-    Remembers,
-    /// It accepts a fault and never injects it.
-    DropsTheFault,
-    /// It cannot make the courier's pass.
-    NoCourier,
-    /// Its courier ends every open task at any pass, before its deadline too.
-    ExpiresEarly,
-    /// It takes a retry under an id for a new act.
-    RetriesAsNew,
-    /// It answers an id sent again with other content as a retry.
-    NoIdConflict,
-    /// It names another line where the limit for a pair refuses.
-    MisnamesTheLine,
-    /// It stands no limit for a pair.
-    NoLine,
-    /// It cannot be started again.
-    NoRestart,
-    /// It forgets, when started again, the ids of the acts it holds.
-    ForgetsOnRestart,
-    /// Nothing ever falls due: its courier writes nothing.
-    NeverDue,
-    /// It answers how many tasks wait from the sends it answered, not from what it holds.
-    WaitingFromMemory,
-    /// It answers a send under an id it answered before from that answer, whatever it holds.
-    RetryFromMemory,
-    /// Its limit for a pair refuses only the agent registered first.
-    OneSideOnly,
-    /// It answers a retry with the act as recorded, and also opens a second task.
-    HiddenSecondTask,
-    /// It starts its count of made task ids again from nothing when it is started again.
-    ResetsCountsOnRestart,
-    /// It refuses an id sent again with other content as a repeat, not `id_conflict`.
-    RefusesAsRepeat,
-    /// It answers a new send to a recipient holding an open task of its sender with that task: so
-    /// its limit for a pair, which counts tasks, never cuts a loop off.
-    MergesSends,
-    /// It answers a retry with the message the act said, not the task it opened.
-    NamesTheMessage,
-    /// It reads every task it holds as one that waits, ended or not.
-    EverythingWaits,
-    /// It answers a pull with the tasks it names, whatever its turn has fetched, refusing none.
-    PullFromMemory,
-    /// A pull made again in its turn fetches again a task the turn fetched before.
-    PullCountedTwice,
-    /// A pull ends each task it fetches, completed by attention.
-    ShownIsDone,
-    /// A take ends its task, completed by attention.
-    TakenIsDone,
-    /// It keeps no cursor.
-    CursorKeepsNothing,
-    /// Its attend completes each task its turn fetched, whether or not a cursor showed it.
-    AttendWithoutCursor,
-    /// It refuses an answer made again under its id whose first landed, as on an ended task.
-    RefusesAnAnswerMadeAgain,
-    /// Its answer never meets a fault armed for it: the write lands and is answered as done, and
-    /// the fault falls on nothing.
-    AnswersOverTheFault,
-    /// A cursor ends its task, completed by attention, before any attend.
-    CursorIsDone,
-    /// A pull leaves out of what it shows each task a cursor has passed, whichever session of its
-    /// agent reported the cursor.
-    PullLeavesOutWhatACursorPassed,
-    /// A session that starts where another was loses what that one had in hand: it waits nowhere,
-    /// and no one is told.
-    StartLosesWhatWasInHand,
-    /// Its attend ends each task in its agent's hands that a cursor has passed, whether or not the
-    /// turn it ends showed it.
-    AttendEndsWhatACursorPassed,
-    /// A turn outlives the session that opened it: the next session's turn of the same name is
-    /// the same turn.
-    TurnsOutliveTheirSession,
-    /// A pull gives what was said of a task at its first showing alone.
-    SaysItOnce,
-    /// A pull that names several tasks fetches the first alone.
-    PullFetchesTheFirstAlone,
-    /// A pull that names a task at its line of showings stops whole, as not built.
-    PullStopsWholeAtTheLine,
-    /// It keeps no line of showings: a task is shown a fourth time, and never set aside.
-    ShownAFourthTime,
-    /// It tells the owner alone that a task was set aside, and not its sender.
-    SenderNotTold,
-    /// It tells the sender alone that a task was set aside, and not the owner.
-    OwnerNotTold,
-    /// It tells the agent too that a task was set aside.
-    AgentToldToo,
-    /// It forgets a task it sets aside, which then waits nowhere.
-    ForgetsWhatItSetsAside,
-    /// It reads the owner's words at the last sender's address, and that sender's at the owner's.
-    OwnerReadAtTheLastSender,
-    /// It counts a turn that finished towards the line of showings.
-    CountsFinishedTurns,
-    /// A pull sets aside the first of its tasks at the line, and shows the rest a fourth time.
-    SetsAsideOneAPull,
-    /// A pull whose tasks are all at the line is refused `not_held`.
-    RefusesAPullAllAtTheLine,
-}
-
 /// The limit for a pair at its default.
 const PAIR: usize = 20;
 
@@ -160,6 +55,7 @@ struct Kept {
     deadline: u64,
     custodian: Option<Agent>,
     answers: Vec<String>,
+    releases: usize,
     ending: Option<Ending>,
 }
 
@@ -225,6 +121,7 @@ impl Ideal {
             deadline: self.now + said.within,
             custodian: None,
             answers: Vec::new(),
+            releases: 0,
             ending: None,
         };
         match self.tasks.iter_mut().find(|held| held.task == task) {
@@ -402,6 +299,10 @@ impl Driver for Ideal {
 
     fn answer(&mut self, agent: &Agent, task: &Task, id: &str, _: &str) -> Answer<()> {
         self.answer_task(agent, task, id)
+    }
+
+    fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        self.release_task(agent, task)
     }
 
     fn advance(&mut self, seconds: u64) -> Answer<()> {
