@@ -326,11 +326,11 @@ mod call {
 /// named for its reason, so that [`causes`] keeps one line for each.
 mod start {
     /// The usual causes of `port_taken`.
-    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given; or the system keeps the port from this user, as many systems keep the ports below 1024.";
+    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.";
     /// The usual causes of `data_unusable`.
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
-    pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start makes a draft of its token in the directory, even where a token is kept.";
+    pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

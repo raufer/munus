@@ -70,11 +70,11 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
 }
 
 /// `serve` lists the reasons of a start that does not come to listen, beside those of its stated
-/// lines and the shared ones, and names as served those that `cli::run`, which serves nothing,
-/// never gives.
+/// lines and the shared ones, and names unprovoked those that no line `cli::run` runs can be
+/// made to give.
 ///
 /// Scenario: the leaf `serve` of the program's tree: the reasons it lists, the reasons of the
-/// lines it states will refuse, and those it names as served.
+/// lines it states will refuse, and those it names unprovoked.
 ///
 /// Expected behavior:
 /// - it lists, asserted whole and in order, `unknown_option`, `invalid_value`,
@@ -82,7 +82,7 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
 ///   `internal_error`, `timed_out` and `invalid_setting`;
 /// - its stated lines give, asserted whole, `unknown_option`, `invalid_value`,
 ///   `invalid_usage` and `data_unusable`;
-/// - it names as served, asserted whole, `port_taken`, `volume_full` and `store_unopened`.
+/// - it names unprovoked, asserted whole, `port_taken`, `volume_full` and `store_unopened`.
 #[test]
 fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -102,8 +102,8 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
         .iter()
         .map(|(reason, _)| reason.name())
         .collect();
-    let served: Vec<&str> = serve
-        .served_reasons()
+    let unprovoked: Vec<&str> = serve
+        .unprovoked_reasons()
         .iter()
         .map(|reason| reason.name())
         .collect();
@@ -132,7 +132,7 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "data_unusable"
         ]
     );
-    assert_eq!(served, ["port_taken", "volume_full", "store_unopened"]);
+    assert_eq!(unprovoked, ["port_taken", "volume_full", "store_unopened"]);
     Ok(())
 }
 

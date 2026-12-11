@@ -155,14 +155,18 @@ impl fmt::Display for Unkept {
 pub enum Unstarted {
     /// Another program listens at the port that `--port` names on `127.0.0.1`.
     Taken,
-    /// The system would not let the start listen on `127.0.0.1` for another reason than another
-    /// program at the port: a rule of its own or a sandbox's.
+    /// The system refused to let the start listen on `127.0.0.1`, and did not say that the port
+    /// is in use.
     Unbound,
     /// The data directory holds a store or an anchor that the start cannot open, or one of the
     /// two without the other, which the start never makes again beside it.
     Unopened,
     /// The store or the anchor refused to make the space, or to read whether it is made.
     Unmade,
+    /// The data directory's volume, or this user's quota on it, has no room for the store or the
+    /// anchor that the start keeps there, as a step that writes them said, or as the volume said
+    /// when the start asked it.
+    Full,
     /// The data directory keeps a time ahead of the system's clock, by more than the lead
     /// allowed for the clock's skew: served on that clock, its time would stand still until the
     /// clock caught up.
@@ -178,13 +182,16 @@ impl fmt::Display for Unstarted {
                 "another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses"
             }
             Self::Unbound => {
-                "the system would not let this start listen on 127.0.0.1 at the port that `--port` names, though no other program listens there: a rule of the system's or a sandbox's forbids it"
+                "the system refused to let this start listen on 127.0.0.1 at the port that `--port` names, and did not say that the port is in use"
             }
             Self::Unopened => {
                 "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
             }
             Self::Unmade => {
                 "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
+            }
+            Self::Full => {
+                "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or name with `--data` a directory on another volume"
             }
             Self::Ahead => {
                 "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
@@ -226,7 +233,7 @@ impl Error {
     /// Returns the refusal of a start of `serve` that met this: `port_taken` where another program
     /// listens at its port; `data_unusable` where its data directory keeps no token, or keeps a
     /// time ahead of the system's clock that it is started on; `volume_full` where the directory's
-    /// volume has no room; `store_unopened` where the store or the anchor there could not be
+    /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
     /// opened, or the space made. None for a fault of the program, which is answered
     /// `internal_error`: a bind that the system refuses whatever the port among them.
     ///
@@ -245,7 +252,9 @@ impl Error {
     pub fn refusal(self) -> Option<Refusal> {
         match self {
             Self::Unstarted(Unstarted::Taken) => Some(Refusal::port_taken()),
-            Self::Kept(Unkept::Full) => Some(Refusal::volume_full()),
+            Self::Kept(Unkept::Full) | Self::Unstarted(Unstarted::Full) => {
+                Some(Refusal::volume_full())
+            }
             Self::Kept(
                 Unkept::NotADirectory
                 | Unkept::Failed
@@ -317,7 +326,8 @@ mod tests {
     /// Expected behavior:
     /// - a port another program holds is `port_taken`; a bind the system refuses otherwise, and a
     ///   runtime not started, are faults, which `internal_error` answers;
-    /// - a store or an anchor not opened, and a space not made, are `store_unopened`;
+    /// - a store or an anchor not opened, and a space not made, are `store_unopened`, and a
+    ///   volume with no room for them is `volume_full`;
     /// - a kept time ahead of the clock is `data_unusable`;
     /// - a full volume is `volume_full`, and every other state of the directory or its token is
     ///   `data_unusable`;
@@ -329,6 +339,7 @@ mod tests {
             Unstarted::Unbound,
             Unstarted::Unopened,
             Unstarted::Unmade,
+            Unstarted::Full,
             Unstarted::Ahead,
             Unstarted::Unrun,
         ]
@@ -358,6 +369,7 @@ mod tests {
                 None,
                 Some("store_unopened"),
                 Some("store_unopened"),
+                Some("volume_full"),
                 Some("data_unusable"),
                 None
             ]

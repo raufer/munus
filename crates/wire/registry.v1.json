@@ -311,7 +311,7 @@
       "name": "port_taken",
       "code": "generic",
       "message": "The server could not listen at the port that its start names on `127.0.0.1`.",
-      "causes": "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given; or the system keeps the port from this user, as many systems keep the ports below 1024.",
+      "causes": "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.",
       "fix": "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.",
       "details": {}
     },
@@ -335,7 +335,7 @@
       "name": "volume_full",
       "code": "generic",
       "message": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.",
-      "causes": "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start makes a draft of its token in the directory, even where a token is kept.",
+      "causes": "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.",
       "fix": "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.",
       "details": {}
     }

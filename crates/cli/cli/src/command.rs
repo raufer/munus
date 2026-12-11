@@ -42,8 +42,8 @@ pub type Run = fn(&Tree, Map<String, Value>) -> Ran;
 ///
 /// Its examples, in its declaration, are lines that succeed; its refusing
 /// lines are lines that refuse, each with its reason, for every reason it
-/// lists but [`SHARED_REASONS`] and those it names as served
-/// ([`Command::served`]). The census runs both.
+/// lists but [`SHARED_REASONS`] and those it names unprovoked
+/// ([`Command::unprovoked`]). The census runs both.
 ///
 /// # Examples
 ///
@@ -59,7 +59,7 @@ pub struct Command {
     resolve: Resolve,
     run: Run,
     refusing: Vec<(Reason, Text)>,
-    served: Vec<Reason>,
+    unprovoked: Vec<Reason>,
 }
 
 impl Command {
@@ -82,7 +82,7 @@ impl Command {
             resolve,
             run,
             refusing: Vec::new(),
-            served: Vec::new(),
+            unprovoked: Vec::new(),
         }
     }
 
@@ -146,38 +146,38 @@ impl Command {
         self
     }
 
-    /// Returns the leaf naming `reasons` as served: refusals that only a start the program serves
-    /// gives, which no line that [`crate::run`] runs provokes, since it serves nothing, so that the
-    /// leaf states no line for them. The leaf lists each already.
+    /// Returns the leaf naming `reasons` unprovoked: refusals that no line [`crate::run`] runs can
+    /// be made to give, so that the leaf states no line for them; the reason why is each leaf's
+    /// to say where it names them. The leaf lists each already.
     ///
     /// # Examples
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let serve = tree.command("serve").ok_or("the tree has `serve`")?;
-    /// assert!(serve.served_reasons().contains(&wire::Reason::PortTaken));
-    /// assert!(tree.command("describe").ok_or("the tree has `describe`")?.served_reasons().is_empty());
+    /// assert!(serve.unprovoked_reasons().contains(&wire::Reason::PortTaken));
+    /// assert!(tree.command("describe").ok_or("the tree has `describe`")?.unprovoked_reasons().is_empty());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn served(mut self, reasons: &[Reason]) -> Self {
-        self.served.extend_from_slice(reasons);
+    pub fn unprovoked(mut self, reasons: &[Reason]) -> Self {
+        self.unprovoked.extend_from_slice(reasons);
         self
     }
 
-    /// Returns the reasons that the leaf names as served, which it states no line for.
+    /// Returns the reasons that the leaf names unprovoked, which it states no line for.
     ///
     /// # Examples
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let serve = tree.command("serve").ok_or("the tree has `serve`")?;
-    /// assert!(!serve.served_reasons().contains(&wire::Reason::DataUnusable));
+    /// assert!(!serve.unprovoked_reasons().contains(&wire::Reason::DataUnusable));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn served_reasons(&self) -> &[Reason] {
-        &self.served
+    pub fn unprovoked_reasons(&self) -> &[Reason] {
+        &self.unprovoked
     }
 
     /// Returns each line that the leaf states will refuse, with its reason.

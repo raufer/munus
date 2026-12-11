@@ -17,7 +17,7 @@
 //! A fault of the program is still answered with its line, by [`run`], the
 //! outermost writer: the refusal `internal_error`, exit `1`, with the fault's
 //! own text in one note on standard error and nowhere else. A start of `serve`
-//! that its port, its data directory or its store keeps from listening is
+//! that its port, its data directory, its volume or its store keeps from listening is
 //! answered so too, but with that reason ([`Error::refusal`]), whose fix is the
 //! one change that clears every case of it, and the leaf's help as its next
 //! action; its note says what the start met, and the change in place. When a

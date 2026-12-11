@@ -80,11 +80,12 @@ pub const UNSTARTED: [Reason; 4] = [
     Reason::StoreUnopened,
 ];
 
-/// The reasons of [`UNSTARTED`] that only a start the program serves gives, which the leaf names
-/// as served and states no line for: a line that the command tree runs serves nothing, and a full
-/// volume is the system's to give. The program's own tests give each; `data_unusable` has a line
-/// of its own.
-const SERVED: [Reason; 3] = [Reason::PortTaken, Reason::VolumeFull, Reason::StoreUnopened];
+/// The reasons of [`UNSTARTED`] that the leaf names unprovoked and states no line for, since no
+/// line the command tree runs can be made to give them: `port_taken` and `store_unopened` come of
+/// a start the program serves, and `cli::run` serves nothing; `volume_full` comes of a full volume
+/// or quota, which no line can make. The program's tests give the first two, and the tests of the
+/// file system's seam the third; `data_unusable` has a line of its own.
+const UNPROVOKED: [Reason; 3] = [Reason::PortTaken, Reason::VolumeFull, Reason::StoreUnopened];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
 /// serves after has no limit: it runs until it is stopped.
@@ -127,11 +128,11 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.errors = refusing
         .iter()
         .map(|(reason, _)| *reason)
-        .chain(SERVED)
+        .chain(UNPROVOKED)
         .chain(SHARED_REASONS)
         .map(LeafError::from)
         .collect();
-    let mut command = Command::new(leaf, resolve, run).served(&SERVED);
+    let mut command = Command::new(leaf, resolve, run).unprovoked(&UNPROVOKED);
     for (reason, line) in refusing {
         command = command.refusing(reason, Text::new(line)?);
     }
