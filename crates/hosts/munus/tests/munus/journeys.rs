@@ -9,8 +9,9 @@
 //! finds, or a run alone that comes to another outcome, fails the line too. Its runs through a
 //! running munus are made through the driver of `journeys/driver/http.rs`, which starts the built
 //! program for each run and calls it over HTTP through the client; a run that holds in one tier
-//! and breaks in the other fails the line, and one that is not built in one tier is written in
-//! the line with the step and the driver's words. The floors
+//! and breaks in the other fails the line, and so does one not built through a running munus at
+//! a step the kit does not declare (`scoreboard::DECLARED`); one not built at a declared step is
+//! written in the line with the step and the driver's words. The floors
 //! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
@@ -441,6 +442,8 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 ///   driver;
 /// - no run holds in process and breaks through a running munus, or breaks in process and holds
 ///   through it;
+/// - every run not built through a running munus stops at a step the kit declares, with its
+///   reason, in `scoreboard::DECLARED`;
 /// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
@@ -468,6 +471,20 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
         runs: [runs, through].concat(),
         floors: floors(),
     };
+    let undeclared: Vec<String> = (board.undeclared().iter())
+        .map(|run| {
+            format!(
+                "{} under {}: {:?}",
+                run.journey.word,
+                run.under.word(),
+                run.came
+            )
+        })
+        .collect();
+    assert!(
+        undeclared.is_empty(),
+        "A run through a running munus is not built at a step the kit does not declare, so the line is not written: {undeclared:#?}"
+    );
     let forms = [
         ("kit.line.txt", board.text()),
         ("kit.line.json", board.json().unwrap()),

@@ -8,7 +8,9 @@
 //! reaches an implementation in process, another through a running program, another an
 //! incumbent. An [`invariant`] is a property a journey holds, named in the kit's own words and
 //! mapped to the specification's §11; [`invariant::FIRST_RUNG`] is the one list of those the
-//! first rung must hold. The [`scoreboard`] folds the runs and the floors read from their files
+//! first rung must hold. [`scoreboard::DECLARED`] is the one list of the steps at which a run
+//! through a running munus may come to not built, each with its reason. The [`scoreboard`] folds
+//! the runs and the floors read from their files
 //! into the line a person reads and the JSON an agent reads; what was not counted says so, and
 //! is never a zero.
 

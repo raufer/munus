@@ -24,7 +24,7 @@
 //! (`http/relay.rs`), for the next act or signal, which are the calls that write: a connection
 //! dropped after the server's whole answer loses it, and one dropped before the server has read
 //! the call whole fails it. A fault in the courier's own pass, and a start again over the same
-//! store, are not built through this driver, and say so.
+//! store, are not built through this driver, at the steps the kit declares and in its words.
 
 mod calls;
 mod reads;
@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use client::{Client, Retry};
 use kit::journey::JOURNEYS;
-use kit::scoreboard::{Run, Tier};
+use kit::scoreboard::{Declared, Run, Tier};
 use kit::{Agent, Answer, Driver, Ending, Fault, Said, Sent, Shown, Task};
 use serde_json::json;
 use wire::{AgentSeat, Signalled, Text};
@@ -73,12 +73,6 @@ const NOT_BUILT: u16 = 501;
 
 /// The most pulls in a row a runtime makes unanswered, to meet its duty before an attend.
 const DUTY: usize = 8;
-
-/// What the driver answers for a fault armed for the courier's pass.
-const COURIER: &str = "the courier's pass is the server's own loop, which no call starts, so no fault can be armed in it through the server's interface";
-
-/// What the driver answers for a start again over the same store.
-const RESTART: &str = "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built";
 
 /// A server the driver started, and what it reaches it by.
 struct Served {
@@ -284,7 +278,7 @@ impl Driver for Http {
 
     fn courier(&mut self) -> Answer<()> {
         if self.armed.take().is_some() {
-            return Answer::NotBuilt(COURIER.to_owned());
+            return Answer::NotBuilt(Declared::CouriersPassUnderAFault.why().to_owned());
         }
         let Some(served) = &self.served else {
             return unopened();
@@ -314,7 +308,7 @@ impl Driver for Http {
     }
 
     fn restart(&mut self) -> Answer<()> {
-        Answer::NotBuilt(RESTART.to_owned())
+        Answer::NotBuilt(Declared::RestartOfAStoreInMemory.why().to_owned())
     }
 }
 
