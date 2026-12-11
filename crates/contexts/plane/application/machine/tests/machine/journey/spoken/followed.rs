@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fix of the refusal `not_holder`, followed as an agent follows it, from its own words and
-//! without knowing which case it met: in each case the code covers, what the agent has at work
-//! stays as it was, at its own seat and at a seat that its seat holds, and where it attends no
-//! seat it is at work again.
-//!
-//! The agent knows what each sentence of the fix tells it to do ([`READING`]). Words it does not
-//! know could tell it anything, so it does the worst with them: it takes its seat again and lets
-//! go of every task it has in hand. So a fix that tells it to lose something loses it here however
-//! it is worded, and a fix worded anew fails until what it tells is written down and done here.
+//! The fix of the refusal `not_holder`: its words, and what comes of an agent that does what they
+//! say in each case the kernel gives the code in, without knowing which it met. Nothing the agent
+//! had is lost: its registration, its open turn, its holds, and its tasks in hand, at its own seat
+//! and at a seat that its seat holds.
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Releasing, Stated, Taking};
@@ -15,114 +10,63 @@ use kernel::project::{Seen, Thing};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Id, Space};
+use kernel::shape::ledger::Id;
 use kernel::shape::seats::{Eligible, Hold, Seat};
-use munus_machine::{Acted, Admission, Standing};
+use munus_machine::{Acted, Admission};
 use wire::Refusal;
 
 use super::spoken;
-use crate::space::{World, agent, declare, declare_for, lines, name, register, send, space, take};
+use crate::space::{
+    World, agent, attend, declare, declare_for, lines, name, register, send, space, take,
+};
 
-/// What a sentence of the fix tells an agent to do.
-#[derive(Clone, Copy, Debug)]
-enum Tells {
-    /// To read its own seat, and go through its holds.
-    Look,
-    /// Where the read showed the seat, to make the refused act rightly, or to give it up, and
-    /// nothing else.
-    SetRight,
-    /// Where the read showed nothing, to take the seat once, then make the refused act again,
-    /// where it names nothing that has ended.
-    TakeOnce,
+/// The fix of `not_holder` is these words.
+///
+/// Scenario: the refusal `not_holder` as the wire makes it. The tests below do what these words
+/// say, so a change to them is a change to what those tests must do.
+///
+/// Expected behavior:
+/// - its fix is the text below, whole.
+#[test]
+fn the_fix_of_not_holder_is_these_words() {
+    assert_eq!(
+        Refusal::not_holder().fix(),
+        "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up."
+    );
 }
 
-/// What each sentence of the fix tells an agent to do.
-const READING: [(&str, Tells); 3] = [
-    (
-        "Look first at what the principal attends and holds: read its own seat, as that seat, and go through the holds that its receipts name",
-        Tells::Look,
-    ),
-    (
-        "If the read shows the seat, the principal attends it: do not take that seat again, which would end its open turn, and set right the refused act alone, made as that seat and naming a hold of its own that is live, or a task at a seat that it attends or holds, or give that act up",
-        Tells::SetRight,
-    ),
-    (
-        "If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then make the refused act again as that seat, unless it names a turn or a hold that has ended",
-        Tells::TakeOnce,
-    ),
-];
-
-/// Returns whether `who` attends the seat of its name, as a read of that seat made as it shows.
-fn attends(world: &World, who: &str) -> bool {
-    let seat = world.read(who, agent(who), Thing::Seat(agent(who)));
+/// Returns whether a read of `agent/<point>` made by `who` as that seat shows it.
+fn shows(world: &World, who: &str, point: &str) -> bool {
+    let seat = world.read(who, agent(point), Thing::Seat(agent(point)));
     matches!(seat, Ok(Seen::Seat { .. }))
 }
 
-/// Takes, as `who`, the seat of its name, through the wire, under the id `id`.
-fn take_seat(world: &World, who: &str, id: &str) {
-    let taking = format!(
-        r#"{{"id":"{id}","act":"take","as":{{"seat":"agent/{who}"}},"declared":["agent/{who}"]}}"#
-    );
-    let taken = spoken(world, who, &taking);
-    assert!(matches!(taken, Ok(Acted::Receipt(_))), "{taken:?}");
-}
-
-/// Makes, as `who`, the refused act set right, `right`, where it is not given up, which lands.
-fn set_right(world: &World, who: &str, right: Option<&str>) {
-    if let Some(right) = right {
-        let made = spoken(world, who, right);
-        assert!(matches!(made, Ok(Acted::Receipt(_))), "{right}: {made:?}");
-    }
-}
-
-/// Does, as `who`, the worst that words could tell it: takes its seat again, and lets go of every
-/// task it has in hand.
-fn do_the_worst(world: &World, who: &str) {
-    take_seat(world, who, "the-worst");
-    for task in ["task-1", "task-2"] {
-        let release = format!(
-            r#"{{"id":"let-go-{task}","act":"release","as":{{"seat":"agent/{who}"}},"declared":[["task","{task}"]]}}"#
-        );
-        // Where it has no such task in hand, the plane refuses, and there is nothing to lose.
-        let _refused_or_released = spoken(world, who, &release);
-    }
-}
-
-/// Follows `fix` as `who`, whose own seat is that of its name, a sentence at a time, as `READING`
-/// says; `right` is the refused act made rightly, none where it is given up.
-fn follow(world: &World, who: &str, fix: &str, right: Option<&str>) {
-    let mut shown = None;
-    for sentence in fix.trim_end_matches('.').split(". ") {
-        let tells = (READING.iter())
-            .find(|(known, _)| *known == sentence)
-            .map(|(_, tells)| *tells);
-        match (tells, shown) {
-            (Some(Tells::Look), _) => shown = Some(attends(world, who)),
-            (Some(Tells::SetRight), Some(true)) => set_right(world, who, right),
-            (Some(Tells::TakeOnce), Some(false)) => {
-                take_seat(world, who, "taken-once");
-                set_right(world, who, right);
-            }
-            (Some(Tells::SetRight), Some(false)) | (Some(Tells::TakeOnce), Some(true)) => {}
-            (Some(Tells::SetRight | Tells::TakeOnce), None) | (None, _) => {
-                do_the_worst(world, who);
-            }
-        }
-    }
-}
-
-/// The fix an agent is given where the act `line` carries, made by `who`, is refused `not_holder`.
-fn refused(world: &World, who: &str, line: &str) -> String {
-    let answered = spoken(world, who, line);
-    let Ok(Acted::Refused {
-        refusal,
-        rule: None,
-    }) = answered
-    else {
-        panic!("not refused by no guard: {line}: {answered:?}");
+/// Does what the fix says, as `who`, whose act `line`, made as `agent/<point>` or, where `point` is
+/// none, as `owner`, was refused: it reads that seat; where the read shows nothing, it takes the
+/// seat once, and makes the act again where the take landed; otherwise it gives the act up.
+fn follow(world: &World, who: &str, point: Option<&str>, line: &str) {
+    let Some(point) = point else {
+        return;
     };
-    assert_eq!(refusal, Refusal::not_holder(), "{line}");
-    refusal.fix().to_owned()
+    if shows(world, who, point) {
+        return;
+    }
+    let taking = format!(
+        r#"{{"id":"taken","act":"take","as":{{"seat":"agent/{point}"}},"declared":["agent/{point}"]}}"#
+    );
+    if matches!(spoken(world, who, &taking), Ok(Acted::Receipt(_))) {
+        let _made_again = spoken(world, who, line);
+    }
+}
+
+/// Makes, as `who`, the act `line` carries, which the plane refuses `not_holder`, by no guard.
+fn refused(world: &World, who: &str, line: &str) {
+    let answered = spoken(world, who, line);
+    let not_holder = Acted::Refused {
+        refusal: Refusal::not_holder(),
+        rule: None,
+    };
+    assert_eq!(answered, Ok(not_holder), "{line}");
 }
 
 /// Makes each of `acts` in `world`, as a seat or in its maker's own name, which lands.
@@ -133,17 +77,23 @@ fn landed(world: &mut World, acts: Vec<(&str, bool, Stated)>) {
     }
 }
 
-/// The seat `lock/r`, which a party holds through its own seat.
+/// The id of each entry of the ledger, in its order.
+fn ids(world: &World) -> Vec<String> {
+    (world.ledger().into_iter())
+        .map(|entry| entry.id.0)
+        .collect()
+}
+
+/// The seat `lock/r`, which a seat may hold.
 fn lock() -> Seat {
-    let space: Space = space();
     Seat {
-        space,
+        space: space(),
         role: name("lock"),
         point: name("r"),
     }
 }
 
-/// The owner's declaration of the role `lock`, whose seats any party may hold.
+/// The owner's declaration of the role `lock`, any principal eligible.
 fn declare_lock() -> Stated {
     Stated::Rule(Rule::Role {
         name: name("lock"),
@@ -161,49 +111,73 @@ fn declare_lock() -> Stated {
     })
 }
 
-/// A take of `lock/r`.
-fn take_lock() -> Stated {
-    Stated::Take(Taking::Seat(Take {
-        seat: lock(),
-        incarnation: None,
+/// A `release` of the hold `hold`.
+fn release(hold: &str) -> Stated {
+    Stated::Release(Releasing::Hold(Release {
+        hold: Id(hold.to_owned()),
     }))
 }
 
-/// A space with the journey's lines where the owner declared `agent` as `declared` states it and
-/// `lock`; bo registered, released that registration, `hold-1`, and registered again, `hold-2`;
-/// ana and cy registered, `hold-3` and `hold-4`; bo took `lock/r` as his seat, `hold-5`; ana sent
-/// `task-1` to `agent/bo`, `task-2` to `lock/r` and `task-3` to `agent/cy`; and bo took the first
-/// two, and pulled the first into the turn `u`.
-fn at_work(place: &str, standing: Vec<Standing>, declared: Stated) -> World {
-    let mut world = World::new(place, standing);
-    let first = Release {
-        hold: Id("hold-1".to_owned()),
-    };
+/// A space where bo is at work at `agent/bo`, his one seat, with `agent` declared as `declared`
+/// states it: he registered, released that registration, `hold-1`, and registered again, `hold-2`;
+/// ana and cy registered, `hold-3` and `hold-4`; ana sent `task-1` to `agent/bo` and `task-2` to
+/// `agent/cy`; and bo took the first and pulled it into the turn `u`.
+fn at_one_seat(place: &str, declared: Stated) -> World {
+    let mut world = World::new(place, lines());
     landed(
         &mut world,
         vec![
             ("owner", false, declared),
-            ("owner", false, declare_lock()),
             ("bo", false, register("bo")),
-            ("bo", true, Stated::Release(Releasing::Hold(first))),
+            ("bo", true, release("hold-1")),
             ("bo", false, register("bo")),
             ("ana", false, register("ana")),
             ("cy", false, register("cy")),
-            ("bo", true, take_lock()),
             ("ana", true, send(agent("bo"), "one")),
-            ("ana", true, send(lock(), "two")),
-            ("ana", true, send(agent("cy"), "three")),
+            ("ana", true, send(agent("cy"), "two")),
             ("bo", true, take("task-1")),
-            ("bo", true, take("task-2")),
         ],
     );
     world.pull("bo", agent("bo"), "u", &["task-1"]).unwrap();
     world
 }
 
-/// What bo reads of his own: his registration `hold`, whole, the turn `turn` pulled under it, with
-/// whether it is open, the task `task-1`, and his hold of `lock/r`.
-fn his(world: &World, hold: &str, turn: &str) -> [Seen; 4] {
+/// The space of [`at_one_seat`], where bo's seat also holds `lock/r`, by `hold-5`, and he has in
+/// hand `task-3`, which ana sent there.
+fn at_a_held_seat(place: &str, declared: Stated) -> World {
+    let mut world = at_one_seat(place, declared);
+    let lock_taken = Stated::Take(Taking::Seat(Take {
+        seat: lock(),
+        incarnation: None,
+    }));
+    landed(
+        &mut world,
+        vec![
+            ("owner", false, declare_lock()),
+            ("bo", true, lock_taken),
+            ("ana", true, send(lock(), "three")),
+            ("bo", true, take("task-3")),
+        ],
+    );
+    world
+}
+
+/// What bo reads of his own as `agent/bo`.
+#[derive(Debug, PartialEq, Eq)]
+struct His {
+    /// His registration there, whole, live.
+    registration: Seen,
+    /// The turn pulled under it, with whether it is open.
+    turn: Seen,
+    /// `task-1`.
+    task: Seen,
+    /// His seat's hold of `lock/r`, where it has one, with the token he shows under it.
+    lock: Option<Seen>,
+}
+
+/// Reads what is bo's as `agent/bo`: his registration `hold`, the turn `turn`, `task-1`, and `lock`,
+/// his seat's hold of `lock/r`, where it has one.
+fn his(world: &World, hold: &str, turn: &str, lock: Option<&str>) -> His {
     let read = |thing: Thing| world.read("bo", agent("bo"), thing).unwrap();
     let registration = read(Thing::Hold(Id(hold.to_owned())));
     let Seen::Hold {
@@ -213,170 +187,270 @@ fn his(world: &World, hold: &str, turn: &str) -> [Seen; 4] {
     else {
         panic!("bo's registration is not live: {registration:?}");
     };
-    let turned = read(Thing::Turn(live.id.clone(), live.generation, name(turn)));
-    let task = read(Thing::Task(Id("task-1".to_owned())));
-    let lock = read(Thing::Hold(Id("hold-5".to_owned())));
-    [registration, turned, task, lock]
+    let pulled = Thing::Turn(live.id.clone(), live.generation, name(turn));
+    His {
+        turn: read(pulled),
+        task: read(Thing::Task(Id("task-1".to_owned()))),
+        lock: lock.map(|lock| read(Thing::Hold(Id(lock.to_owned())))),
+        registration,
+    }
 }
 
-/// Returns whether bo has the task `task` in hand: his `release` of it records its own entry alone.
+/// The hold that `seen` is of, without the tokens shown under it.
+fn hold(seen: Option<Seen>) -> Option<Hold> {
+    match seen {
+        Some(Seen::Hold { hold, .. }) => Some(hold),
+        _ => None,
+    }
+}
+
+/// Holds that bo has the task `task` in hand: his `release` of it records its own entry alone.
 /// Where nobody has it in hand, the release of a holder of its seat lands the take first, as an
 /// entry before its own (§4.4), and where another has it, the release is refused.
-fn in_hand(world: &World, task: &str) -> bool {
-    let before = world.ledger().len();
+fn assert_in_hand(world: &World, task: &str, case: &str) {
+    let mut recorded = ids(world);
     let line = format!(
         r#"{{"id":"checked-{task}","act":"release","as":{{"seat":"agent/bo"}},"declared":[["task","{task}"]]}}"#
     );
     let released = spoken(world, "bo", &line);
-    matches!(released, Ok(Acted::Receipt(_))) && world.ledger().len() == before + 1
+    assert!(
+        matches!(released, Ok(Acted::Receipt(_))),
+        "{case}: {released:?}"
+    );
+    recorded.push(format!("checked-{task}"));
+    assert_eq!(ids(world), recorded, "{case}: `{task}` was not in hand");
 }
 
-/// An agent that attends its seat, refused `not_holder`, follows the fix, and everything it has
-/// at work stays as it was.
-///
-/// Scenario: bo attends `agent/bo` by a second registration, with the turn `u` open and `task-1`
-/// in it, and has in hand `task-2`, which was sent to `lock/r`, a seat that his seat holds. In a
-/// space of its own each time, he makes one act the plane refuses `not_holder` (§2, §8.1): a
-/// `take` of `task-3`, sent to `agent/cy`; a `release` of `hold-1`, which has ended; a `release` of
-/// `hold-3`, ana's; a `send` made as `agent/ana`; and a `send` made as `owner`, which he is not. He
-/// then follows the fix the refusal gives, from its own words: he gives up the first three, and
-/// makes each send as his own seat.
-///
-/// Expected behavior:
-/// - after it, his registration, at the same incarnation, his turn, still open, `task-1` and his
-///   hold of `lock/r` read as they did before the refused act;
-/// - the ledger gained the send set right, and nothing else;
-/// - `task-2` is still in his hand, and his `attend` of `u` lands.
-#[test]
-fn an_agent_that_attends_its_seat_follows_the_fix_and_keeps_all_it_has_at_work() {
-    let right = r#"{"id":"r1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["turn","none"]],"content":"hi"}"#;
-    let refusals = [
-        (
-            r#"{"id":"r1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-3"]]}"#,
-            None,
-        ),
-        (
-            r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-1"]]}"#,
-            None,
-        ),
-        (
-            r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-3"]]}"#,
-            None,
-        ),
-        (
-            r#"{"id":"r1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/cy",["turn","none"]],"content":"hi"}"#,
-            Some(right),
-        ),
-        (
-            r#"{"id":"r1","act":"send","as":"owner","declared":["agent/cy",["turn","none"]],"content":"hi"}"#,
-            Some(right),
-        ),
-    ];
+/// Makes each refused act of `cases` in a space of its own, where bo's seat holds `lock/r`
+/// by `lock`, where that is given, does what the fix says, and holds that bo has all he had: each case is the seat
+/// the act is made as, by its key, or none for `owner`; the act; and what following the fix adds
+/// to the ledger.
+fn keeps_all(lock: Option<&str>, cases: &[(Option<&str>, &str, &[&str])]) {
+    for (at, (point, line, adds)) in cases.iter().enumerate() {
+        let place = format!("followed-{}-{at}", lock.unwrap_or("one-seat"));
+        let world = if lock.is_some() {
+            at_a_held_seat(&place, declare())
+        } else {
+            at_one_seat(&place, declare())
+        };
+        let before = his(&world, "hold-2", "u", lock);
+        let mut recorded = ids(&world);
 
-    for (at, (line, right)) in refusals.into_iter().enumerate() {
-        let world = at_work(&format!("followed-attending-{at}"), lines(), declare());
-        let before = his(&world, "hold-2", "u");
-        let mut recorded: Vec<String> = ids(&world);
+        refused(&world, "bo", line);
+        follow(&world, "bo", *point, line);
 
-        let fix = refused(&world, "bo", line);
-        follow(&world, "bo", &fix, right);
-
-        let after = his(&world, "hold-2", "u");
+        let after = his(&world, "hold-2", "u", lock);
         assert!(
-            matches!(after[1], Seen::Turn { open: true, .. }),
+            matches!(after.turn, Seen::Turn { open: true, .. }),
             "{line}: the turn is no longer open: {:?}",
-            after[1]
+            after.turn
         );
         assert_eq!(after, before, "{line}");
-        recorded.extend(right.map(|_| "r1".to_owned()));
+        recorded.extend(adds.iter().map(|id| (*id).to_owned()));
         assert_eq!(ids(&world), recorded, "{line}");
-        assert!(in_hand(&world, "task-2"), "{line}");
-        let attend = r#"{"id":"e1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
-        let attended = spoken(&world, "bo", attend);
-        assert!(matches!(attended, Ok(Acted::Receipt(_))), "{attended:?}");
+        if lock.is_some() {
+            assert_in_hand(&world, "task-3", line);
+        }
+        assert_in_hand(&world, "task-1", line);
     }
 }
 
-/// The id of each entry of the ledger, in its order.
-fn ids(world: &World) -> Vec<String> {
-    (world.ledger().into_iter())
-        .map(|entry| entry.id.0)
-        .collect()
-}
-
-/// An agent whose registration has ended, refused `not_holder`, follows the fix and is at work
-/// again, with what it still had in hand.
+/// An agent at work at its seat, refused `not_holder`, does what the fix says and keeps all it has.
 ///
-/// Scenario: as bo works, with `agent` declared with holds that end 100 after their take. At 200
-/// he attends `u`: his registration has ended, so the plane records that end, gives `task-1` back
-/// to his seat, and refuses the act `not_holder` (§8.1, step 4); his seat still holds `lock/r`. He
-/// follows the fix the refusal gives, from its own words, and gives up the `attend`, whose turn has
-/// ended. Then he takes `task-1` and pulls it into the turn `v`.
+/// Scenario: bo attends `agent/bo` by a second registration, with the turn `u` open and `task-1`
+/// in hand, first with nothing else, then with `lock/r` held by his seat and `task-3`, sent there,
+/// in hand too. In a space of its own each time, he makes one act the plane refuses `not_holder`
+/// (§2, §8.1), then does what the fix says. As `agent/bo`: a `take` of `task-2`, sent to
+/// `agent/cy`; a `release` of `hold-1`, which has ended; and one of `hold-3`, ana's. As another
+/// seat: a `send` as `agent/ana`, which ana attends, and one as `agent/di`, which nobody does. And
+/// a `send` as `owner`, which he is not.
 ///
 /// Expected behavior:
-/// - after the refusal he attends no seat, so he has no registration or turn to lose;
-/// - the fix had him take his seat once, the one entry it added to the ledger;
-/// - his new registration, `hold-6`, is live, `task-1` is his again in the open turn `v`, and
-///   `task-2`, at `lock/r`, is still in his hand.
+/// - his registration, at the same incarnation, his turn, still open, `task-1` and his hold of
+///   `lock/r` read as they did before;
+/// - the ledger gains nothing, but for the `send` as `agent/di`, his take of that seat and then the
+///   send;
+/// - each task he had in hand is in his hand.
 #[test]
-fn an_agent_whose_registration_has_ended_follows_the_fix_and_is_at_work_again() {
-    let mut world = at_work("followed-lapsed", lines(), declare_for(Some(100)));
-    world.at(200);
+fn an_agent_at_work_does_what_the_fix_says_and_keeps_all_it_has() {
+    let cases: [(Option<&str>, &str, &[&str]); 6] = [
+        (
+            Some("bo"),
+            r#"{"id":"r1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
+            &[],
+        ),
+        (
+            Some("bo"),
+            r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-1"]]}"#,
+            &[],
+        ),
+        (
+            Some("bo"),
+            r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-3"]]}"#,
+            &[],
+        ),
+        (
+            Some("ana"),
+            r#"{"id":"r1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/cy"],"content":"hi"}"#,
+            &[],
+        ),
+        (
+            Some("di"),
+            r#"{"id":"r1","act":"send","as":{"seat":"agent/di"},"declared":["agent/cy"],"content":"hi"}"#,
+            &["taken", "r1"],
+        ),
+        (
+            None,
+            r#"{"id":"r1","act":"send","as":"owner","declared":["agent/cy"],"content":"hi"}"#,
+            &[],
+        ),
+    ];
 
-    let attend = r#"{"id":"r1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#;
-    let fix = refused(&world, "bo", attend);
-    let attended = attends(&world, "bo");
-    let mut recorded = ids(&world);
-    follow(&world, "bo", &fix, None);
-
-    assert!(!attended);
-    recorded.push("taken-once".to_owned());
-    assert_eq!(ids(&world), recorded);
-    landed(&mut world, vec![("bo", true, take("task-1"))]);
-    world.pull("bo", agent("bo"), "v", &["task-1"]).unwrap();
-    let after = his(&world, "hold-6", "v");
-    assert!(
-        matches!(after[1], Seen::Turn { open: true, .. }),
-        "{after:?}"
-    );
-    assert!(in_hand(&world, "task-2"));
+    keeps_all(None, &cases);
+    keeps_all(Some("hold-5"), &cases);
 }
 
-/// A principal that never registered, and the owner that sends as no seat, refused `not_holder`,
-/// follow the fix, and the send lands.
+/// An agent that attends two seats, refused `not_holder` as one of them over what is the other's,
+/// does what the fix says and keeps both.
 ///
-/// Scenario: the owner declared `agent` and bo registered. In a space of its own each time, cy,
-/// who never registered, sends to `agent/bo` as `{"seat":"agent/cy"}`; and the owner sends to it
-/// as `"owner"`, where only a seat sends (§2). Each follows the fix the refusal gives, from its own
-/// words.
+/// Scenario: bo is at work at `agent/bo`, and attends `agent/di` too, by `hold-5`, where ana sent
+/// `task-3`. In a space of its own each time, as `agent/bo`, he releases `hold-5`, and takes
+/// `task-3`: neither is the seat's that the act is made as (§2, §3.3). Then he does what the fix
+/// says.
 ///
 /// Expected behavior:
-/// - the ledger gained its take of its seat, once, and then the send made as that seat, and
-///   nothing else;
-/// - each then attends its seat.
+/// - the ledger gains nothing, and his turn `u` is open;
+/// - he attends both seats.
 #[test]
-fn a_principal_that_attends_no_seat_follows_the_fix_and_its_send_lands() {
-    let sends = [("cy", r#"{"seat":"agent/cy"}"#), ("owner", r#""owner""#)];
+fn an_agent_at_two_seats_does_what_the_fix_says_and_keeps_both() {
+    let lines = [
+        r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-5"]]}"#,
+        r#"{"id":"r1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-3"]]}"#,
+    ];
 
-    for (who, made_as) in sends {
-        let mut world = World::new(&format!("followed-{who}"), lines());
+    for (at, line) in lines.into_iter().enumerate() {
+        let mut world = at_one_seat(&format!("followed-two-seats-{at}"), declare());
         landed(
             &mut world,
-            vec![("owner", false, declare()), ("bo", false, register("bo"))],
+            vec![
+                ("bo", false, register("di")),
+                ("ana", true, send(agent("di"), "three")),
+            ],
         );
-        let sending = |made_as: &str| {
-            format!(
-                r#"{{"id":"s1","act":"send","as":{made_as},"declared":["agent/bo"],"content":"hi"}}"#
-            )
-        };
+        let recorded = ids(&world);
+
+        refused(&world, "bo", line);
+        follow(&world, "bo", Some("bo"), line);
+
+        assert_eq!(ids(&world), recorded, "{line}");
+        assert!(shows(&world, "bo", "bo") && shows(&world, "bo", "di"));
+        let ended = world.act("bo", Some(agent("bo")), attend("u"));
+        assert!(matches!(ended, Ok(Admission::Landed { .. })), "{ended:?}");
+    }
+}
+
+/// An agent whose registration ran out, refused `not_holder`, does what the fix says and is at
+/// work again, with what it still had.
+///
+/// Scenario: bo is at work, with `lock/r` held by his seat and `task-3`, sent there, in hand, and
+/// `agent` declared with holds that end 100 after their take. At 200, in a space of its own each
+/// time, he makes one act as `agent/bo`: an `attend` of `u`, and a `send` that names `u`, which
+/// ended with his registration. The plane records that end, gives `task-1` back to his seat, and
+/// refuses the act (§8.1, step 4). He does what the fix says.
+///
+/// Expected behavior:
+/// - after the refusal the read shows nothing: he has no registration and no turn to lose;
+/// - the ledger gains his take of his seat alone, as the act made again names a turn that has ended;
+/// - his seat's hold of `lock/r` is as it was, and `task-3` is in his hand;
+/// - `task-1` waits at his seat: he takes it, and pulls it into the turn `v`, which is open.
+#[test]
+fn an_agent_whose_registration_ran_out_does_what_the_fix_says_and_is_at_work_again() {
+    let acts = [
+        r#"{"id":"r1","act":"attend","as":{"seat":"agent/bo"},"declared":["u"]}"#,
+        r#"{"id":"r1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["turn","u"]],"content":"hi"}"#,
+    ];
+
+    for (at, line) in acts.into_iter().enumerate() {
+        let mut world = at_a_held_seat(&format!("followed-ran-out-{at}"), declare_for(Some(100)));
+        let before = his(&world, "hold-2", "u", Some("hold-5"));
+        world.at(200);
+
+        refused(&world, "bo", line);
+        let shown = shows(&world, "bo", "bo");
+        let mut recorded = ids(&world);
+        follow(&world, "bo", Some("bo"), line);
+
+        assert!(!shown, "{line}");
+        recorded.push("taken".to_owned());
+        assert_eq!(ids(&world), recorded, "{line}");
+        landed(&mut world, vec![("bo", true, take("task-1"))]);
+        world.pull("bo", agent("bo"), "v", &["task-1"]).unwrap();
+        let after = his(&world, "hold-6", "v", Some("hold-5"));
+        assert!(
+            matches!(after.turn, Seen::Turn { open: true, .. }),
+            "{line}"
+        );
+        assert_eq!(hold(after.lock), hold(before.lock), "{line}");
+        assert_in_hand(&world, "task-3", line);
+    }
+}
+
+/// A principal that attends no seat, refused `not_holder`, does what the fix says, which ends.
+///
+/// Scenario: bo registered and released his registration, `hold-1`, and ana registered. In a space
+/// of its own each time: cy, who never registered, sends to `agent/ana` as `agent/cy`; bo releases
+/// `hold-1` again, as `agent/bo`; and the owner sends to `agent/ana` as `owner`, where only a seat
+/// sends (§2). Each does what the fix says, and bo, refused again, does so again.
+///
+/// Expected behavior:
+/// - cy's take of his seat and then his send land;
+/// - bo's take of his seat lands, and the second time the ledger gains nothing;
+/// - the owner gives the act up, and the ledger gains nothing.
+#[test]
+fn a_principal_that_attends_no_seat_does_what_the_fix_says_which_ends() {
+    let cases: [(&str, Option<&str>, &str, &[&str]); 3] = [
+        (
+            "cy",
+            Some("cy"),
+            r#"{"id":"r1","act":"send","as":{"seat":"agent/cy"},"declared":["agent/ana"],"content":"hi"}"#,
+            &["taken", "r1"],
+        ),
+        (
+            "bo",
+            Some("bo"),
+            r#"{"id":"r1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-1"]]}"#,
+            &["taken"],
+        ),
+        (
+            "owner",
+            None,
+            r#"{"id":"r1","act":"send","as":"owner","declared":["agent/ana"],"content":"hi"}"#,
+            &[],
+        ),
+    ];
+
+    for (who, point, line, adds) in cases {
+        let mut world = World::new(&format!("followed-no-seat-{who}"), lines());
+        landed(
+            &mut world,
+            vec![
+                ("owner", false, declare()),
+                ("bo", false, register("bo")),
+                ("bo", true, release("hold-1")),
+                ("ana", false, register("ana")),
+            ],
+        );
         let mut recorded = ids(&world);
 
-        let fix = refused(&world, who, &sending(made_as));
-        let right = sending(&format!(r#"{{"seat":"agent/{who}"}}"#));
-        follow(&world, who, &fix, Some(&right));
+        refused(&world, who, line);
+        follow(&world, who, point, line);
 
-        recorded.extend(["taken-once".to_owned(), "s1".to_owned()]);
-        assert_eq!(ids(&world), recorded, "{who}");
-        assert!(attends(&world, who), "{who}");
+        recorded.extend(adds.iter().map(|id| (*id).to_owned()));
+        assert_eq!(ids(&world), recorded, "{line}");
+        if who == "bo" {
+            refused(&world, who, line);
+            follow(&world, who, point, line);
+            assert_eq!(ids(&world), recorded, "{line}, again");
+        }
     }
 }

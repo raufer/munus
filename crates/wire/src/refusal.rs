@@ -385,7 +385,7 @@ impl Refusal {
         Self::new(Reason::Repeat, &[])
     }
 
-    /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, does not hold the hold it names, or neither attends nor holds the seat of the task it would take; it declares no key.
+    /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, or that names a hold, or would take a task, that is not that seat's; it declares no key.
     ///
     /// # Examples
     ///

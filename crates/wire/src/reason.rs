@@ -66,7 +66,7 @@ pub enum Reason {
     TurnEnded,
     /// A message would repeat one from the same seat to the same address that is still unattended.
     Repeat,
-    /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names is another's, or has ended; or the task the act would take is at a seat that the principal neither attends nor holds.
+    /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
     NotHolder,
 }
 

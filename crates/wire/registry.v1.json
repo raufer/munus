@@ -162,9 +162,9 @@
     {
       "name": "not_holder",
       "code": "refused",
-      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names is another's, or has ended; or the task the act would take is at a seat that the principal neither attends nor holds.",
-      "causes": "A registration ended, by its release, its term or its lease, or never began; an act was made as another's seat, or as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; a `release` named a hold already released, or another's; or a `take` named a task that was sent to a seat that the principal neither attends nor holds.",
-      "fix": "Look first at what the principal attends and holds: read its own seat, as that seat, and go through the holds that its receipts name. If the read shows the seat, the principal attends it: do not take that seat again, which would end its open turn, and set right the refused act alone, made as that seat and naming a hold of its own that is live, or a task at a seat that it attends or holds, or give that act up. If the read shows nothing, the principal has no live registration there, and any turn it had has ended: to go on working, take the seat once, then make the refused act again as that seat, unless it names a turn or a hold that has ended.",
+      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.",
+      "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's.",
+      "fix": "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up.",
       "details": {}
     }
   ]

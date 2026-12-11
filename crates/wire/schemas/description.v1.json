@@ -604,7 +604,7 @@
         {
           "type": "string",
           "const": "not_holder",
-          "description": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names is another's, or has ended; or the task the act would take is at a seat that the principal neither attends nor holds."
+          "description": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
