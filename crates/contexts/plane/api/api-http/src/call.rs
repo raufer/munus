@@ -4,7 +4,8 @@
 //! machine's answer, through `Speak`, written as the wire writes it.
 //!
 //! The host comes first, for every call. Health answers without a token; every other call needs
-//! it, so that a call that lacks it learns nothing more, whatever its path. A wait is not served
+//! it, so that a call that lacks it learns nothing more, whatever its path. A call answered before
+//! its body is read, health or a refusal, has its body read off first (`body::read_off`). A wait is not served
 //! yet: it stops as not built, which says that nothing changed, as a wait changes nothing.
 
 use std::sync::Arc;
@@ -58,14 +59,20 @@ impl<M: Speak> Serving<M> {
     pub(crate) async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
         let answered = match self.admitted(&head) {
-            Ok(Admitted::Health) => return Ok(answer::healthy(self.mode)),
+            Ok(Admitted::Health) => {
+                body::read_off(&head, body, &self.bounds).await?;
+                return Ok(answer::healthy(self.mode));
+            }
             Ok(Admitted::Call { call, principal }) => {
                 match body::whole(&head, body, &self.bounds).await? {
                     Ok(bytes) => self.called(call, &principal, &bytes).await,
                     Err(refused) => Err(refused),
                 }
             }
-            Err(refused) => Err(refused),
+            Err(refused) => {
+                body::read_off(&head, body, &self.bounds).await?;
+                Err(refused)
+            }
         };
         Ok(match answered {
             Ok(shape) => answer::shaped(self.mode, shape),

@@ -1221,6 +1221,7 @@ dependencies = [
  "munus-machine",
  "munus-wire",
  "serde_json",
+ "subtle",
  "tokio",
 ]
 

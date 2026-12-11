@@ -22,7 +22,7 @@ fn lacking(call: &Call) -> Vec<Call> {
             "Bearer dev_ffeeddccbbaa99887766554433221100",
         ),
         call.clone()
-            .with("authorization", &format!("bearer {TOKEN}")),
+            .with("authorization", &format!("Bearer\t{TOKEN}")),
         call.clone().with("authorization", TOKEN),
         call.clone()
             .with("authorization", &format!("Basic {TOKEN}")),
@@ -36,7 +36,7 @@ fn lacking(call: &Call) -> Vec<Call> {
 /// and its body.
 ///
 /// Scenario: a server over a machine that answers every call. Eight calls, each lacking the
-/// token one way: no `authorization`; another token; `bearer` in lower case; the token alone;
+/// token one way: no `authorization`; another token; a tab after `Bearer`; the token alone;
 /// `Basic`; the token with a character more; `Bearer` alone; and the token right but sent twice.
 /// Each is made of nine calls: a post to `acts`, `signals`, `reads` and `waits` of `dev`, to
 /// `acts` of a space not served, to `/v1/clock`, to a path no route has, `POST /livez`, and a
@@ -124,8 +124,9 @@ fn the_token_is_in_no_answer_and_no_debug() {
 /// Scenario: a server over a machine that answers every call. Reads of `dev` carrying the token,
 /// naming as their host: another name, with and without the server's port; names that only begin
 /// with the loopback's; the IPv6 loopback; none; and the server's own twice beside another. Then a
-/// read whose line gives another host in full beside a `Host` that names the server; and health
-/// naming another host.
+/// read whose line gives another host in full beside a `Host` that names the server; one whose line
+/// gives the server in full beside a `Host` that names another, so that neither is believed over
+/// the other; and health naming another host.
 ///
 /// Expected behavior:
 /// - each is answered 421, its problem `foreign_host`, with no detail;
@@ -151,6 +152,9 @@ fn a_call_naming_another_host_is_refused_before_anything_else() {
     let mut in_full = read.clone();
     in_full.line = "POST http://evil.example/v1/spaces/dev/reads HTTP/1.1".to_owned();
     calls.push(in_full);
+    let mut ours_in_full = read.clone().with("host", "evil.example");
+    ours_in_full.line = format!("POST http://127.0.0.1:{port}/v1/spaces/dev/reads HTTP/1.1");
+    calls.push(ours_in_full);
     calls.push(
         served
             .call("GET", "/livez", "")

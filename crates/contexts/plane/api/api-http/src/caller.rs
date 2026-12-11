@@ -4,19 +4,23 @@
 //!
 //! A call names `127.0.0.1` or `localhost`, with any port, in its `Host` and in its address where
 //! it gives one in full, so that a web page whose own name was rebound to this machine is not
-//! served. It carries `authorization: Bearer <token>`, the one header, compared with the token in
-//! a time that does not depend on where the two differ. It states its principal in
-//! `munus-principal`, as UTF-8 text.
+//! served; neither is believed over the other. It carries `authorization: Bearer <token>`, the one
+//! header, its scheme read in any case as RFC 9110 allows, and its token compared with the
+//! server's by `subtle`, in a time that does not depend on where the two differ. It states its
+//! principal in `munus-principal`, as UTF-8 text.
 
 use std::fmt;
-use std::hint::black_box;
 
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap};
 use hyper::http::request::Parts;
+use subtle::ConstantTimeEq;
 use wire::Text;
 
 /// The header that states the principal a call is made by.
 pub(crate) const PRINCIPAL: &str = "munus-principal";
+
+/// The scheme of `authorization` that carries the token, read in any case.
+const SCHEME: &[u8] = b"Bearer";
 
 /// The token a server lets a call in by, as the call's `authorization` header carries it.
 ///
@@ -32,8 +36,8 @@ pub(crate) const PRINCIPAL: &str = "munus-principal";
 /// ```
 #[derive(Clone)]
 pub struct Token {
-    /// `Bearer `, then the token, as the header's value carries them.
-    expected: Vec<u8>,
+    /// The token's bytes.
+    token: Vec<u8>,
 }
 
 impl Token {
@@ -41,18 +45,25 @@ impl Token {
     #[must_use]
     pub fn new(token: &str) -> Self {
         Self {
-            expected: format!("Bearer {token}").into_bytes(),
+            token: token.as_bytes().to_vec(),
         }
     }
 
     /// Says whether the call whose headers are `headers` carries this token, in one
-    /// `authorization` header, compared in a time that does not depend on where they differ.
+    /// `authorization` header: the scheme `Bearer`, in any case, one space or more, and the token,
+    /// compared by `subtle` in a time that does not depend on where the two differ.
     pub(crate) fn lets_in(&self, headers: &HeaderMap) -> bool {
         let mut given = headers.get_all(AUTHORIZATION).iter();
         let (Some(given), None) = (given.next(), given.next()) else {
             return false;
         };
-        same(&self.expected, given.as_bytes())
+        let value = given.as_bytes();
+        let Some(space) = value.iter().position(|byte| *byte == b' ') else {
+            return false;
+        };
+        let (scheme, credentials) = value.split_at(space);
+        let credentials = credentials.trim_ascii_start();
+        scheme.eq_ignore_ascii_case(SCHEME) && bool::from(self.token.as_slice().ct_eq(credentials))
     }
 }
 
@@ -60,18 +71,6 @@ impl fmt::Debug for Token {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("Token(…)")
     }
-}
-
-/// Says whether `expected` and `given` hold the same bytes, reading every byte of `given` where
-/// the lengths agree, so that the time it takes says nothing of where they differ. Their lengths
-/// may differ at once: a token's length is no secret.
-fn same(expected: &[u8], given: &[u8]) -> bool {
-    if expected.len() != given.len() {
-        return false;
-    }
-    let differ = (expected.iter().zip(given))
-        .fold(0_u8, |differ, (one, other)| differ | black_box(one ^ other));
-    black_box(differ) == 0
 }
 
 /// Says whether the call whose head is `head` names this machine's loopback address, as
@@ -132,7 +131,9 @@ pub(crate) fn principal(headers: &HeaderMap) -> Result<Text, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ours, same};
+    use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+
+    use super::{Token, ours};
 
     /// A host is ours only as `127.0.0.1` or `localhost`, with a port of digits or none.
     ///
@@ -167,26 +168,46 @@ mod tests {
         assert!(!not_ours.iter().any(|host| ours(host)), "{not_ours:?}");
     }
 
-    /// Two tokens are the same only byte for byte.
+    /// A call is let in by the token alone, after the scheme `Bearer` in any case, in one header.
     ///
-    /// Scenario: a token beside itself, beside one that differs in its first byte, in its last,
-    /// beside one shorter and one longer.
+    /// Scenario: the token `dev_0123`, and calls whose `authorization` is: the scheme and the
+    /// token; the scheme in lower case and in capitals; two spaces between them; the token with a
+    /// character more, or one less; another scheme; the scheme with no space; the scheme alone;
+    /// the token alone; the right header twice; and none.
     ///
     /// Expected behavior:
-    /// - it is the same as itself alone.
+    /// - the first four are let in;
+    /// - every other is not.
     #[test]
-    fn two_tokens_are_the_same_only_byte_for_byte() {
-        let token = b"Bearer dev_0123";
-
-        let compared = [
-            &b"Bearer dev_0123"[..],
-            b"bearer dev_0123",
-            b"Bearer dev_0124",
-            b"Bearer dev_012",
-            b"Bearer dev_01234",
+    fn a_call_is_let_in_by_the_token_alone_after_the_scheme_in_any_case() {
+        let token = Token::new("dev_0123");
+        let headers = |values: &[&str]| {
+            let mut headers = HeaderMap::new();
+            for value in values {
+                headers.append(AUTHORIZATION, HeaderValue::from_str(value).unwrap());
+            }
+            headers
+        };
+        let let_in = [
+            "Bearer dev_0123",
+            "bearer dev_0123",
+            "BEARER dev_0123",
+            "Bearer  dev_0123",
         ]
-        .map(|given| same(token, given));
+        .map(|value| token.lets_in(&headers(&[value])));
+        let kept_out = [
+            headers(&["Bearer dev_01234"]),
+            headers(&["Bearer dev_012"]),
+            headers(&["Basic dev_0123"]),
+            headers(&["Bearerdev_0123"]),
+            headers(&["Bearer"]),
+            headers(&["dev_0123"]),
+            headers(&["Bearer dev_0123", "Bearer dev_0123"]),
+            headers(&[]),
+        ]
+        .map(|headers| token.lets_in(&headers));
 
-        assert_eq!(compared, [true, false, false, false, false]);
+        assert_eq!(let_in, [true; 4]);
+        assert_eq!(kept_out, [false; 8]);
     }
 }

@@ -19,9 +19,11 @@
 //! `foreign_host`, 421; then every call but health carries `authorization: Bearer <token>`, or is
 //! refused `unauthenticated`, 401, the one answer whatever it asked; then its route, its method,
 //! its principal, stated in `munus-principal` and believed in development alone, and its space;
-//! then its body, read within the [`Bounds`]. Every answer of 400 to 599 carries the wire's
-//! `Problem`, whose status is its line's: a plane's refusal is 409, `not_built` 501, `unavailable`
-//! 503, the one status of the code `transient`, and a fault `internal_error`, 500. A head that
+//! then its body, read within the [`Bounds`]. A call answered before its body is read has its
+//! body read off first, to twice the bound, so that its caller reads the answer and not a reset.
+//! Every answer of 400 to 599 carries the wire's `Problem`, whose status is its line's: a plane's
+//! refusal is 409, `not_built` 501, `unavailable` 503, the one status of the code `transient`, and
+//! a fault `internal_error`, 500. A head that
 //! hyper cannot read is answered by hyper's own status line, 400, 431 or 414, before any route; a
 //! body that does not come whole in its time is cut off with no answer.
 

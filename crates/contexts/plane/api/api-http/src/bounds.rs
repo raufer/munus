@@ -20,7 +20,8 @@ use std::time::Duration;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
-    /// The most bytes of a call's body: past it, the call is refused `too_large`.
+    /// The most bytes of a call's body: past it, the call is refused `too_large`. A body is read
+    /// off to twice this before any answer, a refused call's too.
     pub body: usize,
     /// The most bytes of a call's head, its line and headers together, which is what the server
     /// reads a head into: past it, the head is answered 431 before the routes run.

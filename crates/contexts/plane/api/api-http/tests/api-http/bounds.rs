@@ -29,20 +29,21 @@ fn opened(served: &Served, bytes: &[u8]) -> TcpStream {
 }
 
 /// A body past its bound is refused `too_large`, 413, whether it declares its length or sends it
-/// in chunks; a body of the bound is read.
+/// in chunks, and one that declares more than twice the bound at once; a body of the bound is read.
 ///
 /// Scenario: a server whose bound on a body is 1 KiB, over a machine that answers every read.
-/// Ana sends a read that declares 1025 bytes and sends none; one sent in chunks, 1025 bytes in
-/// all; and one of 1024 bytes, the read and spaces after it.
+/// Ana sends a read of 1025 bytes, the read and spaces after it, that declares its length; the
+/// same sent in chunks; a read that declares 2049 bytes and sends none; and one of 1024 bytes.
 ///
 /// Expected behavior:
-/// - the first two are answered 413 `too_large`, its `bound` `1024`;
-/// - the third is answered 200;
-/// - the machine is asked the third alone.
+/// - the first three are answered 413 `too_large`, its `bound` `1024`;
+/// - the fourth is answered 200;
+/// - the machine is asked the fourth alone.
 #[test]
 fn a_body_past_its_bound_is_refused_whether_it_declares_or_sends_it() {
     let served = Served::start(answering(a_seat()), QUICK);
-    let declared = served.post("reads", "").with("content-length", "1025");
+    let declared = served.post("reads", &padded(1025));
+    let past_twice = served.post("reads", "").with("content-length", "2049");
     let body = padded(1025).into_bytes();
     let mut chunked = served
         .post("reads", "")
@@ -54,10 +55,11 @@ fn a_body_past_its_bound_is_refused_whether_it_declares_or_sends_it() {
     let answers = [
         declared.send(),
         chunked.send(),
+        past_twice.send(),
         served.post("reads", &padded(1024)).send(),
     ];
 
-    for answer in &answers[..2] {
+    for answer in &answers[..3] {
         let problem = answer.problem();
         assert_eq!(
             (answer.status, problem.refusal().reason()),
@@ -65,7 +67,7 @@ fn a_body_past_its_bound_is_refused_whether_it_declares_or_sends_it() {
         );
         assert_eq!(problem.refusal().details()["bound"], "1024");
     }
-    assert_eq!(answers[2].status, 200, "{:?}", answers[2]);
+    assert_eq!(answers[3].status, 200, "{:?}", answers[3]);
     assert_eq!(served.machine.asked().len(), 1);
 }
 
@@ -165,4 +167,55 @@ fn past_the_bound_on_connections_a_caller_waits_for_a_slot_and_no_longer() {
     let closed = silent[0].read_to_end(&mut rest).map(|_| rest.len());
     assert_eq!(closed.ok(), Some(0));
     drop(silent);
+}
+
+/// A call refused before its body is read has its body read off first, so that the caller reads
+/// the refusal whole, never a reset, however often it is made.
+///
+/// Scenario: a server whose bound on a body is 64 KiB, over a machine that answers every call.
+/// Calls each carrying a body of 100 KiB, past the bound and within twice it, each made twenty
+/// times on a connection of its own, the caller writing the whole body before it reads: one
+/// lacking the token; one naming another host; one to a path no route has; a `GET` of `reads`;
+/// one with no principal; one to a space not served; and a read that declares its 100 KiB.
+///
+/// Expected behavior:
+/// - every one of the 140 is answered whole: 401, 421, 404, 405, 400, 404 and 413, each its
+///   problem, and the server closed each connection after it;
+/// - the machine is asked nothing.
+#[test]
+fn a_call_refused_before_its_body_is_read_has_it_read_off_and_its_answer_comes_whole() {
+    let bounds = munus_api_http::Bounds {
+        body: 65_536,
+        ..QUICK
+    };
+    let served = Served::start(answering(a_seat()), bounds);
+    let body = padded(102_400);
+    let read = served.post("reads", &body);
+    let calls = [
+        (read.clone().without("authorization"), 401),
+        (read.clone().with("host", "evil.example"), 421),
+        (served.call("POST", "/nowhere", &body), 404),
+        (served.call("GET", "/v1/spaces/dev/reads", &body), 405),
+        (read.clone().without("munus-principal"), 400),
+        (
+            served.call("POST", "/v1/spaces/elsewhere/reads", &body),
+            404,
+        ),
+        (read, 413),
+    ];
+
+    let answers: Vec<(u16, Answer)> = (calls.iter())
+        .flat_map(|(call, status)| (0..20).map(move |_| (*status, call.send())))
+        .collect();
+
+    assert_eq!(answers.len(), 140);
+    for (status, answer) in &answers {
+        assert_eq!(
+            (answer.status, answer.closed),
+            (*status, true),
+            "{answer:?}"
+        );
+        let _problem = answer.problem();
+    }
+    assert_eq!(served.machine.asked(), []);
 }

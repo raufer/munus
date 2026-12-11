@@ -4,9 +4,12 @@
 //! through the client and, where the client cannot send a call, byte for byte. Each route answers
 //! as the machine does; nothing there is an answer, and a hidden thing is answered as a missing
 //! one, byte for byte; an act sent twice at once, or again after its answer was lost, lands once;
-//! and each refusal reaches the client as its problem. Only a host may import the client, the
+//! each refusal reaches the client as its problem, decided, every time, its body past the bound
+//! too; and what the store or the anchor failed is answered by its own status. Only a host may import the client, the
 //! server and the machine together, as the in-process driver of the journeys does.
 
+mod drained;
+mod failed;
 mod raced;
 mod refused;
 mod served;

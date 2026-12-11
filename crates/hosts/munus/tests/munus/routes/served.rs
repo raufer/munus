@@ -5,17 +5,17 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use api_http::{Mode, Server, Token, Unserved};
+use api_http::{Bounds, Mode, Server, Token, Unserved};
 use client::Client;
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
 use machine::{Machine, Setting};
-use store::MemoryAnchor;
+use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 use tokio::sync::oneshot;
@@ -28,7 +28,64 @@ pub const TOKEN: &str = "dev_0123456789abcdef0123456789abcdef";
 pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
 
 /// The machine the server asks.
-pub type Served = Machine<Faults<Embedded<Hands>>, MemoryAnchor>;
+pub type Served = Machine<Faults<Embedded<Hands>>, Armed>;
+
+/// The anchor in memory, which fails its next call with the error a test arms it with.
+#[derive(Debug, Default)]
+pub struct Armed {
+    /// The anchor every call reaches, but the one armed.
+    anchor: MemoryAnchor,
+    /// The error the next call fails with, where one is armed.
+    failing: Arc<Mutex<Option<Error>>>,
+}
+
+impl Armed {
+    /// The error the next call fails with, where one is armed, disarmed.
+    fn failed(&self) -> Option<Error> {
+        self.failing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+}
+
+impl Anchor for Armed {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        let failed = self.failed();
+        async move {
+            match failed {
+                Some(error) => Err(error),
+                None => self.anchor.read().await,
+            }
+        }
+    }
+
+    fn advance(
+        &self,
+        to: Advance,
+    ) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        let failed = self.failed();
+        async move {
+            match failed {
+                Some(error) => Err(error),
+                None => self.anchor.advance(to).await,
+            }
+        }
+    }
+
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + std::marker::Send {
+        let failed = self.failed();
+        async move {
+            match failed {
+                Some(error) => Err(error),
+                None => self.anchor.record(checkpoint).await,
+            }
+        }
+    }
+}
 
 /// The clock of the store, which stands where a test leaves it.
 #[derive(Clone, Debug, Default)]
@@ -46,6 +103,8 @@ pub struct World {
     pub address: SocketAddr,
     /// The machine the server asks, whose store a test may arm a fault in.
     pub machine: Arc<Served>,
+    /// The error the anchor's next call fails with, where a test arms one.
+    pub anchor: Arc<Mutex<Option<Error>>>,
     /// The store in memory, kept while the world stands.
     _place: Memory<Hands>,
     /// What stops the server.
@@ -59,16 +118,22 @@ impl World {
     /// the owner has declared the role `agent` and each of `agents` has registered at its own
     /// seat, each through the client.
     pub fn new(name: &str, agents: &[&str]) -> Self {
+        Self::bounded(name, agents, Bounds::STANDARD)
+    }
+
+    /// Serves the space as [`World::new`] does, holding callers to `bounds`.
+    pub fn bounded(name: &str, agents: &[&str], bounds: Bounds) -> Self {
         let place = Memory::new(name, Hands::default()).unwrap();
         let setting = Setting::new(
             Space(Name("dev".to_owned())),
             Principal(Name("owner".to_owned())),
         );
-        let machine = Machine::new(
-            Faults::new(place.open().unwrap()),
-            MemoryAnchor::new(),
-            setting,
-        );
+        let anchor = Arc::new(Mutex::new(None));
+        let armed = Armed {
+            anchor: MemoryAnchor::new(),
+            failing: Arc::clone(&anchor),
+        };
+        let machine = Machine::new(Faults::new(place.open().unwrap()), armed, setting);
         let made = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap()
@@ -89,6 +154,7 @@ impl World {
             runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 Server::new(listener, serving, Token::new(TOKEN), Mode::Development)
+                    .bounded(bounds)
                     .run(async {
                         let _stopped = stopped.await;
                     })
@@ -98,6 +164,7 @@ impl World {
         let world = Self {
             address,
             machine,
+            anchor,
             _place: place,
             stop: Some(stop),
             ran: Some(ran),
