@@ -14,6 +14,7 @@ use kit::journey::{Came, JOURNEYS, Journey, Under};
 use kit::scoreboard::{Run, Tier};
 
 use super::Http;
+use super::started::running;
 use crate::journeys::driver::unread::Unread;
 
 /// Runs `inside` on this thread while every journey's runs through a running munus are made, each
@@ -88,15 +89,6 @@ where
             .collect();
         (inside, runs)
     })
-}
-
-/// Whether the process `pid` is still running, as `kill -0` reads it.
-fn running(pid: u32) -> bool {
-    std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
 }
 
 /// A panic, of a run or of what runs beside the runs, leaves no server of theirs running: every

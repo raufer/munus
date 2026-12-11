@@ -249,6 +249,13 @@ fn owing() -> Vec<(Vec<Step>, &'static [&'static str])> {
             first,
         ),
         (vec![Step::Pulled(both, listing(&[]))], &[]),
+        (
+            vec![
+                Step::Pulled(first, listing(first)),
+                Step::Pulled(first, Answer::Unsure),
+            ],
+            first,
+        ),
     ]
 }
 
@@ -260,7 +267,8 @@ fn owing() -> Vec<(Vec<Step>, &'static [&'static str])> {
 /// answered listing neither, refused `turn_ended`, refused `not_held` or failed; after it, a pull
 /// of `t1` alone refused `not_held`, or answered listing `t1`, and a pull of both answered listing
 /// `t1` alone; `t1` answered after the unanswered pull; `t1` taken again after a pull named it,
-/// answered or refused; and a pull answered with no pull unanswered before it.
+/// answered or refused; a pull answered with no pull unanswered before it; and a pull of `t1`
+/// answered listing it, then one of `t1` unanswered.
 ///
 /// Expected behavior:
 /// - an unanswered pull owes `t1` and `t2`, in that order, once, however often it is made;
@@ -269,7 +277,9 @@ fn owing() -> Vec<(Vec<Step>, &'static [&'static str])> {
 /// - `t1` refused `not_held` alone, answered, or pulled alone and listed, leaves `t2` alone owed:
 ///   an answered pull meets the duty only for what it named;
 /// - `t1` taken again after a pull of the turn named it is owed, whatever that pull came to;
-/// - an answered pull with none unanswered owes nothing.
+/// - an answered pull with none unanswered owes nothing;
+/// - a task an answered pull named and listed is still held, so a pull of it unanswered after owes
+///   it.
 #[test]
 fn what_a_runtime_owes_before_it_attends_follows_what_its_pulls_takes_and_answers_came_to() {
     let cases = owing();

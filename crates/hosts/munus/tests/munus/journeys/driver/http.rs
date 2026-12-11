@@ -37,11 +37,12 @@ mod calls;
 mod reads;
 mod relay;
 mod runtime;
+mod started;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use client::{Client, Retry};
@@ -54,6 +55,7 @@ pub use self::apart::beside;
 use self::calls::{then, unanswered, unopened};
 use self::relay::Relay;
 use self::runtime::Runtime;
+use self::started::{Directory, Start, started};
 use super::unread::Unread;
 use crate::serve::running::Running;
 
@@ -87,8 +89,8 @@ struct Served {
     /// The program's process, killed when it is dropped.
     running: Running,
     /// The directory the server keeps its store, its anchor and its token in, removed when it is
-    /// dropped; none where it keeps them in memory.
-    data: Option<PathBuf>,
+    /// dropped, after the server is killed; none where it keeps them in memory.
+    data: Option<Directory>,
     /// The relay the client calls through.
     relay: Relay,
     /// The development token the server printed in its ready line.
@@ -99,10 +101,8 @@ struct Served {
 
 impl Drop for Served {
     fn drop(&mut self) {
+        // The server goes before its directory, which the fields' own drops remove after this.
         self.running.killed();
-        if let Some(data) = &self.data {
-            let _removed = std::fs::remove_dir_all(data);
-        }
     }
 }
 
@@ -148,6 +148,8 @@ pub struct Http {
     runtimes: BTreeMap<String, Runtime>,
     /// What its calls answered that the kit does not read, in order.
     unread: Vec<Unread>,
+    /// What starts the server, where it is not [`started`]: a test's, to make a start fail.
+    start: Option<Box<Start>>,
 }
 
 impl Http {
@@ -164,6 +166,25 @@ impl Http {
     fn next(&mut self) -> String {
         self.acts += 1;
         format!("kit-{}", self.acts)
+    }
+
+    /// The driver, starting its server as `start` does: a test's, to make a start fail.
+    pub fn starting(
+        self,
+        start: impl Fn(Option<&Path>) -> Result<(Running, String, SocketAddr), String> + 'static,
+    ) -> Self {
+        Self {
+            start: Some(Box::new(start)),
+            ..self
+        }
+    }
+
+    /// Starts the server keeping its store in `data`, or in memory where none is given, as
+    /// [`started`] does, or as the test's start where one was given.
+    fn started(&self, data: Option<&Path>) -> Result<(Running, String, SocketAddr), String> {
+        self.start
+            .as_ref()
+            .map_or_else(|| started(data), |start| start(data))
     }
 
     /// The runtime of `agent`'s session.
@@ -190,11 +211,11 @@ impl Http {
 
 impl Driver for Http {
     fn open(&mut self) -> Answer<()> {
-        let data = match self.kept.then(made).transpose() {
+        let data = match self.kept.then(Directory::made).transpose() {
             Ok(data) => data,
             Err(error) => return Answer::Failed(format!("the run's directory: {error}")),
         };
-        let (running, token, server) = match started(data.as_deref()) {
+        let (running, token, server) = match self.started(data.as_ref().map(Directory::path)) {
             Ok(started) => started,
             Err(what) => return Answer::Failed(what),
         };
@@ -360,19 +381,24 @@ impl Driver for Http {
     }
 
     fn restart(&mut self) -> Answer<()> {
-        let Some(served) = &mut self.served else {
-            return unopened();
-        };
-        let Some(data) = served.data.clone() else {
+        let Some(data) = (self.served.as_ref())
+            .and_then(|served| served.data.as_ref())
+            .map(|data| data.path().to_owned())
+        else {
             return Answer::Failed(
-                "the server keeps its store in memory, as the journey says it starts nothing again"
+                "the server keeps no store on disk, as the journey says it starts nothing again"
                     .to_owned(),
             );
         };
-        served.running.killed();
-        let (running, token, address) = match started(Some(&data)) {
+        if let Some(served) = &mut self.served {
+            served.running.killed();
+        }
+        let (running, token, address) = match self.started(Some(&data)) {
             Ok(started) => started,
             Err(what) => return Answer::Failed(what),
+        };
+        let Some(served) = &mut self.served else {
+            return unopened();
         };
         served.running = running;
         if token != served.token {
@@ -380,58 +406,6 @@ impl Driver for Http {
         }
         served.relay.retarget(address);
         then(self.moved(0), |_| Answer::Done(()))
-    }
-}
-
-/// Makes a directory of the run's own for the server to keep its store in, open to its user alone,
-/// under the test's folder: the first of `kit-http-<process>-<n>` that is not there yet, made at
-/// once so that no other run takes it.
-fn made() -> std::io::Result<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt as _;
-
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let mut builder = std::fs::DirBuilder::new();
-    builder.mode(0o700);
-    let mut number = 0_u32;
-    loop {
-        let data = folder.join(format!("kit-http-{}-{number}", std::process::id()));
-        match builder.create(&data) {
-            Ok(()) => return Ok(data),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(error),
-        }
-    }
-}
-
-/// Starts `munus serve` keeping its store in `data`, or in memory where none is given, and returns
-/// it, the token its ready line gives and the address it listens on.
-fn started(data: Option<&Path>) -> Result<(Running, String, SocketAddr), String> {
-    let data = match data {
-        Some(data) => Some(data.to_str().ok_or("a directory whose path is not text")?),
-        None => None,
-    };
-    let kept = data.map(|data| ["--data", data]);
-    let words: Vec<&str> = START
-        .iter()
-        .copied()
-        .chain(kept.into_iter().flatten())
-        .collect();
-    let running = Running::start(&words);
-    let Some(ready) = running.ready() else {
-        return Err(format!(
-            "the server printed no ready line: {}",
-            running.err()
-        ));
-    };
-    let token = ready["token"].as_str().map(str::to_owned);
-    let api = ready["api"]
-        .as_str()
-        .and_then(|api| api.strip_prefix("http://"));
-    match (token, api.map(str::parse::<SocketAddr>)) {
-        (Some(token), Some(Ok(server))) => Ok((running, token, server)),
-        _ => Err(format!(
-            "the server's ready line names no token or address: {ready}"
-        )),
     }
 }
 
