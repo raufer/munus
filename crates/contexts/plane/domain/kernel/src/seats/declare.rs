@@ -41,9 +41,9 @@ pub const ONE_PLACE: Places = Places {
     upper: Some(1),
 };
 
-/// The name of a scope's one built-in role, `owner` (§6.1), whose seat is filled by appointment
-/// and never taken (§3.2): no role is declared, amended or taken under it, so that no principal
-/// takes the owner's seat and reads what is served to it.
+/// The name of a scope's one built-in role, `owner` (§6.1), whose seat is filled by appointment and
+/// never taken (§3.2): no role is declared, amended, offered or taken under it, so that no
+/// principal takes the owner's seat and reads what is served to it.
 pub const OWNER: &str = "owner";
 
 /// Why a role is not declared, by the code of §8.1's table.
@@ -63,9 +63,9 @@ impl Refused {
     }
 }
 
-/// Holds that a role named `name` may be declared, amended or taken: it is not the scope's
+/// Holds that a role named `name` may be declared, amended, offered or taken: it is not the scope's
 /// built-in role, [`OWNER`] (§6.1). A role of that name that a ledger already holds is neither
-/// amended nor taken, and a hold of it stays until it ends.
+/// amended, offered nor taken, and a hold of it stays until it ends.
 ///
 /// # Errors
 ///

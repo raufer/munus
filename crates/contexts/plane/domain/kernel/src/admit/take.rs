@@ -6,13 +6,14 @@
 //! recorded together, in the order of the takes that began them, until none is left (step 4),
 //! and the checks come in the order that §8.1's table gives a take of a seat, `not_holder`,
 //! `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`: the seat first again, where
-//! what fell due ended the registration by which its taker attended it; a seat of the scope's
-//! built-in role, `owner`, is refused `built_in` where `undeclared` would be, as `declare` refuses
-//! it (§3.2, §6.1). A take of a hold its taker has renews it, or at an agent's seat starts it
-//! again; a take of a seat whose `places` has no upper end crosses each hold it meets. Where the
-//! role's `eligible` names whom its declarer or the owner offers, the take reads whether its seat
-//! is offered to its principal, and moves nothing of the offer; [`offer`] decides the `assign`
-//! that keeps one.
+//! what fell due ended the registration by which its taker attended it. A seat of the scope's
+//! built-in role, `owner`, is refused `built_in` as `declare` refuses it (§3.2, §6.1): a first
+//! register, with nothing on its way, when it would declare the role; a role that stands, in the
+//! place of `undeclared` in that order, once the place is brought up to date. A take of a hold its
+//! taker has renews it, or at an agent's seat starts it again; a take of a seat whose `places` has
+//! no upper end crosses each hold it meets. Where the role's `eligible` names whom its declarer or
+//! the owner offers, the take reads whether its seat is offered to its principal, and moves
+//! nothing of the offer; [`offer`] decides the `assign` that keeps one.
 
 pub mod offer;
 
@@ -96,16 +97,11 @@ pub fn checks(
     let first;
     let mut declares = None;
     let role = if let Some(role) = round.need::<kind::Role>(take.seat.role.clone())? {
-        if let Err(refusal) = declare::declarable(&role.name) {
-            let built_in = refused(refusal.code(), None);
-            return looked_up(made, principal, built_in, at, now, round);
-        }
         role
     } else {
         let roles = round.need::<kind::Roles>(())?;
         if !roles.is_empty() || made.seat.is_some() {
-            let missed = missed("undeclared", nearest(&take.seat.role, roles));
-            return looked_up(made, principal, missed, at, now, round);
+            return undeclared(made, take, principal, roles, at, now, round);
         }
         // Made as no seat in an empty charter, nothing is on its way: it is refused alone.
         first = match declare::first_register(take.seat.role.clone(), principal.clone()) {
@@ -126,6 +122,13 @@ pub fn checks(
         Ok(author) => author,
         Err(refusal) => return Ok(own.carried(refusal)),
     };
+    // A first register's role was judged by its name as it was declared; a role that stands is
+    // judged here, once what fell due on the taker's own facts is recorded.
+    if declares.is_none()
+        && let Err(refusal) = declare::declarable(&role.name)
+    {
+        return Ok(own.carried(refused(refusal.code(), None)));
+    }
     let holder = match &made.seat {
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
@@ -391,26 +394,26 @@ fn landed(
     )
 }
 
-/// Returns the verdict of a take refused where its role is looked up, `missed`: `undeclared`, for
-/// a role that is not declared, made where the charter declares one or as a seat; `built_in`, for
-/// the scope's built-in role. It comes once what fell due on the chain at the seat it is made as
-/// is recorded (step 4): `not_holder` where that ended its taker's registration, and otherwise
-/// `missed`, since the seat comes before any lookup (§8.1, "Which refusal").
+/// Returns the verdict of a take of a role that is not declared, made where the charter declares
+/// one or as a seat, once what fell due on the chain at the seat it is made as is recorded (step
+/// 4): `not_holder` where that ended its taker's registration, and otherwise `undeclared` with the
+/// nearest names, since the seat comes before any lookup (§8.1, "Which refusal").
 ///
 /// # Errors
 ///
 /// As [`chained`] and [`attending`].
-fn looked_up(
+fn undeclared(
     made: &Made,
+    take: &Take,
     principal: &Principal,
-    missed: Verdict,
+    roles: &[Name],
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let fallen = chained(made, principal, at, now, round)?;
     let refusal = match attending(made, principal, &fallen, round)? {
-        Ok(_) => missed,
+        Ok(_) => missed("undeclared", nearest(&take.seat.role, roles)),
         Err(refusal) => refusal,
     };
     Ok(fallen.carried(refusal))

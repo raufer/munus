@@ -4,10 +4,11 @@
 //! the order of §8.1's steps: the seat it is made as (`not_holder`) and the role it names
 //! (`undeclared`, with the nearest names), each with nothing recorded (step 3); what fell due on
 //! its author's registrations, recorded first, an author none of whose registrations survives
-//! refused `not_holder` (step 4), so that nothing else that fell due is ever carried; and the power, the
-//! role's declarer's or the scope's owner's (`no_power`, step 5). Its entry names no fact, as
-//! §1.1's table has it, and it moves nothing but the offer, which a take of the seat by that
-//! principal reads.
+//! refused `not_holder` (step 4), so that nothing else that fell due is ever carried; a seat of the
+//! scope's built-in role, `owner`, which nobody takes, refused `built_in` as `declare` refuses it
+//! (§6.1); and the power, the role's declarer's or the scope's owner's (`no_power`, step 5). Its
+//! entry names no fact, as §1.1's table has it, and it moves nothing but the offer, which a take of
+//! the seat by that principal reads.
 
 use alloc::vec::Vec;
 
@@ -15,6 +16,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, missed, refused};
 use crate::admit::nearest::nearest;
+use crate::seats::declare;
 use crate::seats::offer::{self, Assign};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Time};
@@ -63,6 +65,9 @@ pub fn checks(
     };
     // Step 4 reaches the author's registrations alone: past here one survives, and the verdict
     // carries the ends of the others, its entry after them.
+    if let Err(refusal) = declare::declarable(&role.name) {
+        return Ok(fallen.carried(refused(refusal.code(), None)));
+    }
     if owner.as_ref() != Some(principal) && role.declarer != *principal {
         return Ok(fallen.carried(refused("no_power", None)));
     }
