@@ -212,7 +212,8 @@ fn a_pull_made_again_that_fetches_twice_breaks_the_run_with_the_lost_keep() {
 /// the attended turn showed.
 ///
 /// Scenario: the driver in memory that serves each ending twice; then the one that keeps no
-/// cursor, so that its attend completes nothing; the journey run under each condition.
+/// cursor, so that the second session's attend, which only the first session's cursor lets end
+/// anything, completes nothing; the journey run under each condition.
 ///
 /// Expected behavior:
 /// - each run of each breaks at the read of what the attended turn showed: the ending comes twice

@@ -306,7 +306,7 @@ fn the_taken_journey_holds_in_process_and_the_task_expires_at_its_deadline() {
 /// `bo`'s session takes the three tasks, pulls them into the turn `work`, reports the cursor shown
 /// through the last, and makes no more calls. A second session of `bo` registers at the same seat,
 /// a new start of its registration (§3.3), reads its seat, pulls the first and the last into its
-/// own turn `work`, reports the cursor shown through the last and attends; `ana` reads her endings.
+/// own turn `work`, and attends with no cursor of its own; `ana` reads her endings.
 /// Under each fault, the fault is armed for the second session's pull, and the pull is made again.
 ///
 /// Expected behavior:

@@ -4,15 +4,15 @@
 //! cursor shown through the last, and dies before it attends: it makes no more calls. A second
 //! session starts at the same address, at once, with no lease to wait out, and finds all three
 //! still waiting, and in its hands. It pulls the first and the last into a turn of its own, under
-//! the name the first session gave its turn, and is shown those two with what was said; it reports
-//! the cursor shown through the last and attends, and the sender is served the ending of each,
-//! completed by attention, once. The middle one, which that turn left out, still waits for a turn
-//! that shows it.
+//! the name the first session gave its turn, is shown those two with what was said, and attends:
+//! the sender is served the ending of each, completed by attention, once. The middle one, which
+//! that turn left out, still waits for a turn that shows it.
 //!
 //! The rule it holds: whatever an attend ends was shown in the turn it ends. A cursor is one
 //! position at an address, which outlives the session that reported it and passes everything
-//! before it, shown or not. So a pull that leaves out what a cursor passed shows the second
-//! session nothing, and an attend that ends what a cursor passed ends the middle one unseen.
+//! before it, shown or not: here the first session's cursor is what lets the second's attend end
+//! anything. So a pull that leaves out what a cursor passed shows the second session nothing, and
+//! an attend that ends what a cursor passed ends the middle one unseen.
 //!
 //! Under a fault, the fault is armed for the second session's pull, and the runtime pulls again
 //! before it attends, as a runtime must: the lost pull may have fetched what its agent was never
@@ -27,7 +27,7 @@ use crate::journey::{
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-session-taken-over",
-    says: "A sender tells a recipient three things; the recipient's session takes them, is shown them in one turn, reports the cursor shown through the last, and dies before it attends; a second session starts at the same address and finds all three still waiting; its own turn pulls the first and the last, is shown both with what was said, and is attended: the sender is served the ending of each, completed by attention, once, and the one the turn left out still waits. Under a fault, the second session's pull meets it, and is made again before the attend.",
+    says: "A sender tells a recipient three things; the recipient's session takes them, is shown them in one turn, reports the cursor shown through the last, and dies before it attends; a second session starts at the same address and finds all three still waiting; its own turn pulls the first and the last, is shown both with what was said, and is attended, with no cursor of its own: the sender is served the ending of each, completed by attention, once, and the one the turn left out still waits. Under a fault, the second session's pull meets it, and is made again before the attend.",
     holds: &[
         Invariant::NothingLost,
         Invariant::ShownBeforeDone,
@@ -85,10 +85,6 @@ fn taken_over(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     )?;
     let due = [first.clone(), last.clone()];
     pulled(driver, &bo, &due, under)?;
-    done(
-        "the second session's cursor",
-        driver.cursor(&bo, &last.task),
-    )?;
     done("the second session's attend", driver.attend(&bo, TURN))?;
     for tell in &due {
         served(
