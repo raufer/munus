@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A loop kept running, polled with no runtime: a run that ends is a failure, told and started
-//! again after a pause that doubles; and a failure as an event of the log says it.
+//! again after a pause that doubles; and a failure as an event of the log says it, a store that
+//! cannot be used by its cause and its database's own code.
 
 use std::cell::RefCell;
 use std::future::Future;
@@ -98,4 +99,43 @@ fn each_failure_is_said_with_its_kind_and_its_own_words() {
         repeated: 0,
     });
     assert_eq!(saids, expected);
+}
+
+/// A store that cannot be used is said as the store's failure, its note naming the cause and the
+/// database's own code.
+///
+/// Scenario: in the space `dev`, three failures of a store that cannot be used: SQLite's volume
+/// full (`SQLITE_FULL`), Postgres refusing a role (`42501`), and the file system's read-only volume
+/// under the anchor.
+///
+/// Expected behavior:
+/// - each is said in `dev` as `store`, its note the store's words, the cause and the code, asserted
+///   whole.
+#[test]
+fn a_store_that_cannot_be_used_is_said_with_its_cause_and_its_code() {
+    let causes = [
+        store::Cause::Full(store::Code::Sqlite("SQLITE_FULL")),
+        store::Cause::Unopenable(store::Code::Sqlstate(*b"42501")),
+        store::Cause::ReadOnly(store::Code::System(std::io::ErrorKind::ReadOnlyFilesystem)),
+    ];
+
+    let notes: Vec<Said> = (causes.iter())
+        .map(|cause| said("dev", &Failed::Store(store::Error::Unusable(*cause))))
+        .collect();
+
+    let expected = [
+        "the store cannot be used as it stands: the volume that holds it, or this user's quota on \
+         it, is full (SQLITE_FULL)",
+        "the store cannot be used as it stands: it cannot be opened or changed as this user, or is \
+         gone (SQLSTATE 42501)",
+        "the store cannot be used as it stands: its files, or its server, take no writes (the \
+         system's `ReadOnlyFilesystem`)",
+    ]
+    .map(|note| Said {
+        space: "dev".to_owned(),
+        kind: Failure::Store,
+        note: note.to_owned(),
+        repeated: 0,
+    });
+    assert_eq!(notes, expected);
 }

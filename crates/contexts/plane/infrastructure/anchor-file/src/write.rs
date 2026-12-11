@@ -13,15 +13,17 @@
 //! writer would lock while the first holds the old one. The lock file is never removed, and holds
 //! no byte; a `<name>.next` that an ended process left is emptied by the next write and never read.
 //!
-//! Where the file is made or opened, a call the file system answers with no room on the volume or
-//! in the quota is named, [`Unopened::Full`]; a change of what an anchor holds answers it as
-//! unavailable, as every other failure.
+//! A call of the file system that fails while the anchor serves, a read or a change of what it
+//! holds, answers what [`sorted`] sorts its kind into (P33): unavailable where time clears it, and
+//! else unusable for its cause, named by the kind. Where the file is made or opened, a call the
+//! file system answers with no room on the volume or in the quota is named, [`Unopened::Full`],
+//! and every other failure is unavailable.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use store::kept::anchor as format;
-use store::{Anchored, Error};
+use store::{Anchored, Cause, Code, Error};
 
 use crate::disk::Disk;
 use crate::unopened::Unopened;
@@ -86,9 +88,72 @@ pub(crate) fn found<D: Disk>(disk: &D, path: &Path) -> Result<Paths, Error> {
     Ok(Paths::beside(folder, &name))
 }
 
-/// Returns what a call of the file system that failed with `failure` answers: a volume or a quota
-/// with no room, where the system said so, and otherwise unavailable.
-fn failed(failure: &io::Error) -> Unopened {
+/// Returns what a call of the file system that failed with the kind `kind` answers: unavailable
+/// where time clears it (a signal, a lock or a call that would wait, memory), and else unusable,
+/// named by the kind: a volume or a quota with no room, or a file past its size, as full; a
+/// read-only file system as read-only; a file, a folder or a permission missing as unopenable;
+/// and any other as an input or output the system failed.
+pub(crate) fn sorted(kind: ErrorKind) -> Error {
+    let cause = match kind {
+        ErrorKind::Interrupted
+        | ErrorKind::WouldBlock
+        | ErrorKind::TimedOut
+        | ErrorKind::ResourceBusy
+        | ErrorKind::Deadlock
+        | ErrorKind::OutOfMemory => return Error::Unavailable,
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded | ErrorKind::FileTooLarge => Cause::Full,
+        ErrorKind::ReadOnlyFilesystem => Cause::ReadOnly,
+        ErrorKind::PermissionDenied
+        | ErrorKind::NotFound
+        | ErrorKind::NotADirectory
+        | ErrorKind::IsADirectory
+        | ErrorKind::InvalidFilename => Cause::Unopenable,
+        ErrorKind::ConnectionRefused
+        | ErrorKind::ConnectionReset
+        | ErrorKind::HostUnreachable
+        | ErrorKind::NetworkUnreachable
+        | ErrorKind::ConnectionAborted
+        | ErrorKind::NotConnected
+        | ErrorKind::AddrInUse
+        | ErrorKind::AddrNotAvailable
+        | ErrorKind::NetworkDown
+        | ErrorKind::BrokenPipe
+        | ErrorKind::AlreadyExists
+        | ErrorKind::DirectoryNotEmpty
+        | ErrorKind::StaleNetworkFileHandle
+        | ErrorKind::InvalidInput
+        | ErrorKind::InvalidData
+        | ErrorKind::WriteZero
+        | ErrorKind::NotSeekable
+        | ErrorKind::ExecutableFileBusy
+        | ErrorKind::CrossesDevices
+        | ErrorKind::TooManyLinks
+        | ErrorKind::ArgumentListTooLong
+        | ErrorKind::Unsupported
+        | ErrorKind::UnexpectedEof
+        | ErrorKind::Other
+        | _ => Cause::Io,
+    };
+    Error::Unusable(cause(Code::System(kind)))
+}
+
+/// Returns what a call of the file system that failed with `failure` answers, as [`sorted`] says.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` hands each failure over by value, and this is what it is handed to"
+)]
+fn unusable(failure: io::Error) -> Error {
+    sorted(failure.kind())
+}
+
+/// Returns what a call of the file system that failed with `failure` answers where the file is
+/// made or opened: a volume or a quota with no room, where the system said so, and otherwise
+/// unavailable.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` hands each failure over by value, and this is what it is handed to"
+)]
+fn opening(failure: io::Error) -> Unopened {
     if matches!(
         failure.kind(),
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded
@@ -99,13 +164,18 @@ fn failed(failure: &io::Error) -> Unopened {
     }
 }
 
-/// Takes the lock at `path`, again where a signal cut the wait short.
-fn locked<D: Disk>(disk: &D, path: &Path) -> Result<D::Lock, Unopened> {
+/// Takes the lock at `path`, again where a signal cut the wait short; a failure answers what
+/// `failed` makes of it.
+fn locked<D: Disk, E>(
+    disk: &D,
+    path: &Path,
+    failed: impl Fn(io::Error) -> E,
+) -> Result<D::Lock, E> {
     loop {
         match disk.lock(path) {
             Ok(lock) => return Ok(lock),
             Err(failure) if failure.kind() == ErrorKind::Interrupted => {}
-            Err(failure) => return Err(failed(&failure)),
+            Err(failure) => return Err(failed(failure)),
         }
     }
 }
@@ -114,23 +184,27 @@ fn locked<D: Disk>(disk: &D, path: &Path) -> Result<D::Lock, Unopened> {
 ///
 /// # Errors
 ///
-/// [`Error::Unavailable`] when the file cannot be read, a file gone among them;
+/// What [`sorted`] answers when the file cannot be read, a file gone among them;
 /// [`Error::Unreadable`] when it holds no anchor at this crate's format.
 pub(crate) fn held<D: Disk>(disk: &D, paths: &Paths) -> Result<Anchored, Error> {
-    let bytes = disk.read(&paths.file).map_err(|_| Error::Unavailable)?;
+    let bytes = disk.read(&paths.file).map_err(unusable)?;
     format::read(&bytes)
 }
 
 /// Writes the whole file anew: its bytes to the next file, flushed, renamed over the file, and the
-/// folder flushed.
-fn put<D: Disk>(disk: &D, paths: &Paths, held: &Anchored) -> Result<(), Unopened> {
+/// folder flushed; a failure of a call answers what `failed` makes of it.
+fn put<D: Disk, E: From<Error>>(
+    disk: &D,
+    paths: &Paths,
+    held: &Anchored,
+    failed: impl Fn(io::Error) -> E,
+) -> Result<(), E> {
     let bytes = format::written(held)?;
-    let failed = |failure: io::Error| failed(&failure);
-    let mut next = disk.create(&paths.next).map_err(failed)?;
-    disk.write(&mut next, &bytes).map_err(failed)?;
-    disk.sync(&next).map_err(failed)?;
+    let mut next = disk.create(&paths.next).map_err(&failed)?;
+    disk.write(&mut next, &bytes).map_err(&failed)?;
+    disk.sync(&next).map_err(&failed)?;
     drop(next);
-    disk.rename(&paths.next, &paths.file).map_err(failed)?;
+    disk.rename(&paths.next, &paths.file).map_err(&failed)?;
     disk.sync_folder(&paths.folder).map_err(failed)
 }
 
@@ -139,16 +213,16 @@ fn put<D: Disk>(disk: &D, paths: &Paths, held: &Anchored) -> Result<(), Unopened
 ///
 /// # Errors
 ///
-/// What `how` answers; [`Error::Unavailable`] when the lock cannot be taken or a call of the file
+/// What `how` answers; what [`sorted`] answers when the lock cannot be taken or a call of the file
 /// system fails; [`Error::Unreadable`] when the file holds no anchor.
 pub(crate) fn changed<D: Disk>(
     disk: &D,
     paths: &Paths,
     how: impl FnOnce(&Anchored) -> Result<Anchored, Error>,
 ) -> Result<Anchored, Error> {
-    let lock = locked(disk, &paths.lock)?;
+    let lock = locked(disk, &paths.lock, unusable)?;
     let next = how(&held(disk, paths)?)?;
-    put(disk, paths, &next)?;
+    put(disk, paths, &next, unusable)?;
     drop(lock);
     Ok(next)
 }
@@ -162,11 +236,11 @@ pub(crate) fn changed<D: Disk>(
 /// already, which is left as it was, when the lock cannot be taken, or when a call of the file
 /// system fails otherwise.
 pub(crate) fn made<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Unopened> {
-    let lock = locked(disk, &paths.lock)?;
-    if disk.exists(&paths.file).map_err(|_| Error::Unavailable)? {
+    let lock = locked(disk, &paths.lock, opening)?;
+    if disk.exists(&paths.file).map_err(opening)? {
         return Err(Unopened::Anchor(Error::Unavailable));
     }
-    put(disk, paths, &Anchored::default())?;
+    put(disk, paths, &Anchored::default(), opening)?;
     drop(lock);
     Ok(())
 }
@@ -181,8 +255,8 @@ pub(crate) fn made<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Unopened> {
 /// when the lock cannot be taken otherwise or the file read, and with [`Error::Unreadable`] when it
 /// holds no anchor.
 pub(crate) fn opened<D: Disk>(disk: &D, paths: &Paths) -> Result<(), Unopened> {
-    drop(locked(disk, &paths.lock)?);
-    let bytes = disk.read(&paths.file).map_err(|_| Error::Unavailable)?;
+    drop(locked(disk, &paths.lock, opening)?);
+    let bytes = disk.read(&paths.file).map_err(opening)?;
     let holds = format::numbered(&bytes)?;
     if holds != format::NUMBER {
         return Err(Unopened::Version {

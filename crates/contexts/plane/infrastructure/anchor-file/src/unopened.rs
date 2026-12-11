@@ -3,8 +3,9 @@
 //! words of its own for a file at another format.
 
 use std::fmt;
+use std::io::ErrorKind;
 
-use store::Error;
+use store::{Cause, Code, Error};
 
 /// Names why an anchor's file was not made or opened.
 ///
@@ -63,12 +64,13 @@ impl From<Error> for Unopened {
 
 impl From<Unopened> for Error {
     /// Returns what the port answers for an anchor not opened: what the anchor answered, a file
-    /// at another format as unreadable, and a full volume as unavailable.
+    /// at another format as unreadable, and a full volume as unusable, named by the system's
+    /// `StorageFull`, the kind of a volume with no room.
     fn from(unopened: Unopened) -> Self {
         match unopened {
             Unopened::Anchor(error) => error,
             Unopened::Version { .. } => Self::Unreadable,
-            Unopened::Full => Self::Unavailable,
+            Unopened::Full => Self::Unusable(Cause::Full(Code::System(ErrorKind::StorageFull))),
         }
     }
 }

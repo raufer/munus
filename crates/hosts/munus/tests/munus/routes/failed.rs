@@ -2,15 +2,17 @@
 //! What the store or the anchor failed is answered by what failed, as the client reads its status:
 //! a store that did not answer, or whose answer to a commit was lost, 503 `unavailable`, the one
 //! status of `transient`; a call the store has not built 501 `not_built`; any other failure 500
-//! `internal_error`; and the server tells its host each, with the store's own words, which no
-//! answer carries.
+//! `internal_error`, a store that cannot be used among them, which the client never sends again
+//! by itself; and the server tells its host each, with the store's own words, which no answer
+//! carries.
 
+use client::Class;
 use machine::Failed;
-use store::Error;
+use store::{Cause, Code, Error};
 use store_suite::Point;
 use wire::{Open, Problem, Reason};
 
-use super::served::World;
+use super::served::{World, act, dev};
 
 /// Ana's send to `agent/bo` under the id `id`, saying `said`.
 fn send(id: &str, said: &str) -> String {
@@ -93,4 +95,45 @@ fn what_the_store_or_the_anchor_failed_is_answered_by_its_own_status() {
             Failed::Store(Error::Unreadable),
         ]
     );
+}
+
+/// A commit the store cannot make is answered 500 `internal_error` after one attempt of the
+/// client's, which hands back the act's retry, unsure; the answer carries no word of the cause.
+///
+/// Scenario: a space served over HTTP where ana and bo registered. The store refuses its next
+/// commit as a store whose volume is full (`SQLITE_FULL`), as SQLite at its most pages does; ana
+/// sends bo `status?` through the client, which sends again what the server answers `transient`.
+///
+/// Expected behavior:
+/// - the act fails, refused 500 `internal_error` with no detail, and its problem holds neither the
+///   cause nor the code;
+/// - the client hands back the act's retry: a 500 may have landed, as its table says;
+/// - the server told its host once, of the store's error, unusable, full, named `SQLITE_FULL`: the
+///   client made one attempt.
+#[test]
+fn a_commit_the_store_cannot_make_is_answered_500_after_one_attempt() {
+    let world = World::new("routes-unusable", &["ana", "bo"]);
+    let full = Error::Unusable(Cause::Full(Code::Sqlite("SQLITE_FULL")));
+    world.machine.store().arm(Point::Refusing(full));
+    let sent = act(
+        r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#,
+    );
+
+    let failure = world.client("ana").act(&dev(), &sent).unwrap_err();
+
+    let Class::Refused(problem) = failure.class() else {
+        panic!("a refusal was expected: {failure:?}");
+    };
+    assert_eq!(
+        (problem.status(), problem.refusal().reason()),
+        (500, &Open::Known(Reason::InternalError))
+    );
+    assert!(problem.refusal().details().is_empty());
+    let carried = serde_json::to_string(&**problem).unwrap();
+    assert!(
+        !carried.contains("SQLITE") && !carried.contains("full"),
+        "{carried}"
+    );
+    assert!(failure.retry().is_some(), "{failure:?}");
+    assert_eq!(*world.told.lock().unwrap(), [Failed::Store(full)]);
 }

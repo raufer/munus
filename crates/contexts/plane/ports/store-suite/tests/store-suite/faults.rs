@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The wrapper that injects faults: a fault at each of its two points, armed for one commit or
-//! keep, and every other call passed through to the store it holds.
+//! The wrapper that injects faults: a fault at each of its points, armed for one commit or keep,
+//! and every other call passed through to the store it holds.
 
 use std::sync::PoisonError;
 
@@ -12,8 +12,8 @@ use kernel::shape::parties::{Author, Plane};
 use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::{Faults, Point};
 use store::{
-    Beside, By, Capability, Courier, Era, Error, Followers, Kept, Ledger, Operator, Step, Store,
-    Turn, TurnBy,
+    Beside, By, Capability, Cause, Code, Courier, Era, Error, Followers, Kept, Ledger, Operator,
+    Step, Store, Turn, TurnBy,
 };
 
 use crate::ready;
@@ -105,6 +105,30 @@ fn a_fault_before_the_answer_reaches_the_store_and_answers_unavailable() {
     assert_eq!((faulted, seen), (Err(Error::Unavailable), vec!["commit"]));
     assert_eq!(after, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["commit", "commit"]);
+}
+
+/// A refusal before the commit answers the error it was given, and the store never sees the step.
+///
+/// Scenario: a store that has built nothing, behind the wrapper, with a refusal armed before the
+/// commit, by a store whose volume is full, asked to commit twice.
+///
+/// Expected behavior:
+/// - the first commit answers `Unusable`, a full volume, named `SQLITE_FULL`;
+/// - the second reaches the store, and answers its `NotBuilt`;
+/// - the store was asked to commit once, by the second.
+#[test]
+fn a_refusal_before_the_commit_answers_its_error_and_the_store_never_sees_the_step() {
+    let (faults, calls) = wrapped(&[]);
+    let full = Error::Unusable(Cause::Full(Code::Sqlite("SQLITE_FULL")));
+    faults.arm(Point::Refusing(full));
+
+    let refused = ready(faults.commit(step()));
+    let seen = asked(&calls);
+    let after = ready(faults.commit(step()));
+
+    assert_eq!(refused, Err(full));
+    assert_eq!(after, Err(Error::NotBuilt));
+    assert_eq!((seen, asked(&calls)), (vec![], vec!["commit"]));
 }
 
 /// A point armed takes the place of the one armed before it.

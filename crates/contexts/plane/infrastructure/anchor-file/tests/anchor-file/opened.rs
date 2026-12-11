@@ -3,11 +3,12 @@
 //! opened only where it was made and holds an anchor at this crate's format; a missing file is
 //! never made again; a link is followed, and a folder that cannot be written in writes nothing.
 
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 
 use munus_anchor_file::{FileAnchor, Unopened};
 use store::records::{self, Field, Format, Kind, Record, Shape};
-use store::{Advance, Anchor, Anchored, Era, Error};
+use store::{Advance, Anchor, Anchored, Cause, Code, Era, Error};
 
 use crate::{Folder, answered, bytes, made};
 
@@ -116,13 +117,14 @@ fn an_anchor_is_opened_only_where_its_file_was_made() {
     assert!(!missing.exists());
 }
 
-/// An anchor whose file is gone since it was opened answers unavailable, and never makes it again.
+/// An anchor whose file is gone since it was opened answers unusable, and never makes it again.
 ///
 /// Scenario: an anchor's file made and opened, then removed by another hand; the anchor is read,
 /// and advanced to era 1.
 ///
 /// Expected behavior:
-/// - the read and the advance are each answered `Unavailable`;
+/// - the read and the advance are each answered `Unusable`, unopenable, named by the system's
+///   `NotFound`: no call made again finds the file;
 /// - no file is at the path after them.
 #[test]
 fn an_anchor_whose_file_is_gone_never_makes_it_again() {
@@ -134,8 +136,11 @@ fn an_anchor_whose_file_is_gone_never_makes_it_again() {
     let read = answered(anchor.read());
     let advanced = answered(anchor.advance(to_era(1)));
 
-    assert_eq!(read, Err(Error::Unavailable));
-    assert_eq!(advanced, Err(Error::Unavailable));
+    let gone = Err(Error::Unusable(Cause::Unopenable(Code::System(
+        ErrorKind::NotFound,
+    ))));
+    assert_eq!(read, gone);
+    assert_eq!(advanced, gone);
     assert!(!path.exists());
 }
 
@@ -146,7 +151,8 @@ fn an_anchor_whose_file_is_gone_never_makes_it_again() {
 ///
 /// Expected behavior:
 /// - the making in the missing folder is refused as unavailable;
-/// - the advance in the read-only folder is answered `Unavailable`, and the file then holds era 0.
+/// - the advance in the read-only folder is answered `Unusable`, unopenable, named by the system's
+///   `PermissionDenied`, and the file then holds era 0.
 #[test]
 fn a_folder_that_is_missing_or_read_only_writes_nothing() {
     let folder = Folder::new("folders");
@@ -160,7 +166,8 @@ fn a_folder_that_is_missing_or_read_only_writes_nothing() {
     read_only(0o755).unwrap();
 
     assert_eq!(missing, Err(Unopened::Anchor(Error::Unavailable)));
-    assert_eq!(advanced, Err(Error::Unavailable));
+    let denied = Cause::Unopenable(Code::System(ErrorKind::PermissionDenied));
+    assert_eq!(advanced, Err(Error::Unusable(denied)));
     assert_eq!(
         answered(FileAnchor::at(&path).unwrap().read()),
         Ok(Anchored::default())

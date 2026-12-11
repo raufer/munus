@@ -150,7 +150,10 @@ impl Disk for SystemDisk {
 /// Returns why the anchor's file was not made or opened, as its crate names it.
 pub(super) const fn anchored(unopened: &anchor_file::Unopened) -> Unopened {
     match unopened {
-        anchor_file::Unopened::Full => Unopened::Full,
+        anchor_file::Unopened::Full
+        | anchor_file::Unopened::Anchor(store::Error::Unusable(store::Cause::Full(_))) => {
+            Unopened::Full
+        }
         anchor_file::Unopened::Version { .. } => Unopened::Version,
         anchor_file::Unopened::Anchor(_) => Unopened::Other,
     }
@@ -159,7 +162,10 @@ pub(super) const fn anchored(unopened: &anchor_file::Unopened) -> Unopened {
 /// Returns why the store's file was not made or opened, as its crate names it.
 pub(super) const fn stored(unopened: &store_embedded::Unopened) -> Unopened {
     match unopened {
-        store_embedded::Unopened::Full => Unopened::Full,
+        store_embedded::Unopened::Full
+        | store_embedded::Unopened::Store(store::Error::Unusable(store::Cause::Full(_))) => {
+            Unopened::Full
+        }
         store_embedded::Unopened::Version { .. } => Unopened::Version,
         store_embedded::Unopened::Setting { .. } | store_embedded::Unopened::Store(_) => {
             Unopened::Other

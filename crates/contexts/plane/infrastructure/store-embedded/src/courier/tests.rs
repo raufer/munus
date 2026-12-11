@@ -8,7 +8,9 @@ use std::task::{Context, Poll, Waker};
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
 use kernel::shape::parties::{Author, Plane};
 use rusqlite::Connection;
-use store::{Beside, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, Recorded, Step};
+use store::{
+    Beside, Cause, Code, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, Recorded, Step,
+};
 
 use super::{DUE, DUE_AFTER, DUE_IN_SPACE, MOVED, MOVES};
 use crate::cover::tests::{plan, searched};
@@ -40,7 +42,7 @@ pub(crate) fn space() -> Space {
 }
 
 /// Returns the bookmark of generation 1 at revision 1.
-const fn first() -> Bookmark {
+pub(crate) const fn first() -> Bookmark {
     Bookmark {
         generation: Generation(1),
         revision: Revision(1),
@@ -125,7 +127,7 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
 
 /// Returns the step in `a` at era 0 of one entry of the plane at (1, 1), on the empty head, which
 /// makes the facts given.
-fn made(facts: Vec<Fact>) -> Step {
+pub(crate) fn made(facts: Vec<Fact>) -> Step {
     Step {
         space: space(),
         era: Era(0),
@@ -159,7 +161,8 @@ fn made(facts: Vec<Fact>) -> Step {
 /// kept; then the trigger is dropped and the same heartbeat is kept again.
 ///
 /// Expected behavior:
-/// - the keep with the trigger answers `unavailable`;
+/// - the keep with the trigger answers `unusable`, unexpected, named by SQLite's
+///   `SQLITE_CONSTRAINT_TRIGGER`: the store never writes a trigger, so no retry clears it;
 /// - after it, the heartbeat's last value is still the first, and the fact is still due at 10;
 /// - once the trigger is dropped, the keep lands: the value is the new one and the fact is due at
 ///   20.
@@ -209,7 +212,8 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
         .unwrap();
     let landed = answered(store.keep(&s, beat, &f, value(6, Some(20)), first()));
 
-    assert_eq!(refused, Err(Error::Unavailable));
+    let raised = Cause::Unexpected(Code::Sqlite("SQLITE_CONSTRAINT_TRIGGER"));
+    assert_eq!(refused, Err(Error::Unusable(raised)));
     assert_eq!((kept, listed), (Ok(Some(value(5, None))), Ok(due_at(10))));
     assert_eq!(landed, Ok(()));
     assert_eq!(

@@ -10,7 +10,7 @@ The crate `store-postgres`, an adapter of the plane: it imports `store`, `kernel
 - **Only the driver's typed calls on the unnamed statement, and `batch_execute` for fixed text, reach the server,** so a transaction pooler may stand in front; no session lock, no `LISTEN`. Held by `disallowed-methods` in `clippy.toml`.
 - **A commit holds its numbers below 2^63, then two flights of one `READ COMMITTED` transaction: the head moved from the one expected, the era read after it, the guards `FOR SHARE`;** a dropped call or killed client leaves nothing open or half-written. Held by the suite, `writers.rs` and `src/kills.rs`.
 - **It builds every group but `carried` and `counted`, refused, lacking failover alone, and the due list and feed search an index,** costing what they find. Held by the suite, `carried.rs` and the plans of `src/courier/`, `src/followers/`.
-- **A backup is the export's records under `munus postgres backup`, of one snapshot; a restore takes the head's fence first, the trigger off only inside it,** so only the tables' owner restores; another is unavailable. Held by `tests/store-postgres/operating.rs`.
+- **A backup is the export's records under `munus postgres backup`, of one snapshot; a restore takes the head's fence first, the trigger off only inside it,** so only the tables' owner restores; another is unusable. Held by `tests/store-postgres/operating.rs`.
 - **A landed migration never changes and none drops; keys are `bytea`, in `store::kept`'s form.** Held by `src/migration.rs` and `beside.rs`.
 
 ## Commands
