@@ -24,9 +24,11 @@ workspace = true
 # task of its own: tokio's `rt` for the tasks, `net` for the listener, `sync`
 # for the bound on connections, `time` for the bound on a body's time. The
 # host gives the runtime. serde_json reads a call's body into the wire's shape
-# and writes the machine's answer.
+# and writes the machine's answer. Hyper's `client` is on too, though the
+# server uses none of it, so that the program, which serves through this
+# crate, ships hyper as its tests build it: they call it through the client.
 [dependencies]
-hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
+hyper = { version = "1.12.0", default-features = false, features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 machine.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }

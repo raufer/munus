@@ -7,5 +7,4 @@
 # shrinks: `tools/AGENTS.md` says how a row is admitted.
 
 [features]
-"crates/hosts/munus/Cargo.toml: client.workspace = true" = "`munus-client`, through which the tests of `munus` call the program's server, turns on the feature `client` of `hyper`, which the product build holds for its server alone; it adds hyper's client and changes nothing for code that does not use it"
 "crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"
