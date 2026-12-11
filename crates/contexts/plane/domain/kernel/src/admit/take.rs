@@ -6,11 +6,14 @@
 //! recorded together, in the order of the takes that began them, until none is left (step 4),
 //! and the checks come in the order that §8.1's table gives a take of a seat, `not_holder`,
 //! `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`: the seat first again, where
-//! what fell due ended the registration by which its taker attended it. A take of a hold its
-//! taker has renews it, or at an agent's seat starts it again; a take of a seat whose `places`
-//! has no upper end crosses each hold it meets. Where the role's `eligible` names whom its
-//! declarer or the owner offers, the take reads whether its seat is offered to its principal, and
-//! moves nothing of the offer; [`offer`] decides the `assign` that keeps one.
+//! what fell due ended the registration by which its taker attended it. A seat of the scope's
+//! built-in role, `owner`, is refused `built_in` as `declare` refuses it (§3.2, §6.1): a first
+//! register, with nothing on its way, when it would declare the role; a role that stands, in the
+//! place of `undeclared` in that order, once the place is brought up to date. A take of a hold its
+//! taker has renews it, or at an agent's seat starts it again; a take of a seat whose `places` has
+//! no upper end crosses each hold it meets. Where the role's `eligible` names whom its declarer or
+//! the owner offers, the take reads whether its seat is offered to its principal, and moves
+//! nothing of the offer; [`offer`] decides the `assign` that keeps one.
 
 pub mod offer;
 
@@ -25,7 +28,7 @@ use crate::admit::task::covered;
 use crate::ledger::order::next;
 use crate::parties::acting;
 use crate::parties::capacity::InCapacity;
-use crate::seats::declare::{self, Declaration};
+use crate::seats::declare;
 use crate::seats::region;
 use crate::seats::take::{self, May, Take};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -100,7 +103,11 @@ pub fn checks(
         if !roles.is_empty() || made.seat.is_some() {
             return undeclared(made, take, principal, roles, at, now, round);
         }
-        first = first_register(take, principal);
+        // Made as no seat in an empty charter, nothing is on its way: it is refused alone.
+        first = match declare::first_register(take.seat.role.clone(), principal.clone()) {
+            Ok(first) => first,
+            Err(refusal) => return Ok(refused(refusal.code(), None)),
+        };
         declares = Some(&first);
         &first
     };
@@ -115,6 +122,13 @@ pub fn checks(
         Ok(author) => author,
         Err(refusal) => return Ok(own.carried(refusal)),
     };
+    // A first register's role was judged by its name as it was declared; a role that stands is
+    // judged here, once what fell due on the taker's own facts is recorded.
+    if declares.is_none()
+        && let Err(refusal) = declare::declarable(&role.name)
+    {
+        return Ok(own.carried(refused(refusal.code(), None)));
+    }
     let holder = match &made.seat {
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
@@ -152,19 +166,6 @@ pub fn checks(
     };
     let landed = landed(made, author, stepped, now, hold, heads, declares);
     Ok(fallen.carried(landed))
-}
-
-/// The role a principal's first `register` declares, in a space with an empty charter: an
-/// agent, with the defaults of §3.2 (§3.2, the last paragraph but one).
-fn first_register(take: &Take, principal: &Principal) -> Role {
-    declare::role(
-        take.seat.role.clone(),
-        &Declaration {
-            keys: Some(true),
-            ..Declaration::default()
-        },
-        principal.clone(),
-    )
 }
 
 /// Returns what fell due on a take's way, on every registration of the seat it is made as and on

@@ -159,7 +159,7 @@ pub fn declaration() -> Declaration {
 
 /// The role `agent`, declared by the owner, any principal eligible.
 pub fn agent() -> Role {
-    declare::role(name("agent"), &declaration(), principal("owner"))
+    declare::role(name("agent"), &declaration(), principal("owner")).unwrap()
 }
 
 /// `who`'s live registration of `seat`, made at revision `revision`.

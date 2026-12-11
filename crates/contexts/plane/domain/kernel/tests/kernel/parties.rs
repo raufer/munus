@@ -41,6 +41,7 @@ fn team() -> Role {
         },
         principal("owner"),
     )
+    .unwrap()
 }
 
 /// The live binding `id` of `team/<point>`, held by `agent/<who>`.

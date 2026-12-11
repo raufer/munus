@@ -246,10 +246,10 @@ fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
 fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_ending() {
     let mut termed = declaration();
     termed.term = Some(Time(100));
-    let role = declare::role(name("agent"), &termed, principal("owner"));
+    let role = declare::role(name("agent"), &termed, principal("owner")).unwrap();
     let mut delayed = termed.clone();
     delayed.delay = Some(Time(30));
-    let delaying = declare::role(name("agent"), &delayed, principal("owner"));
+    let delaying = declare::role(name("agent"), &delayed, principal("owner")).unwrap();
     let live = registration("ana", &seat("agent", "ana"), 3);
     let region = vec![at(seat("agent", "ana"))];
     let ending = |ending: Ending| {

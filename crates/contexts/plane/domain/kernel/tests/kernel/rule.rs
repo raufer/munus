@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `rule` that declares a role, by the scope's owner (§3.2, §8.1): its rounds, the role it
-//! declares, its refusal, and each check it meets that is not built; and, in `limit`, a `rule`
-//! that sets lines of §6.7.
+//! declares, its refusal, and each check it meets that is not built; in `limit`, a `rule` that
+//! sets lines of §6.7; and, in `built_in`, the name of the scope's built-in role, which no path
+//! declares.
 
+mod built_in;
 mod limit;
 
 use munus_kernel::acts::rule::Rule;
@@ -312,7 +314,8 @@ fn a_role_declared_again_takes_the_scope_it_states_and_keeps_its_own_where_it_st
         keys: Some(false),
         ..declaration()
     };
-    let lock = munus_kernel::seats::declare::role(name("lock"), &keyless, principal("owner"));
+    let lock =
+        munus_kernel::seats::declare::role(name("lock"), &keyless, principal("owner")).unwrap();
     let only = |keys: Option<bool>| Declaration {
         keys,
         eligible: None,
@@ -322,7 +325,7 @@ fn a_role_declared_again_takes_the_scope_it_states_and_keeps_its_own_where_it_st
         for (stated, keys) in [(Some(true), true), (Some(false), false), (None, role.keys)] {
             let mut want = role.clone();
             want.keys = keys;
-            assert_eq!(amended(&role, &only(stated)), want, "{stated:?}");
+            assert_eq!(amended(&role, &only(stated)), Ok(want), "{stated:?}");
         }
     }
 }

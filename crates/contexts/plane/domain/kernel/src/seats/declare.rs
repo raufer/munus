@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One declaration (§3.2): a role as its `rule` states it, and the defaults where it states
-//! none.
+//! none, and the role a first register declares. Every role is declared or amended here, by a
+//! `rule` or by the first register in an empty charter, and none under the name of the scope's
+//! built-in role, `owner` (§6.1).
 
 use alloc::vec::Vec;
 
@@ -39,19 +41,60 @@ pub const ONE_PLACE: Places = Places {
     upper: Some(1),
 };
 
+/// The name of a scope's one built-in role, `owner` (§6.1), whose seat is filled by appointment and
+/// never taken (§3.2): no role is declared, amended, offered or taken under it, so that no
+/// principal takes the owner's seat and reads what is served to it.
+pub const OWNER: &str = "owner";
+
+/// Why a role is not declared, by the code of §8.1's table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Refused {
+    /// `built_in`: a role named as the scope's built-in role, [`OWNER`].
+    BuiltIn,
+}
+
+impl Refused {
+    /// Returns the code a refusal carries (§8.1).
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::BuiltIn => "built_in",
+        }
+    }
+}
+
+/// Holds that a role named `name` may be declared, amended, offered or taken: it is not the scope's
+/// built-in role, [`OWNER`] (§6.1). A role of that name that a ledger already holds is neither
+/// amended, offered nor taken, and a hold of it stays until it ends.
+///
+/// # Errors
+///
+/// [`Refused::BuiltIn`] for `owner`.
+pub fn declarable(name: &Name) -> Result<(), Refused> {
+    if name.0 == OWNER {
+        Err(Refused::BuiltIn)
+    } else {
+        Ok(())
+    }
+}
+
 /// Returns the role `name` that `declaration` declares, by `declarer`, with the defaults of
 /// §3.2 for each field it leaves out: one place; for an agent, eligible to its declarer and to
 /// whom it or the owner offers, and else to any principal; a take that lands at once; and a
 /// take refused when no place is free.
-#[must_use]
-pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role {
+///
+/// # Errors
+///
+/// As [`declarable`], for `name`.
+pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Result<Role, Refused> {
+    declarable(&name)?;
     let keys = declaration.keys.unwrap_or(false);
     let eligible = declaration.eligible.clone().unwrap_or(if keys {
         Eligible::Declarer
     } else {
         Eligible::Any
     });
-    Role {
+    Ok(Role {
         name,
         declarer,
         keys,
@@ -66,13 +109,32 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role 
         term: declaration.term,
         delay: declaration.delay,
         cooloff: None,
-    }
+    })
+}
+
+/// Returns the role `name` that a principal's first `register` declares, by `declarer`, in a
+/// space with an empty charter: an agent, with the defaults of §3.2 (§3.2, the last paragraph
+/// but one).
+///
+/// # Errors
+///
+/// As [`declarable`], for `name`.
+pub fn first_register(name: Name, declarer: Principal) -> Result<Role, Refused> {
+    let agent = Declaration {
+        keys: Some(true),
+        ..Declaration::default()
+    };
+    role(name, &agent, declarer)
 }
 
 /// Returns `role` changed by what `declaration` states of it, each field it leaves out kept
 /// (§3.3, a change to a role revokes nobody).
-#[must_use]
-pub fn amended(role: &Role, declaration: &Declaration) -> Role {
+///
+/// # Errors
+///
+/// As [`declarable`], for the role's name.
+pub fn amended(role: &Role, declaration: &Declaration) -> Result<Role, Refused> {
+    declarable(&role.name)?;
     let mut changed = role.clone();
     if let Some(keys) = declaration.keys {
         changed.keys = keys;
@@ -101,5 +163,5 @@ pub fn amended(role: &Role, declaration: &Declaration) -> Role {
     if !declaration.carries.is_empty() {
         changed.carries.clone_from(&declaration.carries);
     }
-    changed
+    Ok(changed)
 }
