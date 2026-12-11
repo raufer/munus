@@ -8,9 +8,10 @@
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use munus_cli::serve::{Event, Failure, Ready, Serve, Token, Why};
-use munus_cli::{Colour, Form, Settings, Streams, SystemClock};
+use munus_cli::serve::{Event, Failed as Failing, Failure, Logs as _, Ready, Serve, Token, Why};
+use munus_cli::{Colour, Form, Log, Settings, SystemClock};
 use serde_json::{Map, Value, json};
 
 use crate::census::{census, runs};
@@ -290,48 +291,67 @@ fn each_event() -> Result<Vec<Event>, Failed> {
     let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
     let args: Map<String, Value> = serde_json::from_value(json!({ "data": "kept" }))?;
     let serve = Serve::read(&args, |_| Ok(token.clone()))?;
+    let failing = |kind, note: &str| Failing {
+        space: "dev".to_owned(),
+        kind,
+        note: note.to_owned(),
+    };
     Ok(vec![
         Event::Ready(Ready::new(&serve, 50_123)),
-        Event::CourierFailed {
-            space: "dev".to_owned(),
-            kind: Failure::Unsure,
-        },
-        Event::FollowerFailed {
-            space: "dev".to_owned(),
-            kind: Failure::NotBuilt,
-        },
+        Event::CourierFailed(failing(Failure::Unsure, "unavailable")),
+        Event::FollowerFailed(failing(Failure::NotBuilt, "a read not built")),
+        Event::CallFailed(failing(Failure::Fault, "a held value did not read back")),
         Event::Stopped(Why::Terminated),
     ])
 }
 
-/// Returns what `log` writes of `event` in `form`, to standard output and standard error.
-fn logged(event: &Event, form: Form) -> Result<(String, String), Failed> {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    munus_cli::log(
-        event,
-        form,
-        &mut Streams::new((&mut out, Colour::Off), (&mut err, Colour::Off)),
-    )?;
-    Ok((String::from_utf8(out)?, String::from_utf8(err)?))
+/// A stream that keeps what is written to it, for the test to read back.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Kept {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Returns what a server's `Log` writes of `event` in `form`, without colour.
+fn logged(event: &Event, form: Form) -> Result<String, Failed> {
+    let kept = Kept::default();
+    Log::new(form, (Box::new(kept.clone()), Colour::Off)).event(event)?;
+    let bytes = kept
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    Ok(String::from_utf8(bytes)?)
 }
 
 /// The rendering of each event says what its line says: its name, then each field of the
 /// line, in its order, and nothing else.
 ///
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
-/// `kept` at the port 50123, a courier's failure, a follower's failure and a stop; each
-/// written by `log` as its line and in the readable form, without colour.
+/// `kept` at the port 50123, a courier's failure, a follower's failure, a call's failure and a
+/// stop; each written by a server's `Log` as its line and in the readable form, without colour.
+/// The log has standard output alone.
 ///
 /// Expected behavior:
 /// - each line is one line of JSON, an object whose `event` is the event's name;
 /// - each rendering is, asserted whole, the line's `event` on a line of its own, then each
-///   other field of the line as `  key: value`, in the line's order;
-/// - nothing is written to standard error.
+///   other field of the line as `  key: value`, in the line's order.
 #[test]
 fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
     for event in each_event()? {
-        let (line, quiet) = logged(&event, Form::Json)?;
-        let (rendered, still) = logged(&event, Form::Human)?;
+        let line = logged(&event, Form::Json)?;
+        let rendered = logged(&event, Form::Human)?;
         let Value::Object(fields) = serde_json::from_str::<Value>(line.trim_end())? else {
             return Err("an event's line is an object".into());
         };
@@ -342,7 +362,6 @@ fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
             writeln!(said, "  {key}: {}", value.as_str().ok_or("a text")?)?;
         }
         assert_eq!(rendered, said);
-        assert_eq!((quiet.as_str(), still.as_str()), ("", ""));
     }
     Ok(())
 }

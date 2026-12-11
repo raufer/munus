@@ -41,8 +41,8 @@ mod write;
 
 pub use answer::{Answered, Clock, SystemClock, answer};
 pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree};
-pub use error::{Error, Unkept};
+pub use error::{Error, Unkept, Unstarted};
 pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use line::{HELP, HUMAN, Read, read};
 pub use tree::tree;
-pub use write::{Streams, log, main, print, run};
+pub use write::{Log, Streams, main, print, run};

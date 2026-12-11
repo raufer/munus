@@ -14,7 +14,7 @@ use api_http::{Bounds, Clock as Clocked, Mode, Server, Token, Unserved};
 use client::Client;
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
-use machine::{Machine, Setting};
+use machine::{Failed, Machine, Setting};
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
@@ -105,6 +105,8 @@ pub struct World {
     pub machine: Arc<Served>,
     /// The error the anchor's next call fails with, where a test arms one.
     pub anchor: Arc<Mutex<Option<Error>>>,
+    /// Each call the machine took to no answer that the server told its host of, in order.
+    pub told: Arc<Mutex<Vec<Failed>>>,
     /// The store in memory, kept while the world stands.
     _place: Memory<Hands>,
     /// What stops the server.
@@ -145,6 +147,8 @@ impl World {
         listening.set_nonblocking(true).unwrap();
         let (stop, stopped) = oneshot::channel::<()>();
         let serving = Arc::clone(&machine);
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let telling = Arc::clone(&told);
         let ran = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(4)
@@ -161,6 +165,7 @@ impl World {
                     Clocked::System,
                 )
                 .bounded(bounds)
+                .telling(move |failed| telling.lock().unwrap().push(failed.clone()))
                 .run(async {
                     let _stopped = stopped.await;
                 })
@@ -171,6 +176,7 @@ impl World {
             address,
             machine,
             anchor,
+            told,
             _place: place,
             stop: Some(stop),
             ran: Some(ran),

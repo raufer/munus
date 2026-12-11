@@ -13,11 +13,12 @@
 //! holds no clock it is no route.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
-use machine::{Acted, Heard, Speak};
+use machine::{Acted, Failed, Heard, Speak};
 use tokio::sync::Semaphore;
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
@@ -25,7 +26,7 @@ use crate::answer::{self, Mode};
 use crate::body::{self, Cut};
 use crate::bounds::Bounds;
 use crate::caller::{self, Token};
-use crate::clock::{Clock, HeldClock};
+use crate::clock::{Clock, FURTHEST, HeldClock};
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
 use crate::wait;
@@ -46,7 +47,12 @@ pub(crate) struct Serving<M> {
     pub(crate) bounds: Bounds,
     /// The waits' share of the connections, a permit for each wait held.
     pub(crate) waits: Semaphore,
+    /// What the host is told of each call the machine took to no answer, where it gave one.
+    pub(crate) told: Option<Told>,
 }
+
+/// What a host is told of a call the machine took to no answer.
+pub(crate) type Told = Box<dyn Fn(&Failed) + Send + Sync>;
 
 /// A call whose head was taken.
 enum Admitted {
@@ -78,7 +84,7 @@ impl<M: Speak> Serving<M> {
                 return Ok(answer::healthy(self.mode));
             }
             Ok(Admitted::Clock(clock)) => match body::whole(&head, body, &self.bounds).await? {
-                Ok(bytes) => moved(&clock, &bytes).await,
+                Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time).await,
                 Err(refused) => Err(refused),
             },
             Ok(Admitted::Call { call, principal }) => {
@@ -155,7 +161,12 @@ impl<M: Speak> Serving<M> {
         match called.call {
             Call::Act => {
                 let act: Act = shaped(serde_json::from_slice(bytes))?;
-                match self.machine.act(principal, &act).await? {
+                match self
+                    .machine
+                    .act(principal, &act)
+                    .await
+                    .map_err(|f| self.failed(f))?
+                {
                     Acted::Receipt(receipt) => written(serde_json::to_string(&receipt)),
                     Acted::Refused { refusal, rule } => Err(Refused::Plane {
                         refusal: Box::new(refusal),
@@ -165,7 +176,7 @@ impl<M: Speak> Serving<M> {
             }
             Call::Signal => {
                 let signal: Signal = shaped(serde_json::from_slice(bytes))?;
-                match self.machine.heard(principal, &signal).await? {
+                match (self.machine.heard(principal, &signal).await).map_err(|f| self.failed(f))? {
                     Heard::Kept(signalled) => written(serde_json::to_string(&signalled)),
                     Heard::Refused { refusal, rule } => Err(Refused::Plane {
                         refusal: Box::new(refusal),
@@ -175,9 +186,8 @@ impl<M: Speak> Serving<M> {
             }
             Call::Read => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
-                written(serde_json::to_string(
-                    &self.machine.viewed(principal, &read).await?,
-                ))
+                let seen = self.machine.viewed(principal, &read).await;
+                written(serde_json::to_string(&seen.map_err(|f| self.failed(f))?))
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
@@ -185,10 +195,23 @@ impl<M: Speak> Serving<M> {
                 let Ok(_share) = self.waits.try_acquire() else {
                     return Err(Refused::Busy);
                 };
-                let waited = self.machine.waited(principal, &read, seconds).await?;
-                written(serde_json::to_string(&waited))
+                let waited = self.machine.waited(principal, &read, seconds).await;
+                written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
             }
         }
+    }
+
+    /// Returns what the server answers a call the machine took to no answer, having told the host
+    /// of it where the answer carries no word of what failed: all but not built, whose words the
+    /// answer carries.
+    fn failed(&self, failed: Failed) -> Refused {
+        if let Some(tell) = &self.told {
+            match failed {
+                Failed::NotBuilt(_) => {}
+                Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_) => tell(&failed),
+            }
+        }
+        Refused::from(failed)
     }
 }
 
@@ -207,11 +230,22 @@ struct Called<'a> {
 ///
 /// # Errors
 ///
-/// `malformed`, where the body is not a move.
-async fn moved(clock: &HeldClock, bytes: &[u8]) -> Result<String, Refused> {
+/// `malformed`, where the body is not a move, or moves the clock past [`FURTHEST`], which it
+/// refuses before it moves; `unavailable`, where no pass at the time it holds is reported within
+/// `within`: the clock stays moved, and the same move sent again waits for a pass again.
+async fn moved(clock: &HeldClock, bytes: &[u8], within: Duration) -> Result<String, Refused> {
     let advance: Advance = shaped(serde_json::from_slice(bytes))?;
-    let now = clock.moved(advance.to.get());
-    clock.passed(now).await;
+    let to = advance.to.get();
+    if to > FURTHEST {
+        return Err(Refused::Malformed(format!(
+            "`to` is {to}, past {FURTHEST}, the last second of the year 9999, the furthest the \
+             held clock moves to"
+        )));
+    }
+    let now = clock.moved(to);
+    tokio::time::timeout(within, clock.passed(now))
+        .await
+        .map_err(|_| Refused::Unavailable)?;
     written(serde_json::to_string(&Advanced::new(Natural::from(now))))
 }
 

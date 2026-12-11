@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The held clock's route: no route without a held clock; a move answered once the courier's loop
 //! has reported a pass at the time moved to, never on a report of an earlier one; a move to the
-//! time held, or behind it, moving nothing; and the token asked, but no principal.
+//! time held, or behind it, moving nothing; the token asked, but no principal; a move past the year
+//! 9999 refused before it moves; and a move no pass answers within its bound answered `unavailable`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -168,4 +169,92 @@ fn the_clock_s_route_asks_the_token_and_no_principal() {
         (400, &Open::Known(Reason::Malformed))
     );
     assert_eq!(served.machine.asked(), []);
+}
+
+/// A move past the last second of the year 9999 is refused before it moves anything, so that no
+/// move leaves the clock past what the store holds; a move to that second is taken.
+///
+/// Scenario: a clock held at 100, the loop having reported a pass at 100. Ana moves it to the
+/// second after the year 9999, 253402300800; to 2^63 − 1, the last time the store holds; to 2^63;
+/// and to 2^64 − 1. Then she moves it to 253402300799, and the loop reports a pass there.
+///
+/// Expected behavior:
+/// - each of the first four is answered 400 `malformed`, its `said` naming the time and the
+///   furthest one;
+/// - after them the clock still holds 100, and has never nudged;
+/// - the last is answered 200, `{"now":"253402300799"}`.
+#[test]
+fn a_move_past_the_year_9999_is_refused_before_it_moves_anything() {
+    let (clock, nudges) = held_at(100);
+    clock.reported(100);
+    let served = served_on(&clock);
+
+    let past = [253_402_300_800, (1 << 63) - 1, 1 << 63, u64::MAX]
+        .map(|at| served.call("POST", "/v1/clock", &to(at)).send());
+    let held = (clock.now(), nudges.load(Ordering::SeqCst));
+    clock.reported(253_402_300_799);
+    let furthest = served
+        .call("POST", "/v1/clock", &to(253_402_300_799))
+        .send();
+
+    for (answer, at) in past.iter().zip([
+        "253402300800",
+        "9223372036854775807",
+        "9223372036854775808",
+        "18446744073709551615",
+    ]) {
+        let problem = answer.problem();
+        assert_eq!(
+            (answer.status, problem.refusal().reason()),
+            (400, &Open::Known(Reason::Malformed)),
+            "{answer:?}"
+        );
+        assert_eq!(
+            problem.refusal().details()["said"],
+            format!(
+                "`to` is {at}, past 253402300799, the last second of the year 9999, the furthest the held clock moves to"
+            )
+        );
+    }
+    assert_eq!(held, (100, 0));
+    assert_eq!(
+        (furthest.status, furthest.body.as_str()),
+        (200, r#"{"now":"253402300799"}"#)
+    );
+}
+
+/// A move that no pass of the courier's loop answers within the bound is answered `unavailable`,
+/// and leaves the clock moved, so that the same move sent again, once a pass is reported, is
+/// answered.
+///
+/// Scenario: a clock held at 100, the loop having reported a pass at 100, served within bounds
+/// that wait a second for a pass. Ana moves it to 160, and no pass is reported; then
+/// the loop reports a pass at 160, and she sends the same move again.
+///
+/// Expected behavior:
+/// - the first is answered 503 `unavailable`, within three seconds;
+/// - the clock holds 160 after it;
+/// - the second is answered 200, `{"now":"160"}`.
+#[test]
+fn a_move_no_pass_answers_within_the_bound_is_answered_unavailable_and_leaves_the_clock_moved() {
+    let (clock, _nudges) = held_at(100);
+    clock.reported(100);
+    let served = served_on(&clock);
+    let call = served.call("POST", "/v1/clock", &to(160));
+
+    let unpassed = call.clone().send();
+    let held = clock.now();
+    clock.reported(160);
+    let again = call.send();
+
+    assert_eq!(
+        (unpassed.status, unpassed.problem().refusal().reason()),
+        (503, &Open::Known(Reason::Unavailable)),
+        "{unpassed:?}"
+    );
+    assert_eq!(held, 160);
+    assert_eq!(
+        (again.status, again.body.as_str()),
+        (200, r#"{"now":"160"}"#)
+    );
 }

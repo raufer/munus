@@ -16,7 +16,7 @@ use std::time::Duration;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use machine::Speak;
+use machine::{Failed, Speak};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -103,8 +103,19 @@ impl<M: Speak + 'static> Server<M> {
                 clock,
                 bounds: Bounds::STANDARD,
                 waits: Semaphore::new(Bounds::STANDARD.waits),
+                told: None,
             },
         }
+    }
+
+    /// Returns the same server, telling `tell` of each call the machine took to no answer and
+    /// that it answers with no word of what failed: a fault, the store's error, or a commit whose
+    /// answer was lost. So the host writes those words where its operator reads them, and no
+    /// answer carries them.
+    #[must_use]
+    pub fn telling(mut self, tell: impl Fn(&Failed) + Send + Sync + 'static) -> Self {
+        self.serving.told = Some(Box::new(tell));
+        self
     }
 
     /// Returns the same server, holding its callers to `bounds`.

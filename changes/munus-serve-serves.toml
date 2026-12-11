@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus serve", "registry.v1", "munus-wire", "munus-api-http"]
+text = "`munus serve` serves the space it checks until `SIGINT` or `SIGTERM`, where it printed its start and ended: once it listens it prints its log, `server.ready` with the address it listens on, a line for each failure of its loops or of a call it answered with no word of the failure (`courier.failed`, `follower.failed` and the new `call.failed`, each with the failure's own words in `note`), and `server.stopped` once a signal stops it, after letting its held waits go, then exits `0`; with `--data` it keeps what it serves across a restart, and with `--clock held` its clock starts at the store's own time; a start that does not come to listen, as at a port that is taken, prints its one refusal, `internal_error`, whose fix now names a server's log as well as the program's note; and the held clock's route refuses a move past the last second of the year 9999 as `malformed`, and answers `unavailable` where no pass of the courier's loop comes within ten seconds."

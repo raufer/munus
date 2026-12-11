@@ -5,13 +5,13 @@ args:
 result:
   leaf:
     path: serve
-    description: Checks a development server's start, on this machine's loopback address alone, and makes its token, kept with `--data`; serving it is not built.
+    description: Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.
     template: munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]
     parameters:
       type: object
       properties:
         data:
-          description: A directory that keeps the token, made when it is missing; with none, nothing is kept.
+          description: A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.
           type: string
           minLength: 1
           maxLength: 4096
@@ -102,7 +102,7 @@ result:
       -
         code: generic
         reason: internal_error
-        fix: Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error.
+        fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -
         code: transient
         reason: timed_out
