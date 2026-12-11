@@ -5,8 +5,8 @@
 //! command that rewrites the committed files derive them in one way.
 
 use munus_wire::{
-    Act, Code, CodeEntry, Description, Entry, Field, Output, Problem, Read, Reason, ReasonEntry,
-    Receipt, Seen, Signal, Signalled, Waited,
+    Act, Advance, Advanced, Code, CodeEntry, Description, Entry, Field, Output, Problem, Read,
+    Reason, ReasonEntry, Receipt, Seen, Signal, Signalled, Waited,
 };
 use schemars::generate::SchemaSettings;
 use schemars::transform::transform_subschemas;
@@ -14,7 +14,7 @@ use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
 
 /// The published shapes, each by its name and the major version of its committed file, `schemas/<name>.v<major>.json`: 1, but for a shape that a decided break raised.
-pub const NAMES: [(&str, u32); 12] = [
+pub const NAMES: [(&str, u32); 14] = [
     ("output", 1),
     ("description", 1),
     ("act", 2),
@@ -27,6 +27,8 @@ pub const NAMES: [(&str, u32); 12] = [
     ("read", 1),
     ("seen", 1),
     ("waited", 1),
+    ("advance", 1),
+    ("advanced", 1),
 ];
 
 /// Returns the name of the committed file of the shape `name` at its major version `major`.
@@ -50,6 +52,8 @@ pub fn schema(name: &str) -> Option<Value> {
         "read" => Some(derive::<Read>()),
         "seen" => Some(derive::<Seen>()),
         "waited" => Some(derive::<Waited>()),
+        "advance" => Some(derive::<Advance>()),
+        "advanced" => Some(derive::<Advanced>()),
         _ => None,
     }
 }

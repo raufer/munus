@@ -33,5 +33,5 @@ serde_json = { version = "1.0.154", default-features = false, features = ["std"]
 store.workspace = true
 store-embedded.workspace = true
 store-suite.workspace = true
-tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 wire.workspace = true

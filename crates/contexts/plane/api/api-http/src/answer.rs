@@ -3,9 +3,10 @@
 //! in; then a call's shape as JSON with 200, health with an empty 200, or a refusal as a problem,
 //! RFC 9457's form, whose status is its line's. A refused call that lacked the token is answered
 //! the one problem, whatever it asked, with `www-authenticate: Bearer`; one of a method its route
-//! does not take names the method it takes in `Allow`.
+//! does not take names the method it takes in `Allow`; and a wait refused `busy` is told a pause in
+//! `Retry-After`.
 
-use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, WWW_AUTHENTICATE};
+use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER, WWW_AUTHENTICATE};
 use hyper::{Response, StatusCode};
 use wire::Problem;
 
@@ -16,6 +17,11 @@ pub(crate) const MODE: &str = "munus-mode";
 
 /// The media type of a call's shape.
 const JSON: &str = "application/json";
+
+/// The pause a wait refused `busy` is told to take before it waits again, in seconds, as
+/// `Retry-After` gives it: a wait holds its connection for up to five minutes, and one of them
+/// ends at least as often as a second.
+const PAUSE: &str = "1";
 
 /// The mode a server runs in, which every answer states in its `munus-mode` header.
 ///
@@ -69,10 +75,12 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         | Refused::UnknownSpace(_)
         | Refused::NotBuilt(_)
         | Refused::Unavailable
+        | Refused::Busy
         | Refused::Fault
         | Refused::Plane { .. } => None,
     };
     let unauthenticated = refused == Refused::Unauthenticated;
+    let busy = refused == Refused::Busy;
     let (refusal, rule) = refused.refusal();
     let written = Problem::new(refusal, status.as_u16(), rule)
         .ok()
@@ -88,6 +96,9 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
     }
     if unauthenticated {
         headers.insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    }
+    if busy {
+        headers.insert(RETRY_AFTER, HeaderValue::from_static(PAUSE));
     }
     answer
 }

@@ -96,6 +96,8 @@ pub enum Reason {
     NotBuilt,
     /// The plane's store did not answer, and what was asked may or may not have been done.
     Unavailable,
+    /// The server holds as many waits as it takes, so it did not hold this one.
+    Busy,
 }
 
 impl Reason {
@@ -136,6 +138,7 @@ impl Reason {
         Self::UnknownSpace,
         Self::NotBuilt,
         Self::Unavailable,
+        Self::Busy,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -176,6 +179,7 @@ impl Reason {
             Self::UnknownSpace => "unknown_space",
             Self::NotBuilt => "not_built",
             Self::Unavailable => "unavailable",
+            Self::Busy => "busy",
         }
     }
 
@@ -200,7 +204,7 @@ impl Reason {
             | Self::ForeignHost
             | Self::WrongMethod => Code::Usage,
             Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace => Code::NotFound,
-            Self::TimedOut | Self::Unavailable => Code::Transient,
+            Self::TimedOut | Self::Unavailable | Self::Busy => Code::Transient,
             Self::InternalError | Self::NotBuilt => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
@@ -275,7 +279,8 @@ impl Reason {
             | Self::FetchUnnamed
             | Self::Unauthenticated
             | Self::ForeignHost
-            | Self::Unavailable => &[],
+            | Self::Unavailable
+            | Self::Busy => &[],
             // jscpd:ignore-end
         }
     }
@@ -376,6 +381,7 @@ mod tests {
             Reason::UnknownSpace => Refusal::unknown_space(&text("s")),
             Reason::NotBuilt => Refusal::not_built(&text("s")),
             Reason::Unavailable => Refusal::unavailable(),
+            Reason::Busy => Refusal::busy(),
         }
     }
 
@@ -453,7 +459,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the twenty-eight reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the twenty-nine reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -463,8 +469,8 @@ mod tests {
     ///   `unauthenticated` the code `unauthenticated`, `foreign_host` and
     ///   `wrong_method` the code `usage`, `unknown_route` the code `not_found`,
     ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
-    ///   the code `not_found`, `not_built` the code `generic` and `unavailable`
-    ///   the code `transient`.
+    ///   the code `not_found`, `not_built` the code `generic`, and `unavailable`
+    ///   and `busy` the code `transient`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -502,6 +508,7 @@ mod tests {
                 ("unknown_space", Code::NotFound),
                 ("not_built", Code::Generic),
                 ("unavailable", Code::Transient),
+                ("busy", Code::Transient),
             ]
         );
     }

@@ -172,9 +172,10 @@ fn pair(space: &str, came: &str) -> (String, String) {
 /// the courier's loop passes at 10 over the two machines, and again at once (§8.2).
 ///
 /// Expected behavior:
-/// - the first pass lands `work` and then `play`, the list read short of its limit;
+/// - the first pass lands `work` and then `play`, the list read short of its limit, and says it
+///   passed at 10;
 /// - each space's ledger gains one entry, the plane's `end` of its task;
-/// - the second pass names no space, and neither ledger changes.
+/// - the second pass names no space, says it passed at 10, and neither ledger changes.
 #[test]
 fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
     let (world, play) = two("passes", Play::Plain);
@@ -186,12 +187,18 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
     let second = world.courier(&[&world.machine, &play], None, 100).unwrap();
 
     assert_eq!(told(&first), [pair("work", "landed"), pair(PLAY, "landed")]);
-    assert_eq!(first.more, None);
+    assert_eq!((first.at, first.more), (Time(10), None));
     assert_eq!(
         (work_after.len(), play_after.len()),
         (work_before.len() + 1, play_before.len() + 1)
     );
-    assert_eq!(second, Passes::default());
+    assert_eq!(
+        second,
+        Passes {
+            at: Time(10),
+            ..Passes::default()
+        }
+    );
     assert_eq!(
         (world.ledger(), world.ledger_in(PLAY)),
         (work_after, play_after)
@@ -402,7 +409,7 @@ fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end()
 ///
 /// Expected behavior:
 /// - the first pass is unsure for `work` and lands `play`;
-/// - the second names no space;
+/// - the second names no space, and says it passed at 10;
 /// - `work`'s ledger holds the `end` of `task-1` once.
 #[test]
 fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
@@ -417,7 +424,13 @@ fn a_pass_whose_commit_s_answer_is_lost_records_its_end_once() {
         told(&first),
         [pair("work", "Unsure(Unavailable)"), pair(PLAY, "landed")]
     );
-    assert_eq!(second, Passes::default());
+    assert_eq!(
+        second,
+        Passes {
+            at: Time(10),
+            ..Passes::default()
+        }
+    );
     let ends = (world.ledger().iter())
         .filter(|entry| entry.id.0.starts_with("end:task-1"))
         .count();

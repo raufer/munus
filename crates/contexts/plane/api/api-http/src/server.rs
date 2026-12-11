@@ -19,6 +19,8 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use machine::Speak;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+use crate::clock::Clock;
 use tokio::task::JoinSet;
 
 use crate::answer::Mode;
@@ -31,17 +33,17 @@ use crate::caller::Token;
 const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
-/// machine it asks, the token it lets a call in by and the mode every answer states; and the
-/// bounds it holds callers to, [`Bounds::STANDARD`] unless a test gives others.
+/// machine it asks, the token it lets a call in by, the mode every answer states and the clock the
+/// store reads; and the bounds it holds callers to, [`Bounds::STANDARD`] unless a test gives others.
 ///
 /// # Examples
 ///
 /// ```no_run
 /// # async fn serve<M: machine::Speak + 'static>(machine: std::sync::Arc<M>) -> Result<(), munus_api_http::Unserved> {
-/// use munus_api_http::{Mode, Server, Token};
+/// use munus_api_http::{Clock, Mode, Server, Token};
 ///
 /// let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(munus_api_http::Unserved::Unaddressed)?;
-/// let server = Server::new(listener, machine, Token::new("dev_0123"), Mode::Development);
+/// let server = Server::new(listener, machine, Token::new("dev_0123"), Mode::Development, Clock::System);
 /// server.run(std::future::pending()).await
 /// # }
 /// ```
@@ -82,24 +84,34 @@ impl std::error::Error for Unserved {}
 
 impl<M: Speak + 'static> Server<M> {
     /// Returns the server that accepts calls on `listener` and asks `machine` each, letting a call
-    /// in by `token`, stating `mode` on every answer, within [`Bounds::STANDARD`].
+    /// in by `token`, stating `mode` on every answer, serving the held clock's route where `clock`
+    /// is held, within [`Bounds::STANDARD`].
     #[must_use]
-    pub fn new(listener: TcpListener, machine: Arc<M>, token: Token, mode: Mode) -> Self {
+    pub fn new(
+        listener: TcpListener,
+        machine: Arc<M>,
+        token: Token,
+        mode: Mode,
+        clock: Clock,
+    ) -> Self {
         Self {
             listener,
             serving: Serving {
                 machine,
                 token,
                 mode,
+                clock,
                 bounds: Bounds::STANDARD,
+                waits: Semaphore::new(Bounds::STANDARD.waits),
             },
         }
     }
 
     /// Returns the same server, holding its callers to `bounds`.
     #[must_use]
-    pub const fn bounded(mut self, bounds: Bounds) -> Self {
+    pub fn bounded(mut self, bounds: Bounds) -> Self {
         self.serving.bounds = bounds;
+        self.serving.waits = Semaphore::new(bounds.waits);
         self
     }
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The routes of the API's version 1, by path, each with the one method it takes: the four calls
-//! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`; and health,
-//! `GET /livez` and `GET /readyz`. A match on the path's segments; no router.
+//! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`; the held clock,
+//! `POST /v1/clock`, a route only where the server holds one; and health, `GET /livez` and
+//! `GET /readyz`. A match on the path's segments; no router.
 
 use hyper::Method;
 
@@ -23,6 +24,8 @@ pub(crate) enum Call {
 pub(crate) enum Route<'a> {
     /// Whether the server lives, or is ready: `/livez` or `/readyz`.
     Health,
+    /// The held clock, `/v1/clock`: a route only where the server holds one.
+    Clock,
     /// A call on the space whose segment of the path is `space`, as it came.
     Call {
         /// The space's segment of the path, as it came, written as a path writes it.
@@ -37,7 +40,7 @@ impl Route<'_> {
     pub(crate) const fn method(self) -> Method {
         match self {
             Self::Health => Method::GET,
-            Self::Call { .. } => Method::POST,
+            Self::Clock | Self::Call { .. } => Method::POST,
         }
     }
 
@@ -45,7 +48,7 @@ impl Route<'_> {
     pub(crate) const fn allowed(self) -> &'static str {
         match self {
             Self::Health => "GET",
-            Self::Call { .. } => "POST",
+            Self::Clock | Self::Call { .. } => "POST",
         }
     }
 }
@@ -55,6 +58,7 @@ pub(crate) fn route(path: &str) -> Option<Route<'_>> {
     let segments: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
     match segments.as_slice() {
         ["livez" | "readyz"] => Some(Route::Health),
+        ["v1", "clock"] => Some(Route::Clock),
         ["v1", "spaces", space, call] if !space.is_empty() => {
             let call = match *call {
                 "acts" => Call::Act,
@@ -93,12 +97,13 @@ mod tests {
 
     /// Each route of version 1 is named by its path alone, and every other path by none.
     ///
-    /// Scenario: the paths of health, of the four calls on the space `dev`, and paths that no
-    /// route has: the root, a trailing `/`, a call of no space, another version, a call this
-    /// version does not know, the held clock's route, and a path one segment too long.
+    /// Scenario: the paths of health, of the held clock, of the four calls on the space `dev`, and
+    /// paths that no route has: the root, a trailing `/`, a call of no space, another version, a
+    /// call this version does not know, the held clock's route under a space, and a path one
+    /// segment too long.
     ///
     /// Expected behavior:
-    /// - `/livez` and `/readyz` name health;
+    /// - `/livez` and `/readyz` name health, and `/v1/clock` the held clock;
     /// - the four calls name their call on `dev`;
     /// - every other names none.
     #[test]
@@ -106,6 +111,7 @@ mod tests {
         let named = [
             "/livez",
             "/readyz",
+            "/v1/clock",
             "/v1/spaces/dev/acts",
             "/v1/spaces/dev/signals",
             "/v1/spaces/dev/reads",
@@ -118,7 +124,7 @@ mod tests {
             "/v1/spaces//acts",
             "/v2/spaces/dev/acts",
             "/v1/spaces/dev/posts",
-            "/v1/clock",
+            "/v1/spaces/dev/clock",
             "/v1/spaces/dev/acts/a1",
             "v1/spaces/dev/acts",
         ]
@@ -130,6 +136,7 @@ mod tests {
             [
                 Some(Route::Health),
                 Some(Route::Health),
+                Some(Route::Clock),
                 on_dev(Call::Act),
                 on_dev(Call::Signal),
                 on_dev(Call::Read),

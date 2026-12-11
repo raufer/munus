@@ -1,0 +1,22 @@
+[
+  {
+    "example": "{}",
+    "because": "A move names the time it moves the clock to.",
+    "rust": "missing field `to`"
+  },
+  {
+    "example": "{\"to\":120}",
+    "because": "A time travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `120`"
+  },
+  {
+    "example": "{\"to\":\"-1\"}",
+    "because": "A time is a whole number from 0, written in decimal digits.",
+    "rust": "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+  },
+  {
+    "example": "[\"120\"]",
+    "because": "A move is an object, never a list.",
+    "rust": "expected a move of the clock, which is a JSON object, not a list"
+  }
+]

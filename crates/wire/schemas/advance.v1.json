@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "to": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The time the clock is moved to, in the store's seconds."
+    }
+  },
+  "required": [
+    "to"
+  ],
+  "description": "A move of a server's held clock, in development: the time, in the store's seconds, that it is moved to (§1.1).",
+  "title": "Advance",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

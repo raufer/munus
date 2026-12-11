@@ -1,0 +1,12 @@
+[
+  {
+    "example": "{}",
+    "because": "A held clock's answer names the time it holds.",
+    "rust": "missing field `now`"
+  },
+  {
+    "example": "{\"now\":\"0120\"}",
+    "because": "A time is written with no leading zero.",
+    "rust": "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+  }
+]

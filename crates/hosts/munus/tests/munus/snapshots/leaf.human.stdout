@@ -492,6 +492,17 @@ result:
                 properties:
                   code:
                     const: transient
+            -
+              if:
+                properties:
+                  reason:
+                    const: busy
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: transient
         Code:
           oneOf:
             -
@@ -645,6 +656,10 @@ result:
               type: string
               const: unavailable
               description: The plane's store did not answer, and what was asked may or may not have been done.
+            -
+              type: string
+              const: busy
+              description: The server holds as many waits as it takes, so it did not hold this one.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -1104,6 +1119,19 @@ result:
                 properties:
                   name:
                     const: unavailable
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: transient
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: busy
                 required:
                   - name
               then:

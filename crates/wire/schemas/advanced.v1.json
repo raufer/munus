@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "now": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The time the clock holds, in the store's seconds."
+    }
+  },
+  "required": [
+    "now"
+  ],
+  "description": "What a server's held clock answers a move, once the courier's loop has passed at the time it holds: that time, in the store's seconds (§1.1, §8.2).",
+  "title": "Advanced",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
