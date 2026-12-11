@@ -9,6 +9,7 @@
 pub mod bells;
 mod follower;
 mod rules;
+mod timed;
 
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
@@ -275,12 +276,12 @@ fn a_wait_that_begins_after_the_ending_is_answered_at_once() {
 /// Holds `endings-reach-the-sender`.
 ///
 /// Scenario: `ana` waits on `message-1` at 0, with no length stated, the follower running; the
-/// clock moves to 59, then 60, the follower polled after each; then `bo` takes and answers
-/// `task-1` at 61, and `ana` waits again.
+/// clock moves to 60, then 61, the second past the 60 seconds, the follower polled after each;
+/// then `bo` takes and answers `task-1` at 62, and `ana` waits again.
 ///
 /// Expected behavior:
-/// - the wait is held at 0 and at 59;
-/// - at 60 it answers "not ended", with `task-1` waiting as it stands;
+/// - the wait is held at 0 and at 60;
+/// - at 61 it answers "not ended", with `task-1` waiting as it stands;
 /// - the wait made again is answered at once with the ending: `task-1` closed by `answer`.
 #[test]
 fn a_wait_past_its_deadline_answers_not_ended_and_a_wait_again_gets_the_ending() {
@@ -292,13 +293,13 @@ fn a_wait_past_its_deadline_answers_not_ended_and_a_wait_again_gets_the_ending()
 
     let mut wait = pin!(machine.wait(&ana, &read, None));
     let begun = told(poll(wait.as_mut()));
-    world.at(59);
-    follows(follower.as_mut());
-    let before = told(poll(wait.as_mut()));
     world.at(60);
     follows(follower.as_mut());
-    let at_its_deadline = told(poll(wait.as_mut()));
+    let before = told(poll(wait.as_mut()));
     world.at(61);
+    follows(follower.as_mut());
+    let at_its_deadline = told(poll(wait.as_mut()));
+    world.at(62);
     landed(act(
         &machine,
         "bo",

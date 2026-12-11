@@ -56,9 +56,9 @@ use wire::{
 };
 
 use super::{forms, reason};
-use crate::converse::{AGAIN, Halt};
+use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
-use crate::signal::{Decided, settled, unsettled};
+use crate::signal::{Decided, settled};
 
 /// What the machine answers a signal the wire carried, in the wire's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,7 +103,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(heard);
             }
         }
-        Err(unsettled())
+        Err(overtaken())
     }
 
     /// Hears a pull once: decided, the message of each task it shows read into `messages` where it

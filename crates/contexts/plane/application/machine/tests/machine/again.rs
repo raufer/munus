@@ -4,7 +4,9 @@
 //! anchor that another writer passed; an advance the anchor refuses otherwise, and a commit the
 //! store refuses as of a stale era or as a fact made twice, which fail; and an act that stops,
 //! where the store is not the one the anchor vouches for: restored under another era, or a space
-//! the anchor holds no generation of.
+//! the anchor holds no generation of. A call the head moves under at every try, in `overtaken`.
+
+mod overtaken;
 
 use kernel::project::Thing;
 use kernel::shape::ledger::{Generation, Id, Time};

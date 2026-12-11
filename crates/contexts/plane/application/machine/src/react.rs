@@ -14,7 +14,7 @@ use kernel::shape::ask::{Answers, Reacted};
 use store::{Anchor, Beside, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Conversed, Halt};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
 use crate::machine::{Failed, Machine, Pass};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -25,8 +25,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// A [`Failed`]: not built, where the kernel stops at a reaction it has not built, asks only
     /// what the machine has not built, or records what the step cannot hold yet; a fault, where
-    /// its answers do not fit together or the head moves under 16 passes in a row; the store's
-    /// error, where a call fails; and unsure, where the commit was made and not answered.
+    /// its answers do not fit together; the store's error, where a call fails, and its
+    /// `unavailable` where the head moves under 64 passes in a row; and unsure, where the commit
+    /// was made and not answered.
     pub async fn react(&self) -> Result<Pass, Failed> {
         for _ in 0..AGAIN {
             match self.pass().await {
@@ -35,9 +36,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
         }
-        Err(Failed::Fault(format!(
-            "the space's head moved under {AGAIN} passes in a row"
-        )))
+        Err(overtaken())
     }
 
     /// Passes once, from the store's time.

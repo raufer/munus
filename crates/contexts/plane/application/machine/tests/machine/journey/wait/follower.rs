@@ -70,12 +70,12 @@ fn answered_one() -> Told {
 /// interval later.
 ///
 /// Scenario: `ana` has sent `status?` and `ping?` to `agent/bo`, opening `task-1` and `task-2`;
-/// she waits on `message-1` at 0 with no length stated, its deadline 60, the follower running,
-/// and on `task-2` with a waker that moves the store's clock to 60 when the follower wakes it; at
-/// 59 `bo` takes `task-2`, and the follower reads the take, the clock passing 60 in that read.
+/// she waits on `message-1` at 0 with no length stated, running out at 61, the follower running,
+/// and on `task-2` with a waker that moves the store's clock to 61 when the follower wakes it; at
+/// 60 `bo` takes `task-2`, and the follower reads the take, the clock passing 61 in that read.
 ///
 /// Expected behavior:
-/// - the wait on `message-1` answers "not ended" at 60, with `task-1` waiting.
+/// - the wait on `message-1` answers "not ended" at 61, with `task-1` waiting.
 #[test]
 fn a_deadline_that_comes_while_the_follower_reads_is_answered_at_the_end_of_that_read() {
     let (world, machine, bells) = sent("a deadline mid-read", None);
@@ -95,10 +95,10 @@ fn a_deadline_that_comes_while_the_follower_reads_is_answered_at_the_end_of_that
     let second = reading("ana", Thing::Task(id("task-2")));
     let mut other = pin!(machine.wait(&ana, &second, None));
     let hand = world.hand();
-    let moves_the_clock = OnWake::new(move || hand(60));
+    let moves_the_clock = OnWake::new(move || hand(61));
     let other_held = poll_with(other.as_mut(), &moves_the_clock).is_pending();
 
-    world.at(59);
+    world.at(60);
     landed(act(
         &machine,
         "bo",
