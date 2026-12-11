@@ -111,6 +111,63 @@ fn every_invalid_problem_is_refused_for_its_reason() {
     assert_eq!(refused::<Problem>(PROBLEM_INVALID), Ok(12));
 }
 
+/// The problems of the examples, each read as JSON where it is an object: every line of
+/// `valid.ndjson`, and each `example` and `written_back` of `newer.json` and `invalid.json`.
+fn examples() -> Vec<serde_json::Map<String, serde_json::Value>> {
+    let lines = PROBLEM_VALID.lines().map(str::to_owned);
+    let cases = [PROBLEM_NEWER, PROBLEM_INVALID]
+        .into_iter()
+        .filter_map(|cases| serde_json::from_str::<Vec<serde_json::Value>>(cases).ok())
+        .flatten()
+        .flat_map(|case| {
+            ["example", "written_back"]
+                .into_iter()
+                .filter_map(move |key| {
+                    (case.get(key))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
+        });
+    (lines.chain(cases))
+        .filter_map(|line| serde_json::from_str(&line).ok())
+        .collect()
+}
+
+/// Every example of a problem whose reason the registry holds carries that reason's message as
+/// its title and that reason's fix, as the plane gives them, so that the SDKs, which read the same
+/// files, read the plane's words.
+///
+/// Scenario: each problem of the examples that every language reads, valid, newer and invalid,
+/// that is a JSON object and names a reason of `Reason::ALL`.
+///
+/// Expected behavior:
+/// - its `title`, where it is a text, is its reason's message;
+/// - its `fix`, where it is a text, is its reason's fix;
+/// - the examples hold twenty such fixes, of the valid, the newer and the invalid problems,
+///   `turn_ended`'s among them.
+#[test]
+fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
+    let mut fixed = Vec::new();
+    for problem in examples() {
+        let named = problem.get("reason").and_then(serde_json::Value::as_str);
+        let Some(reason) = Reason::ALL
+            .iter()
+            .find(|reason| Some(reason.name()) == named)
+        else {
+            continue;
+        };
+        if let Some(title) = problem.get("title").and_then(serde_json::Value::as_str) {
+            assert_eq!(title, reason.message(), "{problem:?}");
+        }
+        if let Some(fix) = problem.get("fix").and_then(serde_json::Value::as_str) {
+            assert_eq!(fix, reason.fix(), "{problem:?}");
+            fixed.push(reason.name());
+        }
+    }
+    assert_eq!(fixed.len(), 20, "{fixed:?}");
+    assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
+}
+
 /// A problem's type is the address of its reason's page, one for each reason.
 ///
 /// Scenario: a problem made from a refusal of each reason of the registry, at

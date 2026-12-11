@@ -148,7 +148,7 @@
       "code": "refused",
       "message": "The act or the pull named a turn that has ended.",
       "causes": "The turn stayed open past its time, one hour by default from its first pull; or a pull, or an act made in it such as a `send`, named it after its `attend` ended it.",
-      "fix": "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`. Make a pull again as it was, but naming a new turn.",
+      "fix": "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.",
       "details": {}
     },
     {

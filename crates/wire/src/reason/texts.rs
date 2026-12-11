@@ -219,7 +219,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
         }
         Reason::TurnEnded => {
-            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`. Make a pull again as it was, but naming a new turn."
+            "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::Repeat => {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."

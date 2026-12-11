@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusal `turn_ended`: its words, the cases the plane gives it in, apart from those of
 //! `no_such_turn` and `not_holder`, and what comes of an agent that does what its fix says. The fix
-//! branches on the refused act's kind alone, as `no_such_turn`'s does: an `attend` is given up,
-//! since the turn has ended and what it fetched stays in hand; a `send` is made again in no turn,
-//! so it never lands under a task that a turn opened for it fetched, and needs no task in hand; a
-//! pull is made again as it was, in a new turn.
+//! branches on the refused act's kind alone, as `no_such_turn`'s does: an `attend` and a pull are
+//! given up, since the turn has ended, what it fetched stays in hand, and a pull made again in a new
+//! turn would open one that nothing attends, which ends unfinished at its hour and counts a showing
+//! of each task it fetched; a `send` is made again in no turn, so it never lands under a task that a
+//! turn fetched, and needs no task in hand. Once the turn has ended, the duty a pull's `tasks`
+//! states before an `attend` is met, and a long session goes on to its next turn.
 
-use munus_machine::Acted;
+use kernel::shape::turn::Turn;
+use munus_machine::{Acted, Failed};
+use store_suite::Point as Lost;
 use wire::{Open, Reason, Refusal};
 
 use super::super::super::moved::{acting, lands, position};
-use super::super::super::signals::showing;
+use super::super::super::signals::{showing, signalled};
 use super::super::super::spoken;
-use super::super::pulls::{at_work, pulled, turns_of};
+use super::super::pulls::{at_work, line, pulled, turns_of};
 use super::super::{assert_in_hand, assert_live, at_one_seat, ids, refused_as};
 use super::{Act, assert_under_none, follow, naming};
 use crate::space::{World, declare_for};
@@ -34,7 +38,7 @@ fn the_texts_of_turn_ended_are_these_words() {
         (
             "The act or the pull named a turn that has ended.",
             "The turn stayed open past its time, one hour by default from its first pull; or a pull, or an act made in it such as a `send`, named it after its `attend` ended it.",
-            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`. Make a pull again as it was, but naming a new turn.",
+            "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.",
         )
     );
 }
@@ -176,27 +180,22 @@ fn refused(world: &World, making: Making) {
     }
 }
 
-/// Does what the fix says, as bo, whose `making` was refused: he gives an `attend` up; makes a
-/// `send` again under the id `r2`, with `turn` stated as `none` ([`follow`]); and makes his pull of
-/// `task-1` again as it was, naming the new turn `v`. Returns the entries the ledger gains, the task
-/// the `send` opened, and what the pull made again is answered.
-fn does(
-    world: &World,
-    making: Making,
-) -> (Vec<String>, Option<String>, Option<Result<String, Reason>>) {
+/// Does what the fix says, as bo, whose `making` was refused: he gives an `attend` or a pull up,
+/// and makes a `send` again under the id `r2`, with `turn` stated as `none` ([`follow`]). Returns
+/// the entries the ledger gains, and the task the `send` opened.
+fn does(world: &World, making: Making) -> (Vec<String>, Option<String>) {
     match making {
-        Making::Attend => (Vec::new(), None, None),
-        Making::Send => {
-            let (gained, opened) = follow(world, Act::Send);
-            (gained, opened, None)
-        }
-        Making::Pull => (Vec::new(), None, Some(pulled(world, "v", &["task-1"]))),
+        Making::Attend | Making::Pull => (Vec::new(), None),
+        Making::Send => follow(world, Act::Send),
     }
 }
 
+/// The two tasks bo has in hand.
+const BOTH: [&str; 2] = ["task-1", "task-2"];
+
 /// The positions of `task-1` and `task-2` as ana, who sent them, reads them.
 fn positions(world: &World) -> [String; 2] {
-    ["task-1", "task-2"].map(|task| position(world, task))
+    BOTH.map(|task| position(world, task))
 }
 
 /// An agent at work, refused `turn_ended`, does what the fix says for the act it made, and keeps
@@ -214,7 +213,7 @@ fn positions(world: &World) -> [String; 2] {
 ///   lands under its new id;
 /// - the task that `send` opens has no parent and no turn, `w` open or not: it is filed under no
 ///   task, never under `task-2`;
-/// - the pull made again is kept, and shows `task-1` in `v`;
+/// - no turn fetches either task but those that had;
 /// - his registration is live, both tasks read as they did, and `task-2` is in his hand.
 #[test]
 fn an_agent_refused_turn_ended_does_what_the_fix_says_and_keeps_all_it_has() {
@@ -235,18 +234,16 @@ fn an_agent_refused_turn_ended_does_what_the_fix_says_and_keeps_all_it_has() {
             assert!(pulled(&world, "w", &["task-2"]).is_ok(), "{case}");
         }
         let had = positions(&world);
+        let fetched = BOTH.map(|task| turns_of(&world, task));
         let mut recorded = ids(&world);
 
         refused(&world, making);
-        let (gained, opened, again) = does(&world, making);
+        let (gained, opened) = does(&world, making);
 
         recorded.extend(gained);
         assert_eq!(ids(&world), recorded, "{case}");
         assert_under_none(&world, opened.as_deref(), &case);
-        if let Some(again) = again {
-            let in_v = showing(&["task-1"]).replace(r#""turn":"u""#, r#""turn":"v""#);
-            assert_eq!(again, Ok(in_v), "{case}");
-        }
+        assert_eq!(BOTH.map(|task| turns_of(&world, task)), fetched, "{case}");
         assert_live(&world, "bo", "bo", "hold-1");
         assert_eq!(positions(&world), had, "{case}");
         assert_in_hand(&world, "task-2", &case);
@@ -254,7 +251,7 @@ fn an_agent_refused_turn_ended_does_what_the_fix_says_and_keeps_all_it_has() {
 }
 
 /// An agent with nothing in hand, refused `turn_ended`, does what the fix says, and opens no turn:
-/// its `send` lands in none, and its pull made again is refused as its tasks are.
+/// its `send` lands in none, and its pull is given up.
 ///
 /// Scenario: through the wire, bo's turn `u` fetched `task-1`, and ana canceled `task-1` and
 /// `task-2`, so he has nothing in hand. In a space of its own each time, `u` has ended: he attended
@@ -265,8 +262,7 @@ fn an_agent_refused_turn_ended_does_what_the_fix_says_and_keeps_all_it_has() {
 /// - each is refused `turn_ended`, by no guard;
 /// - the `send` made again lands under its new id, with no parent and no turn, and the ledger gains
 ///   it alone; it gains nothing for an `attend` or a pull;
-/// - the pull made again is refused `not_held`, and `v` fetches nothing: no turn has fetched
-///   `task-1` but `u`;
+/// - no turn has fetched `task-1` but `u`;
 /// - his registration is live.
 #[test]
 fn an_agent_with_nothing_in_hand_does_what_the_fix_says_and_opens_no_turn() {
@@ -293,15 +289,103 @@ fn an_agent_with_nothing_in_hand_does_what_the_fix_says_and_opens_no_turn() {
         let mut recorded = ids(&world);
 
         refused(&world, making);
-        let (gained, opened, again) = does(&world, making);
+        let (gained, opened) = does(&world, making);
 
         recorded.extend(gained);
         assert_eq!(ids(&world), recorded, "{case}");
         assert_under_none(&world, opened.as_deref(), &case);
-        if let Some(again) = again {
-            assert_eq!(again, Err(Reason::NotHeld), "{case}");
-        }
         assert_eq!(turns_of(&world, "task-1"), ["u"], "{case}");
         assert_live(&world, "bo", "bo", "hold-1");
+    }
+}
+
+/// A long session of bo's in the turn `turn`, at `at` and through its hour: he pulls both tasks
+/// into it, and the answer is lost; the clock passes the turn's hour; and before he attends it, he
+/// keeps the duty a pull's `tasks` states, pulling both again into it. That pull is refused, and he
+/// gives it up, as the fix says, the turn having ended; so is his `attend` of it, under the id `id`.
+/// Returns what the pull made again and the `attend` are answered.
+fn a_long_session(
+    world: &World,
+    turn: &str,
+    (at, id): (u64, &str),
+) -> (Result<String, Reason>, Result<Acted, Failed>) {
+    world.machine.store().inner().arm(Lost::BeforeTheAnswer);
+    let lost = signalled(world, "bo", &line(turn, &BOTH));
+    assert!(matches!(lost, Err(Failed::Unsure(_))), "{turn}: {lost:?}");
+    world.at(at + 3_600);
+    let again = pulled(world, turn, &BOTH);
+    let attended = spoken(world, "bo", &naming(Act::Attend, id, turn));
+    (again, attended)
+}
+
+/// The names of the turns that fetched either task and are open within their hour at `now`, which
+/// only an `attend` of bo's would end.
+fn left_open(world: &World, now: u64) -> Vec<String> {
+    let mut open: Vec<String> = (BOTH.iter())
+        .flat_map(|task| world.shown(task))
+        .filter_map(|turn| match turn {
+            Turn::Open(open) if open.opened.0 + 3_600 > now => Some(open.name.0),
+            Turn::Open(_) | Turn::Ended(_) => None,
+        })
+        .collect();
+    open.sort();
+    open.dedup();
+    open
+}
+
+/// Long sessions in a row, each whose duty-pull is refused `turn_ended` and given up, as is its
+/// `attend`, leave no turn open that nothing will attend, and their tasks in hand, shown in the next
+/// turn and never set aside.
+///
+/// Holds `nothing-lost`.
+///
+/// Scenario: through the wire, bo is at work at `agent/bo`, with `task-1` and `task-2` in hand, and
+/// his turn `u` fetched `task-1`. One session, and in another space two in a row, each run past its
+/// turn's hour: `u` from 0, then `v` from 3600 (§4.5, §4.6). In each he keeps the duty before he
+/// attends, which a pull refused `turn_ended` meets, and does what the fix says at each refusal.
+/// Then his next turn, `w`, pulls both tasks, and he attends it.
+///
+/// Expected behavior:
+/// - each session's pull made again and its `attend` are refused `turn_ended`, by no guard;
+/// - the next turn shows both tasks, with their messages, so neither met the line of showings;
+/// - the ledger gains that turn's `attend` alone, which lands;
+/// - each task was fetched by the sessions' turns and the next one alone, and no turn is left open
+///   that nothing will attend;
+/// - both tasks read `taken`, and are in his hand.
+#[test]
+fn long_sessions_whose_duty_pull_is_refused_turn_ended_leave_no_turn_open_and_lose_nothing() {
+    let ended = Ok(Acted::Refused {
+        refusal: Refusal::turn_ended(),
+        rule: None,
+    });
+    for sessions in [&["u"][..], &["u", "v"]] {
+        let world = at_work(&format!("followed-ended-long-{}", sessions.len()));
+        let mut now = 0;
+
+        for (turn, id) in sessions.iter().zip(["a1", "a2"]) {
+            let (again, attended) = a_long_session(&world, turn, (now, id));
+            now += 3_600;
+
+            assert_eq!(again, Err(Reason::TurnEnded), "{turn}");
+            assert_eq!(attended, ended, "{turn}");
+        }
+        let mut recorded = ids(&world);
+        let next = pulled(&world, "w", &BOTH);
+        lands(&world, "bo", &naming(Act::Attend, "a9", "w"));
+
+        let in_w = showing(&BOTH).replace(r#""turn":"u""#, r#""turn":"w""#);
+        assert_eq!(next, Ok(in_w), "{sessions:?}");
+        recorded.push("a9".to_owned());
+        assert_eq!(ids(&world), recorded, "{sessions:?}");
+        let turns: Vec<&str> = sessions.iter().copied().chain(["w"]).collect();
+        assert_eq!(
+            BOTH.map(|task| turns_of(&world, task)),
+            [turns.clone(), turns]
+        );
+        assert_eq!(left_open(&world, now), Vec::<String>::new(), "{sessions:?}");
+        assert_eq!(positions(&world), ["taken", "taken"], "{sessions:?}");
+        for task in BOTH {
+            assert_in_hand(&world, task, &format!("{sessions:?}"));
+        }
     }
 }
