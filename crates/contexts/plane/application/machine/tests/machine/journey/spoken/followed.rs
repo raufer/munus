@@ -221,40 +221,6 @@ fn assert_in_hand(world: &World, task: &str, case: &str) {
     assert_eq!(ids(world), recorded, "{case}: `{task}` was not in hand");
 }
 
-/// Makes each refused act of `cases` in a space of its own, where bo's seat holds `lock/r`
-/// by `lock`, where that is given, does what the fix says, and holds that bo has all he had: each case is the seat
-/// the act is made as, by its key, or none for `owner`; the act; and what following the fix adds
-/// to the ledger.
-fn keeps_all(lock: Option<&str>, cases: &[(Option<&str>, &str, &[&str])]) {
-    for (at, (point, line, adds)) in cases.iter().enumerate() {
-        let place = format!("followed-{}-{at}", lock.unwrap_or("one-seat"));
-        let world = if lock.is_some() {
-            at_a_held_seat(&place, declare())
-        } else {
-            at_one_seat(&place, declare())
-        };
-        let before = his(&world, "hold-2", "u", lock);
-        let mut recorded = ids(&world);
-
-        refused(&world, "bo", line);
-        follow(&world, "bo", *point, line);
-
-        let after = his(&world, "hold-2", "u", lock);
-        assert!(
-            matches!(after.turn, Seen::Turn { open: true, .. }),
-            "{line}: the turn is no longer open: {:?}",
-            after.turn
-        );
-        assert_eq!(after, before, "{line}");
-        recorded.extend(adds.iter().map(|id| (*id).to_owned()));
-        assert_eq!(ids(&world), recorded, "{line}");
-        if lock.is_some() {
-            assert_in_hand(&world, "task-3", line);
-        }
-        assert_in_hand(&world, "task-1", line);
-    }
-}
-
 /// An agent at work at its seat, refused `not_holder`, does what the fix says and keeps all it has.
 ///
 /// Scenario: bo attends `agent/bo` by a second registration, with the turn `u` open and `task-1`
@@ -306,8 +272,36 @@ fn an_agent_at_work_does_what_the_fix_says_and_keeps_all_it_has() {
         ),
     ];
 
-    keeps_all(None, &cases);
-    keeps_all(Some("hold-5"), &cases);
+    let spaces = [None, Some("hold-5")]
+        .into_iter()
+        .flat_map(|lock| cases.iter().map(move |case| (lock, case)));
+    for (at, (lock, (point, line, adds))) in spaces.enumerate() {
+        let place = format!("followed-at-work-{at}");
+        let world = if lock.is_some() {
+            at_a_held_seat(&place, declare())
+        } else {
+            at_one_seat(&place, declare())
+        };
+        let before = his(&world, "hold-2", "u", lock);
+        let mut recorded = ids(&world);
+
+        refused(&world, "bo", line);
+        follow(&world, "bo", *point, line);
+
+        let after = his(&world, "hold-2", "u", lock);
+        assert!(
+            matches!(after.turn, Seen::Turn { open: true, .. }),
+            "{line}: the turn is no longer open: {:?}",
+            after.turn
+        );
+        assert_eq!(after, before, "{line}");
+        recorded.extend(adds.iter().map(|id| (*id).to_owned()));
+        assert_eq!(ids(&world), recorded, "{line}");
+        if lock.is_some() {
+            assert_in_hand(&world, "task-3", line);
+        }
+        assert_in_hand(&world, "task-1", line);
+    }
 }
 
 /// An agent that attends two seats, refused `not_holder` as one of them over what is the other's,
