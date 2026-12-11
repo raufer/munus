@@ -151,6 +151,11 @@ impl Running {
         self.out.text()
     }
 
+    /// Returns the id of the server's process.
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Returns what the server wrote to standard error.
     pub fn err(&self) -> String {
         self.err.text()

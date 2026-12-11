@@ -269,7 +269,7 @@ impl Paired {
 }
 
 /// The kit's word for how a task the wire shows ended, where it has.
-fn ending(seen: &wire::TaskSeen) -> Option<Ending> {
+pub(crate) fn ending(seen: &wire::TaskSeen) -> Option<Ending> {
     let known = |ending| seen.ending == Some(Open::Known(ending));
     let detail = |detail| seen.detail == Some(Open::Known(detail));
     if known(wire::Ending::Completed) {

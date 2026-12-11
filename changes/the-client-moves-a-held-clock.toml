@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client"]
+text = "`Client::clock` moves a server's held clock, in development, by `POST /v1/clock` with the wire's `Advance`, and answers the time it then holds as `Advanced`, once the courier's loop has passed at that time; a move to a time not after the one held moves nothing and answers that one."
