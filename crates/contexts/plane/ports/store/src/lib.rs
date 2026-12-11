@@ -57,7 +57,7 @@ pub use anchor::{Advance, Anchor, Anchored, Checkpoint, Count, Era, MemoryAnchor
 pub use beside::{Beside, Keep, Kept};
 pub use capability::{Capability, Store};
 pub use courier::{Courier, Due};
-pub use error::Error;
+pub use error::{Cause, Code, Error};
 pub use followers::{Fed, Feed, Followers};
 pub use ledger::{
     Appended, Begun, By, Commit, Content, Counted, Counts, Fact, Guard, Keys, Ledger, Moved, Read,

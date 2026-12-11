@@ -31,7 +31,7 @@ use cli::serve::{Event, Logs, Serve, Serving, Storage, Why};
 use cli::{Error, Unstarted};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
-use machine::{Machine, Setting};
+use machine::{Failed, Machine, Setting};
 use store::{Anchor, Ledger};
 use store_embedded::Embedded;
 use tokio::net::TcpListener;
@@ -144,7 +144,8 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     bind: Bind,
 ) -> Result<Box<dyn Serving>, Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
-    let unopened = |_| unserved(Unstarted::Unopened);
+    let unopened = |error| unserved(kept::stepped(&error, Unstarted::Unopened));
+    let unmade = |error: &store::Error| unserved(kept::stepped(error, Unstarted::Unmade));
     let (store, courier) = (
         place.open().map_err(unopened)?,
         place.open().map_err(unopened)?,
@@ -154,10 +155,9 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         Principal(Name(start.owner().to_owned())),
     );
     let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
-    let unmade = || unserved(Unstarted::Unmade);
     let kept = runtime
         .block_on(machine.store().time())
-        .map_err(|_| unmade())?;
+        .map_err(|error| unmade(&error))?;
     match &held {
         Some(held) => {
             held.moved(kept.0);
@@ -167,7 +167,14 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         }
         None => {}
     }
-    runtime.block_on(machine.make()).map_err(|_| unmade())?;
+    runtime
+        .block_on(machine.make())
+        .map_err(|failed| match &failed {
+            Failed::Store(error) => unmade(error),
+            Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => {
+                unserved(Unstarted::Unmade)
+            }
+        })?;
     drop(lock);
     let listener =
         bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;

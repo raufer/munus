@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How a store on a file is made and opened again: the one opener that makes the file in the
 //! write-ahead log, a file opened again only where it holds a store at the version the store
-//! reads, what a store on a file lacks, its time shared by every place on the file, and handles
-//! opened at once.
+//! reads, a file whose pages another hand overwrote, what a store on a file lacks, its time shared
+//! by every place on the file, and handles opened at once.
 
+use std::fs::OpenOptions;
+use std::io::{Seek, SeekFrom, Write};
 use std::sync::{Arc, Barrier};
 use std::thread;
 
 use kernel::shape::ledger::Time;
 use munus_store_embedded::{Clock, File, Unopened};
 use rusqlite::Connection;
-use store::{Capability, Commit, Error, Ledger, Store};
+use store::{Capability, Cause, Code, Commit, Error, Ledger, Store};
 
 use crate::factory::{Backward, drive};
 use crate::files::{path, remove};
@@ -72,7 +74,7 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
 /// before that; and on one set on to version 13, as a later store would leave it.
 ///
 /// Expected behavior:
-/// - the missing file answers `unavailable`;
+/// - the missing file answers `unusable`, a file that cannot be opened, named `SQLITE_CANTOPEN`;
 /// - the file in the default journal is refused for its journal, `delete` where the store gives
 ///   `wal`;
 /// - the file at version 5 is refused, saying it holds version 5 and the store reads version 12;
@@ -114,7 +116,9 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
     assert_eq!(
         opened,
         [
-            Some(Unopened::Store(Error::Unavailable)),
+            Some(Unopened::Store(Error::Unusable(Cause::Unopenable(
+                Code::Sqlite("SQLITE_CANTOPEN")
+            )))),
             Some(journal),
             Some(version.clone()),
             Some(Unopened::Version {
@@ -140,7 +144,8 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
 /// no database.
 ///
 /// Expected behavior:
-/// - each making answers `unavailable`;
+/// - the making on the other database answers `unavailable`, and the one on the file that is
+///   no database answers `unusable`, corrupt, named `SQLITE_NOTADB`;
 /// - the database keeps its journal, `delete`, and its one table, and gains none of the store's;
 /// - the file that is no database keeps its bytes.
 #[test]
@@ -158,8 +163,14 @@ fn the_opener_leaves_a_file_that_holds_another_database_or_none_as_it_was() {
 
     let made = [&other, &none].map(|each| File::new(each, Backward::default()).err());
 
-    let unavailable = Some(Unopened::Store(Error::Unavailable));
-    assert_eq!(made, [unavailable.clone(), unavailable]);
+    let corrupt = Error::Unusable(Cause::Corrupt(Code::Sqlite("SQLITE_NOTADB")));
+    assert_eq!(
+        made,
+        [
+            Some(Unopened::Store(Error::Unavailable)),
+            Some(Unopened::Store(corrupt))
+        ]
+    );
     let tables: Vec<String> = Connection::open(&other)
         .unwrap()
         .prepare("SELECT name FROM sqlite_schema")
@@ -373,4 +384,45 @@ fn a_file_of_the_seventh_version_is_opened_by_no_path_and_left_as_it_was() {
         (pragma(&seventh, "user_version"), tables),
         ("7".to_owned(), 0)
     );
+}
+
+/// A file whose pages another hand overwrote answers a corrupt store, where a handle is opened on
+/// the place the store was served from and where the store is opened again.
+///
+/// Scenario: a store on a file, its schema made and one step committed, its one handle then
+/// dropped, which leaves every page in the file; every byte past the file's first page, which
+/// holds its header and its schema, overwritten by another hand; a new handle opened on the place,
+/// then the store opened again on the file.
+///
+/// Expected behavior:
+/// - the handle answers `unusable`, corrupt, named `SQLITE_CORRUPT`, its file's header whole;
+/// - the opening again is refused the same: no call made again reads the store.
+#[test]
+fn a_file_whose_pages_were_overwritten_answers_corrupt() {
+    let file = path("overwritten.db");
+    remove(&file);
+    let place = File::new(&file, Backward::default()).unwrap();
+    let landed = drive(
+        place
+            .open()
+            .unwrap()
+            .commit(one(at(0, 0), at(1, 1), 1, "e1")),
+    );
+    let mut written = OpenOptions::new().write(true).open(&file).unwrap();
+    let length = written.metadata().unwrap().len();
+    written.seek(SeekFrom::Start(4096)).unwrap();
+    written
+        .write_all(&vec![0xff; usize::try_from(length - 4096).unwrap()])
+        .unwrap();
+    written.sync_all().unwrap();
+    drop(written);
+
+    let handle = place.open().map(drop);
+    let again = File::at(&file, Backward::default()).map(drop);
+
+    let corrupt = Error::Unusable(Cause::Corrupt(Code::Sqlite("SQLITE_CORRUPT")));
+    assert!(matches!(landed, Ok(Commit::Landed(_))), "{landed:?}");
+    assert_eq!(handle, Err(corrupt));
+    assert_eq!(again, Err(Unopened::Store(corrupt)));
+    remove(&file);
 }

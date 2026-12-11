@@ -2,14 +2,15 @@
 //! What the store does beside another connection that no call of the port makes: an era moved
 //! while a step waits on the head, a keep under way while a step rests on its signal, a call
 //! dropped while it waits, and the time kept ahead of the database's clock, as a clock that ran
-//! back.
+//! back; and a step a server takes no writes for.
 
 use std::sync::Arc;
 
 use kernel::shape::ledger::{Id, Signal, Time};
-use store::{Beside, By, Commit, Era, Error, Guard, Kept, Ledger, Moved};
+use munus_store_postgres::Schema;
+use store::{Beside, By, Cause, Code, Commit, Era, Error, Guard, Kept, Ledger, Moved};
 
-use crate::factory::{connected, named, opened, quoted, runtime, waiting};
+use crate::factory::{connected, named, opened, quoted, runtime, url, waiting};
 use crate::fixture::{head, home, step};
 
 /// A step begun while the era moves is refused for the era it then reads.
@@ -207,5 +208,39 @@ fn the_store_s_time_never_runs_back_past_the_latest_it_gave() {
         let ahead = Time(u64::try_from(ahead).unwrap());
         assert_eq!(kept, [ahead, ahead]);
         assert!(after >= first && after < ahead, "{after:?} after {first:?}");
+    });
+}
+
+/// A step on a server that takes no writes is unusable, read-only, named by its SQLSTATE: no call
+/// made again lands it until the server takes writes.
+///
+/// Scenario: a store made in a schema of its own; a handle on it through an address whose
+/// connections begin every transaction read-only (`default_transaction_read_only`), as a standby
+/// does; a step of one entry on the empty head committed through it, then read through the first
+/// handle.
+///
+/// Expected behavior:
+/// - the step answers `unusable`, read-only, named `SQLSTATE 25006`;
+/// - the first handle reads no entry of it.
+#[test]
+fn a_step_on_a_server_that_takes_no_writes_is_unusable_and_read_only() {
+    runtime().block_on(async {
+        let (_place, store) = opened("read only").await;
+        let join = if url().contains('?') { '&' } else { '?' };
+        let read_only = format!(
+            "{}{join}options=-c%20default_transaction_read_only%3Don",
+            url()
+        );
+        let at = Schema::at(&read_only, &named("read only", 0))
+            .await
+            .unwrap();
+        let refusing = at.open().await.unwrap();
+
+        let refused = refusing.commit(step(0, &["e1"])).await;
+        let read = store.read(&home(), By::Entry(Id("e1".to_owned()))).await;
+
+        let read_only = Cause::ReadOnly(Code::Sqlstate(*b"25006"));
+        assert_eq!(refused, Err(Error::Unusable(read_only)));
+        assert_eq!(read.map(|read| read.rows.len()), Ok(0));
     });
 }
