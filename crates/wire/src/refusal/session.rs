@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The constructors of the refusals that a leaf gives about its session, before or around a call:
+//! no session at its key, no server at the address the session names, and an act whose answer was
+//! lost.
+//!
+//! Each carries the one value its fix needs, the key, the address or the act's id, and never the
+//! token, which no leaf prints.
+
+use crate::{Reason, Refusal, Text};
+
+impl Refusal {
+    /// Returns the refusal of a command that found no session at its key, the key it looked at.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::no_session(&Text::new("worktree-a")?);
+    /// assert_eq!(refusal.code(), Code::NotFound);
+    /// assert_eq!(refusal.details()["key"], "worktree-a");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn no_session(key: &Text) -> Self {
+        Self::new(Reason::NoSession, &[key])
+    }
+
+    /// Returns the refusal of a command whose session names an address at which no server
+    /// answered, that address.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::not_running(&Text::new("http://127.0.0.1:7117")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["server"], "http://127.0.0.1:7117");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn not_running(server: &Text) -> Self {
+        Self::new(Reason::NotRunning, &[server])
+    }
+
+    /// Returns the refusal of an act whose answer was lost, so that it may or may not have landed,
+    /// its id, which `munus again` takes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::unsure(&Text::new("0123456789abcdef0123456789abcdef")?);
+    /// assert_eq!(refusal.code(), Code::Transient);
+    /// assert_eq!(refusal.details()["id"], "0123456789abcdef0123456789abcdef");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn unsure(id: &Text) -> Self {
+        Self::new(Reason::Unsure, &[id])
+    }
+}

@@ -859,6 +859,63 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "no_session"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "not_running"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "unsure"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              }
+            }
+          }
         }
       ]
     },
@@ -1085,6 +1142,21 @@
           "type": "string",
           "const": "volume_full",
           "description": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there."
+        },
+        {
+          "type": "string",
+          "const": "no_session",
+          "description": "No session is kept at the command's key, so it knows no server or seat to call."
+        },
+        {
+          "type": "string",
+          "const": "not_running",
+          "description": "No server answers at the address that the session names."
+        },
+        {
+          "type": "string",
+          "const": "unsure",
+          "description": "The act's answer was lost, so the act may or may not have landed."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -1974,6 +2046,78 @@
               },
               "details": {
                 "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "no_session"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              },
+              "details": {
+                "required": [
+                  "key"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "not_running"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "server"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "unsure"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              },
+              "details": {
+                "required": [
+                  "id"
+                ]
               }
             }
           }

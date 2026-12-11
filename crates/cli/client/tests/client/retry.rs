@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The literal retry as a value that outlives the process: written as a text that holds no token
 //! and the act whole, read back, sent by a later client of the same server, by its URL, and
-//! principal, and withheld from any other; its debug form shows nothing of the act.
+//! principal, and withheld from any other; its debug form shows nothing of the act; and the retry
+//! kept before an act is sent, the one its failure hands back.
 
 use munus_client::{Class, Client, Failure, Retry, Server, Uncallable, Withheld};
 use serde_json::json;
@@ -248,4 +249,41 @@ fn a_retry_is_withheld_from_a_client_that_names_its_server_otherwise() {
         (&Class::Withheld(Withheld::AnotherServer), Some(retry))
     );
     assert_eq!(written_otherwise, Ok(receipt()));
+}
+
+/// A retry kept before an act is sent is the one the act's failure hands back, for a send, a take
+/// and a release.
+///
+/// Scenario: for each of three acts as the wire carries them, a send to `agent/ana` with its
+/// content, a take of `task-1` and a release of `hold-1`, each made as `agent/bo`: its retry kept
+/// with `Retry::of`, of the server's address, the principal `ana` and the space `dev`; then the act
+/// sent once by a client of that server, whose script closes the connection without answering.
+///
+/// Expected behavior:
+/// - each act fails, unsure, and hands back a retry equal to the one kept before it was sent;
+/// - each kept retry is written as the same text as the one handed back.
+#[test]
+fn a_retry_kept_before_an_act_is_sent_is_the_one_its_failure_hands_back() {
+    let acts = [
+        r#"{"id":"s1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana"],"content":"status?"}"#,
+        r#"{"id":"t2","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#,
+        r#"{"id":"l1","act":"release","as":{"seat":"agent/bo"},"declared":[["hold","hold-1"]]}"#,
+    ];
+
+    for line in acts {
+        let act: Act = serde_json::from_str(line).unwrap();
+        let server = Scripted::start(vec![Step::Drop]);
+        let kept = Retry::of(
+            &Server::from(server.address()),
+            &principal(),
+            &space(),
+            &act,
+        )
+        .unwrap();
+
+        let failure = once(server.address()).act(&space(), &act).unwrap_err();
+
+        assert_eq!(failure.retry(), Some(&kept), "{line}");
+        assert_eq!(written(failure.retry().unwrap()), written(&kept), "{line}");
+    }
 }

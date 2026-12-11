@@ -129,19 +129,32 @@ impl TryFrom<Written<'static>> for Retry {
 }
 
 impl Retry {
-    /// Returns the retry of `act`, sent to the space `space` of the server `server` by `principal`.
+    /// Returns the retry of `act`, to be sent to the space `space` of the server `server` by `principal`: the one a [`Failure`](crate::Failure) of the act would hand back, so that a caller may keep it before the act's first attempt, and send it with [`Client::again`](crate::Client::again) whatever that attempt came to.
     ///
     /// # Errors
     ///
     /// What the wire says of an act that it could not read back, as one that
     /// holds a whole number past ±9007199254740991: no server could read it,
     /// and it has no digest to know its receipt by.
-    pub(crate) fn of(
-        server: &Server,
-        principal: &Text,
-        space: &Text,
-        act: &Act,
-    ) -> Result<Self, String> {
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::num::NonZeroU32;
+    /// use munus_client::{Client, Retry, Server};
+    /// use wire::{Act, ActName, MadeAs, Text};
+    ///
+    /// let nobody = SocketAddr::from(([127, 0, 0, 1], 1));
+    /// let (ana, dev) = (Text::new("ana")?, Text::new("dev")?);
+    /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Owner);
+    /// let kept = Retry::of(&Server::from(nobody), &ana, &dev, &act)?;
+    ///
+    /// let client = Client::new(nobody, "dev_0123", &ana)?.attempts(NonZeroU32::MIN);
+    /// assert_eq!(client.act(&dev, &act).unwrap_err().retry(), Some(&kept));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn of(server: &Server, principal: &Text, space: &Text, act: &Act) -> Result<Self, String> {
         let body = serde_json::to_string(act).map_err(|said| said.to_string())?;
         let (id, digest) = named(&body)?;
         Ok(Self {
