@@ -3,19 +3,18 @@
 //!
 //! The class is what an exit class is made from: a refusal carries the
 //! problem the server answered, whose code sets one; the others are the
-//! client's own. An act whose fate the answer does not say, because none came
-//! whole, or one came that is not its shape, or the server failed in a way
-//! other than a stop as not built (501), hands back its id and the bytes it
-//! was sent as, so that its author can send it again under that id (§9,
-//! clause 3). A 501 is decided, as a refusal of 400 to 499 is: the act was
-//! stopped before anything was kept, and sent again it meets the same stop.
+//! client's own. An act that its answers leave unsure, as the crate's table
+//! says, hands back its literal retry, so that its author can send it again
+//! under its id (§9, clause 3).
 
 use std::fmt;
 
-use wire::{Problem, Text};
+use wire::Problem;
 
-/// The status of a stop as not built, which keeps nothing and meets the same stop when sent again.
-const NOT_BUILT: u16 = 501;
+use crate::retry::Retry;
+
+/// The longest a wait is, in seconds, which [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT) gives.
+pub(crate) const LONGEST_WAIT: u16 = 300;
 
 /// What a call answers when no typed answer came: its class, and for an act left unsure its literal retry.
 ///
@@ -42,21 +41,16 @@ pub struct Failure {
 }
 
 impl Failure {
-    /// Returns the failure of a signal, a read or a wait, which carries no retry: each writes nothing, and is made again as it was.
+    /// Returns the failure of a call that hands back no retry: a signal, a read or a wait, each made again as it was, or an act that the server decided.
     pub(crate) const fn of(class: Class) -> Self {
         Self { class, retry: None }
     }
 
-    /// Returns the failure of an act: with its retry where the answer leaves the act unsure, and without one where the server decided it, a stop as not built included.
-    pub(crate) fn of_act(class: Class, retry: &Retry) -> Self {
-        let unsure = match &class {
-            Class::Refused(problem) => problem.status() >= 500 && problem.status() != NOT_BUILT,
-            Class::Transport(_) | Class::NotTheShape { .. } => true,
-            Class::Unauthenticated => false,
-        };
+    /// Returns the failure of the act that `retry` holds, left unsure, which hands that retry back.
+    pub(crate) fn unsure(class: Class, retry: &Retry) -> Self {
         Self {
             class,
-            retry: unsure.then(|| Box::new(retry.clone())),
+            retry: Some(Box::new(retry.clone())),
         }
     }
 
@@ -82,7 +76,7 @@ impl Failure {
         &self.class
     }
 
-    /// Returns the literal retry of an act the answer left unsure, and nothing for a call the server decided or one that is not an act.
+    /// Returns the literal retry of an act left unsure, and nothing for an act the server decided or a call that is not an act: the crate's table says which is which.
     ///
     /// # Examples
     ///
@@ -124,13 +118,14 @@ impl fmt::Display for Failure {
                 formatter,
                 "The answer, of status {status}, is not the call's shape: {said}."
             ),
+            Class::Withheld(withheld) => write!(formatter, "The client sent nothing: {withheld}."),
         }
     }
 }
 
 impl std::error::Error for Failure {}
 
-/// The class of a failure: refused, unauthenticated, transport, or an answer that is not the call's shape.
+/// The class of a failure: refused, unauthenticated, transport, an answer that is not the call's shape, or withheld by the client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Class {
     /// The server refused the call, in the problem it answered: its code, reason, details, fix and the rule that refused.
@@ -139,13 +134,15 @@ pub enum Class {
     Unauthenticated,
     /// No whole answer came, for the reason it names.
     Transport(Transport),
-    /// An answer came that is neither the call's shape nor a problem.
+    /// An answer came that is neither the call's shape nor a problem of its own status; for an act, a receipt of another act among them.
     NotTheShape {
         /// The status of the answer.
         status: u16,
         /// What the reader said of the answer.
         said: String,
     },
+    /// The client withheld the call, for the reason it names, and sent nothing.
+    Withheld(Withheld),
 }
 
 /// Why no whole answer came.
@@ -175,54 +172,51 @@ impl Transport {
     }
 }
 
-/// The literal retry of an act: its space, its id and the bytes it was first sent as, which a retry sends again.
+/// Why the client withheld a call, and sent nothing.
 ///
 /// # Examples
 ///
 /// ```
 /// use std::net::SocketAddr;
-/// use std::num::NonZeroU32;
-/// use munus_client::Client;
-/// use wire::{Act, ActName, MadeAs, Text};
+/// use munus_client::{Class, Client, Withheld};
+/// use wire::{MadeAs, Read, Text, Thing};
 ///
-/// let nobody = SocketAddr::from(([127, 0, 0, 1], 1));
-/// let client = Client::new(nobody, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
-/// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Seat(Text::new("agent/ana")?));
-/// let failure = client.act(&Text::new("dev")?, &act).unwrap_err();
-/// let retry = failure.retry().unwrap();
-/// assert_eq!(retry.space().as_str(), "dev");
-/// assert_eq!(client.again(retry).unwrap_err().retry(), Some(retry));
+/// let client = Client::new(SocketAddr::from(([127, 0, 0, 1], 7117)), "dev_0123", &Text::new("ana")?)?;
+/// let read = Read::new(MadeAs::Owner, Thing::Task(Text::new("t1")?));
+/// let failure = client.wait(&Text::new("dev")?, &read, Client::LONGEST_WAIT + 1).unwrap_err();
+/// assert_eq!(failure.class(), &Class::Withheld(Withheld::TooLong));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Retry {
-    space: Text,
-    id: Text,
-    body: String,
+pub enum Withheld {
+    /// The retry is of an act sent to another server than the client's, where it would be another act.
+    AnotherServer,
+    /// The retry is of an act made by another principal than the client's, under whom its id would name another act (§9, clause 3).
+    AnotherPrincipal,
+    /// The wait is longer than [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT).
+    TooLong,
+    /// No server could read the act, as one that holds a whole number past ±9007199254740991.
+    Unreadable {
+        /// What the wire's reader said of the act.
+        said: String,
+    },
 }
 
-impl Retry {
-    /// Returns the retry of the act whose id is `id`, sent to `space` as `body`.
-    pub(crate) const fn new(space: Text, id: Text, body: String) -> Self {
-        Self { space, id, body }
-    }
-
-    /// Returns the space the act was sent to.
-    #[must_use]
-    pub const fn space(&self) -> &Text {
-        &self.space
-    }
-
-    /// Returns the act's id, which its author made before it was first sent.
-    #[must_use]
-    pub const fn id(&self) -> &Text {
-        &self.id
-    }
-
-    /// Returns the bytes the act was first sent as, which a retry sends again, byte for byte.
-    #[must_use]
-    pub fn body(&self) -> &str {
-        &self.body
+impl fmt::Display for Withheld {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AnotherServer => formatter.write_str(
+                "the act was first sent to another server than the client's, so only a client of that server sends it again",
+            ),
+            Self::AnotherPrincipal => formatter.write_str(
+                "the act was first made by another principal than the client's, so only a client of that principal sends it again",
+            ),
+            Self::TooLong => write!(
+                formatter,
+                "a wait is at most {LONGEST_WAIT} seconds, and is made again once it answers that nothing has ended"
+            ),
+            Self::Unreadable { said } => write!(formatter, "no server could read the act: {said}"),
+        }
     }
 }
 

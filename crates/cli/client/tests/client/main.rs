@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The client's tests, each against a scripted server on the loopback address that answers fixed
 //! values of the wire: each route and its typed answer, with what every call states; each class of
-//! failure; what a call is made as; and the retries, the literal retry of an act left unsure, and a
-//! wait held, answered and dropped.
+//! failure; what a call is made as; the retries, the literal retry of an act left unsure, and a
+//! wait held, answered and dropped; the verdict on an act, over all its attempts; and the literal
+//! retry as a value that a later client sends.
 
 #[cfg(test)]
 mod failures;
@@ -13,6 +14,10 @@ mod made_as;
 #[cfg(test)]
 mod retries;
 #[cfg(test)]
+mod retry;
+#[cfg(test)]
 mod routes;
 #[cfg(test)]
 mod scripted;
+#[cfg(test)]
+mod verdict;
