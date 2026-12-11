@@ -29,9 +29,9 @@
 //! ownership ignored, as macOS mounts removable ones, where every file is
 //! given as the reader's own.
 //!
-//! A refusal leaves the directory as it was, its draft removed, and says what
-//! to change; the one that says the directory was not flushed leaves the
-//! token too, whole, since another start may have read it.
+//! A refusal leaves what the directory held as it was, its draft removed, and
+//! says what to change. Where the flush of the directory is what failed, the
+//! token stays too, whole, since another start may have read it.
 
 use std::fs::{self, File};
 use std::io::{self, Read as _};
