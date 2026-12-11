@@ -14,6 +14,11 @@
 //! keeps to it. A cursor has no part in it: it is one position on the head, which outlives the turn and the session that reported
 //! it, and passes earlier tasks that nobody was shown.
 //!
+//! A task the pull names that has met the line of showings is never fetched: the kernel sets it
+//! aside in the pull's own step, which serves its `aside` to its sender and the scope's owner, and
+//! nothing to the puller. So the answer leaves it out and shows the pull's other tasks, and a later
+//! pull that names it is refused `not_held`, since the plane has it back (§4.5).
+//!
 //! Each task comes with its message as the puller reads it: the seat it was said as, its kind, and
 //! what it says, the content its act carried read back as JSON, where the puller reads it at the
 //! grade of content and the act carried any. Every message is read before anything is kept, as the
