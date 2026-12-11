@@ -117,7 +117,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
     };
     answers.put::<kind::Role>(
         name("desk"),
-        Some(declare::role(name("desk"), &declared, principal("ana"))),
+        Some(declare::role(name("desk"), &declared, principal("ana")).unwrap()),
     );
     answers.put::<kind::Revision>((), at(3));
 

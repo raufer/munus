@@ -48,6 +48,7 @@ pub fn team(upper: u32) -> Role {
         },
         principal("owner"),
     )
+    .unwrap()
 }
 
 /// The role `team` of one place with `change` made to it.

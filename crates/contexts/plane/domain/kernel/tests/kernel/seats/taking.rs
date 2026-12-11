@@ -222,7 +222,8 @@ fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclare
             ..Declaration::default()
         },
         principal("ana"),
-    );
+    )
+    .unwrap();
     let [Fact::Role(role), Fact::Hold(Hold::Live(taken))] = first.facts.as_slice() else {
         panic!("no role and hold: {:?}", first.facts);
     };

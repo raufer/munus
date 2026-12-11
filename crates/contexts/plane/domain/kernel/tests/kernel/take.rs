@@ -181,8 +181,9 @@ fn a_take_of_a_seat_of_more_places_begins_the_next_generation_and_its_token_orde
 fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {
     let mut revoked = taking(Some(agent()), Vec::new(), 0);
     revoked.put::<kind::Revoked>((principal("ana"), scope()), true);
-    let declared =
-        |declaration: &Declaration| declare::role(name("agent"), declaration, principal("owner"));
+    let declared = |declaration: &Declaration| {
+        declare::role(name("agent"), declaration, principal("owner")).unwrap()
+    };
     let cases = [
         (revoked, "revoked"),
         (
