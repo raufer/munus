@@ -352,15 +352,18 @@ pub fn sent(to: SocketAddr, bytes: &[u8]) -> Answer {
 pub fn read(stream: &mut TcpStream) -> Answer {
     let mut raw = Vec::new();
     let closed = stream.read_to_end(&mut raw).is_ok();
-    parsed(raw, closed)
+    Answer {
+        closed,
+        ..parsed(raw)
+    }
 }
 
-/// The answer that `raw` holds, its connection `closed` or not.
-fn parsed(raw: Vec<u8>, closed: bool) -> Answer {
+/// The answer that `raw` holds, its connection closed after it.
+fn parsed(raw: Vec<u8>) -> Answer {
     let text = String::from_utf8_lossy(&raw).into_owned();
     let Some((head, body)) = text.split_once("\r\n\r\n") else {
         return Answer {
-            closed,
+            closed: true,
             status: 0,
             headers: Vec::new(),
             body: String::new(),
@@ -378,7 +381,7 @@ fn parsed(raw: Vec<u8>, closed: bool) -> Answer {
         })
         .collect();
     Answer {
-        closed,
+        closed: true,
         status,
         headers,
         body: body.to_owned(),
