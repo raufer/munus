@@ -3,8 +3,10 @@
 //! `journeys/driver.rs`; a pull made before its take, through the same driver; and the kit's line,
 //! `kit.line.txt` and `kit.line.json` in `snapshots/`, held both ways: a journey that stops
 //! holding fails, and so does one that newly holds until the line is written again. The line's
-//! runs are made through the paired driver of `journeys/driver/paired.rs`, each call through the
-//! wire's words and as the kernel's, so a difference between the two fails it too. The floors
+//! runs are made through the paired driver of `journeys/driver/paired.rs`, which compares each
+//! answer as the kit reads it through the wire's words and as the kernel's, and the two ledgers;
+//! and again through the in-process driver alone. A difference the paired driver finds, or a run
+//! alone that comes to another outcome, fails the line too. The floors
 //! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
@@ -101,6 +103,13 @@ fn paired(test: &str) -> (Vec<scoreboard::Run>, Vec<String>) {
     });
     let differences = notes.borrow().differences.clone();
     (runs, differences)
+}
+
+/// Each run's journey, what it was made under, and what it came to.
+fn outcomes(runs: &[scoreboard::Run]) -> Vec<(&'static str, Under, Came)> {
+    (runs.iter())
+        .map(|run| (run.journey.word, run.under, run.came.clone()))
+        .collect()
 }
 
 /// The journey of an expiry to an absent sender holds in process, with no fault and under each
@@ -345,24 +354,37 @@ fn the_takeover_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 
 /// The kit's line, in both forms, is what its two files hold.
 ///
-/// Scenario: every journey run in process through the paired driver, which makes each call in
-/// two spaces, through the wire's words and as the kernel's, and answers the journey from the
-/// wire's; folded with the floors read from `spec/passed.txt`, `spec/machine-passed.txt` and
-/// `spec/vectors`, and the first rung's part of the machine's counted over the vectors in its
-/// slice, into the scoreboard; `SNAPSHOTS` not set to `overwrite`.
+/// Scenario: every journey run in process twice. Once through the paired driver, which makes each
+/// call in two spaces, through the wire's words and as the kernel's, and answers the journey from
+/// the wire's. After each call it compares the two answers as the kit reads them: an act done or
+/// refused, with its code and rule; the tasks a pull shows, each with its message's author, kind
+/// and text; the position a cursor leaves; the endings served, the tasks that wait and whether a
+/// task waits. It compares the two ledgers too, entry by entry with the content kept beside each.
+/// It compares no other field the wire carries, such as a receipt's. Once more through the
+/// in-process driver alone. The paired runs are folded with the floors read from
+/// `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first rung's part of
+/// the machine's counted over the vectors in its slice, into the scoreboard; `SNAPSHOTS` not set
+/// to `overwrite`.
 ///
 /// Expected behavior:
-/// - the paired driver finds no difference between the wire and in process, in an answer, a
-///   refusal or a ledger;
+/// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
+/// - each run through the in-process driver alone comes to what it comes to through the paired
+///   driver;
 /// - `snapshots/kit.line.txt` holds the line a person reads, byte for byte;
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
 fn the_kit_s_line_is_what_its_two_files_hold() {
     let (runs, differences) = paired("line");
+    let alone = in_process("line-alone");
     assert_eq!(
         differences,
         Vec::<String>::new(),
         "The wire and in process differ, so the line is not written."
+    );
+    assert_eq!(
+        outcomes(&alone),
+        outcomes(&runs),
+        "The runs in process alone come to other outcomes than through the paired driver, so the line is not written."
     );
     let board = Scoreboard {
         runs,
