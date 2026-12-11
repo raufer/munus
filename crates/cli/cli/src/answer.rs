@@ -13,15 +13,17 @@
 //! writer, is the one next action that carries the caller's own words, since
 //! what it asks is the same command again; each word is quoted where a shell
 //! would read it otherwise, and a line with a word past
-//! [`ARGUMENT`](crate::bound::ARGUMENT) is given none.
+//! [`ARGUMENT`](crate::bound::ARGUMENT) is given none, nor is a refusal whose
+//! line it would carry past [`REFUSAL`](crate::bound::REFUSAL).
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
+use serde_json::{Map, Value};
 use wire::{NextAction, Outcome, Output, Refusal, Text};
 
-use crate::bound::{cut, too_long};
+use crate::bound::{REFUSAL, cut, echoed, too_long};
 use crate::command::Ran;
 use crate::form::OUTPUT;
 use crate::line::{Reading, read};
@@ -136,7 +138,7 @@ impl Answered {
 ///
 /// The flag `--human` wins over `MUNUS_OUTPUT`. A line that the parser
 /// refuses carries no `args`; any other output carries the arguments the line
-/// resolved to. A value of `MUNUS_OUTPUT` that is not understood refuses a
+/// resolved to, and a refusal echoes them, each text cut. A value of `MUNUS_OUTPUT` that is not understood refuses a
 /// line that the parser reads, `--human` or not, as `invalid_setting`, whose
 /// fix says the mend and which offers no next action.
 ///
@@ -194,7 +196,7 @@ pub fn answer(
                         &Text::new(&Form::expected())?,
                     );
                     let outcome = Outcome::Refusal {
-                        args: Some(args),
+                        args: Some(echoed(args)),
                         refusal,
                     };
                     (outcome, Vec::new(), asked.unwrap_or(Form::Json))
@@ -213,7 +215,7 @@ pub fn answer(
 }
 
 /// Returns the literal retry of `words`, the same command again, or none when a word is past the bound.
-pub(crate) fn retry(words: &[String]) -> Result<Vec<NextAction>, Error> {
+fn retry(words: &[String]) -> Result<Vec<NextAction>, Error> {
     if words.iter().any(|word| too_long(word)) {
         return Ok(Vec::new());
     }
@@ -223,12 +225,41 @@ pub(crate) fn retry(words: &[String]) -> Result<Vec<NextAction>, Error> {
     )])
 }
 
+/// Returns `outcome`; a refusal's with its arguments echoed, each text cut.
+fn echoing(outcome: Outcome) -> Outcome {
+    match outcome {
+        Outcome::Result { .. } => outcome,
+        Outcome::Refusal { args, refusal } => Outcome::Refusal {
+            args: args.map(echoed),
+            refusal,
+        },
+    }
+}
+
+/// Returns the refusal `refusal` of the line `words`, under `command`, with its `args` echoed
+/// and the line as its literal retry: none where the retry, which carries the words whole,
+/// would carry the refusal's line past [`REFUSAL`].
+pub(crate) fn retried(
+    command: &str,
+    args: Option<Map<String, Value>>,
+    refusal: Refusal,
+    words: &[String],
+) -> Ran {
+    let outcome = echoing(Outcome::Refusal { args, refusal });
+    let next_actions = retry(words)?;
+    let line = Output::new(Text::new(command)?, outcome.clone(), next_actions.clone())?.line()?;
+    if line.len() > REFUSAL {
+        return Ok((outcome, Vec::new()));
+    }
+    Ok((outcome, next_actions))
+}
+
 /// Runs `command` with `args` on a thread of its own, and gives what it ran
 /// to, or the refusal `timed_out` once its limit passed.
 fn within_limit(
     tree: &Tree,
     command: &Command,
-    args: serde_json::Map<String, serde_json::Value>,
+    args: Map<String, Value>,
     words: &[String],
     clock: &dyn Clock,
 ) -> Ran {
@@ -246,15 +277,15 @@ fn within_limit(
     match clock.wait(&receiver, limit) {
         Ok(ran) => {
             leaf.join().map_err(|_| Error::Ended)?;
-            ran
+            let (outcome, next_actions) = ran?;
+            Ok((echoing(outcome), next_actions))
         }
-        Err(RecvTimeoutError::Timeout) => Ok((
-            Outcome::Refusal {
-                args: Some(args),
-                refusal: Refusal::timed_out(),
-            },
-            retry(words)?,
-        )),
+        Err(RecvTimeoutError::Timeout) => retried(
+            command.leaf().path.as_str(),
+            Some(args),
+            Refusal::timed_out(),
+            words,
+        ),
         Err(RecvTimeoutError::Disconnected) => Err(Error::Ended),
     }
 }

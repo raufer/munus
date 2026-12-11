@@ -64,13 +64,7 @@ impl Token {
 
     /// Returns the token that `bytes` spell, each byte as two hexadecimal digits.
     fn spelt(bytes: [u8; BYTES]) -> Self {
-        let mut text = PREFIX.to_owned();
-        for byte in bytes {
-            for digit in [byte >> 4, byte & 0x0f] {
-                text.extend(char::from_digit(u32::from(digit), 16));
-            }
-        }
-        Self(text)
+        Self(format!("{PREFIX}{}", digits(&bytes)))
     }
 
     /// Returns a token made of 128 bits that the system draws at random, read from its
@@ -80,12 +74,30 @@ impl Token {
     ///
     /// [`Error::Random`] when the system gives no random bytes.
     pub fn made() -> Result<Self, Error> {
-        let mut bytes = [0; BYTES];
-        File::open(RANDOM)
-            .and_then(|mut device| device.read_exact(&mut bytes))
-            .map_err(|_| Error::Random)?;
-        Ok(Self::spelt(bytes))
+        Ok(Self::spelt(drawn()?))
     }
+}
+
+/// Returns `N` bytes that the system draws at random, read from its device of random bytes.
+///
+/// # Errors
+///
+/// [`Error::Random`] when the system gives no random bytes.
+pub(super) fn drawn<const N: usize>() -> Result<[u8; N], Error> {
+    let mut bytes = [0; N];
+    File::open(RANDOM)
+        .and_then(|mut device| device.read_exact(&mut bytes))
+        .map_err(|_| Error::Random)?;
+    Ok(bytes)
+}
+
+/// Returns `bytes` spelt as lower-case hexadecimal digits, two to a byte.
+pub(super) fn digits(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 0x0f])
+        .filter_map(|digit| char::from_digit(u32::from(digit), 16))
+        .collect()
 }
 
 #[cfg(test)]
