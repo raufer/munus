@@ -2,15 +2,20 @@
 //! The client's tests, each against a scripted server on the loopback address that answers fixed
 //! values of the wire: each route and its typed answer, with what every call states; each class of
 //! failure; what a call is made as; the retries, the literal retry of an act left unsure, and a
-//! wait held, answered and dropped; the verdict on an act, over all its attempts; and the literal
-//! retry as a value that a later client sends.
+//! wait held, answered and dropped; the verdict on an act, over all its attempts; the receipt the
+//! plane makes of an act whatever it carries; the literal retry as a value that a later client
+//! sends; and a call past the bound on a body, withheld.
 
+#[cfg(test)]
+mod bound;
 #[cfg(test)]
 mod failures;
 #[cfg(test)]
 mod given;
 #[cfg(test)]
 mod made_as;
+#[cfg(test)]
+mod receipts;
 #[cfg(test)]
 mod retries;
 #[cfg(test)]

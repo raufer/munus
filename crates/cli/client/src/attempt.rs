@@ -9,8 +9,6 @@
 //! a problem that says another status than the line it came under is not the
 //! shape, since one of the two is wrong and neither says which.
 
-use std::net::SocketAddr;
-
 use hyper::body::{Body as _, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HOST, HeaderName, HeaderValue};
 use hyper::{Method, Request, StatusCode};
@@ -20,6 +18,7 @@ use tokio::net::TcpStream;
 use wire::Problem;
 
 use crate::failure::{Class, Transport};
+use crate::server::Server;
 
 /// The header that states the principal a call is made by, which the server believes in development alone.
 pub(crate) const PRINCIPAL: &str = "munus-principal";
@@ -33,8 +32,8 @@ const SENT: &str = "application/json";
 /// What every attempt of a client's calls states in its headers.
 #[derive(Clone, Debug)]
 pub(crate) struct Stated {
-    /// The server's address, which the `host` header names.
-    pub(crate) server: SocketAddr,
+    /// The server, whose host and port the `host` header names.
+    pub(crate) server: Server,
     /// `Bearer` and the token, marked sensitive so that no log shows it.
     pub(crate) authorization: HeaderValue,
     /// The principal the calls are made by.
@@ -46,9 +45,9 @@ impl Stated {
     ///
     /// # Errors
     ///
-    /// [`Transport::Unsent`] when the path or the server's address is no part of a request.
+    /// [`Transport::Unsent`] when the path or the server's host is no part of a request.
     pub(crate) fn request(&self, path: &str, body: String) -> Result<Request<String>, Class> {
-        let host = HeaderValue::try_from(self.server.to_string()).map_err(unsent)?;
+        let host = HeaderValue::try_from(self.server.authority()).map_err(unsent)?;
         let mut request = Request::new(body);
         *request.method_mut() = Method::POST;
         *request.uri_mut() = path.parse().map_err(unsent)?;
@@ -67,18 +66,18 @@ fn unsent<E>(_: E) -> Class {
     Class::Transport(Transport::Unsent)
 }
 
-/// Returns the status and the whole body of the answer to `request`, sent to `server` on a connection of its own.
+/// Returns the status and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is.
 ///
 /// # Errors
 ///
 /// [`Transport::Unreached`] when no connection is made, and
 /// [`Transport::Dropped`] when it closes before the whole answer came.
 pub(crate) async fn exchange(
-    server: SocketAddr,
+    server: &Server,
     request: Request<String>,
 ) -> Result<(StatusCode, Vec<u8>), Class> {
     let dropped = |_| Class::Transport(Transport::Dropped);
-    let stream = TcpStream::connect(server)
+    let stream = TcpStream::connect(server.authority())
         .await
         .map_err(|_| Class::Transport(Transport::Unreached))?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))

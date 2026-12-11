@@ -6,9 +6,10 @@
 //! in seconds is the route's parameter `seconds`. Each blocks, on a runtime of
 //! one thread that it starts and ends, as both its callers do: a leaf of the
 //! command tree and the kit's driver. So no call is made from inside an
-//! asynchronous runtime.
+//! asynchronous runtime. A call whose body is past the wire's bound is
+//! withheld before it is sent, since the server would refuse it and might be
+//! read as a reset.
 
-use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
 use crate::retries::{self, Retries};
 use crate::retry::Retry;
+use crate::server::Server;
 use crate::verdict::{Ended, Landed};
 
 /// A client of one munus server: the token and the principal it calls with, the session's own seat, and how it times and tries a call again.
@@ -51,7 +53,7 @@ impl Client {
     /// The longest a wait is, in seconds: five minutes. A caller that has more to wait for waits again.
     pub const LONGEST_WAIT: u16 = failure::LONGEST_WAIT;
 
-    /// Returns a client of the server at `server` that calls with the development token `token`, as `principal`; seated nowhere, and timed and tried again as [`Client::attempts`], [`Client::backoff`], [`Client::deadline`] and [`Client::answer_within`] say by default.
+    /// Returns a client of `server`, a [`Server`] or the address of one, that calls with the development token `token`, as `principal`; seated nowhere, and timed and tried again as [`Client::attempts`], [`Client::backoff`], [`Client::deadline`] and [`Client::answer_within`] say by default.
     ///
     /// # Errors
     ///
@@ -62,15 +64,20 @@ impl Client {
     ///
     /// ```
     /// use std::net::SocketAddr;
-    /// use munus_client::{Client, Unsendable};
+    /// use munus_client::{Client, Server, Unsendable};
     /// use wire::Text;
     ///
     /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
     /// assert!(Client::new(server, "dev_0123", &Text::new("ana")?).is_ok());
+    /// assert!(Client::new("http://localhost:7117".parse::<Server>()?, "dev_0123", &Text::new("ana")?).is_ok());
     /// assert_eq!(Client::new(server, "dev_0123", &Text::new("ana\nbo")?).unwrap_err(), Unsendable::Principal);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn new(server: SocketAddr, token: &str, principal: &Text) -> Result<Self, Unsendable> {
+    pub fn new(
+        server: impl Into<Server>,
+        token: &str,
+        principal: &Text,
+    ) -> Result<Self, Unsendable> {
         let mut authorization =
             HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unsendable::Token)?;
         authorization.set_sensitive(true);
@@ -78,7 +85,7 @@ impl Client {
             HeaderValue::try_from(principal.as_str()).map_err(|_| Unsendable::Principal)?;
         Ok(Self {
             stated: Stated {
-                server,
+                server: server.into(),
                 authorization,
                 principal: stated,
             },
@@ -238,15 +245,25 @@ impl Client {
         stated.or_else(|| self.seat.clone())
     }
 
-    /// Returns the receipt of `act`, sent to the space `space` and tried again under its id until an answer decides it or the call's time runs out.
+    /// Returns the receipt of `act`, an act never sent before, sent to the space `space` and tried again under its id until an answer decides it or the call's time runs out.
+    ///
+    /// An act sent before, whose call was left unsure, is sent again by
+    /// [`Client::again`] with its retry, in this process or a later one that
+    /// read it back, and never by `act` under the same id. The client keeps
+    /// nothing of a call once it has answered, so `act` cannot tell an id it
+    /// was given before: it takes the act as never sent, and an answer that is
+    /// not about its id, as a 401 or a refusal, would then call it not
+    /// recorded, though an earlier attempt may have landed.
     ///
     /// # Errors
     ///
     /// A [`Failure`] of its [`Class`]; one that leaves the act unsure, by the
     /// crate's table, carries its [`Retry`], which [`Client::again`] sends. An
-    /// act that no server could read is [withheld](Withheld::Unreadable).
+    /// act that no server could read, or written in more bytes than a server
+    /// takes, is [withheld](Withheld), sure not to be recorded, as nothing was
+    /// sent.
     pub fn act(&self, space: &Text, act: &Act) -> Result<Receipt, Failure> {
-        let retry = Retry::of(self.stated.server, &self.principal, space, act)
+        let retry = Retry::of(&self.stated.server, &self.principal, space, act)
             .map_err(|said| Failure::of(Class::Withheld(Withheld::Unreadable { said })))?;
         self.acted(&retry, Landed::No)
     }
@@ -261,10 +278,10 @@ impl Client {
     ///
     /// A [`Failure`] as [`Client::act`] gives one, carrying the same retry
     /// where the act is still unsure; a retry of an act sent to another server
-    /// than the client's, or by another principal, is
-    /// [withheld](Withheld), and as unsure as it was.
+    /// than the client's, by another principal, or past the bound on a body,
+    /// is [withheld](Withheld), and as unsure as it was.
     pub fn again(&self, retry: &Retry) -> Result<Receipt, Failure> {
-        let withheld = if retry.server() != self.stated.server {
+        let withheld = if retry.server() != &self.stated.server {
             Some(Withheld::AnotherServer)
         } else if retry.principal() != &self.principal {
             Some(Withheld::AnotherPrincipal)
@@ -281,7 +298,8 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// A [`Failure`] of its [`Class`], which carries no retry: a signal is made again as it was.
+    /// A [`Failure`] of its [`Class`], which carries no retry: a signal is made
+    /// again as it was. One past the bound on a body is [withheld](Withheld::TooLarge).
     pub fn signal(&self, space: &Text, signal: &Signal) -> Result<Signalled, Failure> {
         self.sent(|_| route(space, "signals"), signal, Duration::ZERO)
     }
@@ -290,7 +308,9 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// A [`Failure`] of its [`Class`], which carries no retry: a read writes nothing, and is made again as it was.
+    /// A [`Failure`] of its [`Class`], which carries no retry: a read writes
+    /// nothing, and is made again as it was. One past the bound on a body is
+    /// [withheld](Withheld::TooLarge).
     pub fn read(&self, space: &Text, read: &Read) -> Result<Seen, Failure> {
         self.sent(|_| route(space, "reads"), read, Duration::ZERO)
     }
@@ -304,7 +324,8 @@ impl Client {
     ///
     /// A [`Failure`] of its [`Class`], which carries no retry: a wait writes
     /// nothing, and is made again as it was. One past [`Client::LONGEST_WAIT`]
-    /// is [withheld](Withheld::TooLong).
+    /// is [withheld](Withheld::TooLong), and one past the bound on a body
+    /// [too](Withheld::TooLarge).
     pub fn wait(&self, space: &Text, read: &Read, seconds: u16) -> Result<Waited, Failure> {
         if seconds > Self::LONGEST_WAIT {
             return Err(Failure::of(Class::Withheld(Withheld::TooLong)));
@@ -348,7 +369,7 @@ impl Client {
             .map_err(|ended| Failure::of(ended.class))
     }
 
-    /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call.
+    /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call; a body past the wire's bound is withheld, and nothing is sent.
     fn call<T: DeserializeOwned>(
         &self,
         path: impl Fn(Duration) -> String,
@@ -356,6 +377,12 @@ impl Client {
         held: Duration,
         landed: Landed,
     ) -> Result<T, Ended> {
+        if body.len() > wire::BODY_BOUND {
+            return Err(Ended {
+                class: Class::Withheld(Withheld::TooLarge),
+                landed,
+            });
+        }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
             .enable_time()
@@ -369,7 +396,7 @@ impl Client {
             let path = path(left);
             async move {
                 let request = stated.request(&path, body.to_owned())?;
-                let (status, answer) = attempt::exchange(stated.server, request).await?;
+                let (status, answer) = attempt::exchange(&stated.server, request).await?;
                 attempt::answered(status, &answer)
             }
         };

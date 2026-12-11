@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-client"]
+text = "The client withholds a call whose body is past `munus_wire::BODY_BOUND` before sending anything, as the new `Withheld::TooLarge`, so an act the server would refuse is sure not to be recorded; the new `Server` names the server a client calls by its URL, `http://`, a host and a port of digits from 1 to 65535 or none for 80, read from a text that the new `Uncallable` refuses where it names no such URL; `Client::new` takes `impl Into<Server>`, an address among them, where it took an address; a literal retry writes its `server` as that URL, `http://127.0.0.1:7117` where it wrote `127.0.0.1:7117`, so a retry written in the earlier form is refused on reading, and `Retry::server` returns `&Server` where it returned an address; and the `Debug` of a retry, and of a failure that carries one, leaves out the act's bytes, which hold the message."

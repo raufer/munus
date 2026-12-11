@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bounds on a caller: a body past its bound refused whether it declares or sends it; a head
 //! past its bound answered by hyper before any route; a caller that sends its head or its body
-//! slowly cut off, holding no other up; and past the bound on connections, a caller waits for a
-//! slot, no longer than a slow one holds it.
+//! slowly cut off, holding no other up; past the bound on connections, a caller waits for a slot,
+//! no longer than a slow one holds it; and the standard bound on a body is the wire's.
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
@@ -218,4 +218,36 @@ fn a_call_refused_before_its_body_is_read_has_it_read_off_and_its_answer_comes_w
         let _problem = answer.problem();
     }
     assert_eq!(served.machine.asked(), []);
+}
+
+/// A server of the standard bounds takes a body of the wire's bound and refuses one a byte longer,
+/// naming that bound, so that what a client withholds is what the server refuses.
+///
+/// Scenario: a server of the standard bounds, over a machine that answers every read. Ana sends a
+/// read of the wire's `BODY_BOUND` bytes, the read and spaces after it, and one a byte longer.
+///
+/// Expected behavior:
+/// - the first is answered 200;
+/// - the second is answered 413 `too_large`, its `bound` the wire's;
+/// - the machine is asked the first alone.
+#[test]
+fn a_server_of_the_standard_bounds_takes_a_body_of_the_wire_s_bound_and_refuses_one_byte_more() {
+    let served = Served::start(answering(a_seat()), munus_api_http::Bounds::STANDARD);
+
+    let answers = [
+        served.post("reads", &padded(wire::BODY_BOUND)).send(),
+        served.post("reads", &padded(wire::BODY_BOUND + 1)).send(),
+    ];
+
+    assert_eq!(answers[0].status, 200, "{}", answers[0].status);
+    let problem = answers[1].problem();
+    assert_eq!(
+        (answers[1].status, problem.refusal().reason()),
+        (413, &Open::Known(Reason::TooLarge))
+    );
+    assert_eq!(
+        problem.refusal().details()["bound"],
+        wire::BODY_BOUND.to_string()
+    );
+    assert_eq!(served.machine.asked().len(), 1);
 }

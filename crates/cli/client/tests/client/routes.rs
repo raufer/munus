@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each call on its route of the API's version 1, answered with its typed answer, and what every
-//! call states in its headers.
+//! call states in its headers, the server named by an address or by a name.
 
+use munus_client::{Client, Server};
 use wire::{NothingSeen, Seen, Signalled, Text, Waited};
 
 use crate::given::{
@@ -178,5 +179,33 @@ fn a_space_whose_name_is_no_segment_of_a_path_is_written_as_one() {
     assert_eq!(
         server.heard().line,
         "POST /v1/spaces/ops%20team%2F%C3%A9/reads HTTP/1.1"
+    );
+}
+
+/// A server named by a name is called at an address the name resolves to, and the call states the
+/// name as its host.
+///
+/// Scenario: a scripted server on `127.0.0.1` that answers 200 with a task seen; a client of
+/// `http://localhost:<port>` reads the task `t1` in the space `dev`.
+///
+/// Expected behavior:
+/// - the call answers what is seen;
+/// - the server heard the read with the `host` header `localhost:<port>`.
+#[test]
+fn a_server_named_by_a_name_is_called_at_its_address_and_the_call_states_the_name() {
+    let server = Scripted::start(vec![Step::Answer(200, SEEN.to_owned())]);
+    let named: Server = format!("http://localhost:{}", server.address().port())
+        .parse()
+        .unwrap();
+    let client = Client::new(named, TOKEN, &principal()).unwrap();
+
+    let answered = client.read(&space(), &read());
+
+    let heard = server.heard();
+    let host = heard.headers.iter().find(|(name, _)| name == "host");
+    assert_eq!(answered, Ok(shape::<Seen>(SEEN)));
+    assert_eq!(
+        host.map(|(_, value)| value.as_str()),
+        Some(format!("localhost:{}", server.address().port()).as_str())
     );
 }

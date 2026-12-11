@@ -3,24 +3,34 @@
 //!
 //! An id is scoped to its author, the principal and the seat it named (§9,
 //! clause 3), so the same bytes sent by another principal are another act. A
-//! retry therefore names its server and its principal beside its space, its id
-//! and its bytes, and only a client of both sends it. It never holds the
-//! token, which is the client's own.
+//! retry therefore names its server, by its URL, and its principal beside its
+//! space, its id and its bytes, and only a client of both sends it. It never
+//! holds the token, which is the client's own. It holds the act's bytes whole,
+//! its content among them, so its `Debug` leaves them out.
 
 use std::borrow::Cow;
-use std::net::SocketAddr;
+use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};
 use wire::{Act, Digest, Receipt, Text};
 
+use crate::server::Server;
+
 /// The literal retry of an act: its server, the principal it was made by, its space, its id and the bytes it was first sent as, which a retry sends again.
 ///
-/// It is written as one JSON object of those five, `server`, `principal`,
-/// `space`, `id` and `body`, the bytes as a text, so that a command can print
-/// it as its next action and a later process can read it back and send it with
-/// [`Client::again`](crate::Client::again). It never holds the token. A text
-/// is refused whose `body` is not an act, or is an act of another id than
-/// `id`; a field that this version does not know is ignored.
+/// It is written as one JSON object of those five, `server`, the URL of the
+/// [`Server`], `principal`, `space`, `id` and `body`, the bytes as a text, so
+/// that a command can print it as its next action and a later process can read
+/// it back and send it with [`Client::again`](crate::Client::again). It never
+/// holds the token. A text is refused whose `server` is no URL a client calls,
+/// whose `body` is not an act, or is an act of another id than `id`; a field
+/// that this version does not know is ignored.
+///
+/// It holds the act whole, the message's content among it: written, it is as
+/// private as the message, so a command shows it only where the message
+/// itself may be shown, and keeps it out of a log. Its `Debug`, and a
+/// [`Failure`](crate::Failure)'s that carries it, leave the act's bytes out,
+/// and show what names it: its server, principal, space, id and digest.
 ///
 /// # Examples
 ///
@@ -35,16 +45,16 @@ use wire::{Act, Digest, Receipt, Text};
 /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Owner);
 /// let failure = client.act(&Text::new("dev")?, &act).unwrap_err();
 /// let printed = serde_json::to_string(failure.retry().unwrap())?;
-/// assert_eq!(printed, r#"{"server":"127.0.0.1:1","principal":"ana","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}"#);
+/// assert_eq!(printed, r#"{"server":"http://127.0.0.1:1","principal":"ana","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}"#);
 ///
 /// let retry: Retry = serde_json::from_str(&printed)?;
 /// assert_eq!(client.again(&retry).unwrap_err().retry(), Some(&retry));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Written<'static>")]
 pub struct Retry {
-    server: SocketAddr,
+    server: Server,
     principal: Text,
     space: Text,
     id: Text,
@@ -55,8 +65,8 @@ pub struct Retry {
 /// A retry as it is written and read: what it names, without the digest, which its bytes give.
 #[derive(Serialize, Deserialize)]
 struct Written<'a> {
-    /// The address of the server the act was sent to.
-    server: SocketAddr,
+    /// The URL of the server the act was sent to.
+    server: Cow<'a, Server>,
     /// The principal it was made by.
     principal: Cow<'a, Text>,
     /// The space it was sent to.
@@ -70,13 +80,26 @@ struct Written<'a> {
 impl Serialize for Retry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         Written {
-            server: self.server,
+            server: Cow::Borrowed(&self.server),
             principal: Cow::Borrowed(&self.principal),
             space: Cow::Borrowed(&self.space),
             id: Cow::Borrowed(&self.id),
             body: Cow::Borrowed(&self.body),
         }
         .serialize(serializer)
+    }
+}
+
+impl fmt::Debug for Retry {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Retry")
+            .field("server", &self.server)
+            .field("principal", &self.principal)
+            .field("space", &self.space)
+            .field("id", &self.id)
+            .field("digest", &self.digest)
+            .finish_non_exhaustive()
     }
 }
 
@@ -95,7 +118,7 @@ impl TryFrom<Written<'static>> for Retry {
             ));
         }
         Ok(Self {
-            server: written.server,
+            server: written.server.into_owned(),
             principal: written.principal.into_owned(),
             space: written.space.into_owned(),
             id,
@@ -114,7 +137,7 @@ impl Retry {
     /// holds a whole number past ±9007199254740991: no server could read it,
     /// and it has no digest to know its receipt by.
     pub(crate) fn of(
-        server: SocketAddr,
+        server: &Server,
         principal: &Text,
         space: &Text,
         act: &Act,
@@ -122,7 +145,7 @@ impl Retry {
         let body = serde_json::to_string(act).map_err(|said| said.to_string())?;
         let (id, digest) = named(&body)?;
         Ok(Self {
-            server,
+            server: server.clone(),
             principal: principal.clone(),
             space: space.clone(),
             id,
@@ -142,10 +165,10 @@ impl Retry {
         }
     }
 
-    /// Returns the address of the server the act was sent to.
+    /// Returns the server the act was sent to, as the client it was sent by named it.
     #[must_use]
-    pub const fn server(&self) -> SocketAddr {
-        self.server
+    pub const fn server(&self) -> &Server {
+        &self.server
     }
 
     /// Returns the principal the act was made by, to which its id is scoped (§9, clause 3).
@@ -166,7 +189,7 @@ impl Retry {
         &self.id
     }
 
-    /// Returns the bytes the act was first sent as, which a retry sends again, byte for byte.
+    /// Returns the bytes the act was first sent as, which a retry sends again, byte for byte: the message's content among them, as private as the message.
     #[must_use]
     pub fn body(&self) -> &str {
         &self.body
