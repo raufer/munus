@@ -2,8 +2,9 @@
 //! The leaf `serve`: its options as a line gives them, held by the reader and
 //! the census; its token, kept on a real directory, and reused only from one
 //! no other user can change (`kept`), whole however starts race or are cut
-//! short (`race`); its refusals within their bound (`widest`); and its
-//! events, whose rendering says what their line says.
+//! short (`race`), and what another user's directory, a full volume or one
+//! with no hard links gives (`files`); its refusals within their bound
+//! (`widest`); and its events, whose rendering says what their line says.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::census::{census, runs};
 use crate::planted::Failed;
 
+mod files;
 mod kept;
 mod race;
 mod widest;

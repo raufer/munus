@@ -25,6 +25,7 @@
 
 mod data;
 mod event;
+mod files;
 mod look;
 mod start;
 mod token;
@@ -33,6 +34,7 @@ use std::num::NonZeroU32;
 
 pub use data::FILE;
 pub use event::{Event, Failure, Ready, Why};
+pub use files::{Files, SystemFiles};
 use serde_json::{Map, Value, json};
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;

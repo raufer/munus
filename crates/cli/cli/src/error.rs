@@ -57,6 +57,12 @@ pub enum Unkept {
     NotADirectory,
     /// The directory cannot be made, read or written by this user.
     Unreachable,
+    /// The directory's volume has no room left, or this user's quota on it has none.
+    Full,
+    /// The token was written, and could not be linked into place, as on a volume with no hard links.
+    Unlinked,
+    /// The token is in place, and the directory could not be flushed, so a crash could lose it.
+    Unflushed,
     /// Group or others may write to the directory, so another user could put a token there.
     Shared,
     /// Another user owns the directory, and may write it whatever its mode.
@@ -83,6 +89,15 @@ impl fmt::Display for Unkept {
             }
             Self::Unreachable => {
                 "the data directory cannot be made, read or written by this user: name with `--data` a directory this user can write"
+            }
+            Self::Full => {
+                "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume"
+            }
+            Self::Unlinked => {
+                "the data directory's volume did not link the token into place, as one with no hard links, such as FAT or exFAT, does not: name with `--data` a directory on another volume"
+            }
+            Self::Unflushed => {
+                "the data directory's volume did not flush the directory once the token was in it, so a crash could lose the token: name with `--data` a directory on another volume"
             }
             Self::Shared => {
                 "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`"

@@ -39,34 +39,29 @@ pub(super) struct Look {
 }
 
 impl Look {
-    /// Returns what `metadata` says of its path.
+    /// Returns what `metadata` says of its path, which `owner` owns.
     #[cfg(unix)]
-    pub(super) fn of(metadata: &Metadata) -> Self {
+    pub(super) fn of(metadata: &Metadata, owner: u32) -> Self {
         use std::os::unix::fs::MetadataExt as _;
         Self {
             kind: Kind::of(metadata),
             device: metadata.dev(),
             inode: metadata.ino(),
             mode: metadata.mode(),
-            owner: metadata.uid(),
+            owner,
         }
     }
 
-    /// Returns what `metadata` says of its path.
+    /// Returns what `metadata` says of its path, which `owner` owns.
     #[cfg(not(unix))]
-    pub(super) fn of(metadata: &Metadata) -> Self {
+    pub(super) fn of(metadata: &Metadata, owner: u32) -> Self {
         Self {
             kind: Kind::of(metadata),
             device: 0,
             inode: 0,
             mode: 0,
-            owner: 0,
+            owner,
         }
-    }
-
-    /// Returns the user who owns the path.
-    pub(super) const fn owner(&self) -> u32 {
-        self.owner
     }
 }
 
