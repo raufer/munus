@@ -21,7 +21,7 @@
 //! did. Such a stop is no promise that nothing was written.
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
-//! reasons ([`reason`]); it brings nothing up to date, so its stop is such a promise. A read and a
+//! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
 //! wait, which write nothing, are in `speak/reads.rs`.
 
 mod forms;
