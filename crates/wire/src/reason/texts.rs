@@ -103,6 +103,18 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
+        Reason::PortTaken => {
+            "The server could not listen at the port that its start names on `127.0.0.1`."
+        }
+        Reason::DataUnusable => {
+            "The start cannot serve the data directory that `--data` names, as the directory stands."
+        }
+        Reason::StoreUnopened => {
+            "The start could not open the store or the anchor that its data directory keeps, or make its space there."
+        }
+        Reason::VolumeFull => {
+            "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there."
+        }
     }
 }
 
@@ -179,10 +191,18 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::BuiltIn => {
             "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat."
         }
+        Reason::PortTaken => start::PORT_TAKEN,
+        Reason::DataUnusable => start::DATA_UNUSABLE,
+        Reason::StoreUnopened => start::STORE_UNOPENED,
+        Reason::VolumeFull => start::VOLUME_FULL,
     }
 }
 
 /// Returns what to do, as an instruction: the fix of a refusal for `reason`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, each its whole fix, so the fixes read as one list"
+)]
 pub(super) const fn fix(reason: Reason) -> &'static str {
     match reason {
         Reason::UnknownCommand => {
@@ -262,6 +282,18 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         }
         Reason::FetchUnnamed => "Give the pull up.",
         Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",
+        Reason::PortTaken => {
+            "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives."
+        }
+        Reason::DataUnusable => {
+            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."
+        }
+        Reason::StoreUnopened => {
+            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served."
+        }
+        Reason::VolumeFull => {
+            "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."
+        }
     }
 }
 
@@ -288,4 +320,17 @@ mod call {
     pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
     /// The usual causes of `busy`.
     pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.";
+}
+
+/// The usual causes of the reasons a server's start gives where it does not come to listen, each
+/// named for its reason, so that [`causes`] keeps one line for each.
+mod start {
+    /// The usual causes of `port_taken`.
+    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.";
+    /// The usual causes of `data_unusable`.
+    pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
+    /// The usual causes of `volume_full`.
+    pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
+    /// The usual causes of `store_unopened`.
+    pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

@@ -21,6 +21,7 @@ mod options;
 mod refused;
 
 use options::{Broken, Takes, check, declared, spelt, typed, widest};
+pub(crate) use refused::help;
 use refused::{misread, unknown_command, unknown_option};
 use serde_json::{Map, Value};
 use wire::{NextAction, Refusal, Text};

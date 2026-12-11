@@ -33,6 +33,9 @@ pub enum Unopened {
         /// The format this crate reads and writes.
         reads: u64,
     },
+    /// The volume that holds the file, or this user's quota on it, has no room to make it or its
+    /// lock, as the file system said.
+    Full,
 }
 
 impl fmt::Display for Unopened {
@@ -42,6 +45,9 @@ impl fmt::Display for Unopened {
             Self::Version { holds, reads } => write!(
                 formatter,
                 "the file holds an anchor at format {holds}, and the anchor reads format {reads}"
+            ),
+            Self::Full => formatter.write_str(
+                "the volume that holds the file, or this user's quota on it, has no room for it",
             ),
         }
     }
@@ -56,12 +62,13 @@ impl From<Error> for Unopened {
 }
 
 impl From<Unopened> for Error {
-    /// Returns what the port answers for an anchor not opened: what the anchor answered, and a
-    /// file at another format as unreadable.
+    /// Returns what the port answers for an anchor not opened: what the anchor answered, a file
+    /// at another format as unreadable, and a full volume as unavailable.
     fn from(unopened: Unopened) -> Self {
         match unopened {
             Unopened::Anchor(error) => error,
             Unopened::Version { .. } => Self::Unreadable,
+            Unopened::Full => Self::Unavailable,
         }
     }
 }

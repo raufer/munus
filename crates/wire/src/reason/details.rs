@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The keys of each reason's details, each with its meaning: what a refusal for the reason
+//! carries besides its message and its fix, fixed when the reason is added.
+
+use super::Reason;
+
+/// The keys of a reason's details, read from the reason.
+impl Reason {
+    /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
+    ///
+    /// The nearest valid values are not among them: they ride the next actions.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let keys: Vec<&str> = munus_wire::Reason::InvalidValue.details().iter().map(|(key, _)| *key).collect();
+    /// assert_eq!(keys, ["option", "value", "expected"]);
+    /// ```
+    #[must_use]
+    pub const fn details(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::UnknownCommand => &[("command", "The command, as it was called.")],
+            Self::UnknownOption => &[("option", "The option, as it was given.")],
+            Self::MissingOption => &[("option", "The option that the command requires.")],
+            Self::InvalidValue => &[
+                ("option", "The option whose value was refused."),
+                ("value", "The value, as it was given."),
+                ("expected", "The type of value that the option takes."),
+            ],
+            Self::InvalidUsage => &[(
+                "usage",
+                "The form that the command takes, as its template writes it.",
+            )],
+            Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
+            Self::InvalidSetting => &[
+                (
+                    "setting",
+                    "The setting, as it is named, such as `MUNUS_OUTPUT`.",
+                ),
+                ("value", "The value, as it was set."),
+                ("expected", "The values that the setting takes."),
+            ],
+            Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
+            Self::WrongMethod => &[("method", "The method of the call, as it came.")],
+            Self::TooLarge => &[(
+                "bound",
+                "The most bytes that the server takes in a call's body.",
+            )],
+            Self::Malformed => &[("said", "What the server's reader said of the call.")],
+            Self::UnknownSpace => &[("space", "The space that the route named, as it came.")],
+            Self::NotBuilt => &[("stop", "What the plane has not built, in its own words.")],
+            // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
+            Self::TimedOut
+            | Self::InternalError
+            | Self::IdConflict
+            | Self::Pair
+            | Self::TurnEnded
+            | Self::Repeat
+            | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed
+            | Self::Unauthenticated
+            | Self::ForeignHost
+            | Self::Unavailable
+            | Self::Busy
+            | Self::BuiltIn
+            | Self::PortTaken
+            | Self::DataUnusable
+            | Self::StoreUnopened
+            | Self::VolumeFull => &[],
+            // jscpd:ignore-end
+        }
+    }
+}

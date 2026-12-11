@@ -119,9 +119,10 @@ pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// Refusals: every leaf lists the shared reasons; each other reason it lists
-/// has a line it states will refuse, a line that can be read, that calls the
-/// leaf's own path and reaches no other leaf, and that refuses with that
-/// reason; each line the reader refuses, made from the declaration, refuses;
+/// but those it names unprovoked (`Command::unprovoked`), which no line it runs
+/// can be made to give, has a line it states will refuse, a line that can be
+/// read, that calls the leaf's own path and reaches no other leaf, and that
+/// refuses with that reason; each line the reader refuses, made from the declaration, refuses;
 /// a line under a setting that is not understood refuses `invalid_setting`;
 /// every refusal of the leaf's own is one it lists; and a refusal's message
 /// and fix differ.
@@ -132,8 +133,8 @@ pub(super) fn refusals(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// Returns the leaves of `tree` that do not list the shared reasons, list
-/// another with no line that gives it, or state a line that is not one of
-/// their own.
+/// another with no line that gives it, but one they name unprovoked, or state a
+/// line that is not one of their own.
 fn listed(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     for command in tree.commands() {
@@ -157,7 +158,9 @@ fn listed(tree: &Tree) -> Vec<Finding> {
                 .refusing_lines()
                 .iter()
                 .any(|(stated, _)| stated == reason);
-            if !munus_cli::SHARED_REASONS.contains(reason) && !stated {
+            let unstated = munus_cli::SHARED_REASONS.contains(reason)
+                || command.unprovoked_reasons().contains(reason);
+            if !unstated && !stated {
                 findings.push(found(
                     "refusals",
                     path,

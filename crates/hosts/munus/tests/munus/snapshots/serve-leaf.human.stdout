@@ -101,6 +101,22 @@ result:
         fix: Call the command in the form that its template shows, which its `--help` prints.
       -
         code: generic
+        reason: data_unusable
+        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes.
+      -
+        code: generic
+        reason: port_taken
+        fix: Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.
+      -
+        code: generic
+        reason: volume_full
+        fix: Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.
+      -
+        code: generic
+        reason: store_unopened
+        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.
+      -
+        code: generic
         reason: internal_error
         fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -

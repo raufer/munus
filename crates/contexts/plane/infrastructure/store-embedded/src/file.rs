@@ -18,14 +18,15 @@
 //! opening that answers `SQLITE_BUSY` is made again, a bounded number of times, and on no other
 //! failure.
 
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use store::Error;
 
+#[cfg(test)]
 use crate::fault::fault;
+use crate::fault::{Unopened, opening};
 use crate::handle::{BUSY, Kept, Shared};
 use crate::{Clock, Embedded, schema};
 
@@ -37,86 +38,6 @@ const WRITE_AHEAD: &str = "wal";
 
 /// SQLite's number for `synchronous = FULL`.
 const FULL: i64 = 2;
-
-/// Names why a store on a file was not opened.
-///
-/// # Examples
-///
-/// ```
-/// use munus_store_embedded::Unopened;
-///
-/// let older = Unopened::Version { holds: 3, reads: 4 };
-/// assert_eq!(
-///     older.to_string(),
-///     "the file holds the store's schema at version 3, and the store reads version 4"
-/// );
-/// assert_eq!(store::Error::from(older), store::Error::Unreadable);
-///
-/// let journal = Unopened::Setting {
-///     setting: "journal_mode",
-///     answered: "delete".to_owned(),
-///     given: "wal".to_owned(),
-/// };
-/// assert_eq!(store::Error::from(journal), store::Error::Unavailable);
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unopened {
-    /// What the store answers in place of an opening: SQLite failed, or the file is missing.
-    Store(Error),
-    /// The file holds the schema at another version than the one the store reads, which
-    /// moving a file forward, a command of the host's, would bring it to.
-    Version {
-        /// The version the file holds, as `user_version` says it.
-        holds: i64,
-        /// The version the store reads: the number of its migrations.
-        reads: i64,
-    },
-    /// A connection answers a setting with another value than the one the store gives it.
-    Setting {
-        /// The setting, as SQLite names it.
-        setting: &'static str,
-        /// What the connection answered.
-        answered: String,
-        /// What the store gives it.
-        given: String,
-    },
-}
-
-impl fmt::Display for Unopened {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Store(error) => write!(formatter, "{error}"),
-            Self::Version { holds, reads } => write!(
-                formatter,
-                "the file holds the store's schema at version {holds}, and the store reads \
-                 version {reads}"
-            ),
-            Self::Setting {
-                setting,
-                answered,
-                given,
-            } => write!(
-                formatter,
-                "a connection answers `{setting}` as `{answered}`, where the store gives it \
-                 `{given}`"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for Unopened {}
-
-impl From<Unopened> for Error {
-    /// Returns what the port answers for a store not opened: what the store answered, a schema
-    /// of another version as unreadable, and a setting not taken as unavailable.
-    fn from(unopened: Unopened) -> Self {
-        match unopened {
-            Unopened::Store(error) => error,
-            Unopened::Version { .. } => Self::Unreadable,
-            Unopened::Setting { .. } => Self::Unavailable,
-        }
-    }
-}
 
 /// Holds a store on a file at its path, which handles are opened on.
 ///
@@ -173,10 +94,11 @@ impl<C: Clock> File<C> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] when SQLite cannot make the file, when a setting is not taken, or
-    /// when the file already holds a database, a store or any other, or is no database; such a
-    /// file is left as it was.
-    pub fn new(path: &Path, clock: C) -> Result<Self, Error> {
+    /// [`Unopened::Full`] when the volume or the quota has no room for the file; [`Unopened::Setting`]
+    /// when a setting is not taken; and [`Unopened::Store`] with [`Error::Unavailable`] when
+    /// SQLite cannot make the file otherwise, or when the file already holds a database, a store
+    /// or any other, or is no database; such a file is left as it was.
+    pub fn new(path: &Path, clock: C) -> Result<Self, Unopened> {
         let mut opener = again(|| made(path))?;
         schema::make(&mut opener)?;
         drop(opener);
@@ -190,7 +112,8 @@ impl<C: Clock> File<C> {
     ///
     /// [`Unopened::Store`] when the file is missing or SQLite fails; [`Unopened::Setting`] when
     /// a connection on it does not take a setting, the write-ahead log among them;
-    /// [`Unopened::Version`] when it holds the schema at another version.
+    /// [`Unopened::Version`] when it holds the schema at another version; [`Unopened::Full`]
+    /// when the volume or the quota has no room for what the opening writes, its log among it.
     pub fn at(path: &Path, clock: C) -> Result<Self, Unopened> {
         drop(connect(path)?);
         Ok(Self::kept(path, Opening::WriteAhead, clock))
@@ -260,7 +183,7 @@ pub(crate) fn again<T>(mut attempt: impl FnMut() -> Result<T, Attempt>) -> Resul
             {
                 made += 1;
             }
-            Err(Attempt::Failed(failure)) => return Err(Unopened::Store(fault(failure))),
+            Err(Attempt::Failed(failure)) => return Err(opening(failure)),
             Err(Attempt::Refused(refused)) => return Err(refused),
         }
     }

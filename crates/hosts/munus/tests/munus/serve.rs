@@ -54,9 +54,15 @@ fn differing(
 
 /// Returns a folder of the test's own whose directory `kept`, of the mode `0700`, keeps the token [`KEPT`], with the mode `0600`.
 fn kept_folder() -> PathBuf {
+    kept_folder_named("munus-start")
+}
+
+/// Returns the folder `name` of the test's own, made anew, whose directory `kept`, of the mode
+/// `0700`, keeps the token [`KEPT`], with the mode `0600`.
+fn kept_folder_named(name: &str) -> PathBuf {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-start");
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     if folder.exists() {
         std::fs::remove_dir_all(&folder).unwrap();
     }
@@ -138,11 +144,14 @@ fn a_server_s_start_lines_on_a_kept_directory_are_what_their_snapshots_hold_in_b
     );
 }
 
-/// Returns a path of the test's own where nothing is.
+/// Returns a path of the test's own where nothing is: a directory or a file an earlier run left
+/// there is removed.
 fn missing(name: &str) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if path.exists() {
+    if path.is_dir() {
         std::fs::remove_dir_all(&path).unwrap();
+    } else if path.exists() {
+        std::fs::remove_file(&path).unwrap();
     }
     path
 }

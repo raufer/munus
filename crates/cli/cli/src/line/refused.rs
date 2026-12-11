@@ -29,7 +29,7 @@ pub(super) fn refused<'t>(
 }
 
 /// Returns the next action that shows the form and the options of the leaf at `path`.
-pub(super) fn help(path: &str) -> Result<NextAction, Error> {
+pub(crate) fn help(path: &str) -> Result<NextAction, Error> {
     Ok(NextAction::new(
         Text::new(&shell::line(path.split(' ').chain([HELP])))?,
         Text::new(&format!(

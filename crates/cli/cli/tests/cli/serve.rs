@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use munus_cli::serve::{Event, Failed as Failing, Failure, Logs as _, Ready, Serve, Token, Why};
 use munus_cli::{Colour, Form, Log, Settings, SystemClock};
 use serde_json::{Map, Value, json};
+use wire::Open;
 
 use crate::census::{census, runs};
 use crate::planted::Failed;
@@ -45,9 +46,9 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 ///
 /// Scenario: the census of the program's tree, through the outermost writer, `cli::run`,
 /// read for the leaf `serve`: its two examples within their limit and past it, the first
-/// under a value of `MUNUS_OUTPUT` that is not understood, its help, the three lines it
-/// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice) and the
-/// reader's own refusals made from its declaration.
+/// under a value of `MUNUS_OUTPUT` that is not understood, its help, the four lines it
+/// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice, `--data
+/// /dev/null`) and the reader's own refusals made from its declaration.
 ///
 /// Expected behavior:
 /// - the census ran at least twelve lines of `serve`;
@@ -65,6 +66,73 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
         .collect();
     assert!(ran >= 12, "{ran}");
     assert_eq!(found, Vec::new());
+    Ok(())
+}
+
+/// `serve` lists the reasons of a start that does not come to listen, beside those of its stated
+/// lines and the shared ones, and names unprovoked those that no line `cli::run` runs can be
+/// made to give.
+///
+/// Scenario: the leaf `serve` of the program's tree: the reasons it lists, the reasons of the
+/// lines it states will refuse, and those it names unprovoked.
+///
+/// Expected behavior:
+/// - it lists, asserted whole and in order, `unknown_option`, `invalid_value`,
+///   `invalid_usage`, `data_unusable`, `port_taken`, `volume_full`, `store_unopened`,
+///   `internal_error`, `timed_out` and `invalid_setting`;
+/// - its stated lines give, asserted whole, `unknown_option`, `invalid_value`,
+///   `invalid_usage` and `data_unusable`;
+/// - it names unprovoked, asserted whole, `port_taken`, `volume_full` and `store_unopened`.
+#[test]
+fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(), Failed> {
+    let tree = munus_cli::tree()?;
+    let serve = tree.command("serve").ok_or("the tree has `serve`")?;
+
+    let listed: Vec<&str> = serve
+        .leaf()
+        .errors
+        .iter()
+        .map(|error| match error.reason() {
+            Open::Known(reason) => reason.name(),
+            Open::Unknown(name) => name.as_str(),
+        })
+        .collect();
+    let stated: Vec<&str> = serve
+        .refusing_lines()
+        .iter()
+        .map(|(reason, _)| reason.name())
+        .collect();
+    let unprovoked: Vec<&str> = serve
+        .unprovoked_reasons()
+        .iter()
+        .map(|reason| reason.name())
+        .collect();
+
+    assert_eq!(
+        listed,
+        [
+            "unknown_option",
+            "invalid_value",
+            "invalid_usage",
+            "data_unusable",
+            "port_taken",
+            "volume_full",
+            "store_unopened",
+            "internal_error",
+            "timed_out",
+            "invalid_setting"
+        ]
+    );
+    assert_eq!(
+        stated,
+        [
+            "unknown_option",
+            "invalid_value",
+            "invalid_usage",
+            "data_unusable"
+        ]
+    );
+    assert_eq!(unprovoked, ["port_taken", "volume_full", "store_unopened"]);
     Ok(())
 }
 
@@ -245,7 +313,8 @@ fn a_start_on_a_directory_keeps_its_token_with_mode_0600_and_gives_it_again() ->
     Ok(())
 }
 
-/// A token's file that holds no token is a fault, and nothing overwrites it.
+/// A token's file that holds no token is refused as a data directory the start cannot serve,
+/// and nothing overwrites it.
 ///
 /// Scenario: three directories of the test's own, of the mode `0700`, each given as `--data`
 /// to `serve` through the outermost writer, whose file `token`, of the mode `0600`, holds no
@@ -253,12 +322,15 @@ fn a_start_on_a_directory_keeps_its_token_with_mode_0600_and_gives_it_again() ->
 /// one in place would leave where it was cut short. What varies is the text.
 ///
 /// Expected behavior:
-/// - each start refuses `internal_error`, exit class 1;
-/// - its note, asserted whole, says that the file holds no development token and that
-///   removing it lets the start make one;
+/// - each start exits with the class 1;
+/// - its line is, asserted whole, the refusal `data_unusable` of `serve` with the code `generic`,
+///   the directory as its `args`, its message, no details, its fix, another directory, and one
+///   next action, `munus serve --help`;
+/// - its note, asserted whole, says that the start did not start, that the file holds no
+///   development token, and that removing it lets the start make one;
 /// - the file still holds its text.
 #[test]
-fn a_token_file_that_holds_no_token_is_a_fault_and_is_left_as_it_is() -> Result<(), Failed> {
+fn a_token_file_that_holds_no_token_is_refused_and_left_as_it_is() -> Result<(), Failed> {
     for (name, text) in [
         ("secret", "secret\n"),
         ("empty", ""),
@@ -269,14 +341,27 @@ fn a_token_file_that_holds_no_token_is_a_fault_and_is_left_as_it_is() -> Result<
         kept::mode(&directory, 0o700)?;
         kept::file(&directory.join("token"), text, 0o600)?;
         let (status, line, err) = kept::started(&directory)?;
+        assert_eq!(status, 1, "{name}");
         assert_eq!(
-            (status, &line["error"]["reason"]),
-            (1, &json!("internal_error")),
+            line,
+            json!({
+                "ok": false,
+                "command": "serve",
+                "args": { "data": directory.to_str().ok_or("a path in UTF-8")? },
+                "error": {
+                    "code": "generic",
+                    "reason": "data_unusable",
+                    "message": "The start cannot serve the data directory that `--data` names, as the directory stands.",
+                    "details": {}
+                },
+                "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes.",
+                "next_actions": [{ "command": "munus serve --help", "description": "Show the form and the options that `serve` takes" }]
+            }),
             "{name}"
         );
         assert_eq!(
             err,
-            "note: `munus` stopped on a fault of its own: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n",
+            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n",
             "{name}"
         );
         assert_eq!(

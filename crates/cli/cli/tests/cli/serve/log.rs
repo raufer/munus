@@ -230,3 +230,38 @@ fn a_stop_leaves_a_log_nobody_reads_after_its_bound() -> Result<(), Failed> {
     assert_eq!(lines, [line(&ready()?)?]);
     Ok(())
 }
+
+/// A teller of `server.ready` waits at most its bound, a second, for a stream that takes
+/// nothing, then returns as though the line were written, so that the server serves; the line is
+/// written once the stream takes it.
+///
+/// Scenario: a log in JSON on a stream that the test holds shut from the start. On a thread of
+/// its own, a teller tells `server.ready`. The test waits for the teller three seconds at most,
+/// three times the bound, then opens the stream, and the stop is told.
+///
+/// Expected behavior:
+/// - the teller returned within three seconds, its answer no failure, though nothing was written;
+/// - the log then holds, asserted whole, `server.ready`, then `server.stopped`.
+#[test]
+fn a_teller_of_ready_waits_at_most_its_bound_for_a_stream_that_takes_nothing() -> Result<(), Failed>
+{
+    let (gate, _held) = Gate::new();
+    gate.shut();
+    let log = Arc::new(Log::new(Form::Json, (Box::new(gate.clone()), Colour::Off)));
+    let (tell, told) = channel();
+    let telling = Arc::clone(&log);
+    let ready = ready()?;
+    let said = ready.clone();
+    let _teller = thread::spawn(move || tell.send(telling.event(&said)));
+
+    let returned = told.recv_timeout(WITHIN);
+    let written = gate.lines();
+    gate.open();
+    let stop = Event::Stopped(Why::Terminated);
+    log.event(&stop)?;
+
+    assert_eq!(returned, Ok(Ok(())), "the teller waited past its bound");
+    assert_eq!(written, Vec::<String>::new());
+    assert_eq!(gate.lines(), [line(&ready)?, line(&stop)?]);
+    Ok(())
+}
