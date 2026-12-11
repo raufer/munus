@@ -72,12 +72,8 @@ crate::open::keyed_sum!(
 /// each once, whatever the order they are named in; a pull that names no
 /// task is refused by the plane, not by the reader.
 ///
-/// The plane cannot know that an answer never came, and an `attend` may end
-/// any task its turn fetched. So a runtime owes this: before it attends a turn
-/// of which a pull went unanswered, it pulls again, after its last take and
-/// naming every task it holds, until a pull is answered with the tasks it
-/// shows. A refused pull shows nothing, and one given up may still land after a
-/// later one, with tasks that only the later one's answer can have shown.
+/// What a runtime owes before it attends a turn, where an answer may not have
+/// reached it, is said at [`Pull::tasks`], once.
 ///
 /// # Examples
 ///
@@ -101,7 +97,7 @@ pub struct Pull {
     pub at: Option<Text>,
     /// The turn it names, by its name (§4.6).
     pub turn: Text,
-    /// The tasks it fetches, by their ids, in the order named (§4.6). Before a runtime attends a turn of which a pull went unanswered, it pulls again, after its last take and naming every task it holds, until a pull is answered with the tasks it shows: a refused pull shows nothing, and one given up may still land after a later one.
+    /// The tasks it fetches, by their ids, in the order named (§4.6). An `attend` may end any task its turn fetched, and the plane cannot know which answers reached the runtime. So before a runtime attends a turn in which a pull went unanswered, or in which it took again a task the turn had fetched, it pulls again in that turn, at the seat each such task is at, naming each task such a pull named, or it took again, that it still holds there, a take whose answer was lost counting as held. It names no other task: one kept for later would be fetched into the turn, for the `attend` to end. A task that pull is refused for, `not_held`, is dropped as that reason's fix says. The duty is met once such a pull is answered, or where nothing named is still held; then the runtime may attend.
     pub tasks: Vec<Text>,
 }
 

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The fix of the refusal `no_such_turn`: its words, and what comes of an agent that does what they
 //! say in each case the kernel gives the code in, of an `attend` and of a `send` that names its
-//! turn. What it has at work is left as it was, the turn it has open first of all: an `attend` that
-//! named another turn in place of the one refused would end it, with tasks nobody was shown.
+//! turn. It branches on the refused act's kind alone, since no read shows an agent its turns: what
+//! it has at work is left as it was, the turn it has open first of all, which an `attend` of
+//! another turn in place of the one refused would end, with tasks nobody was shown; and a `send`
+//! made again in no turn opens a task under none, where one in a turn the agent believes open could
+//! file it, for good, under a task it was never about.
 
 use kernel::project::{Seen, Thing};
+use kernel::saying::task as read;
 use kernel::shape::ledger::Id;
 use munus_machine::Acted;
 use wire::{Reason, Refusal};
@@ -33,7 +37,7 @@ fn the_texts_of_no_such_turn_are_these_words() {
         (
             "The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended.",
             "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped.",
-            "Give an `attend` up. Make a `send` again naming another turn that you have open, or the turn `none`.",
+            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`.",
         )
     );
 }
@@ -47,31 +51,51 @@ enum Act {
     Send,
 }
 
-/// The line of bo's act as `agent/bo`, under the id `r1`, that names the turn `turn`: his `attend`
+/// The line of bo's act as `agent/bo`, under the id `id`, that names the turn `turn`: his `attend`
 /// of it, or his `send` to `agent/cy` in it.
-fn naming(act: Act, turn: &str) -> String {
+fn naming(act: Act, id: &str, turn: &str) -> String {
     match act {
         Act::Attend => format!(
-            r#"{{"id":"r1","act":"attend","as":{{"seat":"agent/bo"}},"declared":["{turn}"]}}"#
+            r#"{{"id":"{id}","act":"attend","as":{{"seat":"agent/bo"}},"declared":["{turn}"]}}"#
         ),
         Act::Send => format!(
-            r#"{{"id":"r1","act":"send","as":{{"seat":"agent/bo"}},"declared":["agent/cy",["turn","{turn}"]],"content":"hi"}}"#
+            r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/bo"}},"declared":["agent/cy",["turn","{turn}"]],"content":"hi"}}"#
         ),
     }
 }
 
-/// Does what the fix says, as bo, who has the turn `open` open, or none, and whose `act` was
-/// refused: he gives an `attend` up, and makes a `send` again in the turn he has open, or in the
-/// turn `none`. Returns the entries the ledger gains by it.
-fn follow(world: &World, open: Option<&str>, act: Act) -> Vec<String> {
+/// Does what the fix says, as bo, whose `act` under the id `r1` was refused: he gives an `attend`
+/// up, and makes a `send` again under the id `r2`, with `turn` stated as `none`, which lands.
+/// Returns the entries the ledger gains by it, and the task the `send` opened, where it opened one.
+fn follow(world: &World, act: Act) -> (Vec<String>, Option<String>) {
     match act {
-        Act::Attend => Vec::new(),
+        Act::Attend => (Vec::new(), None),
         Act::Send => {
-            let again = spoken(world, "bo", &naming(act, open.unwrap_or("none")));
-            assert!(matches!(again, Ok(Acted::Receipt(_))), "{again:?}");
-            vec!["r1".to_owned()]
+            let again = spoken(world, "bo", &naming(act, "r2", "none"));
+            let Ok(Acted::Receipt(receipt)) = again else {
+                panic!("the send made again did not land: {again:?}");
+            };
+            let mut opened = (receipt.opened.iter()).map(|fact| fact.fact.as_str().to_owned());
+            (vec!["r2".to_owned()], opened.next_back())
         }
     }
+}
+
+/// Holds that `task`, which bo's `send` opened, has no parent and was sent under no turn (§10): it
+/// was filed under no task.
+fn assert_under_none(world: &World, task: Option<&str>, case: &str) {
+    let Some(task) = task else {
+        return;
+    };
+    let seen = world.read("bo", agent("bo"), Thing::Task(Id(task.to_owned())));
+    let Ok(Seen::Task { task: found, .. }) = seen else {
+        panic!("{case}: bo reads {seen:?} of {task}");
+    };
+    let under = (
+        &read::envelope(&found).source.parent,
+        &read::history(&found).turn,
+    );
+    assert_eq!(under, (&None, &None), "{case}: {task}");
 }
 
 /// Makes bo pull into the turn `turn`, as and at `agent/<point>`, the task `task`, which he has
@@ -145,7 +169,9 @@ fn named(place: &str, named: Named) -> (World, [&'static str; 2]) {
 /// Expected behavior:
 /// - the act is refused `no_such_turn`, by no guard;
 /// - the ledger gains nothing for an `attend`, and the `send` alone for a `send`, which lands under
-///   the id it was refused under;
+///   its new id;
+/// - the task that `send` opens has no parent and no turn, though bo has a turn open that fetched
+///   a task: it is filed under none;
 /// - his registration, his turn, still open, and `task-1` read as they did before;
 /// - he attends that turn, which ends then.
 #[test]
@@ -165,12 +191,14 @@ fn an_agent_that_named_no_turn_of_its_own_does_what_the_fix_says_and_keeps_its_t
         let (mut world, [turn, open]) = named(&format!("followed-turns-{at}"), how);
         let had = his(&world, "hold-2", open, None);
         let mut recorded = ids(&world);
-        let line = naming(act, turn);
+        let line = naming(act, "r1", turn);
 
         refused_as(&world, "bo", &line, Refusal::no_such_turn());
-        recorded.extend(follow(&world, Some(open), act));
+        let (gained, opened) = follow(&world, act);
 
+        recorded.extend(gained);
         assert_eq!(ids(&world), recorded, "{case}");
+        assert_under_none(&world, opened.as_deref(), &case);
         let has = his(&world, "hold-2", open, None);
         assert!(is_open(&has), "{case}: {:?}", has.turn);
         assert_eq!(has, had, "{case}");
@@ -194,8 +222,9 @@ fn is_open(his: &His) -> bool {
 ///
 /// Expected behavior:
 /// - each is refused `no_such_turn`, by no guard;
-/// - the `attend` is given up, and the ledger gains nothing; the `send` lands, and the ledger gains
-///   it alone;
+/// - the `attend` is given up, and the ledger gains nothing; the `send` lands under its new id,
+///   and the ledger gains it alone;
+/// - the task that `send` opens has no parent and no turn;
 /// - his registration, live, and `task-1` read as they did before, and `task-1` is in his hand.
 #[test]
 fn an_agent_with_no_turn_open_does_what_the_fix_says_and_its_send_lands_in_none() {
@@ -211,12 +240,14 @@ fn an_agent_with_no_turn_open_does_what_the_fix_says_and_its_send_lands_in_none(
         };
         let had = reads();
         let mut recorded = ids(&world);
-        let line = naming(act, "u");
+        let line = naming(act, "r1", "u");
 
         refused_as(&world, "bo", &line, Refusal::no_such_turn());
-        recorded.extend(follow(&world, None, act));
+        let (gained, opened) = follow(&world, act);
 
+        recorded.extend(gained);
         assert_eq!(ids(&world), recorded, "{act:?}");
+        assert_under_none(&world, opened.as_deref(), &format!("{act:?}"));
         assert_eq!(reads(), had, "{act:?}");
         assert_live(&world, "bo", "bo", "hold-2");
         assert_in_hand(&world, "task-1", &line);

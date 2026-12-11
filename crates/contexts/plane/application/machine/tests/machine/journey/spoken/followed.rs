@@ -6,7 +6,7 @@
 //! `followed/tasks.rs`; of `no_such_turn`, in `followed/turns.rs`; and of a pull's `not_held` and
 //! `fetch_unnamed`, in `followed/pulls.rs`.
 
-mod pulls;
+pub(super) mod pulls;
 mod tasks;
 mod turns;
 
@@ -21,6 +21,7 @@ use kernel::shape::seats::{Eligible, Hold, Seat};
 use munus_machine::{Acted, Admission};
 use wire::{Reason, Refusal};
 
+use super::reads::viewed;
 use super::spoken;
 use crate::space::{
     World, agent, answer, attend, declare, declare_for, lines, name, register, send, space, take,
@@ -46,10 +47,12 @@ fn the_fix_of_not_holder_is_these_words() {
     );
 }
 
-/// Returns whether a read of `agent/<point>` made by `who` as that seat shows it.
+/// Returns whether a read of `agent/<point>` made by `who` as that seat, through the wire, shows
+/// it: it shows nothing to a principal that does not attend the seat.
 fn shows(world: &World, who: &str, point: &str) -> bool {
-    let seat = world.read(who, agent(point), Thing::Seat(agent(point)));
-    matches!(seat, Ok(Seen::Seat { .. }))
+    let seat = format!(r#"{{"as":{{"seat":"agent/{point}"}},"of":{{"seat":"agent/{point}"}}}}"#);
+    let seen = viewed(world, who, &seat).unwrap();
+    seen.is_some_and(|seen| seen.starts_with(r#"{"seat":"#))
 }
 
 /// Does what the fix says, as `who`, whose own seat is `agent/<who>`, and whose act `line`, made as

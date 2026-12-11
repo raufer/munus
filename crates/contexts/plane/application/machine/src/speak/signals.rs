@@ -10,7 +10,7 @@
 //! may then end, and a pull whose answer was lost, or any later one, shows the same tasks again,
 //! the turn's one showing of each counted once, the kernel fetching nothing twice. The plane cannot
 //! know that an answer never came: what a runtime whose pull went unanswered owes before it attends
-//! is said where a pull is published (`wire::Pull`), and `tests/machine/journey/spoken/walk.rs`
+//! is said where a pull is published (`wire::Pull::tasks`), and `tests/machine/journey/spoken/walk.rs`
 //! keeps to it. A cursor has no part in it: it is one position on the head, which outlives the turn and the session that reported
 //! it, and passes earlier tasks that nobody was shown.
 //!

@@ -35,7 +35,7 @@ fn the_texts_of_not_custodian_are_these_words() {
         (
             "The principal does not have the task in custody as the seat the act is made as.",
             "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's.",
-            "Give the act up: the task is not yours as that seat, or is no longer.",
+            "Give the act up.",
         )
     );
 }
@@ -56,7 +56,7 @@ fn the_texts_of_not_owed_are_these_words() {
         (
             "The principal did not send the task that the act would cancel.",
             "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's.",
-            "Give the act up: only the principal that sent a task cancels it.",
+            "Give the act up.",
         )
     );
 }

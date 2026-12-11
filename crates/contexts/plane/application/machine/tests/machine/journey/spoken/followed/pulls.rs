@@ -33,7 +33,7 @@ fn the_texts_of_not_held_are_these_words() {
         (
             "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
             "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
-            "Give up a pull of one task. Make a pull of several again in the same turn, a task at a time, giving up each refused.",
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
         )
     );
 }
@@ -58,13 +58,13 @@ fn the_texts_of_fetch_unnamed_are_these_words() {
         (
             "The pull names no task.",
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does.",
-            "Make the pull again naming the tasks it is to fetch, or give it up where there is none.",
+            "Give the pull up.",
         )
     );
 }
 
 /// A pull by bo, as and at `agent/bo`, into `turn`, fetching `fetch`, as the wire writes it.
-fn line(turn: &str, fetch: &[&str]) -> String {
+pub fn line(turn: &str, fetch: &[&str]) -> String {
     let fetch: Vec<String> = fetch.iter().map(|task| format!(r#""{task}""#)).collect();
     format!(
         r#"{{"pull":{{"as":{{"seat":"agent/bo"}},"turn":"{turn}","tasks":[{}]}}}}"#,
@@ -75,7 +75,7 @@ fn line(turn: &str, fetch: &[&str]) -> String {
 /// What bo's pull of `fetch` into `turn`, through the wire, comes to: the line of what munus kept
 /// of it, or the reason of the refusal it is answered with, which carries no guard and the
 /// registry's texts of its reason.
-fn pulled(world: &World, turn: &str, fetch: &[&str]) -> Result<String, Reason> {
+pub fn pulled(world: &World, turn: &str, fetch: &[&str]) -> Result<String, Reason> {
     match signalled(world, "bo", &line(turn, fetch)) {
         Ok(Heard::Kept(kept)) => Ok(serde_json::to_string(&kept).unwrap()),
         Ok(Heard::Refused { refusal, rule }) => {
@@ -91,19 +91,12 @@ fn pulled(world: &World, turn: &str, fetch: &[&str]) -> Result<String, Reason> {
 }
 
 /// Does what the fix of `not_held` says, as bo, whose pull of `fetch` into `turn` was refused: he
-/// gives up a pull of one task, and makes one of several again in that turn, a task at a time,
-/// giving up each refused. Returns what the last pull kept shows, where one was kept.
-fn follow(world: &World, turn: &str, fetch: &[&str]) -> Option<String> {
-    if fetch.len() < 2 {
-        return None;
-    }
-    let mut shown = None;
-    for task in fetch {
-        if let Ok(kept) = pulled(world, turn, &[task]) {
-            shown = Some(kept);
-        }
-    }
-    shown
+/// makes it again in that turn, a task at a time, giving up each that is refused. Returns what each
+/// pull kept shows, in order.
+pub fn follow(world: &World, turn: &str, fetch: &[&str]) -> Vec<String> {
+    (fetch.iter())
+        .filter_map(|task| pulled(world, turn, &[task]).ok())
+        .collect()
 }
 
 /// The tasks that bo's turn, which is open, has fetched, in its order.
@@ -117,7 +110,7 @@ fn fetched(his: &His) -> Vec<String> {
 }
 
 /// The names of the turns that fetched the task `task`.
-fn turns_of(world: &World, task: &str) -> Vec<String> {
+pub fn turns_of(world: &World, task: &str) -> Vec<String> {
     (world.shown(task).into_iter())
         .map(|turn| match turn {
             Turn::Open(open) => open.name.0,
@@ -128,7 +121,7 @@ fn turns_of(world: &World, task: &str) -> Vec<String> {
 
 /// A space where, each act made through the wire, bo and ana registered, `hold-1` and `hold-2`,
 /// ana sent bo `task-1` and `task-2` and bo took both, and bo pulled `task-1` into the turn `u`.
-fn at_work(place: &str) -> World {
+pub fn at_work(place: &str) -> World {
     let world = taken(place);
     assert!(pulled(&world, "u", &["task-1"]).is_ok());
     world
@@ -246,9 +239,9 @@ fn moved(place: &str, case: &Case, beside: &[&str]) -> World {
 ///
 /// Expected behavior:
 /// - each pull is answered the refusal `not_held`, by no guard;
-/// - where it named one task, nothing more is kept; where it named `task-2` too, the last pull he
-///   makes again is answered `task-1` and `task-2`, each with its message, and `u` has fetched
-///   `task-2` once;
+/// - where it named one task, the pull made again is refused too, and nothing is kept; where it
+///   named `task-2` too, the pull of it alone is answered `task-1` and `task-2`, each with its
+///   message, and `u` has fetched `task-2` once;
 /// - the ledger gains nothing, and his registration and `task-1` read as they did before;
 /// - `u` is open, and has fetched what it had, and `task-2` where he named it;
 /// - `task-1` is in his hand.
@@ -269,9 +262,9 @@ fn an_agent_refused_not_held_is_shown_what_it_has_in_hand_and_takes_nothing() {
             assert_eq!(refused, Err(Reason::NotHeld), "{said}");
             let mut expected = fetched(&had);
             if beside.is_empty() {
-                assert_eq!(shown, None, "{said}");
+                assert_eq!(shown, Vec::<String>::new(), "{said}");
             } else {
-                assert_eq!(shown, Some(showing(&["task-1", "task-2"])), "{said}");
+                assert_eq!(shown, [showing(&["task-1", "task-2"])], "{said}");
                 assert_eq!(turns_of(&world, "task-2"), ["u"], "{said}");
                 if !expected.iter().any(|task| task == "task-2") {
                     expected.push("task-2".to_owned());
@@ -294,11 +287,12 @@ fn an_agent_refused_not_held_is_shown_what_it_has_in_hand_and_takes_nothing() {
 /// `not_held`, gives the pull up and can take the task again.
 ///
 /// Scenario: bo, at work at `agent/bo` with `task-1` in hand, left his seat and came back, so that
-/// `task-1` waits there (§3.3). He pulls it into the turn `v` through the wire, and gives the pull
-/// up, as the fix says. Then he takes it, and makes the pull again.
+/// `task-1` waits there (§3.3). He pulls it into the turn `v` through the wire, and does what the
+/// fix says, which gives it up. Then he takes it, and makes the pull again.
 ///
 /// Expected behavior:
-/// - the first pull is answered the refusal `not_held`, by no guard, and opens no turn;
+/// - the first pull, and the one the fix makes again, are answered the refusal `not_held`, by no
+///   guard, and open no turn;
 /// - the ledger gains nothing by it, and his registration is live;
 /// - after his take the pull is kept, and shows `task-1` with its message in `v`.
 #[test]
@@ -315,7 +309,7 @@ fn an_agent_refused_not_held_over_what_went_back_to_its_seat_can_take_it_again()
     let shown = follow(&world, "v", &["task-1"]);
 
     assert_eq!(refused, Err(Reason::NotHeld));
-    assert_eq!(shown, None);
+    assert_eq!(shown, Vec::<String>::new());
     assert_eq!(ids(&world), recorded);
     assert_live(&world, "bo", "bo", "hold-3");
     assert_eq!(turns_of(&world, "task-1"), ["u"]);
@@ -324,45 +318,42 @@ fn an_agent_refused_not_held_over_what_went_back_to_its_seat_can_take_it_again()
     assert_eq!(pulled(&world, "v", &["task-1"]), Ok(in_v));
 }
 
-/// An agent refused `fetch_unnamed` does what the fix says: it names what it has to show, or gives
-/// the pull up.
+/// An agent refused `fetch_unnamed` does what the fix says: it gives the pull up, and its turn is as
+/// it was.
 ///
 /// Scenario: bo is at work at `agent/bo`, with the turn `u` open, which fetched `task-1`. Through
-/// the wire, he pulls into `u` with an empty list: in one space with `task-2` in hand and not yet
-/// shown, which he then names; in another once `u` has fetched `task-2` too, with nothing more to
-/// show, so that he gives the pull up.
+/// the wire, he pulls into `u` with an empty list, and gives the pull up: in one space with
+/// `task-2` in hand and kept for later, in another once `u` has fetched `task-2` too.
 ///
 /// Expected behavior:
 /// - the empty pull is answered the refusal `fetch_unnamed`, by no guard;
-/// - where he had `task-2` to show, the pull that names it shows `task-1` and `task-2`, each with
-///   its message;
 /// - the ledger gains nothing, and his registration and `task-1` read as they did before;
-/// - `u` is open, and has fetched `task-1` and `task-2`, once each;
+/// - `u` is open, and has fetched what it had: `task-1`, and `task-2` where it fetched it before;
+/// - `task-2`, kept for later, is fetched by no turn;
 /// - `task-1` is in his hand.
 #[test]
-fn an_agent_refused_fetch_unnamed_names_what_it_has_to_show_or_gives_the_pull_up() {
-    for to_show in [&["task-2"][..], &[]] {
-        let world = at_work(&format!("followed-pulls-none-{}", to_show.len()));
-        if to_show.is_empty() {
-            assert!(pulled(&world, "u", &["task-2"]).is_ok());
+fn an_agent_refused_fetch_unnamed_gives_the_pull_up_and_its_turn_is_as_it_was() {
+    for before in [&[][..], &["task-2"]] {
+        let world = at_work(&format!("followed-pulls-none-{}", before.len()));
+        if !before.is_empty() {
+            assert!(pulled(&world, "u", before).is_ok());
         }
         let had = his(&world, "hold-1", "u", None);
         let recorded = ids(&world);
 
         let refused = pulled(&world, "u", &[]);
-        let shown = (!to_show.is_empty()).then(|| pulled(&world, "u", to_show));
 
-        assert_eq!(refused, Err(Reason::FetchUnnamed), "{to_show:?}");
-        if !to_show.is_empty() {
-            assert_eq!(shown, Some(Ok(showing(&["task-1", "task-2"]))));
-        }
-        assert_eq!(ids(&world), recorded, "{to_show:?}");
+        assert_eq!(refused, Err(Reason::FetchUnnamed), "{before:?}");
+        assert_eq!(ids(&world), recorded, "{before:?}");
         let has = his(&world, "hold-1", "u", None);
         assert_eq!(
             (&has.registration, &has.task),
             (&had.registration, &had.task)
         );
-        assert_eq!(fetched(&has), ["task-1", "task-2"]);
+        assert_eq!(fetched(&has), [&["task-1"], before].concat());
+        if before.is_empty() {
+            assert_eq!(turns_of(&world, "task-2"), Vec::<String>::new());
+        }
         assert_in_hand(&world, "task-1", "an empty pull");
     }
 }

@@ -2,8 +2,9 @@
 //! What each reason says, in the plane's own words: its message, its usual causes and its fix, one
 //! text of each for a reason. A fix never repeats its message. It is safe to follow in every case its
 //! reason covers, since who follows it may not know which of them it met: it speaks of what was
-//! refused alone, and branches only on what one read shows or on which act or pull was refused,
-//! which its maker knows. What may have gone wrong is the message's and the causes' to say.
+//! refused alone, and branches only on what one read shows and on the refused act's own kind, which
+//! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
+//! is the message's and the causes' to say.
 
 use super::Reason;
 
@@ -154,18 +155,13 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
-        Reason::NotCustodian => {
-            "Give the act up: the task is not yours as that seat, or is no longer."
-        }
-        Reason::NotOwed => "Give the act up: only the principal that sent a task cancels it.",
+        Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
         Reason::NoSuchTurn => {
-            "Give an `attend` up. Make a `send` again naming another turn that you have open, or the turn `none`."
+            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::NotHeld => {
-            "Give up a pull of one task. Make a pull of several again in the same turn, a task at a time, giving up each refused."
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
         }
-        Reason::FetchUnnamed => {
-            "Make the pull again naming the tasks it is to fetch, or give it up where there is none."
-        }
+        Reason::FetchUnnamed => "Give the pull up.",
     }
 }

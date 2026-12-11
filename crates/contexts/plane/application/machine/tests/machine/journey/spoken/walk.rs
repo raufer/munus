@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rule a pull and an `attend` keep between them, on walks drawn from a seed through the wire:
 //! whatever an attend ends, an answer its agent received in that turn showed, where the agent keeps
-//! to what the wire says a runtime owes: before it attends a turn of which a pull went unanswered,
-//! it pulls again, after its last take and naming every task it holds, until a pull is answered.
+//! to what the wire says, at a pull's `tasks`, a runtime owes before it attends.
 
 use std::collections::BTreeSet;
 
 use munus_machine::{Acted, Heard};
 use store_suite::Point as Lost;
-use wire::Signalled;
+use wire::{Refusal, Signalled};
 
 use super::lived::attending;
 use super::moved::{acting, field, lands, position};
@@ -52,8 +51,11 @@ struct Walk {
     turn: String,
     /// The tasks shown in an answer bo received in that turn.
     shown: BTreeSet<String>,
-    /// Whether a pull of that turn went unanswered.
-    unanswered: bool,
+    /// Each task a pull of that turn named, whatever its answer.
+    named: BTreeSet<String>,
+    /// Each task a pull of that turn that went unanswered named, and each task the turn may have
+    /// fetched that bo took again since: what he pulls again before he attends.
+    owed: BTreeSet<String>,
     /// The pulls given up that have not landed yet.
     late: Vec<String>,
     /// The steps taken, in words.
@@ -76,7 +78,8 @@ impl Walk {
             made: 0,
             turn: "turn-0".to_owned(),
             shown: BTreeSet::new(),
-            unanswered: false,
+            named: BTreeSet::new(),
+            owed: BTreeSet::new(),
             late: Vec::new(),
             steps: Vec::new(),
         }
@@ -137,15 +140,20 @@ impl Walk {
         self.steps.push("ana sends".to_owned());
     }
 
-    /// Bo pulls `fetch` into his turn, its answer going where `answer` says.
-    fn pull(&mut self, fetch: &[String], answer: Answer) {
+    /// Bo pulls `fetch` into his turn, its answer going where `answer` says; returns whether it was
+    /// refused `not_held`. Any other refusal leaves the turn.
+    fn pull(&mut self, fetch: &[String], answer: Answer) -> bool {
         let named: Vec<&str> = fetch.iter().map(String::as_str).collect();
         let line = pulling(&self.turn, &named);
         self.steps
             .push(format!("bo pulls {named:?} into {}, {answer:?}", self.turn));
-        self.unanswered |= answer != Answer::Received;
+        self.named.extend(fetch.iter().cloned());
+        if answer != Answer::Received {
+            self.owed.extend(fetch.iter().cloned());
+        }
         if answer == Answer::GivenUp {
-            return self.late.push(line);
+            self.late.push(line);
+            return false;
         }
         if answer == Answer::LostByTheStore {
             (self.world.machine.store().inner()).arm(Lost::BeforeTheAnswer);
@@ -158,8 +166,19 @@ impl Walk {
                         .map(|shown| shown.task.as_str().to_owned()),
                 );
             }
+            Ok(Heard::Refused { refusal, .. }) if refusal == Refusal::not_held() => return true,
             Ok(Heard::Refused { .. }) => self.leave(),
             _ => {}
+        }
+        false
+    }
+
+    /// Bo takes `task`; where a pull of his turn named it, so that the turn may have fetched it, he
+    /// owes it a pull again before he attends.
+    fn take(&mut self, task: &str) {
+        self.act("bo", "take", task);
+        if self.named.contains(task) {
+            self.owed.insert(task.to_owned());
         }
     }
 
@@ -176,17 +195,25 @@ impl Walk {
     fn leave(&mut self) {
         self.turn = self.next("turn");
         self.shown.clear();
-        self.unanswered = false;
+        self.named.clear();
+        self.owed.clear();
     }
 
-    /// Bo attends his turn, as the wire says a runtime does: where a pull of it went unanswered, he
-    /// pulls every task he holds first, and is answered; a pull given up may land after that one.
-    /// Returns how many tasks the attend ended, each of which an answer bo received in the turn
-    /// showed.
+    /// Bo attends his turn, as the wire says a runtime does: he first pulls again, at his own seat,
+    /// the tasks he owes it that he still holds, and is answered; where that pull is refused
+    /// `not_held`, he makes it again a task at a time, giving up each refused; where he holds none of
+    /// them, he owes nothing. A pull given up may land after his. Returns how many tasks the attend
+    /// ended, each of which an answer bo received in the turn showed.
     fn attend(&mut self) -> usize {
         let held = self.at(&["taken", "working"]);
-        if self.unanswered && !held.is_empty() {
-            self.pull(&held, Answer::Received);
+        let owed: Vec<String> = (held.iter())
+            .filter(|task| self.owed.contains(*task))
+            .cloned()
+            .collect();
+        if !owed.is_empty() && self.pull(&owed, Answer::Received) {
+            for task in &owed {
+                self.pull(std::slice::from_ref(task), Answer::Received);
+            }
         }
         self.land();
         let id = self.next("attend");
@@ -218,7 +245,7 @@ impl Walk {
             0..=3 => {
                 let waiting = self.at(&["waiting"]);
                 if let Some(task) = self.one(&waiting) {
-                    self.act("bo", "take", &task);
+                    self.take(&task);
                 }
             }
             4..=7 => {
@@ -279,9 +306,10 @@ impl Walk {
 /// the answer received, or lost for good on its way from the store or to him, or given up, the pull
 /// landing after others; he reports a cursor of any task he holds, reports on one, releases or
 /// answers it, attends or leaves his turn, or dies and starts again at his seat; and the clock
-/// moves on, and the courier passes. Bo attends as the wire says a runtime does: where a pull of
-/// the turn went unanswered, he first pulls every task he holds and is answered, and a pull he
-/// gave up may land between that answer and his attend.
+/// moves on, and the courier passes. Bo attends as the wire says a runtime does: he first pulls
+/// again the tasks that a pull of the turn that went unanswered named, and those of the turn he
+/// took again, that he still holds, and is answered, and a pull he gave up may land between that
+/// answer and his attend.
 ///
 /// Expected behavior:
 /// - each task an attend ends was shown in an answer bo received in that turn;
