@@ -41,6 +41,9 @@ pub enum Error {
     /// A development server did not come to listen, for what its start met: the message says
     /// the change that clears it.
     Unstarted(Unstarted),
+    /// A development server's log was not read: once the server stopped, what the log still
+    /// held, `server.stopped` among it, was not written within its bound.
+    Unread,
 }
 
 /// Why a data directory keeps no development token, each with the change that clears it.
@@ -151,6 +154,10 @@ pub enum Unstarted {
     Unopened,
     /// The store or the anchor refused to make the space, or to read whether it is made.
     Unmade,
+    /// The data directory keeps a time ahead of the system's clock, by more than the lead
+    /// allowed for the clock's skew: served on that clock, its time would stand still until the
+    /// clock caught up.
+    Ahead,
     /// The server's runtime or its threads could not be started.
     Unrun,
 }
@@ -169,6 +176,9 @@ impl fmt::Display for Unstarted {
             }
             Self::Unmade => {
                 "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
+            }
+            Self::Ahead => {
+                "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
             }
             Self::Unrun => "the server's runtime could not be started: start again",
         })
@@ -194,6 +204,9 @@ impl fmt::Display for Error {
             }
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
+            Self::Unread => formatter.write_str(
+                "the server's log was not read, so what it held when the server stopped was not written",
+            ),
         }
     }
 }

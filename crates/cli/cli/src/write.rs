@@ -5,7 +5,8 @@
 //! The program, [`main`], answers a line as [`run`] does, but for a start of
 //! `serve`, which it hands to the program's [`Server`] in place of printing
 //! it: once the server listens, its log, [`Log`], is what it prints, from
-//! `server.ready` to `server.stopped`; a start that does not come to listen
+//! `server.ready` to `server.stopped`, by a thread of the log's own, so that
+//! the server never waits on its stream; a start that does not come to listen
 //! prints its one refusal, a fault of the start, as any fault is.
 //!
 //! In the form of JSON, the output is one line on standard output, and
@@ -19,15 +20,19 @@
 //! itself fails, as to a closed pipe, a note goes to standard error if it can,
 //! and the exit is `1`, whatever the output's class.
 
+mod log;
+mod queue;
+
 use std::ffi::OsString;
 use std::io::{IsTerminal as _, Write};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
+pub use self::log::Log;
 use crate::answer::retried;
-use crate::render::{self, render};
+use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
 use crate::shell::PROGRAM;
 use crate::{
@@ -99,71 +104,6 @@ pub fn print(answered: &Answered, streams: &mut Streams<'_>) -> Result<(), Error
         }
     }
     Ok(())
-}
-
-/// A development server's log: each event one line on standard output in the
-/// line's form, or its rendering, made from that line's value alone, written
-/// whole and flushed under one lock, so that the server's loops, which tell it
-/// from threads of their own, never cut one event into another. A failure
-/// goes to standard output too: the log is one run of lines.
-pub struct Log {
-    /// The form every event is written in.
-    form: Form,
-    /// Whether a rendering carries colour.
-    colour: Colour,
-    /// The stream, standard output in the program, held by one lock.
-    out: Mutex<Box<dyn Write + Send>>,
-}
-
-impl Log {
-    /// Returns the log that writes each event to `out` in `form`, a rendering with its colour.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_cli::serve::{Event, Logs as _, Why};
-    ///
-    /// let log = munus_cli::Log::new(munus_cli::Form::Human, (Box::new(std::io::sink()), munus_cli::Colour::Off));
-    /// log.event(&Event::Stopped(Why::Terminated))?;
-    /// # Ok::<(), munus_cli::Error>(())
-    /// ```
-    #[must_use]
-    pub fn new(form: Form, out: (Box<dyn Write + Send>, Colour)) -> Self {
-        Self {
-            form,
-            colour: out.1,
-            out: Mutex::new(out.0),
-        }
-    }
-}
-
-impl Logs for Log {
-    /// Writes `event`: its one line, or its rendering, whole, and flushes it.
-    fn event(&self, event: &Event) -> Result<(), Error> {
-        let text = logged(event, self.form, self.colour)?;
-        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        out.write_all(text.as_bytes())?;
-        out.flush()?;
-        Ok(())
-    }
-}
-
-/// Returns what the log writes of `event` in `form`: its line and its end, or its rendering.
-///
-/// # Errors
-///
-/// [`Error::Json`] when the event did not become its line, a fault of the program.
-fn logged(event: &Event, form: Form, colour: Colour) -> Result<String, Error> {
-    let line = event.line()?;
-    match form {
-        Form::Json => Ok(format!("{line}\n")),
-        Form::Human => {
-            let serde_json::Value::Object(value) = serde_json::from_str(&line)? else {
-                return Err(Error::Json);
-            };
-            render::event(&value, colour)
-        }
-    }
 }
 
 /// Answers `words`, the line after the program's name, on `tree`, under
@@ -247,8 +187,9 @@ fn faulted(
 /// Answers `words` as [`run`] does, but serves a start of `serve` through `server`, its log
 /// written to `out` with its colour: `server.ready` once the server listens, with the port its
 /// listener holds, then what the server tells, then `server.stopped` after a signal. Returns
-/// `0` once it stopped; a start that does not come to listen is answered with its fault's
-/// refusal, as [`run`] answers a fault.
+/// `0` once it stopped and its log is written, and `1`, with no note, where the log's stream took
+/// nothing for its bound after the stop; a start that does not come to listen is answered with
+/// its fault's refusal, as [`run`] answers a fault.
 fn served(
     tree: Result<&Tree, Error>,
     (words, settings, clock): (&[String], &Settings, &dyn Clock),
@@ -276,6 +217,9 @@ fn served(
         .and_then(|why| log.event(&Event::Stopped(why)));
     match stopped {
         Ok(()) => ExitClass::Success.number(),
+        // Nobody read the log for a second: a note to standard error, which may be the same
+        // stream, could wait on it as long, so the status alone says the log was cut.
+        Err(Error::Unread) => ExitClass::Generic.number(),
         Err(fault) => {
             note(streams, fault);
             ExitClass::Generic.number()
@@ -347,7 +291,7 @@ pub fn main(
             Stream::Other
         })
     });
-    // Each write takes the stream's lock for itself, as the log's do from the server's threads,
+    // Each write takes the stream's lock for itself, as the log's writer does from its thread,
     // so neither stream is held locked while a server runs.
     let (mut stdout, mut stderr) = (stdout, stderr);
     let [stdout_colour, stderr_colour] = colours;

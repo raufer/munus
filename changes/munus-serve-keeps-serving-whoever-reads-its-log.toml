@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve"]
+text = "`munus serve` says a failure that repeats once, then how many times it came again (`repeated`), at most once a minute, where it wrote one line a round for ever; it never waits on its log, which a thread of its own writes, dropping what it has no room for and saying how many lines it dropped (`log.dropped`), so a standard output nobody reads no longer stalls the courier, and `SIGTERM` still ends the process, exiting `1` with its last lines unwritten; and a start on the system's clock of a data directory whose kept time is more than ten seconds ahead of that clock is refused, with a note to serve it with `--clock held` or name another directory, since its time would stand still there."

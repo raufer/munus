@@ -95,6 +95,7 @@ fn each_failure_is_said_with_its_kind_and_its_own_words() {
         space: "dev".to_owned(),
         kind,
         note,
+        repeated: 0,
     });
     assert_eq!(saids, expected);
 }
