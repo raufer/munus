@@ -3,6 +3,7 @@
 //! through a driver, under nothing or under each fault it is written for, and mapped to the
 //! invariants it holds. [`JOURNEYS`] lists every journey written.
 
+mod aside;
 mod echo;
 mod expiry;
 mod question;
@@ -81,6 +82,7 @@ pub const JOURNEYS: &[Journey] = &[
     tell::JOURNEY,
     taken::JOURNEY,
     takeover::JOURNEY,
+    aside::JOURNEY,
 ];
 
 /// Returns what a run came to from its steps: held where each came as expected, else what the

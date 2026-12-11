@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The paired driver's signals and reads: a pull, a cursor, and the reads of endings, of a seat's
-//! waiting tasks and of whether a task waits, each made in both spaces and compared.
+//! The paired driver's signals and reads: a pull, a cursor, and the reads of endings, of the words
+//! that a task was set aside, of a seat's waiting tasks and of whether a task waits, each made in
+//! both spaces and compared.
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::{self, Fetch};
@@ -10,7 +11,7 @@ use kernel::shape::ledger::{Id, Name, Signalled};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Hold;
 use kernel::shape::turn::Turn;
-use kit::{Agent, Answer, Completion, Driver, Ending, Refusal, Shown, Task};
+use kit::{Address, Agent, Answer, Completion, Driver, Ending, Refusal, Shown, Task};
 use machine::{Failed, Heard};
 use serde_json::{Value, json};
 use wire::Open;
@@ -133,6 +134,30 @@ impl Paired {
         let kernel = self.kernel.endings(agent, task);
         let wired = self.endings_seen(agent, task);
         self.compare(("endings", "endings"), &kernel, &wired);
+        wired
+    }
+
+    /// Reads in both spaces how many times `to` was told that `task` was set aside, and answers the
+    /// wired space's: an agent's head through the wire; the owner's, which a read through the wire
+    /// does not reach yet, as the in-process driver reads it in each space.
+    pub(super) fn asides_both(&mut self, to: &Address, task: &Task) -> Answer<usize> {
+        let agent = match to {
+            Address::Agent(agent) => agent,
+            Address::Owner => return self.twice("asides", |world| world.asides(to, task)),
+        };
+        let kernel = self.kernel.asides(to, task);
+        let wired = match self.viewed(agent, &json!({"head": at(&agent.0)})) {
+            Ok(Some(wire::Seen::Head(head))) => Answer::Done(
+                (head.items.iter())
+                    .filter(|item| {
+                        item.word == Open::Known(wire::Item::Aside) && item.fact.as_str() == task.0
+                    })
+                    .count(),
+            ),
+            Ok(other) => Answer::Failed(format!("a head read as {other:?}")),
+            Err(error) => failed(error),
+        };
+        self.compare(("asides", "asides"), &kernel, &wired);
         wired
     }
 

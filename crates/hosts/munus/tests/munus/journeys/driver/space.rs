@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The space the driver opens: its name and owner, the role `agent` whose seats are keys, and the
-//! seat and principal of an agent by its name. The lines of §6.7 that stand are the machine's
-//! defaults.
+//! The space the driver opens: its name and owner, the role `agent` whose seats are keys, the
+//! seat and principal of an agent by its name, and the owner's seat. The lines of §6.7 that stand
+//! are the machine's defaults.
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
@@ -29,6 +29,16 @@ pub(super) fn seat(point: &str) -> Seat {
         space: space(),
         role: Name("agent".to_owned()),
         point: Name(point.to_owned()),
+    }
+}
+
+/// The seat of the scope's owner: the role `owner` at the point named after the space, which no
+/// principal takes (§4.6).
+pub(super) fn owner() -> Seat {
+    Seat {
+        space: space(),
+        role: Name("owner".to_owned()),
+        point: space().0,
     }
 }
 

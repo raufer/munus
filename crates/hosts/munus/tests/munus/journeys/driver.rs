@@ -6,6 +6,8 @@
 //!
 //! Its space is `kit`, owned by `owner`, who declares the role `agent`, whose seats are keys and
 //! open to any principal; an agent named `ana` is the principal `ana` at the seat `agent/ana`.
+//! The owner's seat is read from the store, as what the store has served to it: the machine reads
+//! as a seat its reader attends, and no principal attends the owner's.
 //! The space is as the machine makes one: the anchor holds its first generation, and the lines
 //! that stand are those of §6.7 that a send meets, at their defaults. A store in memory
 //! answers each call at its first poll, so each future is polled once, with no runtime. An act on
@@ -31,13 +33,15 @@ use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::{self, By};
 use kernel::shape::turn::Item;
-use kit::{Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
+use kit::{
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+};
 use machine::{Admission, Failed, Machine, Pass, Setting};
-use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
+use store::{Advance, Anchor, Anchored, Checkpoint, Error, Ledger as _, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::{Faults, Point};
 
-use space::{OWNER, declare, principal, seat, space};
+use space::{OWNER, declare, owner, principal, seat, space};
 
 /// The clock of the driver's store: it reads what the driver moved it to.
 #[derive(Clone, Debug, Default)]
@@ -311,6 +315,30 @@ impl Driver for InProcess {
             Ok(seen) => Answer::Failed(format!("a task served as ended read as {seen:?}")),
             Err(answer) => answer,
         }
+    }
+
+    fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize> {
+        let served = match at {
+            Address::Agent(agent) => match self.read(agent, Thing::Head(seat(&agent.0))) {
+                Ok(Seen::Head(served)) => served,
+                Ok(seen) => return Answer::Failed(format!("a head read as {seen:?}")),
+                Err(answer) => return answer,
+            },
+            Address::Owner => match self.opened() {
+                Ok(opened) => match answered(opened.machine.store().served(&space(), &owner())) {
+                    Ok(head) => head.served,
+                    Err(error) => return Answer::Failed(format!("the store: {error:?}")),
+                },
+                Err(answer) => return answer,
+            },
+        };
+        let id = Id(task.0.clone());
+        let asides = served.iter();
+        Answer::Done(
+            asides
+                .filter(|served| (served.word, &served.fact) == (Item::Aside, &id))
+                .count(),
+        )
     }
 
     fn waiting(&mut self, agent: &Agent) -> Answer<usize> {

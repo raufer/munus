@@ -1,8 +1,8 @@
 {
-  "journeys_written": 8,
+  "journeys_written": 9,
   "in_process": {
-    "runs": 17,
-    "held": 17,
+    "runs": 20,
+    "held": 20,
     "broke": 0,
     "not_built": 0
   },
@@ -106,6 +106,24 @@
     },
     {
       "journey": "a-session-taken-over",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-set-aside",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-set-aside",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-task-set-aside",
       "tier": "in process",
       "under": "fail-the-next-commit",
       "came": "held"

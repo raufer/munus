@@ -43,6 +43,15 @@ impl Agent {
     }
 }
 
+/// An address the implementation serves word of a task to: an agent's own, or the space owner's.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Address {
+    /// The address of the agent it names, where its sessions register.
+    Agent(Agent),
+    /// The address of the space's owner, which no agent holds.
+    Owner,
+}
+
 /// A task, by the id the implementation gave it when its send was answered.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Task(pub String);
@@ -173,6 +182,11 @@ pub trait Driver {
 
     /// Returns each ending of `task` that `agent` has been served, in the order served.
     fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
+
+    /// Returns how many times `at` has been served word that `task` was set aside: taken back from
+    /// its recipient's runtime, because the turns that showed it kept ending unfinished, and kept
+    /// by the implementation until someone offers it again or it ends.
+    fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize>;
 
     /// Returns how many tasks wait at `agent`'s address that no one has seen to: open, neither
     /// shown by a turn that ran to its end nor taken on; a task its runtime only took still waits.

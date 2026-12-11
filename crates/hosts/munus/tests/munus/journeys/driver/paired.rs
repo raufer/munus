@@ -25,7 +25,7 @@ use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revis
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kit::scoreboard::{self, Tier};
-use kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
+use kit::{Address, Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
 use machine::Acted;
 use serde_json::{Value, json};
 use store::{Feed, Followers};
@@ -314,6 +314,10 @@ impl Driver for Paired {
         self.endings_both(agent, task)
     }
 
+    fn asides(&mut self, to: &Address, task: &Task) -> Answer<usize> {
+        self.asides_both(to, task)
+    }
+
     fn waiting(&mut self, agent: &Agent) -> Answer<usize> {
         self.waiting_both(agent)
     }
@@ -403,8 +407,8 @@ fn text(value: &str) -> wire::Text {
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
 ///   showing through the wire what its turn in process has fetched and its runtime holds, each task
 ///   with its message said as its sender's seat and the text its sender sent;
-/// - acts, pulls, cursors and the reads of endings, of a seat's waiting tasks and of whether a
-///   task waits were each made both ways;
+/// - acts, pulls, cursors and the reads of endings, of the words that a task was set aside, of a
+///   seat's waiting tasks and of whether a task waits were each made both ways;
 /// - each run comes to what it comes to through the in-process driver alone, and every run holds,
 ///   the question journey's pull made again after its answer was lost among them.
 #[test]
@@ -431,7 +435,9 @@ fn every_call_of_every_journey_answers_through_the_wire_as_in_process() {
     let found = notes.borrow();
     assert_eq!(found.differences, Vec::<String>::new());
     let kinds: Vec<&str> = found.calls.keys().copied().collect();
-    for kind in ["act", "cursor", "endings", "pull", "waiting", "waits"] {
+    for kind in [
+        "act", "asides", "cursor", "endings", "pull", "waiting", "waits",
+    ] {
         assert!(
             kinds.contains(&kind),
             "no call of the kind {kind} was compared: {kinds:?}"
