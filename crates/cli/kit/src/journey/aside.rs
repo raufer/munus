@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The journey `a-task-set-aside`: a sender tells a recipient one thing. Two of the recipient's
 //! sessions in a row each pull it, are shown it, mark nothing and die: a session that dies makes
-//! no more calls, and the next starts at the same address. The sender tells a second thing, and a
+//! no more calls, and the next starts at the same address. A second sender tells a second thing, and a
 //! third session takes it, pulls both, is shown both, and dies too. A fourth session pulls both: it
 //! is shown the second, with what was said, and the first is set aside in the same step, since
 //! three turns in a row showed it and ended unfinished; it is not shown a fourth time. Its sender
 //! and the space's owner are each told so once, and the agent is told nothing; the first has not
-//! ended, and still waits with the implementation.
+//! ended, and still waits with the implementation. The second thing comes from a second sender,
+//! who is told nothing of the first: so the owner's count of the first, one, and that sender's,
+//! none, differ, and a driver that read one for the other is caught.
 //!
 //! The runtime does what the published words say. Nothing told it that the first was set aside, so
 //! the next pull of its turn names both, and is refused `not_held`; it makes the pull again a task
@@ -25,13 +27,13 @@ use crate::driver::{Address, Agent, Answer, Completion, Driver, Ending, Fault, R
 use crate::driver::{Shown, Task};
 use crate::invariant::Invariant;
 use crate::journey::{
-    ANSWERED_OVER, Came, Journey, Under, done, fell, held, refused, sent, served, shown,
+    ANSWERED_OVER, Came, Journey, Under, asides, done, fell, held, refused, sent, served, shown,
 };
 
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-task-set-aside",
-    says: "A sender tells a recipient one thing; two of the recipient's sessions in a row pull it, are shown it, mark nothing and die; the sender tells a second thing, and a third session takes it, is shown both and dies too; a fourth session pulls both, is shown the second alone, with what was said, and the first is set aside: the sender and the space's owner are each told once, the agent nothing, and the first still waits, not ended. The runtime's next pull names both and is refused `not_held`; made again a task at a time, it gives the first up and is shown the second; its cursor and its attend end the second, completed by attention, and the sender is served that ending once. Under a fault, the fourth session's pull meets it.",
+    says: "A sender tells a recipient one thing; two of the recipient's sessions in a row pull it, are shown it, mark nothing and die; a second sender tells a second thing, and a third session takes it, is shown both and dies too; a fourth session pulls both, is shown the second alone, with what was said, and the first is set aside: its sender and the space's owner are each told once, the second sender and the agent nothing, and the first still waits, not ended. The runtime's next pull names both and is refused `not_held`; made again a task at a time, it gives the first up and is shown the second; its cursor and its attend end the second, completed by attention, and its sender is served that ending once. Under a fault, the fourth session's pull meets it.",
     holds: &[
         Invariant::ShownBeforeDone,
         Invariant::NothingLost,
@@ -73,7 +75,7 @@ fn set_aside(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
     shown("the first session's pull", pull(driver, &bo, alone), alone)?;
     done("the second session's start", driver.register(&bo))?;
     shown("the second session's pull", pull(driver, &bo, alone), alone)?;
-    let second = tell_second(driver, &ana, &bo)?;
+    let (second, cara) = tell_second(driver, &bo)?;
     let both = [first.clone(), second.clone()];
     shown("the third session's pull", pull(driver, &bo, &both), &both)?;
     done("the fourth session's start", driver.register(&bo))?;
@@ -84,22 +86,25 @@ fn set_aside(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         driver.cursor(&bo, &second.task),
     )?;
     done("the fourth session's attend", driver.attend(&bo, TURN))?;
-    told(driver, (&ana, &bo), &first.task, &second.task)
+    told(driver, (&ana, &cara, &bo), &first.task, &second.task)
 }
 
-/// Tells the recipient the second thing, once two of its sessions have died, and has the third
-/// session start and take it; returns it as a turn that shows it must.
-fn tell_second(driver: &mut dyn Driver, ana: &Agent, bo: &Agent) -> Result<Shown, Came> {
+/// Has a second sender register and tell the recipient the second thing, once two of its sessions
+/// have died, and has the third session start and take it; returns it as a turn that shows it
+/// must, and the second sender.
+fn tell_second(driver: &mut dyn Driver, bo: &Agent) -> Result<(Shown, Agent), Came> {
+    let cara = Agent::named("cara");
+    done("register the second sender", driver.register(&cara))?;
     let said = Said {
         to: bo.clone(),
         text: SECOND.to_owned(),
         within: WITHIN,
-        id: "ana-2".to_owned(),
+        id: "cara-1".to_owned(),
     };
-    let task = done("send the second", driver.send(ana, &said))?.task;
+    let task = done("send the second", driver.send(&cara, &said))?.task;
     done("the third session's start", driver.register(bo))?;
     done("take the second", driver.take(bo, &task))?;
-    Ok(Shown::saying(&task, SECOND))
+    Ok((Shown::saying(&task, SECOND), cara))
 }
 
 /// Pulls the tasks of `shown` into the recipient's turn.
@@ -160,18 +165,19 @@ fn not_held(refusal: &Refusal) -> bool {
     refusal.code == "not_held"
 }
 
-/// Holds what each was told once the turn is attended: the sender is served the second's ending
-/// and none of the first's; the sender and the owner are each told once that the first was set
-/// aside, and the agent never; and the first still waits.
+/// Holds what each was told once the turn is attended: the second sender is served the second's
+/// ending, and the first's sender none of the first's; the first's sender and the owner are each
+/// told once that the first was set aside, and the second sender and the agent never; and the
+/// first still waits.
 fn told(
     driver: &mut dyn Driver,
-    (ana, bo): (&Agent, &Agent),
+    (ana, cara, bo): (&Agent, &Agent, &Agent),
     first: &Task,
     second: &Task,
 ) -> Result<(), Came> {
     served(
         "read the second's endings",
-        driver.endings(ana, second),
+        driver.endings(cara, second),
         &[Ending::Completed(Completion::Attention)],
     )?;
     served("read the first's endings", driver.endings(ana, first), &[])?;
@@ -180,6 +186,12 @@ fn told(
         "read what the sender was told",
         driver.asides(&sender, first),
         1,
+    )?;
+    let other = Address::Agent(cara.clone());
+    asides(
+        "read what the second sender was told",
+        driver.asides(&other, first),
+        0,
     )?;
     let agent = Address::Agent(bo.clone());
     asides(
@@ -198,19 +210,4 @@ fn told(
         driver.asides(&Address::Owner, first),
         1,
     )
-}
-
-/// Holds that `due` words of the task set aside were served where a read at `step` looked.
-fn asides(step: &'static str, answer: Answer<usize>, due: usize) -> Result<(), Came> {
-    let came = done(step, answer)?;
-    if came == due {
-        Ok(())
-    } else {
-        Err(Came::Broke {
-            step,
-            what: format!(
-                "{came} words that the task was set aside were served where {due} was due"
-            ),
-        })
-    }
 }

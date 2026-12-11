@@ -136,20 +136,27 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with one of four flaws: a pull that leaves out what a cursor passed; a start that
 /// loses what was in hand; an attend that ends what a cursor passed; a turn that outlives its
-/// session. Two journeys start a session where another was: this one, and `a-task-set-aside`, whose
-/// sessions die showing a task until it is set aside, and which reports no cursor until its last.
+/// session. Four journeys start a session where another was: this one, and three whose sessions
+/// die showing a task until it is set aside, and which report no cursor until their last.
 ///
 /// Expected behavior:
 /// - with the pull that leaves out what a cursor passed, and with the attend that ends what a
 ///   cursor passed, the journeys with a run that does not hold are this one alone;
 /// - with the start that loses what was in hand, and with the turn that outlives its session, they
-///   are this one and `a-task-set-aside`: the first loses the task its sessions die showing, and
-///   the second makes their turns one, which never ends unfinished, so the task is never set
-///   aside.
+///   are this one and the three journeys whose sessions die showing a task until it is set aside,
+///   `a-task-set-aside`, `two-tasks-set-aside-in-one-pull` and
+///   `a-pull-whose-tasks-are-all-set-aside`: the first flaw loses the task their sessions die
+///   showing, and the second makes their turns one, which never ends unfinished, so the task is
+///   never set aside.
 #[test]
 fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_takes_over() {
     let alone: &[&str] = &["a-session-taken-over"];
-    let both: &[&str] = &["a-session-taken-over", "a-task-set-aside"];
+    let both: &[&str] = &[
+        "a-session-taken-over",
+        "a-task-set-aside",
+        "two-tasks-set-aside-in-one-pull",
+        "a-pull-whose-tasks-are-all-set-aside",
+    ];
     for (flaw, due) in [
         (Flaw::PullLeavesOutWhatACursorPassed, alone),
         (Flaw::StartLosesWhatWasInHand, both),
