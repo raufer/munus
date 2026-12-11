@@ -2,7 +2,7 @@
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
 //! A reason is added by a change to this file, one to its texts in
-//! `reason/texts.rs` and one to `refusal.rs`: a member of [`Reason`], its place
+//! `reason/texts.rs` and one to `refusal.rs` or `refusal/plane.rs`: a member of [`Reason`], its place
 //! in [`Reason::ALL`] and an arm in each `match` below, which the compiler then
 //! asks for, here; its message, its causes and its fix, an arm each, there; and
 //! its constructor on [`Refusal`](crate::Refusal), beside the others. The tests of
@@ -68,6 +68,16 @@ pub enum Reason {
     Repeat,
     /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
     NotHolder,
+    /// The principal does not have the task in custody as the seat the act is made as.
+    NotCustodian,
+    /// The principal did not send the task that the act would cancel.
+    NotOwed,
+    /// The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended.
+    NoSuchTurn,
+    /// The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.
+    NotHeld,
+    /// The pull names no task.
+    FetchUnnamed,
 }
 
 impl Reason {
@@ -94,6 +104,11 @@ impl Reason {
         Self::TurnEnded,
         Self::Repeat,
         Self::NotHolder,
+        Self::NotCustodian,
+        Self::NotOwed,
+        Self::NoSuchTurn,
+        Self::NotHeld,
+        Self::FetchUnnamed,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -120,6 +135,11 @@ impl Reason {
             Self::TurnEnded => "turn_ended",
             Self::Repeat => "repeat",
             Self::NotHolder => "not_holder",
+            Self::NotCustodian => "not_custodian",
+            Self::NotOwed => "not_owed",
+            Self::NoSuchTurn => "no_such_turn",
+            Self::NotHeld => "not_held",
+            Self::FetchUnnamed => "fetch_unnamed",
         }
     }
 
@@ -144,9 +164,16 @@ impl Reason {
             Self::UnknownName => Code::NotFound,
             Self::TimedOut => Code::Transient,
             Self::InternalError => Code::Generic,
-            Self::IdConflict | Self::Pair | Self::TurnEnded | Self::Repeat | Self::NotHolder => {
-                Code::Refused
-            }
+            Self::IdConflict
+            | Self::Pair
+            | Self::TurnEnded
+            | Self::Repeat
+            | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed => Code::Refused,
         }
     }
 
@@ -224,13 +251,20 @@ impl Reason {
                 ("value", "The value, as it was set."),
                 ("expected", "The values that the setting takes."),
             ],
+            // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError
             | Self::IdConflict
             | Self::Pair
             | Self::TurnEnded
             | Self::Repeat
-            | Self::NotHolder => &[],
+            | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed => &[],
+            // jscpd:ignore-end
         }
     }
 }
@@ -316,6 +350,11 @@ mod tests {
             Reason::TurnEnded => Refusal::turn_ended(),
             Reason::Repeat => Refusal::repeat(),
             Reason::NotHolder => Refusal::not_holder(),
+            Reason::NotCustodian => Refusal::not_custodian(),
+            Reason::NotOwed => Refusal::not_owed(),
+            Reason::NoSuchTurn => Refusal::no_such_turn(),
+            Reason::NotHeld => Refusal::not_held(),
+            Reason::FetchUnnamed => Refusal::fetch_unnamed(),
         }
     }
 
@@ -393,12 +432,13 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the fourteen reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the nineteen reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
     ///   `generic`; and the plane's `id_conflict`, `pair`, `turn_ended`,
-    ///   `repeat` and `not_holder` the code `refused`.
+    ///   `repeat`, `not_holder`, `not_custodian`, `not_owed`, `no_such_turn`,
+    ///   `not_held` and `fetch_unnamed` the code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -422,6 +462,11 @@ mod tests {
                 ("turn_ended", Code::Refused),
                 ("repeat", Code::Refused),
                 ("not_holder", Code::Refused),
+                ("not_custodian", Code::Refused),
+                ("not_owed", Code::Refused),
+                ("no_such_turn", Code::Refused),
+                ("not_held", Code::Refused),
+                ("fetch_unnamed", Code::Refused),
             ]
         );
     }

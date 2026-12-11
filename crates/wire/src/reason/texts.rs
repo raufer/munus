@@ -2,8 +2,9 @@
 //! What each reason says, in the plane's own words: its message, its usual causes and its fix, one
 //! text of each for a reason. A fix never repeats its message. It is safe to follow in every case its
 //! reason covers, since who follows it may not know which of them it met: it speaks of what was
-//! refused alone, and branches only on what one read shows. What may have gone wrong is the
-//! message's and the causes' to say.
+//! refused alone, and branches only on what one read shows and on the refused act's own kind, which
+//! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
+//! is the message's and the causes' to say.
 
 use super::Reason;
 
@@ -32,6 +33,17 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
         }
+        Reason::NotCustodian => {
+            "The principal does not have the task in custody as the seat the act is made as."
+        }
+        Reason::NotOwed => "The principal did not send the task that the act would cancel.",
+        Reason::NoSuchTurn => {
+            "The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended."
+        }
+        Reason::NotHeld => {
+            "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing."
+        }
+        Reason::FetchUnnamed => "The pull names no task.",
     }
 }
 
@@ -80,6 +92,21 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotHolder => {
             "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's."
         }
+        Reason::NotCustodian => {
+            "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's."
+        }
+        Reason::NotOwed => {
+            "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's."
+        }
+        Reason::NoSuchTurn => {
+            "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
+        }
+        Reason::NotHeld => {
+            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped."
+        }
+        Reason::FetchUnnamed => {
+            "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
+        }
     }
 }
 
@@ -126,7 +153,15 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
         }
         Reason::NotHolder => {
-            "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up."
+            "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
+        Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
+        Reason::NoSuchTurn => {
+            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
+        }
+        Reason::NotHeld => {
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
+        }
+        Reason::FetchUnnamed => "Give the pull up.",
     }
 }

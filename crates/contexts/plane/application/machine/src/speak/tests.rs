@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The receipt of a gated act: what a send gated at its admission waits as is named by its own
-//! kind, never as a task, which no wire form reaches yet; and the one lookup by which an act's and a
-//! signal's refusal each find a reason.
+//! kind, never as a task, which no wire form reaches yet; the one lookup by which an act's and a
+//! signal's refusal each find a reason; and the reason of each code of the kernel's, a signal's
+//! among them.
 
 use kernel::shape::ledger::{Id, Name, Outcome, Space};
 use kernel::shape::machine::{Receipt as Answered, Referred, Refusal, Values};
-use wire::{Act, ActOutcome, Fact, FactKind, Open, Text};
+use wire::{Act, ActOutcome, Code, Fact, FactKind, Open, Reason, Text};
 
-use super::{REASONS, made, reason, receipt};
+use super::{Acted, REASONS, made, reason, receipt, refused};
 use crate::machine::Failed;
 
 /// The facts the receipt of the act `line` names, made by bo, where the kernel answered it with
@@ -51,6 +52,57 @@ fn a_gated_send_s_receipt_names_its_gated_act_by_its_own_kind() {
 
     assert_eq!(sent, (one(FactKind::GatedAct, "gated-1"), gated.clone()));
     assert_eq!(taken, (one(FactKind::Task, "task-1"), gated));
+}
+
+/// Each reason that the wire's registry holds for the plane is the answer to the kernel's code of
+/// its name, with the guard that refused, where one did.
+///
+/// Scenario: for each reason of the registry whose code is `refused`, the kernel's refusal of that
+/// code, once by no guard and once by a guard; an `id_conflict` names the fact recorded, as the
+/// kernel's does. `not_held` and `fetch_unnamed` are the kernel's refusals of a pull, and the others
+/// of an act (§8.1).
+///
+/// Expected behavior:
+/// - each is answered as the refusal of that reason, and never stops as not built;
+/// - each carries the guard as its rule, where one refused, and none otherwise;
+/// - the five reasons of a refused act of a task's holder, a `cancel`, a turn and a pull are among
+///   them.
+#[test]
+fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
+    let mut answered = Vec::new();
+    for reason in (Reason::ALL.iter()).filter(|reason| reason.code() == Code::Refused) {
+        for rule in [None, Some("a guard")] {
+            let acted = refused(&Refusal {
+                code: Name(reason.name().to_owned()),
+                rule: rule.map(|rule| Name(rule.to_owned())),
+                values: if *reason == Reason::IdConflict {
+                    Values::Recorded(Id("task-1".to_owned()))
+                } else {
+                    Values::None
+                },
+            });
+
+            let Ok(Acted::Refused {
+                refusal,
+                rule: carried,
+            }) = acted
+            else {
+                panic!("{}: {acted:?}", reason.name());
+            };
+            assert_eq!(refusal.reason(), &Open::Known(*reason));
+            assert_eq!(carried.as_ref().map(Text::as_str), rule);
+        }
+        answered.push(reason.name());
+    }
+    for named in [
+        "not_custodian",
+        "not_owed",
+        "no_such_turn",
+        "not_held",
+        "fetch_unnamed",
+    ] {
+        assert!(answered.contains(&named), "{named}");
+    }
 }
 
 /// An act's and a signal's refusal find the same reason by one lookup, and one whose code the wire's

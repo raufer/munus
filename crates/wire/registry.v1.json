@@ -164,7 +164,47 @@
       "code": "refused",
       "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.",
       "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's.",
-      "fix": "Read the seat the act is made as, as that seat. If that shows nothing, take the seat once, then make the act again. If it shows the seat, or the act is made as `owner`, give the act up.",
+      "fix": "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
+      "details": {}
+    },
+    {
+      "name": "not_custodian",
+      "code": "refused",
+      "message": "The principal does not have the task in custody as the seat the act is made as.",
+      "causes": "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's.",
+      "fix": "Give the act up.",
+      "details": {}
+    },
+    {
+      "name": "not_owed",
+      "code": "refused",
+      "message": "The principal did not send the task that the act would cancel.",
+      "causes": "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's.",
+      "fix": "Give the act up.",
+      "details": {}
+    },
+    {
+      "name": "no_such_turn",
+      "code": "refused",
+      "message": "The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended.",
+      "causes": "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped.",
+      "fix": "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`.",
+      "details": {}
+    },
+    {
+      "name": "not_held",
+      "code": "refused",
+      "message": "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
+      "causes": "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
+      "fix": "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
+      "details": {}
+    },
+    {
+      "name": "fetch_unnamed",
+      "code": "refused",
+      "message": "The pull names no task.",
+      "causes": "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does.",
+      "fix": "Give the pull up.",
       "details": {}
     }
   ]

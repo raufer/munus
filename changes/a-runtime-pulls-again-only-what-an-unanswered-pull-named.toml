@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus-wire"]
+text = "What a runtime owes before it attends a turn is said once, in the description of a pull's `tasks`, and the description of a pull's answer's `shown` points there: where a pull of the turn went unanswered, or it took again a task the turn fetched, it pulls again at the seat each such task is at, naming each task such a pull named, or it took again, that it still holds there, a take whose answer was lost counting as held, and no other, so that a task kept for later is not fetched into the turn for the `attend` to end; a task that pull is refused for is dropped as the fix of `not_held` says, and where nothing named is still held, the duty is met."
