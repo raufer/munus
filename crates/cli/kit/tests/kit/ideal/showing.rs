@@ -3,7 +3,7 @@
 //! new session of it starts; a pull fetches held tasks into an open turn of its session, each
 //! once, and shows them with what was said, but sets aside, in place of fetching it, a task that
 //! three turns in a row fetched and that ended unfinished, their sessions ended before them,
-//! telling its sender and the owner; a cursor passes a held task and every task before it
+//! telling its sender and the owner, as a twelfth release sets one aside; a cursor passes a held task and every task before it
 //! at its address, whichever session reported it; an attend ends its session's turn and completes
 //! each task the turn fetched that a cursor passed and no answer took on; an answer completes its
 //! task, and one made again under its id is the one act. Each answer is read from what it holds,
@@ -26,6 +26,9 @@ pub struct Turned {
 /// How many turns in a row that fetched a task and ended unfinished set it aside: the line of
 /// showings.
 const SHOWINGS: usize = 3;
+
+/// How many releases set a task aside: the line of releases.
+const RELEASES: usize = 12;
 
 /// A refusal with `code`, and no rule.
 fn refusal<T>(code: &str) -> Answer<T> {
@@ -72,9 +75,14 @@ impl Ideal {
     /// attended. Never, where the flaw keeps no line.
     fn at_the_line(&self, task: &Task) -> bool {
         let turns = self.turns.iter().filter(|turn| turn.fetched.contains(task));
-        let counted = self.flaw == Flaw::CountsFinishedTurns;
+        let (counted, kept) = (
+            self.flaw == Flaw::CountsFinishedTurns,
+            self.flaw == Flaw::FinishedTurnKeepsTheCount,
+        );
         let showings = turns.fold(0, |showings, turn| {
-            if turn.ended && !counted {
+            if turn.ended && kept {
+                showings
+            } else if turn.ended && !counted {
                 0
             } else if turn.ended || turn.session < self.session(&turn.agent) {
                 showings + 1
@@ -268,6 +276,20 @@ impl Ideal {
             {
                 kept.ending = Some(Ending::Completed(Completion::Attention));
             }
+        }
+        Answer::Done(())
+    }
+
+    /// Gives `task` back from `agent`'s runtime to its address, a release, and sets it aside where
+    /// its releases meet their line; refused where the runtime does not hold it.
+    pub(super) fn release_task(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let Some(kept) = self.held(agent, task) else {
+            return refusal("not_held");
+        };
+        kept.custodian = None;
+        kept.releases += 1;
+        if kept.releases >= RELEASES {
+            self.set_aside(task);
         }
         Answer::Done(())
     }

@@ -61,15 +61,16 @@ fn the_three_journeys_of_the_line_hold_through_a_driver_that_does_what_the_kit_e
 ///
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with one of three flaws: a pull that sets aside the first of its tasks at the line
-/// alone; a turn that finished counted towards the line; a pull whose tasks are all at the line
-/// refused `not_held`.
+/// alone; a turn that finished keeping the count of showings as it stood; a pull whose tasks are
+/// all at the line refused `not_held`.
 ///
 /// Expected behavior:
 /// - with the pull that sets aside one, the journeys with a run that does not hold are the two set
 ///   aside in one pull alone, which breaks at the fourth session's pull, its second task shown a
 ///   fourth time;
-/// - with the finished turn counted, they are the task worked in many turns alone, which breaks at
-///   the last turn's pull, the task set aside in place of being shown;
+/// - with the finished turn keeping the count, they are the turn that starts the count again
+///   alone, which breaks at the second pull after the turn that finished, the task set aside in
+///   place of being shown;
 /// - with the pull all at the line refused, they are the pull all set aside alone, which breaks at
 ///   the fourth session's pull, refused where an empty answer was due.
 #[test]
@@ -81,9 +82,9 @@ fn each_flaw_of_the_line_breaks_its_own_journey_alone_at_its_own_step() {
             "the fourth session's pull",
         ),
         (
-            Flaw::CountsFinishedTurns,
-            "a-task-worked-in-many-turns",
-            "the last turn's pull",
+            Flaw::FinishedTurnKeepsTheCount,
+            "a-finished-turn-starts-the-count-again",
+            "a pull after the turn that finished",
         ),
         (
             Flaw::RefusesAPullAllAtTheLine,
@@ -99,4 +100,37 @@ fn each_flaw_of_the_line_breaks_its_own_journey_alone_at_its_own_step() {
         assert_eq!(breaks, [word], "{flaw:?}");
         assert_eq!(ran(journey(word), flaw), [("broke", step)], "{flaw:?}");
     }
+}
+
+/// A turn that finished counted towards the line breaks both journeys that hold a finished turn
+/// counts for nothing.
+///
+/// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
+/// in memory that counts a turn that finished as one that ended unfinished.
+///
+/// Expected behavior:
+/// - the journeys with a run that does not hold are the task worked in many turns, which breaks at
+///   the last turn's pull, and the turn that starts the count again, which breaks at the first
+///   pull after it, the task set aside where it was due to be shown.
+#[test]
+fn a_finished_turn_counted_breaks_both_journeys_of_finished_turns() {
+    let breaks: Vec<(&str, Vec<(&str, &str)>)> = JOURNEYS
+        .iter()
+        .map(|journey| (journey.word, ran(journey, Flaw::CountsFinishedTurns)))
+        .filter(|(_, came)| came.iter().any(|(came, _)| *came != "held"))
+        .collect();
+
+    assert_eq!(
+        breaks,
+        [
+            (
+                "a-task-worked-in-many-turns",
+                vec![("broke", "the last turn's pull")]
+            ),
+            (
+                "a-finished-turn-starts-the-count-again",
+                vec![("broke", "a pull after the turn that finished")]
+            ),
+        ]
+    );
 }

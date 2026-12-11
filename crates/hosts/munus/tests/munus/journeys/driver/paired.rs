@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::rc::Rc;
 
-use kernel::acts::{Answering, Made, Stated, Taking};
+use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Time};
@@ -328,6 +328,14 @@ impl Driver for Paired {
             "declared": [["task", task.0]], "content": text});
         let answer = Stated::Answer(Answering::Task(Id(task.0.clone())));
         self.unit(&agent.0, Some(seat(&agent.0)), answer, &line)
+    }
+
+    fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
+        let id = self.next();
+        let line = json!({"id": id, "act": "release", "as": {"seat": at(&agent.0)},
+            "declared": [["task", task.0]]});
+        let release = Stated::Release(Releasing::Task(Id(task.0.clone())));
+        self.unit(&agent.0, Some(seat(&agent.0)), release, &line)
     }
 
     fn advance(&mut self, seconds: u64) -> Answer<()> {

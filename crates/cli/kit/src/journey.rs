@@ -5,6 +5,7 @@
 
 mod all_aside;
 mod aside;
+mod count_again;
 mod echo;
 mod expiry;
 mod question;
@@ -93,6 +94,7 @@ pub const JOURNEYS: &[Journey] = &[
     two_aside::JOURNEY,
     worked::JOURNEY,
     all_aside::JOURNEY,
+    count_again::JOURNEY,
 ];
 
 /// Returns what a run came to from its steps: held where each came as expected, else what the
