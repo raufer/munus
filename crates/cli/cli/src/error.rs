@@ -38,12 +38,15 @@ pub enum Error {
     /// what the directory holds: a state that stays until it is changed, so the message says
     /// the change.
     Kept(Unkept),
+    /// A development server did not come to listen, for what its start met: the message says
+    /// the change that clears it.
+    Unstarted(Unstarted),
 }
 
 /// Why a data directory keeps no development token, each with the change that clears it.
 ///
 /// The registry has no reason for these, so each is a fault of the start, and
-/// its note says what to change: running the start again changes nothing.
+/// its note says the change that clears it.
 ///
 /// # Examples
 ///
@@ -126,6 +129,52 @@ impl fmt::Display for Unkept {
     }
 }
 
+/// Why a development server's start did not come to listen, each with the change that clears it.
+///
+/// The registry has no reason for these, so each is a fault of the start, as a
+/// token that cannot be kept is, and its note says the change.
+///
+/// # Examples
+///
+/// ```
+/// let taken = munus_cli::Error::Unstarted(munus_cli::Unstarted::Taken);
+/// assert!(taken.to_string().starts_with("another program listens at the port"));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unstarted {
+    /// Another program listens at the port that `--port` names on `127.0.0.1`.
+    Taken,
+    /// The system would not let the start listen at that port, for another reason.
+    Unbound,
+    /// The data directory holds a store or an anchor that the start cannot open, or one of the
+    /// two without the other, which the start never makes again beside it.
+    Unopened,
+    /// The store or the anchor refused to make the space, or to read whether it is made.
+    Unmade,
+    /// The server's runtime or its threads could not be started.
+    Unrun,
+}
+
+impl fmt::Display for Unstarted {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Taken => {
+                "another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses"
+            }
+            Self::Unbound => {
+                "the system would not let this start listen at the port that `--port` names on 127.0.0.1: name another port with `--port`, `0` for one the system chooses"
+            }
+            Self::Unopened => {
+                "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
+            }
+            Self::Unmade => {
+                "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
+            }
+            Self::Unrun => "the server's runtime could not be started: start again",
+        })
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -144,6 +193,7 @@ impl fmt::Display for Error {
                 formatter.write_str("the system gave no random bytes for a development token")
             }
             Self::Kept(why) => write!(formatter, "{why}"),
+            Self::Unstarted(why) => write!(formatter, "{why}"),
         }
     }
 }

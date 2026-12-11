@@ -41,6 +41,10 @@ pub struct Bounds {
     /// The most of those connections that waits hold at once: past it, a wait is refused `busy`,
     /// so that the rest stay for acts, signals and reads, whatever the waits do.
     pub waits: usize,
+    /// The longest a move of the held clock waits for the courier's loop to report a pass at the
+    /// time moved to: past it, the move is answered `unavailable`, the clock left moved, so that a
+    /// courier that does not pass holds no connection for longer.
+    pub pass_time: Duration,
 }
 
 impl Bounds {
@@ -60,6 +64,9 @@ impl Bounds {
     ///   could fill the bound and hold every act out; 32 stay for the calls that are answered at
     ///   once. A connection is taken before its route is read, so the share is one of the
     ///   connections, not a bound of its own beside them.
+    /// - `pass_time`, 10 s: the courier's loop passes as soon as a move nudges it, in
+    ///   milliseconds; a move outside the waits' share holds its connection no longer than a
+    ///   head's time.
     pub const STANDARD: Self = Self {
         body: wire::BODY_BOUND,
         head: 16_384,
@@ -68,6 +75,7 @@ impl Bounds {
         body_time: Duration::from_secs(10),
         connections: 128,
         waits: 96,
+        pass_time: Duration::from_secs(10),
     };
 }
 

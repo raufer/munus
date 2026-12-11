@@ -15,8 +15,19 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 [lints]
 workspace = true
 
+# The program composes what serves a start of `serve`: the store embedded in SQLite and its anchor,
+# in memory or in the data directory; one machine for the one space; the API over HTTP; and a
+# runtime of tokio's on several threads, since the store answers on the thread that polls it,
+# with its listener, its timer and its signals.
 [dependencies]
+anchor-file.workspace = true
+api-http.workspace = true
 cli.workspace = true
+kernel.workspace = true
+machine.workspace = true
+store.workspace = true
+store-embedded.workspace = true
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 
 # The kit's journeys run against the program's own crates: in process, through
 # the machine over the embedded store opened in memory, behind the storage
@@ -24,14 +35,8 @@ cli.workspace = true
 # machine, served by `api-http` on a runtime of tokio's and called through the
 # client. No program ships them.
 [dev-dependencies]
-api-http.workspace = true
 client.workspace = true
-kernel.workspace = true
 kit.workspace = true
-machine.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
-store.workspace = true
-store-embedded.workspace = true
 store-suite.workspace = true
-tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 wire.workspace = true

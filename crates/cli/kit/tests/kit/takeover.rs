@@ -131,29 +131,37 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 }
 
 /// A start, a pull, a turn or an attend that fails only where a session takes over from another
-/// breaks no other journey.
+/// breaks only the journeys in which one does.
 ///
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
 /// in memory with one of four flaws: a pull that leaves out what a cursor passed; a start that
 /// loses what was in hand; an attend that ends what a cursor passed; a turn that outlives its
-/// session.
+/// session. Two journeys start a session where another was: this one, and `a-task-set-aside`, whose
+/// sessions die showing a task until it is set aside, and which reports no cursor until its last.
 ///
 /// Expected behavior:
-/// - with each flaw, the journeys with a run that does not hold are this one alone.
+/// - with the pull that leaves out what a cursor passed, and with the attend that ends what a
+///   cursor passed, the journeys with a run that does not hold are this one alone;
+/// - with the start that loses what was in hand, and with the turn that outlives its session, they
+///   are this one and `a-task-set-aside`: the first loses the task its sessions die showing, and
+///   the second makes their turns one, which never ends unfinished, so the task is never set
+///   aside.
 #[test]
-fn what_fails_only_across_two_sessions_breaks_this_journey_alone() {
-    for flaw in [
-        Flaw::PullLeavesOutWhatACursorPassed,
-        Flaw::StartLosesWhatWasInHand,
-        Flaw::AttendEndsWhatACursorPassed,
-        Flaw::TurnsOutliveTheirSession,
+fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_takes_over() {
+    let alone: &[&str] = &["a-session-taken-over"];
+    let both: &[&str] = &["a-session-taken-over", "a-task-set-aside"];
+    for (flaw, due) in [
+        (Flaw::PullLeavesOutWhatACursorPassed, alone),
+        (Flaw::StartLosesWhatWasInHand, both),
+        (Flaw::AttendEndsWhatACursorPassed, alone),
+        (Flaw::TurnsOutliveTheirSession, both),
     ] {
         let breaks: Vec<&str> = JOURNEYS
             .iter()
             .filter(|journey| ran(journey, flaw).iter().any(|(came, _)| *came != "held"))
             .map(|journey| journey.word)
             .collect();
-        assert_eq!(breaks, ["a-session-taken-over"], "{flaw:?}");
+        assert_eq!(breaks, due, "{flaw:?}");
     }
 }
 

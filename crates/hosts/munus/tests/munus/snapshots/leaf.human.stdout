@@ -1292,7 +1292,7 @@ result:
       -
         code: generic
         reason: internal_error
-        fix: Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error.
+        fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -
         code: transient
         reason: timed_out

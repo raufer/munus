@@ -47,6 +47,7 @@ repository = "https://github.com/raufer/munus"
 # alone; Cargo refuses the workspace when the two differ. A crate that a crate
 # depends on is one line here.
 [workspace.dependencies]
+anchor-file = { package = "munus-anchor-file", path = "crates/contexts/plane/infrastructure/anchor-file", version = "0.0.1" }
 api-http = { package = "munus-api-http", path = "crates/contexts/plane/api/api-http", version = "0.0.1" }
 cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.1" }
 client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0" }
