@@ -101,9 +101,9 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
 /// value, what they serve appended to each head, and the signal's last value kept where the plane
 /// kept one, by `signal::kept`, the one place that writes it. A signal heard and kept nothing of,
 /// and a refused one, move nothing but what followed on their way, which their decider holds to;
-/// the signal itself takes no revision. A signal's outcome has one kind of entry alone, what fell
-/// due on its way, in order: no take it lands, no entry of its own and nothing after it, so it has
-/// no order of entries to keep beside a verdict's.
+/// the signal itself takes no revision. A signal's outcome has one kind of entry alone, the plane's
+/// own that followed on its way, in order: no take it lands, no entry of its own and nothing after
+/// it, so it has no order of entries to keep beside a verdict's.
 #[must_use]
 pub fn heard(mut state: State, heard: &Heard) -> State {
     state = followed(state, &heard.due, &heard.facts, &heard.heads);

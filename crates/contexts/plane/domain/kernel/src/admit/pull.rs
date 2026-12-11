@@ -5,21 +5,27 @@
 //! `not_held`. A pull is made as the agent's seat it names, as every act is (§2): its turn is that
 //! seat's registration's, and a task it fetches is held where it is at the seat pulled at, in the
 //! puller's custody, as a seat that registration covers. What it keeps is the turn, opened or added
-//! to, with the tasks in the order of the seat's head; a task that met the line of showings is set
-//! aside in place of being shown.
+//! to, with the tasks in the order of the seat's head. A task that met the line of showings is set
+//! aside in place of being shown, and the pull's other tasks are fetched as they would be (§4.5):
+//! what follows on its way is the plane's `set aside` of each such task, in the head's order, the
+//! task back with the plane and its `aside` served to its sender and the scope's `owner` seat.
 
 use alloc::vec::Vec;
 
-use crate::admit::task;
+use crate::admit::entry::{derived, repeated};
+use crate::admit::task::{self, Order};
+use crate::saying::custody;
 use crate::saying::task as read;
 use crate::saying::turn::{self, Pull, Pulling};
 use crate::seats::region;
-use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
-use crate::shape::ledger::{Kept, Name, Signalled, Time};
-use crate::shape::machine::{Refusal, Values};
+use crate::shape::ask::{Decider, Fault, Heard, NotBuilt, Round, Stop, kind};
+use crate::shape::envelope::Declared;
+use crate::shape::ledger::{Entry, Fact, Generation, Id, Kept, Name, Signalled, Time};
+use crate::shape::machine::{Reaction, Refusal, Values};
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Live, Seat};
 use crate::shape::task::{Custodian, Task};
+use crate::shape::turn::Served;
 
 /// Returns whether `task` is one that `principal` holds at the seat `at`, as a seat that its
 /// `registration` covers (§4.6): so it is open, in custody, and neither taken back nor taken by
@@ -105,7 +111,7 @@ impl Decider for Fetch {
             };
             fetch.push((id.clone(), held, showings));
         }
-        let at = round.need::<kind::Revision>(())?.revision;
+        let at = *round.need::<kind::Revision>(())?;
         let head = round.need::<kind::Head>(pull.at.clone())?;
         let pulling = Pulling {
             turn: found,
@@ -116,24 +122,78 @@ impl Decider for Fetch {
             &pulling,
             (&registration.id, registration.generation),
             &pull.turn,
-            at,
+            at.revision,
             now,
         ) {
             Ok(pulled) => pulled,
             Err(why) => return Ok(refused(why.code())),
         };
-        if !pulled.aside.is_empty() {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "a pull of a task at the line of showings: its `aside` served to the scope's \
-                 `owner` seat",
-            )));
-        }
-        Ok(turn::heard(Ok(Some(Signalled::Pull {
+        let mut outcome = turn::heard(Ok(Some(Signalled::Pull {
             registration: registration.id.clone(),
             turn: alloc::boxed::Box::new(pulled.turn),
             kept: Kept { at: now, due: None },
-        }))))
+        })));
+        let mut order = Order(at);
+        for id in &pulled.aside {
+            let Some(found) = round.need::<kind::Task>(id.clone())? else {
+                return Err(Stop::Fault(Fault(
+                    "a task set aside that its pull did not read",
+                )));
+            };
+            let (entry, set, told) = aside(found, now, &mut order)?;
+            outcome.due.push(entry);
+            outcome.facts.push(Fact::Task(set));
+            outcome.heads.extend(told);
+        }
+        Ok(outcome)
     }
+}
+
+/// Returns what setting `found` aside at `now` records in the step of the pull that met its line
+/// of showings, its entry at the place after `order`'s (§4.5, §8.2): the plane's `set aside`, its
+/// id counting the task's set-asides in the generation, since a task is set aside again only once a
+/// redrive has offered it again; the task back with the plane, set aside; and what tells its
+/// sender and the scope's owner (`custody::told`).
+///
+/// # Errors
+///
+/// [`Stop::Fault`] for a task that no holder has in hand; [`Stop::NotBuilt`] for one whose scope
+/// has no `owner` seat the kernel names.
+fn aside(found: &Task, now: Time, order: &mut Order) -> Result<(Entry, Task, Vec<Served>), Stop> {
+    let Some(told) = custody::told(found) else {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a task set aside in a scope other than a space: its `aside` served to that scope's \
+             `owner` seat",
+        )));
+    };
+    let set = custody::aside(found.clone(), now).map_err(Stop::Fault)?;
+    let count = read::history(found).redrives.saturating_add(1);
+    let entry = repeated(
+        Reaction::SetAside,
+        Declared::default(),
+        (order.next(), now),
+        &[read::id(found)],
+        count,
+    );
+    Ok((entry, set, told))
+}
+
+/// Returns the id of the plane's `set aside` that the last redrive of `found` offered again, in the
+/// generation `generation`; none for a task never redriven (§4.5, §8.2). Nothing fetches a task
+/// between its set-aside and the redrive that offers it again, since no pull holds it and a take of
+/// it stops, so the turns that fetched it since its last redrive are those that fetched it after
+/// that entry's place: the showings a redrive starts again from.
+#[must_use]
+pub fn offered_again(found: &Task, generation: Generation) -> Option<Id> {
+    let redrives = read::history(found).redrives;
+    (redrives > 0).then(|| {
+        derived(
+            Reaction::SetAside,
+            &[read::id(found).0.as_str()],
+            generation,
+            redrives,
+        )
+    })
 }
 
 /// The outcome of a pull refused with `code`: it keeps nothing, and nothing fell due on its way.

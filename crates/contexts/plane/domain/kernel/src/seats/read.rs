@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a seat and a hold read as (§3.1, §3.3): whether a seat is vacant, and the token each
-//! principal acting under a hold shows.
+//! What a seat and a hold read as (§3.1, §3.3): whether a seat is vacant, the token each
+//! principal acting under a hold shows, and which seat is a scope's `owner` (§6.1).
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::seats::region;
 use crate::seats::take::units;
-use crate::shape::ledger::{Fact, Time};
+use crate::shape::ledger::{Fact, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
+use crate::shape::rules::Scope;
+use crate::shape::seats::{Hold, Holder, Live, Region, Role, Seat, Token};
 
 /// Returns whether a seat of `role` that `holders` cover reads as vacant: its live holds take
 /// fewer units than the lower end of its `places` (§3.1). A seat whose `places` is `any` is
@@ -17,6 +18,25 @@ use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
 #[must_use]
 pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
     units(holders) < role.places.lower
+}
+
+/// The name of a scope's one built-in role, `owner` (§6.1), which no `rule` declares: so that no
+/// principal takes the owner's seat and reads what is served to it.
+pub const OWNER: &str = "owner";
+
+/// Returns the `owner` seat of `scope`: the seat of its one built-in role, [`OWNER`], at the point
+/// that names the scope, as a seat is a role at a scope with a rulebook (§3.1, §6.1); none for a
+/// scope other than a space, whose seat no fact of the kernel names yet.
+#[must_use]
+pub fn owner(scope: &Scope) -> Option<Seat> {
+    match scope {
+        Scope::Space(space) => Some(Seat {
+            space: space.clone(),
+            role: Name(OWNER.into()),
+            point: space.0.clone(),
+        }),
+        Scope::Installation(_) | Scope::Compartment(_) | Scope::Enactment(_) => None,
+    }
 }
 
 /// Returns when a live hold of `role` next falls due by the clock (§3.2): the earlier of its

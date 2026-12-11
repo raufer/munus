@@ -10,8 +10,8 @@
 //! release and a revoke state and what has fallen due on a live hold by an act's time. [`beat`]
 //! says whose heartbeat breaks a hold's lease and what the plane keeps of it, and [`token`] what a
 //! resource that keeps the largest token it has seen accepts. [`read`] says what a seat and a hold
-//! read as: whether the seat is vacant, when a hold next falls due, and the token each principal
-//! acting under a hold shows.
+//! read as: whether the seat is vacant, when a hold next falls due, the token each principal
+//! acting under a hold shows, and which seat is a scope's `owner`.
 
 pub mod beat;
 pub mod declare;

@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A signal heard through the store (§1.3): the store's time, a conversation with the kernel's
 //! decider of the signal, all at one head, and what it heard kept beside the ledger and then what
-//! followed on its way committed as one step. A signal takes no revision (§9, clause 7): what the
-//! plane keeps of it is never in a step, and its place in the order is the revision its decider
-//! read at. The machine decides nothing: what is kept, and what followed, are the kernel's.
+//! followed on its way committed as one step. A signal takes no revision (§9, clause 7): its place
+//! in the order is the revision its decider read at, and what the plane keeps of it is never in a
+//! step but for a pull's turn, which the step of what followed it carries where anything did. The
+//! machine decides nothing: what is kept, and what followed, are the kernel's.
 //!
 //! What the plane keeps of a pull is its turn, which the store keeps over the turn the decider
 //! was answered (`store::Beside::pull`): where a step or another pull moved it since, nothing is
 //! kept and the pull is decided again from the time, as an act on a moved head is. So a pull
 //! answered `ok` has its turn kept, and one whose keep was lost, decided again, finds the turn it
-//! kept and fetches nothing twice. What it keeps of a cursor shown through is its position, the
-//! signal's last value under a key of the machine's spelling (`spell::cursor`), with the place in
+//! kept and fetches nothing twice. What follows on a pull's way is the plane's `set aside` of each
+//! task it names that has met the line of showings (§4.5), and then its turn is written in that
+//! step, over the turn its decider was answered, and not kept apart: the turn and the set-asides
+//! land together or not at all, so that a pull decided again, after a step on a task it named moved
+//! the head, never answers that it fetched nothing beside a turn that says it fetched the others.
+//! What it keeps of a cursor shown through
+//! is its position, the signal's last value under a key of the machine's spelling
+//! (`spell::cursor`), with the place in
 //! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
 //! that two cursors at once never move it back; a cursor behind the one kept, as a session that
 //! takes over from another reports, leaves it where it is, and the position answered is the one
@@ -31,7 +38,7 @@ use kernel::shape::ledger::{Id, Signal, Signalled};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Head;
-use store::{Anchor, Beside, Keep, Ledger};
+use store::{Anchor, Beside, Keep, Ledger, TurnOver};
 
 use crate::admit::step::recorded;
 use crate::converse::{AGAIN, Asking, Conversed, Halt};
@@ -103,14 +110,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
-    /// turn its decider was answered under that key, a heartbeat's time, or a cursor's position,
-    /// which is then the one the plane holds.
+    /// turn its decider was answered under that key, where nothing followed on its way, a
+    /// heartbeat's time, or a cursor's position, which is then the one the plane holds.
     async fn keep(
         &self,
         heard: &mut Heard,
         asking: &mut Asking<'_>,
         known: &Answers,
     ) -> Result<(), Halt> {
+        let followed = !heard.due.is_empty();
         let Ok(Some(signalled)) = &mut heard.kept else {
             return Ok(());
         };
@@ -135,13 +143,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(());
             }
         };
-        let read = known
-            .get::<kind::Turn>(&turn::key(pulled))
-            .and_then(Option::as_ref)
-            .map(|read| spell::turn(read).written);
-        let kept = self
-            .store
-            .pull(&self.setting.space, spell::turn(pulled), read.as_deref())
+        if followed {
+            return Ok(());
+        }
+        let over = turn_over(pulled, known);
+        let kept = (self.store)
+            .pull(&self.setting.space, over.turn, over.read.as_deref())
             .await;
         moved(kept)
     }
@@ -237,7 +244,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Commits what followed on the signal's way, where anything did, as one step at the head the
-    /// conversation pinned, after what the plane kept of the signal.
+    /// conversation pinned, after what the plane kept of the signal; a pull's turn is written in
+    /// that step, over the turn its decider was answered.
     async fn follow(
         &self,
         heard: &Heard,
@@ -252,8 +260,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map(|entry| recorded(entry, &[]))
             .collect();
         step.heads.clone_from(&heard.heads);
+        if let Ok(Some(Signalled::Pull { turn: pulled, .. })) = &heard.kept {
+            step.turns = vec![turn_over(pulled, known)];
+        }
         self.landing(asking, step).await?;
         Ok(())
+    }
+}
+
+/// Returns a pull's turn as the store writes it, over the turn its decider was answered under its
+/// key, or none where none was.
+fn turn_over(pulled: &kernel::shape::turn::Turn, known: &Answers) -> TurnOver {
+    TurnOver {
+        turn: spell::turn(pulled),
+        read: (known.get::<kind::Turn>(&turn::key(pulled)))
+            .and_then(Option::as_ref)
+            .map(|read| spell::turn(read).written),
     }
 }
 

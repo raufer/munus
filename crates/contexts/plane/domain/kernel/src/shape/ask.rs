@@ -398,9 +398,10 @@ pub fn decide<D: Decider>(
 }
 
 /// **heard**: what a decider of a signal decided: what the plane kept of the signal, or its
-/// refusal, and what followed on its way, the plane's entries that fell due with the facts they
-/// move and what they serve. It holds everything decided, so that folding it computes nothing; a
-/// signal takes no revision, and each entry that followed takes its own (§1.3, §9, clause 7).
+/// refusal, and what followed on its way, the plane's entries that fell due or that it made true,
+/// as a pull sets aside a task at its line, with the facts they move and what they serve. It holds
+/// everything decided, so that folding it computes nothing; a signal takes no revision, and each
+/// entry that followed takes its own (§1.3, §4.5, §9, clause 7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heard {
     /// What the plane kept of the signal, its last value for what it names; nothing, where the
@@ -408,7 +409,8 @@ pub struct Heard {
     /// keep its lease alive by one or whose principal neither took the hold nor attends the seat
     /// that holds it, and then nothing follows; or its refusal.
     pub kept: Result<Option<Signalled>, Refusal>,
-    /// The plane's own entries that fell due on its way, which stay when it is refused.
+    /// The plane's own entries that followed on its way: those that fell due, which stay when it
+    /// is refused, then those it made true, a pull's `set aside` of each task at its line.
     pub due: Vec<Entry>,
     /// Each fact those entries make or move, at its new value.
     pub facts: Vec<Fact>,

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An agent's sessions through the wire: what its turns show and what their `attend` ends, where a
 //! session dies and another takes over, where a cursor passes a task nobody was shown, where an
-//! answer is lost for good, where a turn runs out, and where the ledger moves while a pull reads.
+//! answer is lost for good, where a turn runs out, and where the ledger moves while a pull reads;
+//! and a task that three sessions in a row died showing, in `lived/aside.rs`.
+
+mod aside;
 
 use store_suite::Point as Lost;
 

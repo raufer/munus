@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The answers about turns (§4.5, §4.6, §10), each a read of the store's turns at the
 //! conversation's head, read back from their spelling: a turn by its key; the turns that fetched a
-//! task; and the turn a registration has open at a seat, which the machine narrows from the
-//! registration's turns open as kept by the kernel's own predicates (`seats::region::covers`,
-//! `saying::turn::open`), and stops at where the composing would be a rule of its own. And a
-//! registration's two cursors at a seat: taken through, which no signal reports, and shown
-//! through, the position the machine kept of the last cursor (`signal`), at the generation of the
-//! head it is read at.
+//! task since it was last offered again, after the place of the entry the kernel names for it
+//! (`admit::pull::offered_again`); and the turn a registration has open at a seat, which the
+//! machine narrows from the registration's turns open as kept by the kernel's own predicates
+//! (`seats::region::covers`, `saying::turn::open`), and stops at where the composing would be a
+//! rule of its own. And a registration's two cursors at a seat: taken through, which no signal
+//! reports, and shown through, the position the machine kept of the last cursor (`signal`), at the
+//! generation of the head it is read at.
 
-use kernel::saying::turn;
+use kernel::admit::pull;
+use kernel::saying::{task, turn};
 use kernel::seats::region::covers;
+use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::{Generation, Id, Name, Signal};
+use kernel::shape::ledger::{Generation, Id, Name, Revision, Signal};
+use kernel::shape::machine::Reaction;
+use kernel::shape::parties::Author;
 use kernel::shape::seats::{Hold, Seat};
 use kernel::shape::turn::{Cursor, Turn};
 use store::{Anchor, Beside, Ledger, TurnBy};
@@ -35,18 +40,57 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers the turns that fetched a task, in the order of their first pull of it (§4.5): every
-    /// one that fetched it, which are those since it was last offered again while nothing sets a
-    /// task aside, as the kernel stops both of its lines.
+    /// Answers the turns that fetched a task since it was last offered again, in the order of
+    /// their first pull of it (§4.5): every one that fetched it after the place of the plane's `set
+    /// aside` that its last redrive offered again, so that a redrive starts its showings again;
+    /// every one that fetched it, for a task never redriven.
     pub(super) async fn shown(
         &self,
         asking: &mut Asking<'_>,
         task: &Id,
         known: &mut Answers,
     ) -> Result<(), Halt> {
-        let shown = self.turns(asking, TurnBy::Fetched(task.clone())).await?;
+        let fetched = self.turns(asking, TurnBy::Fetched(task.clone())).await?;
+        let since = self.offered_again(asking, task).await?;
+        let shown = (fetched.into_iter())
+            .filter(|kept| {
+                turn::fetched(kept).iter().any(|fetched| {
+                    fetched.task == *task && since.is_none_or(|at| fetched.revision > at)
+                })
+            })
+            .collect();
         known.put::<kind::Shown>(task.clone(), shown);
         Ok(())
+    }
+
+    /// The place of the plane's `set aside` of `task` that its last redrive offered again, found
+    /// under the id the kernel derives for it at the generation of the conversation's head; none
+    /// for a task never redriven, or for an id that names no task.
+    async fn offered_again(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+    ) -> Result<Option<Revision>, Halt> {
+        let found = self.fact(asking, id).await?;
+        let Some(found) = found.as_ref().and_then(task::of) else {
+            return Ok(None);
+        };
+        let (_, head) = self.pinned(asking).await?;
+        let Some(aside) = pull::offered_again(found, head.generation) else {
+            return Ok(None);
+        };
+        let entries = self.entries(asking, &aside).await?;
+        let set = entries.iter().find(|entry| {
+            entry.act == Act::Reaction(Reaction::SetAside)
+                && matches!(entry.author, Author::Plane(_))
+        });
+        match set {
+            Some(entry) => Ok(Some(entry.revision)),
+            None => Err(Halt::fault(format!(
+                "the task `{}` was offered again, and the ledger holds no `set aside` `{}`",
+                id.0, aside.0
+            ))),
+        }
     }
 
     /// Answers the turn a registration has open at a seat (§4.6, §10): of its turns open as kept,
