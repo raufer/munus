@@ -8,7 +8,9 @@
 //! [`LONGEST`] ticks; a window that ends with none doubles too, and one of [`LONGEST`] that ends
 //! with none closes the fold, so the failure's next coming is written at once. So a failure the
 //! courier meets on every round, once a second or once an act, is a line at its first coming,
-//! then a line a minute at most, never one a round; and a different failure is written at once.
+//! then a count as each window ends, at the ticks 1, 3, 7, 15, 31 and 63: six lines in its first
+//! minute, and from the 63rd tick on a line a minute at most, never one a round; and a different
+//! failure is written at once.
 //! The first windows are short so that a reader learns soon that a failure repeats, and they
 //! grow as the courier's restarts do.
 //!

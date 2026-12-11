@@ -77,17 +77,19 @@ fn a_start_in_memory_and_one_on_a_directory_listen_where_their_ready_lines_say()
     assert_eq!(directory["token"].as_str(), Some(kept.trim_end()));
 }
 
-/// A start at a port another server listens on prints its one refusal, a fault of the start whose
-/// note says the change, and listens nowhere.
+/// A start at a port another server listens on prints its one refusal, `port_taken`, whose fix
+/// names another port and whose note says what the start met, and listens nowhere.
 ///
 /// Scenario: a server started in memory at a port the system chose; then a second start at that
 /// same port.
 ///
 /// Expected behavior:
-/// - the second prints one line, `ok: false`, the refusal `internal_error` with the arguments it
+/// - the second prints one line, `ok: false`, the refusal `port_taken` with the arguments it
 ///   was given, and exits `1`;
-/// - its standard error is the one note that another program listens at that port, with the
-///   change.
+/// - its fix, asserted whole, starts again at another port or `0`, and its one next action is
+///   `munus serve --help`;
+/// - its standard error is the one note that it did not start, since another program listens at
+///   that port, with the change.
 #[test]
 fn a_start_at_a_port_that_is_taken_prints_its_one_refusal() {
     let first = Running::start(&["--port", "0"]);
@@ -101,16 +103,23 @@ fn a_start_at_a_port_that_is_taken_prints_its_one_refusal() {
     assert_eq!(printed.lines().count(), 1, "{printed}");
     assert_eq!(
         (&line["ok"], &line["command"], &line["error"]["reason"]),
-        (&false.into(), &"serve".into(), &"internal_error".into())
+        (&false.into(), &"serve".into(), &"port_taken".into())
     );
     assert_eq!(
         line["args"],
         serde_json::json!({ "port": first.address().port() })
     );
+    assert_eq!(
+        (&line["fix"], &line["next_actions"]),
+        (
+            &"Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.".into(),
+            &serde_json::json!([{ "command": "munus serve --help", "description": "Show the form and the options that `serve` takes" }])
+        )
+    );
     assert_eq!(status.and_then(|status| status.code()), Some(1));
     assert_eq!(
         second.err(),
-        "note: `munus` stopped on a fault of its own: another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses.\n"
+        "note: `munus serve` did not start: another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses.\n"
     );
 }
 

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The crate's one error: a fault of the program itself, never a refusal.
+//! The crate's one error: what stopped the program before it had an output to print.
 //!
 //! A refusal is data: an [`Output`](wire::Output) that carries it is printed
-//! like any other. A fault means the program could not make an output at all,
-//! and no reason of the registry names that, so it is noted on standard error
-//! and the program exits with the class `1`.
+//! like any other. An error means the program could not make that output: a
+//! fault of the program, which no reason of the registry names, answered
+//! `internal_error`; or a state that a start of `serve` met in its port, its
+//! data directory or its store, answered with that reason ([`Error::refusal`]).
+//! Either way its own text is noted on standard error, and the program exits
+//! with the class `1`.
 
 use std::fmt;
+
+use wire::Refusal;
 
 /// What stopped the program before it had an output to print.
 ///
@@ -35,11 +40,12 @@ pub enum Error {
     /// The system gave no random bytes for a development token.
     Random,
     /// A development token could not be kept in its data directory, or reused from it, for
-    /// what the directory holds: a state that stays until it is changed, so the message says
-    /// the change.
+    /// what the directory holds: a state that stays until it is changed, refused as
+    /// `data_unusable`, and the message says the change.
     Kept(Unkept),
-    /// A development server did not come to listen, for what its start met: the message says
-    /// the change that clears it.
+    /// A development server did not come to listen, for what its start met: refused with the
+    /// reason of its port, its data directory or its store, or a fault of the program where it
+    /// met none of the three; the message says the change that clears it.
     Unstarted(Unstarted),
     /// A development server's log was not read: once the server stopped, what the log still
     /// held, `server.stopped` among it, was not written within its bound.
@@ -48,8 +54,8 @@ pub enum Error {
 
 /// Why a data directory keeps no development token, each with the change that clears it.
 ///
-/// The registry has no reason for these, so each is a fault of the start, and
-/// its note says the change that clears it.
+/// Each is refused `data_unusable`, whose fix, another directory, clears every one;
+/// its note says the change that clears it in this one.
 ///
 /// # Examples
 ///
@@ -134,8 +140,9 @@ impl fmt::Display for Unkept {
 
 /// Why a development server's start did not come to listen, each with the change that clears it.
 ///
-/// The registry has no reason for these, so each is a fault of the start, as a
-/// token that cannot be kept is, and its note says the change.
+/// Each is refused with the reason of what it met, [`Error::refusal`] says which, and its note
+/// says the change; but [`Unstarted::Unrun`], which no change of the line clears, is a fault of
+/// the program.
 ///
 /// # Examples
 ///
@@ -158,7 +165,7 @@ pub enum Unstarted {
     /// allowed for the clock's skew: served on that clock, its time would stand still until the
     /// clock caught up.
     Ahead,
-    /// The server's runtime or its threads could not be started.
+    /// The server's runtime, its threads or its store in memory could not be started.
     Unrun,
 }
 
@@ -180,7 +187,9 @@ impl fmt::Display for Unstarted {
             Self::Ahead => {
                 "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
             }
-            Self::Unrun => "the server's runtime could not be started: start again",
+            Self::Unrun => {
+                "the server's runtime, its threads or its store in memory could not be started: start again"
+            }
         })
     }
 }
@@ -207,6 +216,44 @@ impl fmt::Display for Error {
             Self::Unread => formatter.write_str(
                 "the server's log was not read, so what it held when the server stopped was not written",
             ),
+        }
+    }
+}
+
+impl Error {
+    /// Returns the refusal of a start of `serve` that met this: `port_taken` where its server
+    /// could not listen at its port; `data_unusable` where its data directory keeps no token, or
+    /// keeps a time ahead of the system's clock that it is started on; `store_unopened` where the
+    /// store or the anchor there could not be opened, or the space made. None for a fault of the
+    /// program, which is answered `internal_error`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_cli::{Error, Unkept, Unstarted};
+    ///
+    /// let taken = Error::Unstarted(Unstarted::Taken).refusal().ok_or("a refusal")?;
+    /// assert_eq!(taken.reason(), &wire::Open::Known(wire::Reason::PortTaken));
+    /// assert!(Error::Kept(Unkept::Shared).refusal().is_some());
+    /// assert_eq!(Error::Write.refusal(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn refusal(self) -> Option<Refusal> {
+        match self {
+            Self::Unstarted(Unstarted::Taken | Unstarted::Unbound) => Some(Refusal::port_taken()),
+            Self::Kept(_) | Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
+            Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade) => {
+                Some(Refusal::store_unopened())
+            }
+            Self::Unstarted(Unstarted::Unrun)
+            | Self::Wire(_)
+            | Self::Json
+            | Self::Thread
+            | Self::Ended
+            | Self::Write
+            | Self::Random
+            | Self::Unread => None,
         }
     }
 }

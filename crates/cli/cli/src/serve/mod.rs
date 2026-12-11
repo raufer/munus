@@ -26,12 +26,17 @@
 //! form, their names one list, [`Event::NAMES`]. The log begins with
 //! `server.ready` once the server listens, and ends with `server.stopped`
 //! after a signal; a start that does not come to listen prints one refusal
-//! instead, as a fault of the start whose note says the change. A failure
-//! that repeats is said once, then by its count; the server never waits on
-//! its log, which drops and counts what it has no room for, and a server
-//! whose log nobody reads still stops at a signal, its last lines unwritten.
-//! The leaf's time limit holds its run, the check and the token; what it
-//! serves after `server.ready` runs until it is stopped.
+//! instead, with a note that says what it met and the change: one of
+//! [`UNSTARTED`], for its port, its data directory or its store, or
+//! `internal_error` for a fault of the program. A failure that repeats is said
+//! once, then by its count; the server never waits on its log, which drops
+//! and counts what it has no room for, and a server whose log nobody reads
+//! still stops at a signal, its last lines unwritten, and exits `1`: about a
+//! second after the signal while it serves, about two where the signal comes
+//! while `server.ready` waits to be written, and about three at most, where a
+//! task of its runtime does not end in the second it is given either. The
+//! leaf's time limit holds its run, the check and the token; what it serves
+//! after `server.ready` runs until it is stopped.
 
 mod data;
 mod event;
@@ -50,14 +55,29 @@ use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;
-use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
+use wire::{Effect, Leaf, LeafError, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::Ran;
-use crate::{Answered, Command, Error, Tree};
+use crate::{Answered, Command, Error, SHARED_REASONS, Tree};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
+
+/// The reasons of a start that does not come to listen, for what its port, its data directory or
+/// its store holds: the leaf lists them, and states no line for them, since a line that the
+/// command tree runs serves nothing; the program's own tests give each.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
+/// ```
+pub const UNSTARTED: [Reason; 3] = [
+    Reason::PortTaken,
+    Reason::DataUnusable,
+    Reason::StoreUnopened,
+];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
 /// serves after has no limit: it runs until it is stopped.
@@ -95,9 +115,19 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::UnknownOption, "munus serve --host 0.0.0.0"),
         (Reason::InvalidValue, "munus serve --port 65536"),
         (Reason::InvalidUsage, "munus serve --space dev --space eng"),
-    ]
-    .map(|(reason, line)| (reason, line.to_owned()));
-    Command::listing(leaf, resolve, run, &refusing)
+    ];
+    leaf.errors = refusing
+        .iter()
+        .map(|(reason, _)| *reason)
+        .chain(UNSTARTED)
+        .chain(SHARED_REASONS)
+        .map(LeafError::from)
+        .collect();
+    let mut command = Command::new(leaf, resolve, run);
+    for (reason, line) in refusing {
+        command = command.refusing(reason, Text::new(line)?);
+    }
+    Ok(command)
 }
 
 /// Returns the schema of the leaf's options: each optional, with its default.

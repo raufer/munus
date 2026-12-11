@@ -7,7 +7,7 @@
 //! it: once the server listens, its log, [`Log`], is what it prints, from
 //! `server.ready` to `server.stopped`, by a thread of the log's own, so that
 //! the server never waits on its stream; a start that does not come to listen
-//! prints its one refusal, a fault of the start, as any fault is.
+//! prints its one refusal.
 //!
 //! In the form of JSON, the output is one line on standard output, and
 //! nothing is written to standard error. In the readable form, a success is
@@ -16,9 +16,13 @@
 //!
 //! A fault of the program is still answered with its line, by [`run`], the
 //! outermost writer: the refusal `internal_error`, exit `1`, with the fault's
-//! own text in one note on standard error and nowhere else. When a write
-//! itself fails, as to a closed pipe, a note goes to standard error if it can,
-//! and the exit is `1`, whatever the output's class.
+//! own text in one note on standard error and nowhere else. A start of `serve`
+//! that its port, its data directory or its store keeps from listening is
+//! answered so too, but with that reason ([`Error::refusal`]), whose fix is the
+//! one change that clears every case of it, and the leaf's help as its next
+//! action; its note says what the start met, and the change in place. When a
+//! write itself fails, as to a closed pipe, a note goes to standard error if it
+//! can, and the exit is `1`, whatever the output's class.
 
 mod log;
 mod queue;
@@ -31,7 +35,7 @@ use std::sync::Arc;
 use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
 pub use self::log::Log;
-use crate::answer::retried;
+use crate::answer::{helped, retried};
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
 use crate::shell::PROGRAM;
@@ -165,8 +169,9 @@ fn printed(answered: &Answered, streams: &mut Streams<'_>) -> u8 {
     }
 }
 
-/// Writes the note of `fault` and the refusal `internal_error` for `words`, and returns its exit
-/// class, or `1` where that too failed.
+/// Writes the note of `fault` and its refusal for `words`, and returns its exit class, or `1`
+/// where that too failed: the reason of a start refused for its port, its data directory or its
+/// store, or else `internal_error`.
 fn faulted(
     tree: Result<&Tree, Error>,
     words: &[String],
@@ -174,8 +179,14 @@ fn faulted(
     streams: &mut Streams<'_>,
     fault: Error,
 ) -> u8 {
-    note(streams, fault);
-    match internal_error(tree, words, settings) {
+    let refusal = fault.refusal();
+    let lead = if refusal.is_some() {
+        UNSTARTED
+    } else {
+        FAULTED
+    };
+    noted(streams, lead, fault);
+    match refused(tree, words, settings, refusal) {
         Ok(answered) => printed(&answered, streams),
         Err(also) => {
             note(streams, also);
@@ -227,20 +238,32 @@ fn served(
     }
 }
 
-/// Writes the note of `fault` on standard error; a note that cannot be written has no reader left.
+/// What a note of a fault of the program says before the fault's own text.
+const FAULTED: &str = "`munus` stopped on a fault of its own";
+
+/// What a note of a start refused for its port, its data directory or its store says before what
+/// the start met: no fault of the program's.
+const UNSTARTED: &str = "`munus serve` did not start";
+
+/// Writes the note of `fault`, a fault of the program, on standard error.
 fn note(streams: &mut Streams<'_>, fault: Error) {
-    let _ = writeln!(
-        streams.stderr.0,
-        "note: `munus` stopped on a fault of its own: {fault}."
-    );
+    noted(streams, FAULTED, fault);
 }
 
-/// Returns the answer to a line that met a fault of the program: the refusal
-/// `internal_error`, with the arguments when the line was read, and its retry.
-fn internal_error(
+/// Writes `lead`, then the text of `fault`, as one note on standard error; a note that cannot be
+/// written has no reader left.
+fn noted(streams: &mut Streams<'_>, lead: &str, fault: Error) {
+    let _ = writeln!(streams.stderr.0, "note: {lead}: {fault}.");
+}
+
+/// Returns the answer to a line that met a fault: `refusal`, a start's, with the leaf's help; or,
+/// where it is none, the refusal `internal_error`, with its retry; each with the arguments when the
+/// line was read.
+fn refused(
     tree: Result<&Tree, Error>,
     words: &[String],
     settings: &Settings,
+    refusal: Option<Refusal>,
 ) -> Result<Answered, Error> {
     let read = tree.ok().and_then(|tree| read(tree, words).ok());
     let call = read.as_ref().and_then(|read| read.call());
@@ -255,7 +278,10 @@ fn internal_error(
     } else {
         settings.form().ok().flatten()
     };
-    let (outcome, next_actions) = retried(command, args, Refusal::internal_error(), words)?;
+    let (outcome, next_actions) = match refusal {
+        Some(refusal) => helped(command, args, refusal)?,
+        None => retried(command, args, Refusal::internal_error(), words)?,
+    };
     let output = Output::new(Text::new(command)?, outcome, next_actions)?;
     Ok(Answered::new(output, form.unwrap_or(Form::Json)))
 }

@@ -52,9 +52,15 @@ fn differing(
 
 /// Returns a folder of the test's own whose directory `kept`, of the mode `0700`, keeps the token [`KEPT`], with the mode `0600`.
 fn kept_folder() -> PathBuf {
+    kept_folder_named("munus-start")
+}
+
+/// Returns the folder `name` of the test's own, made anew, whose directory `kept`, of the mode
+/// `0700`, keeps the token [`KEPT`], with the mode `0600`.
+fn kept_folder_named(name: &str) -> PathBuf {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-start");
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     if folder.exists() {
         std::fs::remove_dir_all(&folder).unwrap();
     }

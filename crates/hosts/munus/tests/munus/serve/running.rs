@@ -169,10 +169,11 @@ impl Running {
         self.ended()
     }
 
-    /// Returns how the server ended, once its standard output closed and its process ended, each
-    /// within [`WITHIN`]; none where either did not.
+    /// Returns how the server ended, once its standard output and its standard error closed and
+    /// its process ended, each within [`WITHIN`]; none where any did not. So what [`Running::err`]
+    /// gives after is all that the server wrote there, its note among it.
     pub fn ended(&mut self) -> Option<ExitStatus> {
-        if !self.out.closed() {
+        if !self.out.closed() || !self.err.closed() {
             return None;
         }
         // A channel no one sends on paces the looks at the process, a hundredth of a second apart.

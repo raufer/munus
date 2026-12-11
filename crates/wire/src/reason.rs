@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
-//! A reason is added by a change to this file, one to its texts in
-//! `reason/texts.rs` and one to `refusal.rs` or `refusal/`: a member of [`Reason`], its place
-//! in [`Reason::ALL`] and an arm in each `match` below, which the compiler then
-//! asks for, here; its message, its causes and its fix, an arm each, there; and
-//! its constructor on [`Refusal`](crate::Refusal), beside the others. The tests of
-//! this module hold that the list is whole, that no two members share a
-//! name, that each member's description in the schema is its message, and
-//! that each constructor gives the details its reason declares.
+//! A reason is added by a change to this file, one to its texts in `reason/texts.rs`, one to
+//! its keys in `reason/details.rs` and one to `refusal.rs` or `refusal/`: a member of
+//! [`Reason`], its place in [`Reason::ALL`] and an arm in each `match` below, which the
+//! compiler then asks for, here; its message, its causes and its fix, an arm each, and the keys
+//! of its details, an arm, there; and its constructor on [`Refusal`](crate::Refusal), beside
+//! the others. The tests of this module hold that the list is whole, that no two members share
+//! a name, that each member's description in the schema is its message, and that each
+//! constructor gives the details its reason declares.
 
+mod details;
 mod texts;
 
 use schemars::JsonSchema;
@@ -100,6 +101,12 @@ pub enum Reason {
     Busy,
     /// The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
     BuiltIn,
+    /// The server could not listen at the port that its start names on `127.0.0.1`.
+    PortTaken,
+    /// The start cannot serve the data directory that `--data` names, as the directory stands.
+    DataUnusable,
+    /// The start could not open the store or the anchor that its data directory keeps, or make its space there.
+    StoreUnopened,
 }
 
 impl Reason {
@@ -142,6 +149,9 @@ impl Reason {
         Self::Unavailable,
         Self::Busy,
         Self::BuiltIn,
+        Self::PortTaken,
+        Self::DataUnusable,
+        Self::StoreUnopened,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -184,6 +194,9 @@ impl Reason {
             Self::Unavailable => "unavailable",
             Self::Busy => "busy",
             Self::BuiltIn => "built_in",
+            Self::PortTaken => "port_taken",
+            Self::DataUnusable => "data_unusable",
+            Self::StoreUnopened => "store_unopened",
         }
     }
 
@@ -209,7 +222,11 @@ impl Reason {
             | Self::WrongMethod => Code::Usage,
             Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace => Code::NotFound,
             Self::TimedOut | Self::Unavailable | Self::Busy => Code::Transient,
-            Self::InternalError | Self::NotBuilt => Code::Generic,
+            Self::InternalError
+            | Self::NotBuilt
+            | Self::PortTaken
+            | Self::DataUnusable
+            | Self::StoreUnopened => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
@@ -223,71 +240,6 @@ impl Reason {
             | Self::NotHeld
             | Self::FetchUnnamed
             | Self::BuiltIn => Code::Refused,
-        }
-    }
-
-    /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
-    ///
-    /// The nearest valid values are not among them: they ride the next actions.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let keys: Vec<&str> = munus_wire::Reason::InvalidValue.details().iter().map(|(key, _)| *key).collect();
-    /// assert_eq!(keys, ["option", "value", "expected"]);
-    /// ```
-    #[must_use]
-    pub const fn details(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::UnknownCommand => &[("command", "The command, as it was called.")],
-            Self::UnknownOption => &[("option", "The option, as it was given.")],
-            Self::MissingOption => &[("option", "The option that the command requires.")],
-            Self::InvalidValue => &[
-                ("option", "The option whose value was refused."),
-                ("value", "The value, as it was given."),
-                ("expected", "The type of value that the option takes."),
-            ],
-            Self::InvalidUsage => &[(
-                "usage",
-                "The form that the command takes, as its template writes it.",
-            )],
-            Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
-            Self::InvalidSetting => &[
-                (
-                    "setting",
-                    "The setting, as it is named, such as `MUNUS_OUTPUT`.",
-                ),
-                ("value", "The value, as it was set."),
-                ("expected", "The values that the setting takes."),
-            ],
-            Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
-            Self::WrongMethod => &[("method", "The method of the call, as it came.")],
-            Self::TooLarge => &[(
-                "bound",
-                "The most bytes that the server takes in a call's body.",
-            )],
-            Self::Malformed => &[("said", "What the server's reader said of the call.")],
-            Self::UnknownSpace => &[("space", "The space that the route named, as it came.")],
-            Self::NotBuilt => &[("stop", "What the plane has not built, in its own words.")],
-            // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
-            Self::TimedOut
-            | Self::InternalError
-            | Self::IdConflict
-            | Self::Pair
-            | Self::TurnEnded
-            | Self::Repeat
-            | Self::NotHolder
-            | Self::NotCustodian
-            | Self::NotOwed
-            | Self::NoSuchTurn
-            | Self::NotHeld
-            | Self::FetchUnnamed
-            | Self::Unauthenticated
-            | Self::ForeignHost
-            | Self::Unavailable
-            | Self::Busy
-            | Self::BuiltIn => &[],
-            // jscpd:ignore-end
         }
     }
 }
@@ -389,6 +341,9 @@ mod tests {
             Reason::Unavailable => Refusal::unavailable(),
             Reason::Busy => Refusal::busy(),
             Reason::BuiltIn => Refusal::built_in(),
+            Reason::PortTaken => Refusal::port_taken(),
+            Reason::DataUnusable => Refusal::data_unusable(),
+            Reason::StoreUnopened => Refusal::store_unopened(),
         }
     }
 
@@ -466,7 +421,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the thirty reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the thirty-three reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -477,8 +432,9 @@ mod tests {
     ///   `wrong_method` the code `usage`, `unknown_route` the code `not_found`,
     ///   `too_large` and `malformed` the code `invalid_input`, `unknown_space`
     ///   the code `not_found`, `not_built` the code `generic`, and `unavailable`
-    ///   and `busy` the code `transient`; and the plane's `built_in` the code
-    ///   `refused`.
+    ///   and `busy` the code `transient`; the plane's `built_in` the code
+    ///   `refused`; and a server's start's `port_taken`, `data_unusable` and
+    ///   `store_unopened` the code `generic`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -518,6 +474,9 @@ mod tests {
                 ("unavailable", Code::Transient),
                 ("busy", Code::Transient),
                 ("built_in", Code::Refused),
+                ("port_taken", Code::Generic),
+                ("data_unusable", Code::Generic),
+                ("store_unopened", Code::Generic),
             ]
         );
     }

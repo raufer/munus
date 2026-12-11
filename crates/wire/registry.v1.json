@@ -306,6 +306,30 @@
       "causes": "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
       "fix": "Give the act up: made again, under any id, by anyone, it never lands.",
       "details": {}
+    },
+    {
+      "name": "port_taken",
+      "code": "generic",
+      "message": "The server could not listen at the port that its start names on `127.0.0.1`.",
+      "causes": "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given; or the system keeps the port from this user, as many systems keep the ports below 1024.",
+      "fix": "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.",
+      "details": {}
+    },
+    {
+      "name": "data_unusable",
+      "code": "generic",
+      "message": "The start cannot serve the data directory that `--data` names, as the directory stands.",
+      "causes": "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume is full or keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.",
+      "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes.",
+      "details": {}
+    },
+    {
+      "name": "store_unopened",
+      "code": "generic",
+      "message": "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
+      "causes": "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.",
+      "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.",
+      "details": {}
     }
   ]
 }

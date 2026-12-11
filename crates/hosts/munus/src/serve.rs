@@ -109,7 +109,12 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     (place, anchor, lock, held, seam): Composing<A>,
     log: Arc<dyn Logs>,
 ) -> Result<Box<dyn Serving>, Error> {
-    let unopened = |_| Error::Unstarted(Unstarted::Unopened);
+    // A store in memory that fails is a fault of the program, which no directory named clears.
+    let (unopened, unmade) = match &place {
+        Place::Memory(_) => (Unstarted::Unrun, Unstarted::Unrun),
+        Place::File(_) => (Unstarted::Unopened, Unstarted::Unmade),
+    };
+    let unopened = |_| Error::Unstarted(unopened);
     let (store, courier) = (
         place.open().map_err(unopened)?,
         place.open().map_err(unopened)?,
@@ -119,7 +124,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         Principal(Name(start.owner().to_owned())),
     );
     let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
-    let unmade = Error::Unstarted(Unstarted::Unmade);
+    let unmade = Error::Unstarted(unmade);
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|_| unmade)?;

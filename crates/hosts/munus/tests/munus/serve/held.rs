@@ -4,7 +4,7 @@
 //! directory never behind the time it kept.
 
 use std::io::{Read as _, Write as _};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -19,11 +19,16 @@ const SEND: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declare
 /// Moves the held clock of `running` to `to`, and returns the status of the answer and the time
 /// it says the clock holds.
 pub fn moved(running: &Running, to: u64) -> (u16, Option<u64>) {
-    let address = running.address();
     let token = running.ready().unwrap()["token"]
         .as_str()
         .unwrap()
         .to_owned();
+    moved_at(running.address(), &token, to)
+}
+
+/// Moves the held clock of the server at `address`, whose token is `token`, to `to`, and returns
+/// the status of the answer and the time it says the clock holds.
+pub fn moved_at(address: SocketAddr, token: &str, to: u64) -> (u16, Option<u64>) {
     let body = format!(r#"{{"to":"{to}"}}"#);
     let mut stream = TcpStream::connect(address).unwrap();
     let call = format!(
