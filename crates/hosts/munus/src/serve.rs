@@ -43,6 +43,9 @@ use self::kept::{Locked, Place, SystemDisk};
 use self::repeats::Repeats;
 use self::seam::Seam;
 
+/// The name of the store a start keeps in memory: the process's one start.
+const MEMORY: &str = "serve";
+
 /// How long a stopped server's runtime waits for its tasks to end before it leaves them.
 const ENDING: Duration = Duration::from_secs(1);
 
@@ -67,7 +70,7 @@ impl cli::serve::Server for Composed {
         let hands = held.clone().map_or(Hands::System, Hands::Held);
         match start.storage() {
             Storage::Memory => {
-                let (place, anchor) = kept::memory(hands)?;
+                let (place, anchor) = kept::memory(MEMORY, hands)?;
                 listening(
                     runtime,
                     start,
