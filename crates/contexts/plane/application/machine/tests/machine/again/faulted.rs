@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A fault met inside a decision: each call answers it as the fault it is, from its first
 //! conversation, and never decides again until its tries are spent, which would answer the store's
-//! `unavailable`, a call a client sends again.
+//! `unavailable`, a call a client sends again. Here a store whose rows no spelling reads back, met
+//! by each call; each other place the machine finds a fault, one test each: the decider's own and
+//! the conversation's in `decided`, a value the store holds that does not fit in `kept`, what a
+//! read finds missing in `read`, and the follower's feed in `fed`.
+
+mod decided;
+mod fed;
+mod kept;
+mod read;
 
 use kernel::admit::pull::Fetch;
 use kernel::project::{Read, Reader, Thing};
@@ -11,7 +19,15 @@ use kernel::shape::parties::Credential;
 use munus_machine::Failed;
 
 use crate::journey::wait::{message, reading, sent};
-use crate::space::{agent, answered, made, name, principal, send};
+use crate::space::{Store, agent, answered, made, name, principal, send};
+
+/// What `call` came to through `store`, and how many times it read the store's time: one for each
+/// try, at the least, so one where the call never decided again.
+pub fn tried<T>(store: &Store, call: impl FnOnce() -> T) -> (T, usize) {
+    let before = store.times();
+    let came = call();
+    (came, store.times() - before)
+}
 
 /// A fault met inside a decision is answered as that fault, from the call's first conversation,
 /// and never as the store's `unavailable`.
@@ -53,7 +69,7 @@ fn a_fault_inside_a_decision_is_answered_as_that_fault_and_never_decided_again()
         turn: name("u1"),
         fetch: vec![Id("task-1".to_owned())],
     };
-    machine.store().garble();
+    machine.store().twist().garble_rows();
     let counted = |call: &dyn Fn() -> Option<Failed>| {
         let before = machine.store().reads();
         let failed = call();

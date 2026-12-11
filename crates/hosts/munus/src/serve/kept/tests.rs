@@ -9,11 +9,10 @@ use std::path::{Path, PathBuf};
 use cli::serve::Storage;
 use cli::{Error, Unstarted};
 use store::MemoryAnchor;
-use store_embedded::Memory;
 
 use super::super::clock::Hands;
 use super::disk::{anchored, stored};
-use super::{Disk, Locked, Place, Unopened, directory, unserved};
+use super::{Disk, Locked, Place, Unopened, directory, memory, unserved};
 
 /// A step of a start in its data directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,8 +117,9 @@ impl Disk for Failing {
 
     fn ledger_at(&self, _: &Path, hands: Hands) -> Result<Place, Unopened> {
         self.named(Step::LedgerOpened)?;
-        Memory::new("kept", hands)
-            .map(Place::Memory)
+        let name = format!("kept {:?} {:?} {:?}", self.holds, self.step, self.fails);
+        memory(&name, hands)
+            .map(|(place, _)| place)
             .map_err(|_| Unopened::Other)
     }
 }
