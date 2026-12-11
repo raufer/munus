@@ -8,8 +8,10 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use munus_client::{Class, Client, Failure};
+use serde_json::{Value, json};
 use wire::{
-    Act, ActName, AgentSeat, MadeAs, Problem, Pull, Read, Receipt, Refusal, Signal, Text, Thing,
+    Act, ActName, AgentSeat, Content, MadeAs, Problem, Pull, Read, Receipt, Refusal, Signal, Text,
+    Thing,
 };
 
 /// The development token the client calls with.
@@ -59,6 +61,25 @@ pub fn act() -> Act {
         ActName::Attend,
         MadeAs::Seat(bo().seat),
     )
+}
+
+/// A message's content as an agent writes one: a text with letters past ASCII, numbers whole and
+/// not, and an object within it.
+pub fn said() -> Value {
+    json!({"text": "A quote for the fleet, please: é, 💬.", "lines": [1, 2.5, -3], "by": {"day": "friday"}})
+}
+
+/// The act `s1`, a send made as `agent/bo` that states the seat it is to, `agent/cy`, and its
+/// deadline, and carries `content`.
+pub fn sent(content: Value) -> Act {
+    let mut act = Act::new(
+        Text::new("s1").unwrap(),
+        ActName::Send,
+        MadeAs::Seat(bo().seat),
+    );
+    act.declared = vec![json!("agent/cy"), json!(["deadline", "1209600"])];
+    act.content = Some(Content::new(content));
+    act
 }
 
 /// The receipt of `act()`, as the wire makes it.

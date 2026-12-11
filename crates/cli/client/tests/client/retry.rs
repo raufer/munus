@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The literal retry as a value that outlives the process: written as a text that holds no token,
-//! read back, sent by a later client of the same server and principal, and withheld from any other.
+//! The literal retry as a value that outlives the process: written as a text that holds no token
+//! and the act whole, read back, sent by a later client of the same server, by its URL, and
+//! principal, and withheld from any other; its debug form shows nothing of the act.
 
-use munus_client::{Class, Client, Failure, Retry, Withheld};
+use munus_client::{Class, Client, Failure, Retry, Server, Uncallable, Withheld};
 use serde_json::json;
 use wire::{Act, Text};
 
-use crate::given::{TOKEN, act, client, once, principal, receipt, space, written};
+use crate::given::{TOKEN, act, client, once, principal, receipt, said, sent, space, written};
 use crate::scripted::{Scripted, Step};
 
 /// The failure of `act()`, sent once to `server`, whose script drops its first connection.
@@ -22,8 +23,9 @@ fn dropped(server: &Scripted) -> Failure {
 /// that the text is read back as.
 ///
 /// Expected behavior:
-/// - the text is one JSON object of the server's address, the principal `ana`, the space `dev`,
-///   the id `a1` and the act as it was sent, in that order, and of nothing else;
+/// - the text is one JSON object of the server's URL, `http://` and its address, the principal
+///   `ana`, the space `dev`, the id `a1` and the act as it was sent, in that order, and of nothing
+///   else;
 /// - the retry read back is the one that was written;
 /// - the later client is answered with the receipt;
 /// - the server heard the same line and the same bytes twice.
@@ -41,7 +43,7 @@ fn a_retry_written_as_a_text_is_read_back_and_sent_by_a_later_client_byte_for_by
     assert_eq!(
         text,
         format!(
-            r#"{{"server":"{}","principal":"ana","space":"dev","id":"a1","body":{}}}"#,
+            r#"{{"server":"http://{}","principal":"ana","space":"dev","id":"a1","body":{}}}"#,
             server.address(),
             written(&written(&act()))
         )
@@ -106,15 +108,16 @@ fn a_retry_is_withheld_from_a_client_of_another_server_or_another_principal() {
 /// A text that does not hold one act, its server and its principal is no retry.
 ///
 /// Scenario: the text of a retry of the act `a1`, changed once in each way: without its principal;
-/// without its server; with a body that is not an act; and with the id `a2` beside the act `a1`.
+/// without its server; with a server that is an address and no URL; with a body that is not an
+/// act; and with the id `a2` beside the act `a1`.
 ///
 /// Expected behavior:
-/// - each is refused, saying what is missing, what the wire says of the body, or that the two ids
-///   differ.
+/// - each is refused, saying what is missing, that the server is no URL the client calls, what
+///   the wire says of the body, or that the two ids differ.
 #[test]
 fn a_text_that_does_not_hold_one_act_its_server_and_its_principal_is_no_retry() {
     let body = written(&act());
-    let whole = json!({"server": "127.0.0.1:7117", "principal": "ana", "space": "dev", "id": "a1", "body": body});
+    let whole = json!({"server": "http://127.0.0.1:7117", "principal": "ana", "space": "dev", "id": "a1", "body": body});
     let without = |field: &str| {
         let mut text = whole.clone();
         text.as_object_mut().unwrap().remove(field);
@@ -129,6 +132,7 @@ fn a_text_that_does_not_hold_one_act_its_server_and_its_principal_is_no_retry() 
     let cases = [
         (without("principal"), "missing field `principal`".to_owned()),
         (without("server"), "missing field `server`".to_owned()),
+        (with("server", "127.0.0.1:7117"), Uncallable.to_string()),
         (
             with("body", "{}"),
             format!("the retry's `body` is not an act: {not_an_act}"),
@@ -173,4 +177,75 @@ fn an_act_that_no_server_could_read_is_withheld_and_hands_back_no_retry() {
         (&Class::Withheld(Withheld::Unreadable { said }), None)
     );
     assert_eq!(server.rest(), []);
+}
+
+/// A retry written holds the act's content whole, and neither its debug form nor its failure's
+/// shows anything of the act but what names it.
+///
+/// Scenario: a scripted server that closes the connection without answering; the client sends
+/// `s1`, which states its seat and deadline and carries a content, once, and is left unsure.
+///
+/// Expected behavior:
+/// - the retry written as a text holds the content's text;
+/// - neither the retry's debug form nor the failure's holds the content's text or the deadline
+///   the act states;
+/// - each names the act by its server's URL, its principal, its space, its id and its digest.
+#[test]
+fn a_retry_written_holds_the_content_and_its_debug_form_shows_none_of_the_act() {
+    let server = Scripted::start(vec![Step::Drop]);
+    let act = sent(said());
+    let failure = once(server.address()).act(&space(), &act).unwrap_err();
+    let retry = failure.retry().unwrap();
+
+    let text = written(retry);
+    let shown = [format!("{retry:?}"), format!("{failure:?}")];
+
+    assert!(text.contains("A quote for the fleet"), "{text}");
+    let names = [
+        format!("http://{}", server.address()),
+        "\"ana\"".to_owned(),
+        "\"dev\"".to_owned(),
+        "\"s1\"".to_owned(),
+        act.digest().unwrap().as_str().to_owned(),
+    ];
+    for shown in shown {
+        assert!(!shown.contains("A quote for the fleet"), "{shown}");
+        assert!(!shown.contains("1209600"), "{shown}");
+        for name in &names {
+            assert!(shown.contains(name.as_str()), "{name} in {shown}");
+        }
+    }
+}
+
+/// A server is the one its URL names, so a retry is withheld from a client that names its server
+/// otherwise, though both reach one address.
+///
+/// Scenario: a scripted server on `127.0.0.1` that closes the first connection without answering
+/// and answers the next with the act's receipt. The act `a1` is sent once by a client of
+/// `http://127.0.0.1:<port>`; its retry is sent by a client of `http://localhost:<port>`, and then
+/// by one of `HTTP://127.0.0.1:<port>/`.
+///
+/// Expected behavior:
+/// - the client of `localhost` withholds the retry, as of another server, and hands it back;
+/// - the client of the same URL written otherwise sends it, and is answered with the receipt.
+#[test]
+fn a_retry_is_withheld_from_a_client_that_names_its_server_otherwise() {
+    let server = Scripted::start(vec![Step::Drop, Step::Answer(200, written(&receipt()))]);
+    let port = server.address().port();
+    let named = |url: String| {
+        let server: Server = url.parse().unwrap();
+        Client::new(server, TOKEN, &principal()).unwrap()
+    };
+    let failure = dropped(&server);
+    let retry = failure.retry().unwrap();
+
+    let by_name = named(format!("http://localhost:{port}")).again(retry);
+    let written_otherwise = named(format!("HTTP://127.0.0.1:{port}/")).again(retry);
+
+    let withheld = by_name.unwrap_err();
+    assert_eq!(
+        (withheld.class(), withheld.retry()),
+        (&Class::Withheld(Withheld::AnotherServer), Some(retry))
+    );
+    assert_eq!(written_otherwise, Ok(receipt()));
 }

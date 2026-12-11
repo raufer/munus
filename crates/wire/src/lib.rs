@@ -149,6 +149,25 @@ pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v2.json");
 /// ```
 pub const ACT_FORMS: &str = include_str!("../fixtures/act/forms.json");
 
+/// The most bytes of a call's body that a server of the API takes, 1 MiB: past it, the server refuses the call `too_large`, and a client sends nothing.
+///
+/// An act's content is a message to an agent, a prompt, a question or a
+/// result, and the ledger keeps every byte of it for good; a long content is
+/// sent as where its reader can fetch it. It is the default limit of common
+/// HTTP servers, nginx's among them. A server reads a body past it off, up to
+/// twice it, before it answers; a longer body may reach its caller as a reset
+/// in place of the refusal. So a client withholds a call past the bound before
+/// it sends a byte, and an act withheld so is known not to be recorded.
+///
+/// # Examples
+///
+/// ```
+/// let act = r#"{"id":"a1","act":"attend","as":"owner","declared":[]}"#;
+/// assert!(act.len() <= munus_wire::BODY_BOUND);
+/// assert_eq!(munus_wire::BODY_BOUND, 1_048_576);
+/// ```
+pub const BODY_BOUND: usize = 1_048_576;
+
 /// The committed JSON Schema of an entry of the ledger, version 2, as its file holds it.
 ///
 /// Version 2 put a principal's author under the one key `party`, beside the

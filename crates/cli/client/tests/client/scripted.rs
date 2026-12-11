@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A scripted server: a loopback listener that answers the requests it hears, in the order their
 //! connections come, each with the next step of its script, and tells the test what it heard. It
-//! holds no machine: every answer is a fixed value of the wire, written as JSON.
+//! holds no machine: every answer is a fixed value of the wire, written as JSON, or the receipt the
+//! plane makes of the act it heard.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -23,6 +24,9 @@ pub enum Step {
     Held(u16, String),
     /// Never answers, and keeps the connection until the client closes it.
     Silent,
+    /// Answers 200 with the receipt the plane makes of the act it heard: the body read as the
+    /// wire's act, and that act's receipt.
+    Receipt,
 }
 
 /// One request as the server heard it: its first line, its headers with their names in lower case, and its body.
@@ -98,6 +102,7 @@ pub fn nobody() -> SocketAddr {
 fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<Receiver<()>>) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let heard = read(&mut reader);
+    let body = heard.body.clone();
     tell.send(heard).unwrap();
     let mut stream = stream;
     match step {
@@ -110,6 +115,11 @@ fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<
         Step::Silent => {
             let mut rest = Vec::new();
             let _closed = reader.read_to_end(&mut rest);
+        }
+        Step::Receipt => {
+            let act: wire::Act = serde_json::from_str(&body).unwrap();
+            let receipt = wire::Receipt::new(&act).unwrap();
+            answer(&mut stream, 200, &serde_json::to_string(&receipt).unwrap());
         }
     }
 }
