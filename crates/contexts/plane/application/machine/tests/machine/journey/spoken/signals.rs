@@ -243,8 +243,8 @@ fn a_pull_made_again_after_its_answer_was_lost_shows_the_same_and_counts_one_sho
 ///
 /// Expected behavior:
 /// - the pulls at `agent/bo`, named or not, each show `task-1`, as the kernel's keep it;
-/// - the pull at `agent/ana` stops as not built, naming the kernel's refusal `not_held`, a code
-///   the wire's registry does not hold, which the kernel's pull at that seat is refused;
+/// - the pull at `agent/ana` is refused `not_held`, by no guard, as the kernel's pull at that seat
+///   is;
 /// - the pull at `desk` stops as not built, saying how a seat is written;
 /// - no turn named `w` fetched anything, and the two ledgers are the same.
 #[test]
@@ -278,10 +278,10 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
     );
     assert_eq!(
         elsewhere,
-        Err(Failed::NotBuilt(
-            "the plane refused the signal `not_held`, a code the wire's registry does not hold"
-                .to_owned()
-        ))
+        Ok(Heard::Refused {
+            refusal: Refusal::not_held(),
+            rule: None
+        })
     );
     assert_eq!(
         unwritten,
@@ -500,8 +500,7 @@ fn a_pull_of_a_turn_that_has_ended_is_answered_its_refusal() {
 ///
 /// Expected behavior:
 /// - the kernel's pull is refused `not_held`;
-/// - the wire's stops as not built, naming that refusal, a code the wire's registry does not
-///   hold, and not the read of `task-9`;
+/// - the wire's is refused `not_held` too, by no guard, and not answered by the read of `task-9`;
 /// - no turn fetched `task-1`, and the two ledgers are the same.
 #[test]
 fn a_pull_of_a_task_its_puller_is_shown_nothing_of_is_the_kernel_s_to_refuse() {
@@ -518,10 +517,10 @@ fn a_pull_of_a_task_its_puller_is_shown_nothing_of_is_the_kernel_s_to_refuse() {
     );
     assert_eq!(
         through,
-        Err(Failed::NotBuilt(
-            "the plane refused the signal `not_held`, a code the wire's registry does not hold"
-                .to_owned()
-        ))
+        Ok(Heard::Refused {
+            refusal: Refusal::not_held(),
+            rule: None
+        })
     );
     assert_eq!(wired.shown("task-1"), Vec::new());
     assert_eq!(wired.ledger(), kernel.ledger());

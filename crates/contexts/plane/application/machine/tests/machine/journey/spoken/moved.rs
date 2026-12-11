@@ -43,12 +43,12 @@ pub fn position(world: &World, task: &str) -> String {
     field(world, task, "position").unwrap()
 }
 
-/// What a pull of a task its puller does not hold is answered.
-fn not_held() -> Result<munus_machine::Heard, Failed> {
-    Err(Failed::NotBuilt(
-        "the plane refused the signal `not_held`, a code the wire's registry does not hold"
-            .to_owned(),
-    ))
+/// What a pull of a task its puller does not hold is answered: the refusal `not_held`, by no guard.
+fn not_held() -> munus_machine::Heard {
+    munus_machine::Heard::Refused {
+        refusal: wire::Refusal::not_held(),
+        rule: None,
+    }
 }
 
 /// A task its turn fetched that has ended, or that its custodian gave up, is not shown again.
@@ -60,8 +60,8 @@ fn not_held() -> Result<munus_machine::Heard, Failed> {
 ///
 /// Expected behavior:
 /// - `task-1` reads closed once answered or canceled, and waiting at the seat once released;
-/// - the same pull again is refused `not_held`, which the wire's registry does not hold, since it
-///   names a task bo no longer holds;
+/// - the same pull again is refused `not_held`, by no guard, since it names a task bo no longer
+///   holds;
 /// - the pull of `task-2` shows `task-2` alone, though the turn fetched `task-1` too and never had
 ///   it shown.
 #[test]
@@ -88,7 +88,7 @@ fn a_task_that_ended_or_was_given_up_since_its_turn_fetched_it_is_not_shown_agai
         assert!(matches!(lost, Err(Failed::Unsure(_))), "{place}: {lost:?}");
         assert_eq!(world.shown("task-1").len(), 1, "{place}");
         assert_eq!(position(&world, "task-1"), reads_as, "{place}");
-        assert_eq!(same, not_held(), "{place}");
+        assert_eq!(same, Ok(not_held()), "{place}");
         assert_eq!(next, showing(&["task-2"]), "{place}");
     }
 }
@@ -130,7 +130,7 @@ fn a_task_released_and_taken_again_in_its_turn_is_shown_again() {
 /// - at 600, before the courier passes, `task-3` reads taken, since a signal brings nothing up to
 ///   date, and the pull shows it with `task-2`;
 /// - after the pass it reads closed, the pull shows `task-2` alone, and the pull of `task-3` is
-///   refused `not_held`.
+///   refused `not_held`, by no guard.
 #[test]
 fn a_task_whose_deadline_passed_is_shown_until_the_courier_ends_it() {
     let world = taken("moved-expired");
@@ -150,7 +150,7 @@ fn a_task_whose_deadline_passed_is_shown_until_the_courier_ends_it() {
     assert_eq!(overdue, showing(&["task-2", "task-3"]));
     assert_eq!(position(&world, "task-3"), "closed");
     assert_eq!(expired, showing(&["task-2"]));
-    assert_eq!(named, not_held());
+    assert_eq!(named, Ok(not_held()));
 }
 
 /// A task its seat has taken on, and not ended, is still shown.
