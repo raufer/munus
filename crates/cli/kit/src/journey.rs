@@ -8,9 +8,10 @@ mod expiry;
 mod question;
 mod retry;
 mod taken;
+mod takeover;
 mod tell;
 
-use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Task};
+use crate::driver::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Shown, Task};
 use crate::invariant::Invariant;
 
 /// A journey: its name, what it says, the invariants it holds, what it runs under, and its steps.
@@ -79,6 +80,7 @@ pub const JOURNEYS: &[Journey] = &[
     question::JOURNEY,
     tell::JOURNEY,
     taken::JOURNEY,
+    takeover::JOURNEY,
 ];
 
 /// Returns what a run came to from its steps: held where each came as expected, else what the
@@ -256,19 +258,20 @@ pub fn waiting(
     }
 }
 
-/// Holds that a pull at `step` was answered with a turn that has fetched `task` alone, once.
+/// Holds that a pull at `step` was answered with a turn that shows `due` and nothing else, in its
+/// order, each task once and with what was said.
 ///
 /// # Errors
 ///
-/// [`Came::Broke`] where the turn fetched anything else; else as [`done`] says.
-pub fn shown(step: &'static str, answer: Answer<Vec<Task>>, task: &Task) -> Result<(), Came> {
-    let fetched = done(step, answer)?;
-    if fetched == [task.clone()] {
+/// [`Came::Broke`] where the turn shows anything else; else as [`done`] says.
+pub fn shown(step: &'static str, answer: Answer<Vec<Shown>>, due: &[Shown]) -> Result<(), Came> {
+    let came = done(step, answer)?;
+    if came == due {
         Ok(())
     } else {
         Err(Came::Broke {
             step,
-            what: format!("the turn fetched {fetched:?} where {task:?} alone, once, was due"),
+            what: format!("the turn shows {came:?} where {due:?}, each once, was due"),
         })
     }
 }

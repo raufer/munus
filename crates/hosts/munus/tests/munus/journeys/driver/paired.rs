@@ -25,7 +25,7 @@ use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revis
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kit::scoreboard::{self, Tier};
-use kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Task};
+use kit::{Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
 use machine::Acted;
 use serde_json::{Value, json};
 use store::{Feed, Followers};
@@ -279,7 +279,7 @@ impl Driver for Paired {
         self.unit(&agent.0, Some(seat(&agent.0)), take, &line)
     }
 
-    fn pull(&mut self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Task>> {
+    fn pull(&mut self, agent: &Agent, name: &str, tasks: &[Task]) -> Answer<Vec<Shown>> {
         self.pulled(agent, name, tasks)
     }
 
