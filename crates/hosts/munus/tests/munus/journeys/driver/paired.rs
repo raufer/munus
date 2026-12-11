@@ -32,6 +32,7 @@ use store::{Feed, Followers};
 use store_embedded::{Clock as _, Embedded, Memory};
 use store_suite::Faults;
 
+use super::unread::Unread;
 use super::{
     Hands, InProcess, OWNER, Opened, Shared, answered, declare, failed, principal, seat, space,
 };
@@ -44,6 +45,9 @@ pub struct Found {
     pub differences: Vec<String>,
     /// How many calls of each kind were made in both spaces and compared.
     pub calls: BTreeMap<&'static str, usize>,
+    /// What each driver's calls answered through the wire that the kit does not read, in order,
+    /// by the driver's name.
+    pub unread: BTreeMap<String, Vec<Unread>>,
 }
 
 /// What the paired drivers of a test found, shared.
@@ -52,6 +56,8 @@ pub type Notes = Rc<RefCell<Found>>;
 /// A driver that makes each call in two spaces, compares them, and answers from the one reached
 /// through the wire.
 pub struct Paired {
+    /// Its name, which names its two stores and what it keeps in its notes.
+    name: String,
     /// The space reached as the kernel's.
     kernel: InProcess,
     /// The space reached through the wire.
@@ -62,6 +68,8 @@ pub struct Paired {
     senders: BTreeMap<String, (String, String)>,
     /// What it found.
     notes: Notes,
+    /// How far each space's ledger has been read and compared: the kernel's, then the wired.
+    read: RefCell<[Read; 2]>,
 }
 
 /// What a task a pull showed is seen as: its id, its message's author, its kind and its text.
@@ -72,11 +80,13 @@ impl Paired {
     /// `notes`.
     pub fn named(name: &str, notes: &Notes) -> Self {
         Self {
+            name: name.to_owned(),
             kernel: InProcess::named(&format!("{name}-kernel")),
             wired: InProcess::named(&format!("{name}-wired")),
             acts: 0,
             senders: BTreeMap::new(),
             notes: Rc::clone(notes),
+            read: RefCell::default(),
         }
     }
 
@@ -84,6 +94,16 @@ impl Paired {
     fn next(&mut self) -> String {
         self.acts += 1;
         format!("kit-{}", self.acts)
+    }
+
+    /// Keeps an answer the kit does not read, of a call made through the wire.
+    fn unread(&self, unread: Unread) {
+        let mut notes = self.notes.borrow_mut();
+        notes
+            .unread
+            .entry(self.name.clone())
+            .or_default()
+            .push(unread);
     }
 
     /// Keeps a difference.
@@ -105,12 +125,14 @@ impl Paired {
                 "{what}: in process {kernel:?}, through the wire {wired:?}"
             ));
         }
-        let (in_process, through) = (ledger(&self.kernel), ledger(&self.wired));
-        if in_process != through {
+        let mut read = self.read.borrow_mut();
+        let [kernel_read, wired_read] = &mut *read;
+        let in_process = newer(&self.kernel, kernel_read);
+        let through = newer(&self.wired, wired_read);
+        if in_process != through || kernel_read.entries != wired_read.entries {
             self.differ(format!(
                 "after {what}: the ledgers differ, {} entries in process and {} through the wire",
-                in_process.len(),
-                through.len()
+                kernel_read.entries, wired_read.entries
             ));
         }
     }
@@ -152,6 +174,9 @@ impl Paired {
             Err(error) => failed(error.clone()),
         };
         self.compare(("act", &line.to_string()), &in_process, &through);
+        if let Ok(Acted::Receipt(receipt)) = &wired {
+            self.unread(Unread::outcome(receipt));
+        }
         match wired {
             Ok(acted) => Answer::Done(acted),
             Err(error) => failed(error),
@@ -340,27 +365,46 @@ fn machine_of(world: &InProcess) -> &machine::Machine<Faults<Embedded<Hands>>, S
     &world.opened.as_ref().unwrap().machine
 }
 
-/// The space's ledger, entry by entry with the content kept beside it, read from its start.
-fn ledger(world: &InProcess) -> Vec<(Entry, Vec<u8>)> {
+/// How far a space's ledger has been read and compared: a handle on its store, the bookmark of the
+/// last entry read, and how many entries were read. A ledger only grows, so the entries read and
+/// found the same in both spaces stay the same, and each comparison reads only the entries after.
+#[derive(Default)]
+struct Read {
+    /// A handle on the store the ledger is read from, once one is open.
+    follower: Option<Embedded<Hands>>,
+    /// The bookmark of the last entry read; none before the first.
+    after: Option<Bookmark>,
+    /// How many entries were read.
+    entries: usize,
+}
+
+/// The space's entries after the last that `read` read, each with the content kept beside it.
+fn newer(world: &InProcess, read: &mut Read) -> Vec<(Entry, Vec<u8>)> {
     let Some(opened) = world.opened.as_ref() else {
         return Vec::new();
     };
-    let follower = opened.place.open().unwrap();
-    let start = Bookmark {
+    let follower = read
+        .follower
+        .get_or_insert_with(|| opened.place.open().unwrap());
+    let after = read.after.unwrap_or(Bookmark {
         generation: Generation(0),
         revision: Revision(0),
+    });
+    let Feed::Entries(fed) = answered(follower.feed(&space(), after, 10_000)).unwrap() else {
+        panic!("an entry a ledger holds is never too old to read after");
     };
-    match answered(follower.feed(&space(), start, 10_000)).unwrap() {
-        Feed::Entries(fed) => (fed.into_iter())
-            .map(|fed| {
-                (
-                    machine::spell::read_entry(&fed.written).unwrap(),
-                    fed.content,
-                )
-            })
-            .collect(),
-        Feed::TooOld => panic!("the start of a ledger is never too old"),
+    if let Some(last) = fed.last() {
+        read.after = Some(last.at);
     }
+    read.entries += fed.len();
+    (fed.into_iter())
+        .map(|fed| {
+            (
+                machine::spell::read_entry(&fed.written).unwrap(),
+                fed.content,
+            )
+        })
+        .collect()
 }
 
 /// An answer that was not done, as one of another type.

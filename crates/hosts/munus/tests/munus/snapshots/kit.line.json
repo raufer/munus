@@ -8,9 +8,9 @@
   },
   "through_a_running_munus": {
     "runs": 20,
-    "held": 13,
+    "held": 15,
     "broke": 0,
-    "not_built": 7
+    "not_built": 5
   },
   "runs": [
     {
@@ -177,17 +177,13 @@
       "journey": "retry-after-a-restart",
       "tier": "through a running munus",
       "under": "lose-the-next-answer",
-      "came": "not built",
-      "step": "restart",
-      "what": "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built"
+      "came": "held"
     },
     {
       "journey": "retry-after-a-restart",
       "tier": "through a running munus",
       "under": "fail-the-next-commit",
-      "came": "not built",
-      "step": "restart",
-      "what": "the driver starts the server with its store in memory, which keeps nothing across a start again; a start again over a kept directory is not built"
+      "came": "held"
     },
     {
       "journey": "an-echo-loop-cut-off",

@@ -24,10 +24,13 @@ use kit::Fault;
 /// outlives a server that stopped answering.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The relay: where its listener is, and the fault armed for the next connection it takes.
+/// The relay: where its listener is, the server it carries to, and the fault armed for the next
+/// connection it takes.
 pub struct Relay {
     /// The address the client calls.
     address: SocketAddr,
+    /// The address of the server it carries each connection to, which a start again moves.
+    server: Arc<Mutex<SocketAddr>>,
     /// The fault the next connection takes, where one is armed.
     armed: Arc<Mutex<Option<Fault>>>,
     /// Set once the relay is dropped, so that its listener takes no more connections.
@@ -41,7 +44,12 @@ impl Relay {
         let address = listener.local_addr()?;
         let armed = Arc::new(Mutex::new(None));
         let stopping = Arc::new(AtomicBool::new(false));
-        let (taken, stopped) = (Arc::clone(&armed), Arc::clone(&stopping));
+        let server = Arc::new(Mutex::new(server));
+        let (taken, stopped, to) = (
+            Arc::clone(&armed),
+            Arc::clone(&stopping),
+            Arc::clone(&server),
+        );
         thread::spawn(move || {
             for client in listener.incoming() {
                 if stopped.load(Ordering::SeqCst) {
@@ -49,11 +57,13 @@ impl Relay {
                 }
                 let Ok(client) = client else { continue };
                 let fault = taken.lock().unwrap_or_else(PoisonError::into_inner).take();
-                thread::spawn(move || relayed(client, server, fault));
+                let to = *to.lock().unwrap_or_else(PoisonError::into_inner);
+                thread::spawn(move || relayed(client, to, fault));
             }
         });
         Ok(Self {
             address,
+            server,
             armed,
             stopping,
         })
@@ -62,6 +72,12 @@ impl Relay {
     /// Returns the address the client calls.
     pub const fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    /// Carries each connection it takes from now on to the server at `server`, as after the
+    /// server started again at another port: the client calls the same address.
+    pub fn retarget(&self, server: SocketAddr) {
+        *self.server.lock().unwrap_or_else(PoisonError::into_inner) = server;
     }
 
     /// Arms `fault` for the next connection the relay takes, and for it alone.

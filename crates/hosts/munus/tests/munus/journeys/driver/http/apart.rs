@@ -14,20 +14,27 @@ use kit::journey::{Came, JOURNEYS, Journey, Under};
 use kit::scoreboard::{Run, Tier};
 
 use super::Http;
+use crate::journeys::driver::unread::Unread;
 
 /// Runs `inside` on this thread while every journey's runs through a running munus are made, each
-/// through a fresh driver on a thread of its own; returns what `inside` gave, and the runs in the
-/// kit's order.
+/// through a fresh driver on a thread of its own, whose server keeps its store in a directory
+/// where the journey starts it again and in memory where it does not; returns what `inside` gave,
+/// and the runs in the kit's order, each with what its calls answered that the kit does not read.
 ///
 /// # Panics
 ///
 /// As `inside` or a run panicked, once every run's thread has ended.
-pub fn beside<T>(inside: impl FnOnce() -> T) -> (T, Vec<Run>) {
-    apart(
-        &listed(),
-        |journey, under| (journey.run)(&mut Http::default(), under),
-        inside,
-    )
+pub fn beside<T>(inside: impl FnOnce() -> T) -> (T, Vec<(Run, Vec<Unread>)>) {
+    let run = |journey: &'static Journey, under| {
+        let mut driver = if journey.restarts {
+            Http::kept()
+        } else {
+            Http::default()
+        };
+        let came = (journey.run)(&mut driver, under);
+        (came, driver.unread().to_vec())
+    };
+    apart(&listed(), run, inside)
 }
 
 /// Every journey written, under each thing it runs under, in the kit's order.
@@ -39,29 +46,35 @@ fn listed() -> Vec<(&'static Journey, Under)> {
 
 /// Runs `inside` on this thread while `run` makes each of `listed` through a running munus on a
 /// thread of its own, all in one scope; returns what `inside` gave, and the runs in `listed`'s
-/// order.
+/// order, each with what `run` gave beside it.
 ///
 /// # Panics
 ///
 /// As `inside` or a run panicked, once every run's thread has ended.
-fn apart<T, F>(
+fn apart<T, U, F>(
     listed: &[(&'static Journey, Under)],
     run: F,
     inside: impl FnOnce() -> T,
-) -> (T, Vec<Run>)
+) -> (T, Vec<(Run, U)>)
 where
-    F: Fn(&'static Journey, Under) -> Came + Send + Sync + 'static,
+    F: Fn(&'static Journey, Under) -> (Came, U) + Send + Sync + 'static,
+    U: Send,
 {
     let run = Arc::new(run);
     thread::scope(|scope| {
         let started: Vec<_> = (listed.iter())
             .map(|&(journey, under)| {
                 let run = Arc::clone(&run);
-                scope.spawn(move || Run {
-                    journey,
-                    tier: Tier::ThroughARunningMunus,
-                    under,
-                    came: run(journey, under),
+                scope.spawn(move || {
+                    let (came, beside) = run(journey, under);
+                    let tier = Tier::ThroughARunningMunus;
+                    let run = Run {
+                        journey,
+                        tier,
+                        under,
+                        came,
+                    };
+                    (run, beside)
                 })
             })
             .collect();
@@ -130,14 +143,15 @@ fn a_panic_of_a_run_or_beside_the_runs_leaves_no_server_of_theirs_running() {
             // A channel no one sends on holds the server a quarter of a second.
             let (_tell, hold) = channel::<()>();
             let _held = hold.recv_timeout(Duration::from_millis(250));
-            if opened == kit::Answer::Done(()) {
+            let came = if opened == kit::Answer::Done(()) {
                 Came::Held
             } else {
                 Came::NotBuilt {
                     step: "open",
                     what: format!("{opened:?}"),
                 }
-            }
+            };
+            (came, ())
         };
         let beside = || {
             started.wait();
