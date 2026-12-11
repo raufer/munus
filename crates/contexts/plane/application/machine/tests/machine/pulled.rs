@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each way a pull through the machine can go besides keeping its turn at once: its keep failed
 //! or its answer lost and the pull made again, the turn moved under it by another pull, refused;
-//! what followed on a signal's way, which lands after what the signal keeps; and a cursor behind
+//! what followed on a pull's way, which lands in one step with its turn; and a cursor behind
 //! the one kept, which leaves it where it is. Each journey's test names the invariants it
 //! holds, in the kit's words.
 
@@ -146,8 +146,8 @@ fn a_refused_pull_keeps_no_turn_and_takes_no_revision() {
     assert_eq!(world.shown("task-1"), Vec::new());
 }
 
-/// A decider of a pull that also records one entry of the plane's as falling due on its way: what
-/// no decider of the kernel does yet, so that the order of a signal's keep and its step is seen.
+/// A decider of a pull that also records one entry of the plane's as falling due on its way, with
+/// no fact: so that where a pull's turn lands beside what followed it is seen.
 struct Followed;
 
 impl Decider for Followed {
@@ -178,44 +178,59 @@ impl Decider for Followed {
     }
 }
 
-/// What followed on a signal's way lands after what the signal keeps, as one step.
+/// What followed on a pull's way lands in one step with the pull's turn: both, or neither.
 ///
 /// Holds `nothing-lost`.
 ///
-/// Scenario: `ana` sends to `agent/bo`, and `bo` takes the task; `bo` pulls it into `work`
-/// through a decider that records one entry of the plane's as falling due on its way, with the
-/// store's answer lost after its first call; then pulls so again.
+/// Scenario: for each way the store's next commit is lost, before the store takes it and after,
+/// before its answer: `ana` sends to `agent/bo`, and `bo` takes the task; `bo` pulls it into
+/// `work` through a decider that records one entry of the plane's as falling due on its way, the
+/// commit lost; then pulls so again.
 ///
 /// Expected behavior:
-/// - the first is answered unsure, and the turn is kept while the ledger reads as it did before:
-///   the keep came first, and the step was never made;
-/// - the second keeps the same turn and lands the entry that followed, the ledger's last.
+/// - the first is answered unsure; where the store never took it, no turn is kept and the ledger
+///   reads as it did before; where its answer was lost, the turn is kept and the entry that
+///   followed is the ledger's last: the two land together or not at all;
+/// - the second is answered, one turn has fetched the task, and the entry it records is the
+///   ledger's last.
 #[test]
-fn what_followed_on_a_signal_s_way_lands_after_what_the_signal_keeps() {
-    let (mut world, _) = sent("followed");
-    landed(world.act("bo", Some(agent("bo")), take("task-1")));
-    let before = world.ledger();
-    let pull = Pull {
-        credential: Credential("bo".to_owned()),
-        seat: agent("bo"),
-        at: agent("bo"),
-        turn: Name("work".to_owned()),
-        fetch: vec![id("task-1")],
-    };
-    let hear = || answered(world.machine.signal::<Followed>(&principal("bo"), &pull));
+fn what_followed_on_a_pull_s_way_lands_in_one_step_with_its_turn() {
+    for lost_at in [Lost::BeforeTheCommit, Lost::BeforeTheAnswer] {
+        let (mut world, _) = sent(&format!("followed {lost_at:?}"));
+        landed(world.act("bo", Some(agent("bo")), take("task-1")));
+        let before = world.ledger();
+        let head = before.last().map_or(0, |entry| entry.revision.0);
+        let pull = Pull {
+            credential: Credential("bo".to_owned()),
+            seat: agent("bo"),
+            at: agent("bo"),
+            turn: Name("work".to_owned()),
+            fetch: vec![id("task-1")],
+        };
+        let hear = || answered(world.machine.signal::<Followed>(&principal("bo"), &pull));
 
-    world.machine.store().inner().arm(Lost::BeforeTheAnswer);
-    let lost = hear();
-    let kept = world.shown("task-1");
-    let between = world.ledger();
-    let again = hear();
-    let landed_last = world.ledger().last().map(|entry| entry.id.0.clone());
+        world.machine.store().inner().arm(lost_at);
+        let lost = hear();
+        let kept = world.shown("task-1").len();
+        let between = world.ledger();
+        let again = hear();
+        let last = world.ledger().last().map(|entry| entry.id.0.clone());
 
-    assert_eq!(lost, Err(Failed::Unsure(Error::Unavailable)));
-    assert_eq!((kept.len(), between), (1, before));
-    assert!(again.is_ok(), "{again:?}");
-    assert_eq!(world.shown("task-1"), kept);
-    assert_eq!(landed_last, Some("followed at 5".to_owned()));
+        assert_eq!(lost, Err(Failed::Unsure(Error::Unavailable)), "{lost_at:?}");
+        let landed_first = lost_at == Lost::BeforeTheAnswer;
+        let first = between.last().map(|entry| entry.id.0.clone());
+        let followed = |at: u64| Some(format!("followed at {at}"));
+        assert_eq!(kept, usize::from(landed_first), "{lost_at:?}");
+        if landed_first {
+            assert_eq!(first, followed(head), "{lost_at:?}");
+        } else {
+            assert_eq!(between, before, "{lost_at:?}");
+        }
+        assert!(again.is_ok(), "{lost_at:?}: {again:?}");
+        assert_eq!(world.shown("task-1").len(), 1, "{lost_at:?}");
+        let second = if landed_first { head + 1 } else { head };
+        assert_eq!(last, followed(second), "{lost_at:?}");
+    }
 }
 
 /// A cursor behind the one kept leaves it where it is, and is answered it.

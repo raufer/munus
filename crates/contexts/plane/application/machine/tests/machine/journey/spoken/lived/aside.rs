@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A task that three of an agent's sessions in a row died showing, through the wire: the next pull
 //! that names it sets it aside in its own step and shows the rest, its sender is told, a redrive
-//! starts its count again, and its deadline still ends it (§4.5, §4.6).
+//! starts its count again, and its deadline still ends it (§4.5, §4.6); two set aside in one pull
+//! go in the order of the head; and a step on the task that lands while the pull is made, in
+//! `aside/raced.rs`.
+
+mod raced;
 
 use std::ops::Range;
 
@@ -299,4 +303,49 @@ fn the_task_set_aside_is_never_shown_again_and_its_agent_reads_it_only_by_its_id
     assert_eq!(rest, showing_in("fourth", &["task-2"]));
     let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
     assert_eq!(seen["task"]["position"], "set_aside");
+}
+
+/// Two tasks at their line in one pull are set aside in the order of the seat's head, whatever the
+/// order the pull names them in.
+///
+/// Holds `shown-before-done`.
+///
+/// Scenario: through the wire, ana sent bo `task-1`, then `task-2`, and he took both; three of his
+/// sessions in a row die showing both. His fourth session pulls `task-2` and `task-1`, named in
+/// that order, into `fourth`.
+///
+/// Expected behavior:
+/// - the pull shows nothing;
+/// - the ledger's last two entries are the plane's `set aside` of `task-1`, then of `task-2`, at
+///   revisions one after the other;
+/// - ana's head holds the `aside` of `task-1`, then of `task-2`, and so does the owner's seat.
+#[test]
+fn two_tasks_at_their_line_are_set_aside_in_the_order_of_the_head() {
+    let world = poisoned("aside-two");
+    lands(&world, "ana", SECOND);
+    lands(&world, "bo", &acting("bo", "b3", "take", "task-2", ""));
+    die(&world, 1..4, &["task-1", "task-2"]);
+
+    let fourth = kept(signalled(
+        &world,
+        "bo",
+        &pulling("fourth", &["task-2", "task-1"]),
+    ));
+
+    assert_eq!(fourth, showing_in("fourth", &[]));
+    let ledger = world.ledger();
+    let last: Vec<(u64, &str)> = (ledger[ledger.len() - 2..].iter())
+        .filter(|entry| entry.act == Act::Reaction(Reaction::SetAside))
+        .map(|entry| (entry.revision.0, entry.effects[0].fact.0.as_str()))
+        .collect();
+    let first = ledger[ledger.len() - 2].revision.0;
+    assert_eq!(last, [(first, "task-1"), (first + 1, "task-2")]);
+    let told = [("aside", "task-1"), ("aside", "task-2")];
+    assert_eq!(head(&world, "ana"), holding(&told));
+    let aside = |task: &str| Served {
+        seat: owner(),
+        word: Item::Aside,
+        fact: Id(task.to_owned()),
+    };
+    assert_eq!(owner_s_head(&world), [aside("task-1"), aside("task-2")]);
 }
