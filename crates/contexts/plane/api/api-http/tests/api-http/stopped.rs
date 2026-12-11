@@ -25,7 +25,7 @@ fn a_stop_drops_every_connection_and_the_run_returns() {
         head_time: Duration::from_secs(60),
         ..QUICK
     };
-    let served = Served::start(answering(a_seat()), bounds);
+    let mut served = Served::start(answering(a_seat()), bounds);
     let address = served.address;
     let bytes = served.post("reads", READ).bytes();
     let mut held = TcpStream::connect(address).unwrap();

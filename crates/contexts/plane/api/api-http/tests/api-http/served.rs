@@ -6,6 +6,7 @@
 use std::future::{Future, ready};
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -146,7 +147,8 @@ impl Speak for Scripted {
 }
 
 /// A server running on a thread of its own, on a runtime of one thread of its own, until it is
-/// stopped.
+/// stopped; its runtime stands until the test ends, so that a task the run left behind would
+/// still hold what it held.
 pub struct Served {
     /// The address it listens on.
     pub address: SocketAddr,
@@ -154,8 +156,12 @@ pub struct Served {
     pub machine: Arc<Scripted>,
     /// What stops it.
     stop: Option<oneshot::Sender<()>>,
-    /// Its thread, which returns what its run did.
-    ran: Option<JoinHandle<Result<(), Unserved>>>,
+    /// What its run returned, once it has.
+    ran: Receiver<Result<(), Unserved>>,
+    /// What lets its runtime end.
+    end: Sender<()>,
+    /// Its thread.
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Served {
@@ -166,13 +172,15 @@ impl Served {
         listening.set_nonblocking(true).unwrap();
         let machine = Arc::new(machine);
         let (stop, stopped) = oneshot::channel::<()>();
+        let (tell, ran) = channel();
+        let (end, ending) = channel::<()>();
         let serving = Arc::clone(&machine);
-        let ran = std::thread::spawn(move || {
+        let thread = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap();
-            runtime.block_on(async move {
+            let run = runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 Server::new(listener, serving, Token::new(TOKEN), Mode::Development)
                     .bounded(bounds)
@@ -180,25 +188,27 @@ impl Served {
                         let _stopped = stopped.await;
                     })
                     .await
-            })
+            });
+            let _told = tell.send(run);
+            let _ended = ending.recv();
         });
         Self {
             address,
             machine,
             stop: Some(stop),
-            ran: Some(ran),
+            ran,
+            end,
+            thread: Some(thread),
         }
     }
 
-    /// Stops the server, and returns what its run returned.
-    pub fn stop(mut self) -> Result<(), Unserved> {
-        self.stopped().unwrap()
-    }
-
-    /// Stops the server, where it runs.
-    fn stopped(&mut self) -> Option<Result<(), Unserved>> {
-        let _sent = self.stop.take()?.send(());
-        self.ran.take().map(|ran| ran.join().unwrap())
+    /// Stops the server, and returns what its run returned; its runtime stands until the server
+    /// is dropped.
+    pub fn stop(&mut self) -> Result<(), Unserved> {
+        if let Some(stop) = self.stop.take() {
+            let _sent = stop.send(());
+        }
+        self.ran.recv_timeout(ANSWERED).unwrap()
     }
 
     /// The `Host` that names the server, with its port.
@@ -230,7 +240,13 @@ impl Served {
 
 impl Drop for Served {
     fn drop(&mut self) {
-        let _ran = self.stopped();
+        if let Some(stop) = self.stop.take() {
+            let _sent = stop.send(());
+        }
+        let _sent = self.end.send(());
+        if let Some(thread) = self.thread.take() {
+            let _joined = thread.join();
+        }
     }
 }
 
