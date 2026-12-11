@@ -159,7 +159,7 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
              nothing",
             "the schema `s` holds no store, and `Schema::at` opens one that `Schema::new` made",
             "the schema holds the store's tables at version 1, and the store reads version 2",
-            "the store or the anchor could not be reached, or did not answer",
+            "the store or the anchor could not be reached, did not answer, or was busy",
         ]
     );
     assert_eq!(

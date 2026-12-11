@@ -26,7 +26,8 @@ pub enum Error {
     /// The store has not built this call: what an implementation built in parts answers
     /// (§13).
     NotBuilt,
-    /// The store or the anchor could not be reached, or did not answer.
+    /// The store or the anchor could not be reached, did not answer, or was busy: a call waited
+    /// for a lock past its bound, or other writers' steps landed first each time it was decided.
     Unavailable,
     /// What is read does not hold what was written: a backup, an export, or the store's own
     /// data.
@@ -119,7 +120,9 @@ impl Error {
     const fn message(self) -> &'static str {
         match self {
             Self::NotBuilt => "the store has not built this call",
-            Self::Unavailable => "the store or the anchor could not be reached, or did not answer",
+            Self::Unavailable => {
+                "the store or the anchor could not be reached, did not answer, or was busy"
+            }
             Self::Unreadable => "what was read does not hold what was written",
             Self::StaleEra => "the call names an era that is not the store's",
             Self::EmptyStep => "the step holds no entry",

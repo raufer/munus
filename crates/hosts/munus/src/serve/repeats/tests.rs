@@ -5,7 +5,7 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Context, Waker};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use cli::Error;
@@ -222,7 +222,9 @@ fn a_failure_past_the_most_folded_ends_the_oldest_fold() {
 /// The ticks wait while no fold is open, and come each second while one is, until it closes.
 ///
 /// Scenario: the ticking loop polled once over folds with none open, each pause ending at
-/// once; then the courier's failure `busy` told twice, and the loop polled again.
+/// once, up to a thousand pauses, after which a pause never ends, so that a loop that never waits
+/// is held there and the test fails rather than hangs; then the courier's failure `busy` told
+/// twice, and the loop polled again.
 ///
 /// Expected behavior:
 /// - at the first poll it waits, having paused for nothing;
@@ -235,11 +237,10 @@ fn the_ticks_wait_while_no_fold_is_open() {
     let repeats = Arc::new(repeats);
     let paused = Mutex::new(Vec::new());
     let pause = |after: Duration| {
-        paused
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(after);
-        std::future::ready(())
+        let mut kept = paused.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.push(after);
+        let ends = kept.len() <= 1_000;
+        std::future::poll_fn(move |_| if ends { Poll::Ready(()) } else { Poll::Pending })
     };
     let mut looping = pin!(ticking(Arc::clone(&repeats), pause));
     let mut poll = || {

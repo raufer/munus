@@ -92,7 +92,7 @@ fn a_refused_act_writes_nothing_and_is_counted() {
 /// - the next send opens `task-1`: the stopped act made no id.
 #[test]
 fn an_act_that_asks_what_the_machine_has_not_built_stops_and_writes_nothing() {
-    let mut world = seated("stopped");
+    let mut world = seated("an act stopped");
     let before = world.ledger();
     let selection = Stated::Send(Send {
         to: Addressed::Selection(vec![agent("bo")]),
