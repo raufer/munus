@@ -358,17 +358,21 @@ fn a_cursor_keeps_the_furthest_position_its_registration_reported() {
 }
 
 /// A release gives a task back to its seat, counted once towards the line of releases, landing
-/// the take first for a holder of its seat; a stranger's is refused, and the twelfth stops as not
-/// built.
+/// the take first for a holder of its seat; a stranger's is refused, and the twelfth sets the task
+/// aside in the step that records it, telling its sender and the scope's owner.
 ///
 /// Scenario: ana sends `x` to bo; bo releases it without taking it; cy releases it (§4.4, §4.5).
-/// Then the task is put as released 11 times, bo takes it and releases it.
+/// Then the task is put as released 10 times, and bo takes it and releases it, twice.
 ///
 /// Expected behavior:
 /// - bo's release records `take` then `release`, and the task is waiting, its releases 1, its
 ///   custody a former one that ended `released`;
 /// - cy's release is refused `not_custodian`;
-/// - the twelfth release stops as not built.
+/// - the eleventh release records its `release` alone, tells no one, and the task waits;
+/// - the twelfth release records its `release`, then the plane's `set aside` following it (§8.2),
+///   with nothing due before it;
+/// - the task is set aside, and its `aside` is served to ana's seat, then to the scope's `owner`
+///   seat, and nothing else is.
 #[test]
 fn a_release_gives_a_task_back_and_counts_towards_its_line() {
     let mut world = sent(&seat("agent", "bo"));
@@ -397,19 +401,43 @@ fn a_release_gives_a_task_back_and_counts_towards_its_line() {
         history, ..
     }))) = world.state.facts.get_mut(&one())
     {
-        history.releases = 11;
+        history.releases = 10;
     }
-    world.must(
-        "bo",
-        Some(seat("agent", "bo")),
-        Stated::Take(Taking::Task(one())),
-    );
+    let take = || Stated::Take(Taking::Task(one()));
+    world.must("bo", Some(seat("agent", "bo")), take());
+    let eleventh = by(&mut world, "bo", release());
     assert_eq!(
-        by(&mut world, "bo", release()),
-        Err(NotBuilt(
-            "the release that meets the line of releases: its `aside` served to the scope's `owner` seat"
-        ))
+        words(&eleventh)
+            .iter()
+            .map(|(act, _)| *act)
+            .collect::<Vec<_>>(),
+        [Act::Release]
     );
+    assert!(matches!(&eleventh, Ok(Ok(verdict)) if verdict.heads.is_empty()));
+    let found = world.task(&one()).cloned().unwrap();
+    assert_eq!(task::position(&found), task::Position::Waiting);
+    world.must("bo", Some(seat("agent", "bo")), take());
+    let twelfth = by(&mut world, "bo", release());
+
+    let acts: Vec<Act> = words(&twelfth).iter().map(|(act, _)| *act).collect();
+    assert_eq!(acts, [Act::Release, Act::Reaction(Reaction::SetAside)]);
+    let Ok(Ok(verdict)) = &twelfth else {
+        panic!("the twelfth release came to {twelfth:?}");
+    };
+    assert_eq!((verdict.due.len(), verdict.follows.len()), (0, 1));
+    let found = world.task(&one()).cloned().unwrap();
+    assert_eq!(task::position(&found), task::Position::SetAside);
+    let owner = Seat {
+        space: space(),
+        role: name("owner"),
+        point: space().0,
+    };
+    let told = [seat("agent", "ana"), owner].map(|seat| Served {
+        seat,
+        word: Item::Aside,
+        fact: one(),
+    });
+    assert_eq!(verdict.heads, told);
 }
 
 /// A pull fetching a task at its seat that another runtime holds is refused `not_held`.
