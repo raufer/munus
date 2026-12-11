@@ -3,7 +3,7 @@
 //! whose other calls are the system's: what is another user's, which no test
 //! can make without being root; a volume that fails a step, or is full, which
 //! no test can mount everywhere; and what a start asks to be flushed, and
-//! when. Whether the system's flush reaches the drive, no test here can tell.
+//! when. Whether `SystemFiles` then flushes anything, no test here can tell.
 
 use std::cell::RefCell;
 use std::fs::{self, File, Metadata};

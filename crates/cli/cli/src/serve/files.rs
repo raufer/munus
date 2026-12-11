@@ -5,8 +5,8 @@
 //! volume that fails a step would, and leaves the rest to the system.
 //!
 //! What a test holds through it is what a start asks, in which order, and
-//! what it makes of the answer. That the system's own answers do what they
-//! say, a flush above all, no test of the crate can tell.
+//! what it makes of the answer. That the two flushes here are asked of the
+//! system, and that they reach the drive, no test of the crate can tell.
 
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{self, Write as _};
