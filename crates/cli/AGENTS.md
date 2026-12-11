@@ -46,7 +46,7 @@ Never says: envelope or response, for the output; status, for the exit class.
 
 Owns:
 
-- **call**: one exchange with a munus server on a route of the API: an act, a signal, a read or a wait.
+- **call**: one exchange with a munus server on a route of the API: an act, a signal, a read, a wait, or in development a move of the held clock.
 - **attempt**: one sending of a call's bytes, on a connection of its own.
 - **failure**: what a call answers when no typed answer came, of one class: refused, unauthenticated, transport, not the shape, or withheld.
 - **withheld**: said of a call that the client itself will not send.

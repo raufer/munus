@@ -10,7 +10,7 @@ A crate of the row `cli`. It imports nothing of the workspace, and never a conte
 - **`invariant::FIRST_RUNG` is the one list of what the first rung holds;** each invariant's citations are rows of §11 or headings of the specification. Held by `tests/kit/invariant.rs`.
 - **What was not counted is written `not yet counted`, never as a zero** (`scoreboard::NOT_YET_COUNTED`). Held by `tests/kit/scoreboard.rs`.
 - **The first rung's slice of the vectors is one rule, `floor::first_rung`, over a step's inputs alone;** its part of a floor is counted by vector and by scenario. Held by `tests/kit/floor.rs`.
-- **The line's two files are the `munus` host's,** which runs the journeys against the program's own crates and holds them both ways.
+- **The line's two files are the `munus` host's,** which runs the journeys in process against the program's own crates and through the running program, and holds them both ways.
 
 ## Commands
 

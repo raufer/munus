@@ -11,7 +11,7 @@
 //! sender's seat, of no kind, saying the text its sender sent. Every call is answered from the
 //! space reached through the wire, so a journey judges what a client of the wire is told.
 
-mod heard;
+pub(super) mod heard;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client: what it states in every call, how it times and tries a call again, and its four calls and the retry of an act.
+//! The client: what it states in every call, how it times and tries a call again, its four calls on a space, the move of a held clock, and the retry of an act.
 //!
-//! The four calls are `POST`s under `/v1/spaces/<space>/`, one for each route
-//! of the API's version 1: `acts`, `signals`, `reads` and `waits`, whose length
-//! in seconds is the route's parameter `seconds`. Each blocks, on a runtime of
+//! The four calls on a space are `POST`s under `/v1/spaces/<space>/`, one for
+//! each of its routes in the API's version 1: `acts`, `signals`, `reads` and
+//! `waits`, whose length in seconds is the route's parameter `seconds`; the
+//! move of a held clock, in development, is a `POST` to `/v1/clock`. Each blocks, on a runtime of
 //! one thread that it starts and ends, as both its callers do: a leaf of the
 //! command tree and the kit's driver. So no call is made from inside an
 //! asynchronous runtime. A call whose body is past the wire's bound is
@@ -16,7 +17,9 @@ use std::time::Duration;
 use hyper::StatusCode;
 use hyper::header::HeaderValue;
 use serde::de::DeserializeOwned;
-use wire::{Act, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Waited};
+use wire::{
+    Act, Advance, Advanced, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Waited,
+};
 
 use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
@@ -337,6 +340,35 @@ impl Client {
         )
     }
 
+    /// Returns the time a server's held clock holds once moved as `advance` says, which it answers only once the courier's loop has passed at that time: a move to a time not after the one it holds moves nothing, and answers that one.
+    ///
+    /// A server holds a clock only in development, started with `--clock
+    /// held`; on the system's clock `/v1/clock` is no route, and the call is
+    /// refused as one. The move is no one's act: the server reads its token
+    /// and no principal.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of its [`Class`], which carries no retry: a move sent
+    /// again is answered as the first was.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::net::SocketAddr;
+    /// use munus_client::Client;
+    /// use wire::{Advance, Natural, Text};
+    ///
+    /// let client = Client::new(SocketAddr::from(([127, 0, 0, 1], 7117)), "dev_0123", &Text::new("ana")?)?;
+    /// let now = client.clock(&Advance::new(Natural::from(0)))?.now.get();
+    /// let later = client.clock(&Advance::new(Natural::from(now + 60)))?;
+    /// assert_eq!(later.now.get(), now + 60);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn clock(&self, advance: &Advance) -> Result<Advanced, Failure> {
+        self.sent(|_| CLOCK.to_owned(), advance, Duration::ZERO)
+    }
+
     /// Returns the receipt of the act that `retry` holds, where `landed` is what was known of the act before this call.
     fn acted(&self, retry: &Retry, landed: Landed) -> Result<Receipt, Failure> {
         let path = |_| route(retry.space(), "acts");
@@ -403,6 +435,9 @@ impl Client {
         runtime.block_on(retries::tried(&self.retries, held, landed, attempt))
     }
 }
+
+/// The path of the held clock's route.
+const CLOCK: &str = "/v1/clock";
 
 /// Returns the path of the route `name` of the space `space`, the space written so that any text is one segment of it.
 fn route(space: &Text, name: &str) -> String {

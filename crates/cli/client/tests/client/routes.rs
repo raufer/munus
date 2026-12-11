@@ -3,7 +3,7 @@
 //! call states in its headers, the server named by an address or by a name.
 
 use munus_client::{Client, Server};
-use wire::{NothingSeen, Seen, Signalled, Text, Waited};
+use wire::{Advance, Advanced, Natural, NothingSeen, Seen, Signalled, Text, Waited};
 
 use crate::given::{
     SEEN, SIGNALLED, TOKEN, WAITED, act, client, principal, pull, read, receipt, shape, space,
@@ -115,6 +115,27 @@ fn a_wait_is_sent_to_its_space_s_route_of_waits_with_its_seconds_and_answered_wi
     assert_eq!(answered, Ok(shape::<Waited>(WAITED)));
     assert_eq!(heard.line, "POST /v1/spaces/dev/waits?seconds=60 HTTP/1.1");
     assert_eq!(heard.body, written(&read()));
+}
+
+/// A move of the held clock is sent to the clock's route and answered with the time it holds.
+///
+/// Scenario: a scripted server that answers 200 with the time `160`; the client moves the held
+/// clock to `160`.
+///
+/// Expected behavior:
+/// - the call answers the time `160`;
+/// - the server heard `POST /v1/clock`;
+/// - it heard the move as the wire writes it, `{"to":"160"}`.
+#[test]
+fn a_move_of_the_held_clock_is_sent_to_the_clock_s_route_and_answered_with_the_time_it_holds() {
+    let server = Scripted::start(vec![Step::Answer(200, r#"{"now":"160"}"#.to_owned())]);
+
+    let answered = client(server.address()).clock(&Advance::new(Natural::from(160)));
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(Advanced::new(Natural::from(160))));
+    assert_eq!(heard.line, "POST /v1/clock HTTP/1.1");
+    assert_eq!(heard.body, r#"{"to":"160"}"#);
 }
 
 /// Every call states the server it is for, the token and the principal, and what it sends and takes, and the API's version only in its path.
