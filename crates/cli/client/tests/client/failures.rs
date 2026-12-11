@@ -2,34 +2,14 @@
 //! Each class of failure, on each route: a problem read as a refusal, never as an answer; a token
 //! not taken; no whole answer, for each reason; and an answer that is not the call's shape.
 
-use std::net::SocketAddr;
-use std::num::NonZeroU32;
 use std::time::Duration;
 
-use munus_client::{Class, Failure, Transport};
+use munus_client::{Class, Transport};
 use serde_json::{Map, Value, json};
 use wire::{Code, Open, Problem, Reason, Receipt, Refusal, Seen, Signalled, Waited};
 
-use crate::given::{ID_CONFLICT, PAIR, act, client, pull, read, receipt, shape, space, written};
+use crate::given::{ID_CONFLICT, PAIR, act, classes, client, once, receipt, shape, space, written};
 use crate::scripted::{Scripted, Step, nobody};
-
-/// The class of the failure of each of the four calls to `server`, in the order act, signal,
-/// read, wait, each made once, and whether each handed back a retry.
-fn classes(server: SocketAddr) -> Vec<(Class, bool)> {
-    let client = client(server)
-        .attempts(NonZeroU32::MIN)
-        .answer_within(Duration::from_millis(50));
-    let failures: [Failure; 4] = [
-        client.act(&space(), &act()).unwrap_err(),
-        client.signal(&space(), &pull()).unwrap_err(),
-        client.read(&space(), &read()).unwrap_err(),
-        client.wait(&space(), &read(), 0).unwrap_err(),
-    ];
-    failures
-        .into_iter()
-        .map(|failure| (failure.class().clone(), failure.retry().is_some()))
-        .collect()
-}
 
 /// A problem is read on every route as a refusal with its code, reason, details and rule, and an act refused so hands back no retry.
 ///
@@ -45,7 +25,7 @@ fn a_problem_is_read_on_every_route_as_a_refusal_with_its_code_reason_details_an
     let server = Scripted::start(vec![Step::Answer(409, PAIR.to_owned())]);
     let pair: Problem = shape(PAIR);
 
-    let classes = classes(server.address());
+    let classes = classes(&once(server.address()));
 
     assert_eq!(
         classes,
@@ -148,7 +128,7 @@ fn an_act_stopped_as_not_built_is_decided_and_hands_back_no_retry() {
 fn a_token_the_server_did_not_take_fails_every_route_unauthenticated() {
     let server = Scripted::start(vec![Step::Answer(401, String::new())]);
 
-    let classes = classes(server.address());
+    let classes = classes(&once(server.address()));
 
     assert_eq!(classes, vec![(Class::Unauthenticated, false); 4]);
 }
@@ -178,11 +158,8 @@ fn no_answer_fails_each_route_for_its_reason_and_an_act_hands_back_its_retry() {
         ]
     };
 
-    let reasons = [
-        classes(nobody()),
-        classes(dropping.address()),
-        classes(silent.address()),
-    ];
+    let reasons = [nobody(), dropping.address(), silent.address()]
+        .map(|server| classes(&once(server).answer_within(Duration::from_millis(50))));
 
     assert_eq!(
         reasons,
@@ -211,7 +188,7 @@ fn an_answer_that_is_not_the_call_s_shape_fails_every_route_as_not_the_shape() {
         said: error.to_string(),
     };
 
-    let classes = classes(server.address());
+    let classes = classes(&once(server.address()));
 
     assert_eq!(
         classes,

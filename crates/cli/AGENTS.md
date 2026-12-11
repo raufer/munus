@@ -48,9 +48,10 @@ Owns:
 
 - **call**: one exchange with a munus server on a route of the API: an act, a signal, a read or a wait.
 - **attempt**: one sending of a call's bytes, on a connection of its own.
-- **failure**: what a call answers when no typed answer came, of one class: refused, unauthenticated, transport, or not the shape.
-- **unsure**: said of an act whose answer does not say whether it was recorded.
-- **literal retry**: what an unsure act hands back: its space, its id and its bytes, sent again as they were.
+- **failure**: what a call answers when no typed answer came, of one class: refused, unauthenticated, transport, not the shape, or withheld.
+- **withheld**: said of a call that the client itself will not send.
+- **unsure**: said of an act when no answer to any attempt says whether it was recorded.
+- **literal retry**: what an unsure act hands back: its server, its principal, its space, its id and its bytes, sent again as they were.
 - **session's seat**: the seat a client fills in what a call is made as, where its caller states nothing.
 
 Reads from below: act, receipt, signal, read, problem, refusal, code, all `wire`'s.
