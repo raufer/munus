@@ -275,7 +275,7 @@
     "rust": "a refusal for `invalid_setting` carries its key `expected` in its details, as text that is not empty"
   },
   {
-    "example": "{\"ok\":false,\"command\":\"task list\",\"args\":{\"scope\":\"desk\"},\"error\":{\"code\":\"usage\",\"reason\":\"internal_error\",\"message\":\"The program met a fault of its own, and what was asked may or may not have been done.\",\"details\":{}},\"fix\":\"Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error.\",\"next_actions\":[{\"command\":\"munus task list --scope desk\",\"description\":\"Run the same command again.\"}]}",
+    "example": "{\"ok\":false,\"command\":\"task list\",\"args\":{\"scope\":\"desk\"},\"error\":{\"code\":\"usage\",\"reason\":\"internal_error\",\"message\":\"The program met a fault of its own, and what was asked may or may not have been done.\",\"details\":{}},\"fix\":\"Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.\",\"next_actions\":[{\"command\":\"munus task list --scope desk\",\"description\":\"Run the same command again.\"}]}",
     "because": "A refusal for `internal_error` comes under the code `generic` alone.",
     "rust": "the reason `internal_error` is refused under the code `generic` alone, not `usage`"
   }

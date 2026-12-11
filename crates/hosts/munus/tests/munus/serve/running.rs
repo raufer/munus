@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A server the built program runs for a test: `munus serve` on a port the system chooses, with
+//! no variable, its streams read as they come; stopped by a signal the test sends, and killed
+//! when it is dropped, so that no test leaves a server listening.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use client::Client;
+use wire::{Act, AgentSeat, Text};
+
+/// The longest a test waits for a server to say something, or to end.
+pub const WITHIN: Duration = Duration::from_secs(3);
+
+/// The owner's `rule` of the role `agent`, whose seats are keys, open to any principal.
+pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
+
+/// What a stream of the server has written so far, and the word of each new write.
+struct Stream {
+    /// Every byte written so far.
+    written: Arc<Mutex<Vec<u8>>>,
+    /// A word for each write, until the stream closes.
+    wrote: Receiver<()>,
+}
+
+impl Stream {
+    /// Reads `from` on a thread of its own, as it is written.
+    fn read(mut from: impl std::io::Read + Send + 'static) -> Self {
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let (tell, wrote) = channel();
+        let keeping = Arc::clone(&written);
+        std::thread::spawn(move || {
+            let mut chunk = [0_u8; 4_096];
+            while let Ok(read @ 1..) = from.read(&mut chunk) {
+                keeping
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend_from_slice(chunk.get(..read).unwrap_or_default());
+                if tell.send(()).is_err() {
+                    break;
+                }
+            }
+        });
+        Self { written, wrote }
+    }
+
+    /// Returns what was written so far, as text.
+    fn text(&self) -> String {
+        let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        String::from_utf8_lossy(&written).into_owned()
+    }
+
+    /// Waits until what was written holds `wanted`, or the stream closes, or nothing more comes
+    /// within [`WITHIN`]; returns whether it holds it.
+    fn until(&self, wanted: impl Fn(&str) -> bool) -> bool {
+        loop {
+            if wanted(&self.text()) {
+                return true;
+            }
+            match self.wrote.recv_timeout(WITHIN) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                    return wanted(&self.text());
+                }
+            }
+        }
+    }
+
+    /// Waits until the stream closes, within [`WITHIN`] of its last write; returns whether it did.
+    fn closed(&self) -> bool {
+        loop {
+            match self.wrote.recv_timeout(WITHIN) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Disconnected) => return true,
+                Err(RecvTimeoutError::Timeout) => return false,
+            }
+        }
+    }
+}
+
+/// A server the built program runs.
+pub struct Running {
+    /// The program's process.
+    child: Child,
+    /// Its standard output.
+    out: Stream,
+    /// Its standard error.
+    err: Stream,
+}
+
+impl Running {
+    /// Starts `munus serve` followed by `words` and `--port 0`, with no variable, in the folder of
+    /// the test's own builds.
+    pub fn start(words: &[&str]) -> Self {
+        Self::start_in(&PathBuf::from(env!("CARGO_TARGET_TMPDIR")), words)
+    }
+
+    /// Starts `munus serve` followed by `words`, as they are, in `folder`, with no variable.
+    pub fn start_in(folder: &Path, words: &[&str]) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
+            .arg("serve")
+            .args(words)
+            .current_dir(folder)
+            .env_clear()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let out = Stream::read(child.stdout.take().unwrap());
+        let err = Stream::read(child.stderr.take().unwrap());
+        Self { child, out, err }
+    }
+
+    /// Returns what `server.ready` says, in the form of JSON, once it is written; none where the
+    /// server writes another first line, or none within [`WITHIN`].
+    pub fn ready(&self) -> Option<serde_json::Value> {
+        self.out.until(|text| text.contains('\n'));
+        let text = self.out.text();
+        let line: serde_json::Value = serde_json::from_str(text.lines().next()?).ok()?;
+        (line["event"] == "server.ready").then_some(line)
+    }
+
+    /// Returns the address `server.ready` names, panicking where it names none.
+    pub fn address(&self) -> SocketAddr {
+        let ready = self.ready().unwrap();
+        let api = ready["api"].as_str().unwrap();
+        api.strip_prefix("http://").unwrap().parse().unwrap()
+    }
+
+    /// Returns a client of the server by the principal `who`, seated at `agent/<who>`, that tries
+    /// a call again quickly.
+    pub fn client(&self, who: &str) -> Client {
+        let ready = self.ready().unwrap();
+        let token = ready["token"].as_str().unwrap();
+        Client::new(self.address(), token, &Text::new(who).unwrap())
+            .unwrap()
+            .seated(AgentSeat::new(Text::new(&format!("agent/{who}")).unwrap()))
+            .backoff(Duration::from_millis(1), Duration::from_millis(8))
+            .deadline(Duration::from_secs(2))
+    }
+
+    /// Returns what the server has written to standard output so far, waiting until it holds
+    /// `wanted` or [`WITHIN`] passes with nothing more.
+    pub fn out_once(&self, wanted: impl Fn(&str) -> bool) -> String {
+        self.out.until(wanted);
+        self.out.text()
+    }
+
+    /// Returns what the server wrote to standard error.
+    pub fn err(&self) -> String {
+        self.err.text()
+    }
+
+    /// Sends the server the signal `name`, as `kill -<name>` does, and returns how it ended:
+    /// none where its standard output did not close within [`WITHIN`] of its last write, or its
+    /// process did not end within [`WITHIN`] after.
+    pub fn signalled(&mut self, name: &str) -> Option<ExitStatus> {
+        let sent = Command::new("kill")
+            .arg(format!("-{name}"))
+            .arg(self.child.id().to_string())
+            .status()
+            .unwrap();
+        assert!(sent.success());
+        self.ended()
+    }
+
+    /// Returns how the server ended, once its standard output closed and its process ended, each
+    /// within [`WITHIN`]; none where either did not.
+    pub fn ended(&mut self) -> Option<ExitStatus> {
+        if !self.out.closed() {
+            return None;
+        }
+        // A channel no one sends on paces the looks at the process, a hundredth of a second apart.
+        let (_tell, pace) = channel::<()>();
+        for _ in 0..300 {
+            if let Some(status) = self.child.try_wait().ok().flatten() {
+                return Some(status);
+            }
+            let _paced = pace.recv_timeout(Duration::from_millis(10));
+        }
+        None
+    }
+
+    /// Kills the server, as a crash or a power cut would end it, and waits for its end.
+    pub fn killed(&mut self) {
+        let _killed = self.child.kill();
+        let _waited = self.child.wait();
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.killed();
+    }
+}
+
+/// The space the server serves by default, as the wire's text.
+pub fn dev() -> Text {
+    Text::new("dev").unwrap()
+}
+
+/// The act a line of the wire carries.
+pub fn act(line: &str) -> Act {
+    serde_json::from_str(line).unwrap()
+}
+
+/// The registration of `who` at its own seat, `agent/<who>`.
+pub fn registration(who: &str) -> Act {
+    act(&format!(
+        r#"{{"id":"r-{who}","act":"take","as":{{"seat":"agent/{who}"}},"declared":["agent/{who}"]}}"#
+    ))
+}

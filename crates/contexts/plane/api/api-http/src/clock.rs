@@ -13,6 +13,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::sync::watch;
 
+/// The furthest time the held clock's route moves the clock to, in the store's seconds: the last
+/// second of the year 9999, which no clock reads. The store holds times below 2^63, and the plane
+/// adds a deadline to the time it reads, a turn's hour or a wait's minutes, so a clock moved near
+/// 2^63 would leave every act past what the store holds, with no move back; a move past this is
+/// refused before it moves anything.
+pub(crate) const FURTHEST: u64 = 253_402_300_799;
+
 /// What the store's clock is, as a server knows it: the system's, or one held still in development.
 #[derive(Clone)]
 pub enum Clock {

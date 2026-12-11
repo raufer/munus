@@ -30,7 +30,7 @@ pub const ANA: &str = "ana";
 const ANSWERED: Duration = Duration::from_secs(3);
 
 /// The bounds a test holds its server to: a body of 1 KiB, a quarter of a second to send a head
-/// or a body, and eight connections, six of them for waits.
+/// or a body, eight connections, six of them for waits, and a second for a pass of the clock.
 pub const QUICK: Bounds = Bounds {
     body: 1_024,
     head: 16_384,
@@ -39,6 +39,7 @@ pub const QUICK: Bounds = Bounds {
     body_time: Duration::from_millis(250),
     connections: 8,
     waits: 6,
+    pass_time: Duration::from_secs(1),
 };
 
 /// One call the scripted machine was asked: what it was, by whom, and its value as JSON.

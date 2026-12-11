@@ -204,7 +204,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Set the setting to one of the values that `expected` gives, or unset it."
         }
         Reason::InternalError => {
-            "Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error."
+            "Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log."
         }
         Reason::IdConflict => {
             "Make each act under an id of its own, and send a retry exactly as the act was first sent."
