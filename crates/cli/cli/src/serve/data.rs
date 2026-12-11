@@ -3,41 +3,56 @@
 //! development token, in the file [`FILE`], so that a restart on the same
 //! directory gives the same token.
 //!
-//! A directory the start makes is made with the mode `0700`, and the token's
-//! file with `0600`, only where nothing is at its path, never through a file
-//! or a link that is there, so that two starts on one directory keep one
-//! token. On Unix, as a database refuses a data directory others may enter
-//! and a shell's keys refuse a file others could replace, a start refuses a
-//! directory that group or others may write, since whoever writes it can
-//! swap the token; and it reuses a kept token only from a regular file that
-//! is no link and grants nothing to group or others. A refusal leaves the
-//! directory as it is, and says what to change.
+//! A directory the start makes is made with the mode `0700`. A token is
+//! written to a draft, a file of the start's own beside `token` with the mode
+//! `0600`, and only then linked at `token`, which fails where anything is;
+//! the draft's name is then removed. So a start finds `token` missing or
+//! whole: two starts that race on one directory keep one token, the one
+//! linked first, which the other reads, and a start killed at any step leaves
+//! at most a draft, which no start reads. Against a loss of power, the start
+//! asks the system to flush the draft before it links it, and the directory,
+//! which holds the token's name, after.
+//!
+//! Every step of keeping a token that fails is one refusal, which names no
+//! cause: volumes fail at different steps for one reason, as one with no hard
+//! links does, and the change is the same, another directory. Only a volume
+//! that says it is full has words of its own. A start makes its draft even
+//! where a token is kept, to know its user, so a directory that it cannot
+//! write is refused then too. One that it can write and not read gives the
+//! token it keeps, and is refused where it keeps none, since a directory is
+//! opened to be flushed.
+//!
+//! On Unix, as a database refuses a data directory it does not own or that
+//! others may enter, and a shell's keys refuse a file others could replace, a
+//! start refuses a directory that group or others may write, or that another
+//! user owns, since either can put a token there; and it reuses a kept token
+//! only from a regular file of its own user that is no link and grants
+//! nothing to group or others. Its user is the owner of its draft, the user
+//! the system gives the files it makes, read so because `std` gives no
+//! process's user id.
+//!
+//! In development the token guards against other local users who are not
+//! root, and three things are not read: access control lists; the directories
+//! above the data directory; and whether the volume is mounted with its
+//! ownership ignored, as macOS mounts removable ones, where every file is
+//! given as the reader's own.
+//!
+//! A refusal leaves what the directory held as it was, and removes its draft;
+//! a directory that the start made stays. Where the flush of the directory is
+//! what failed, the token stays too, whole, since another start may have read
+//! it, and the next start gives it.
 
-use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
-use std::io::{self, Read as _, Write as _};
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
 
-use super::Token;
+use super::look::{self, Look};
+use super::token::{digits, drawn};
+use super::{Files, SystemFiles, Token};
 use crate::{Error, Unkept};
 
 /// The file of the data directory that keeps the token.
 pub const FILE: &str = "token";
-
-/// The mode of the token's file: its owner reads and writes it, and no one else.
-#[cfg(unix)]
-const OWNER_ONLY: u32 = 0o600;
-
-/// The mode of a data directory that a start makes: its owner alone enters it.
-#[cfg(unix)]
-const OWNER_ONLY_DIRECTORY: u32 = 0o700;
-
-/// The bits of a mode that let group or others write.
-#[cfg(unix)]
-const OTHERS_WRITE: u32 = 0o022;
-
-/// The bits of a mode that grant group or others anything.
-#[cfg(unix)]
-const OTHERS_ANY: u32 = 0o077;
 
 impl Token {
     /// Returns the token kept in `directory`: the one its file [`FILE`] holds, or one made
@@ -46,142 +61,179 @@ impl Token {
     ///
     /// # Errors
     ///
-    /// [`Error::Kept`] with why, which leaves the directory as it is: the directory is
-    /// none, cannot be reached, or lets group or others write to it; or the token's path
-    /// holds a link, no regular file, a file that grants group or others access, or no
-    /// token. [`Error::Random`] when a token cannot be made.
+    /// [`Error::Kept`] with why: the directory is none, lets group or others write to it, or is
+    /// another user's; a step of keeping a token there failed, or its volume is full; or the
+    /// token's path holds a link, no regular file, another user's file, a file that grants group
+    /// or others access, one that this user cannot read, or no token. [`Error::Random`] when a
+    /// token or its draft's name cannot be drawn.
     pub fn kept(directory: &Path) -> Result<Self, Error> {
-        checked(directory)?;
+        Self::kept_through(&SystemFiles, directory)
+    }
+
+    /// Returns the token kept in `directory`, as [`Token::kept`] does, through `files`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Token::kept`] fails.
+    pub fn kept_through(files: &dyn Files, directory: &Path) -> Result<Self, Error> {
+        let found = prepared(files, directory)?;
+        look::closed(&found).map_err(Error::Kept)?;
+        let mut draft = Draft::made(files, directory)?;
+        let user = draft.owner()?;
+        look::owned(&found, user).map_err(Error::Kept)?;
         let file = directory.join(FILE);
-        if let Some(kept) = reused(&file)? {
+        if let Some(kept) = reused(files, &file, user)? {
             return Ok(kept);
         }
         let token = Self::made()?;
-        match token.keep(&file) {
+        match draft.keep(&token, directory, &file) {
             Ok(()) => Ok(token),
-            // Another start on the same directory kept its token first: it is the one, if it
-            // holds as a kept token must.
-            Err(Error::Kept(Unkept::Taken)) => reused(&file)?.ok_or(Error::Kept(Unkept::Spoilt)),
+            // Another start on the same directory kept its token first, whole: it is the one,
+            // if it holds as a kept token must. Where nothing is there after all, the link
+            // failed as any step does.
+            Err(Error::Kept(Unkept::Taken)) => {
+                reused(files, &file, user)?.ok_or(Error::Kept(Unkept::Failed))
+            }
             Err(failed) => Err(failed),
         }
     }
 
-    /// Writes the token to `file` with the mode `0600`, making the file, and flushes it to
-    /// the drive: the one write of a token, which never writes through what is at `file`.
+    /// Keeps the token at `file` with the mode `0600`, whole from the moment it is there:
+    /// written to a draft beside `file`, flushed, and linked at `file`, the one way a token is
+    /// kept, which never writes through what is at `file`.
     ///
     /// # Errors
     ///
     /// [`Error::Kept`] with [`Unkept::Taken`] when a file or a link, dangling or not, is
-    /// already at `file`, which is left as it is; with [`Unkept::Unreachable`] when the file
-    /// cannot be made or written.
+    /// already at `file`, which is left as it is; and as [`Token::kept`] fails where its
+    /// directory keeps none.
     pub fn keep(&self, file: &Path) -> Result<(), Error> {
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, OWNER_ONLY);
-        let mut kept = options.open(file).map_err(|failed| {
-            if failed.kind() == io::ErrorKind::AlreadyExists {
-                Error::Kept(Unkept::Taken)
-            } else {
-                Error::Kept(Unkept::Unreachable)
-            }
-        })?;
-        writeln!(kept, "{}", self.as_str())
-            .and_then(|()| kept.sync_all())
-            .map_err(|_| Error::Kept(Unkept::Unreachable))
+        let directory = match file.parent() {
+            Some(above) if above.as_os_str().is_empty() => Path::new("."),
+            Some(above) => above,
+            None => return Err(Error::Kept(Unkept::Failed)),
+        };
+        Draft::made(&SystemFiles, directory)?.keep(self, directory, file)
     }
 }
 
-/// Makes `directory` where it is missing, with the mode `0700`, and holds that it is a
-/// directory that neither group nor others may write.
-fn checked(directory: &Path) -> Result<(), Error> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, OWNER_ONLY_DIRECTORY);
-    // What the directory is, the check below reads: a path that holds a file fails here and
-    // is said there.
-    let _ = builder.create(directory);
-    let found = fs::metadata(directory).map_err(|_| Error::Kept(Unkept::Unreachable))?;
-    if !found.is_dir() {
-        return Err(Error::Kept(Unkept::NotADirectory));
+/// Makes `directory` where it is missing, and returns what is there once its links are followed.
+fn prepared(files: &dyn Files, directory: &Path) -> Result<Look, Error> {
+    let made = files.make_directory(directory);
+    match fs::metadata(directory) {
+        // What the directory is, its checks read: a path that holds a file could not be made a
+        // directory, and is said there.
+        Ok(found) => Ok(Look::of(&found, files.owner(directory, &found))),
+        Err(lost) => Err(refused(&made.err().unwrap_or(lost))),
     }
-    if grants(&found, Grant::Write) {
-        return Err(Error::Kept(Unkept::Shared));
-    }
-    Ok(())
+}
+
+/// Returns the fault of any step of keeping a token that failed with `failed`: that the volume is
+/// full, where that is what the system said, or that the step failed, which names no cause.
+fn refused(failed: &io::Error) -> Error {
+    let full = matches!(
+        failed.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    );
+    Error::Kept(if full { Unkept::Full } else { Unkept::Failed })
 }
 
 /// Returns the token kept in `file`, none when nothing is at its path; or why it is not
-/// reused: a link, dangling or not, no regular file, a file that grants group or others
-/// access, a file replaced between the look and the read, or one that holds no token.
-fn reused(file: &Path) -> Result<Option<Token>, Error> {
+/// reused: a link, dangling or not, no regular file, another user's file, a file that grants
+/// group or others access, a file replaced between the look and the read, one that cannot be
+/// read, or one that holds no token.
+fn reused(files: &dyn Files, file: &Path, user: u32) -> Result<Option<Token>, Error> {
     let seen = match fs::symlink_metadata(file) {
-        Ok(seen) => seen,
+        Ok(seen) => Look::of(&seen, files.owner(file, &seen)),
         Err(failed) if failed.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(Error::Kept(Unkept::Unreachable)),
+        Err(_) => return Err(Error::Kept(Unkept::Unreadable)),
     };
-    if seen.file_type().is_symlink() {
-        return Err(Error::Kept(Unkept::Link));
-    }
-    if !seen.is_file() {
-        return Err(Error::Kept(Unkept::Unusual));
-    }
-    let mut opened = File::open(file).map_err(|_| Error::Kept(Unkept::Unreachable))?;
-    let held = opened
-        .metadata()
-        .map_err(|_| Error::Kept(Unkept::Unreachable))?;
-    if !same(&seen, &held) {
-        return Err(Error::Kept(Unkept::Link));
-    }
-    if grants(&held, Grant::Any) {
-        return Err(Error::Kept(Unkept::Exposed));
-    }
-    let mut text = String::new();
+    let mut opened = look::opened(&seen, user, || {
+        let opened = File::open(file).map_err(|_| Error::Kept(Unkept::Unreadable))?;
+        let held = opened
+            .metadata()
+            .map_err(|_| Error::Kept(Unkept::Unreadable))?;
+        let look = Look::of(&held, files.owner(file, &held));
+        Ok((opened, look))
+    })?;
+    let mut bytes = Vec::new();
     opened
-        .read_to_string(&mut text)
-        .map_err(|_| Error::Kept(Unkept::Spoilt))?;
-    Token::read(text.trim_end_matches('\n'))
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Kept(Unkept::Unreadable))?;
+    std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(|text| Token::read(text.trim_end_matches('\n')))
         .map(Some)
         .ok_or(Error::Kept(Unkept::Spoilt))
 }
 
-/// What a mode is asked whether it grants group or others.
-#[derive(Clone, Copy)]
-enum Grant {
-    /// Writing.
-    Write,
-    /// Anything.
-    Any,
+/// A file of the start's own in a directory, that a token is written to before it is linked at
+/// its path: under a name that the start draws at random, so that no two starts share one. Its
+/// name is removed when it is dropped, whatever came of it.
+struct Draft<'f> {
+    files: &'f dyn Files,
+    path: PathBuf,
+    file: File,
 }
 
-/// Returns whether `found` grants group or others what `grant` names; off Unix, never.
-#[cfg(unix)]
-fn grants(found: &Metadata, grant: Grant) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    let bits = match grant {
-        Grant::Write => OTHERS_WRITE,
-        Grant::Any => OTHERS_ANY,
-    };
-    found.permissions().mode() & bits != 0
+impl<'f> Draft<'f> {
+    /// Returns a draft made in `directory` with the mode `0600`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kept`] as [`refused`] gives it when the file cannot be made, and
+    /// [`Error::Random`] when its name cannot be drawn.
+    fn made(files: &'f dyn Files, directory: &Path) -> Result<Self, Error> {
+        let path = directory.join(format!("{FILE}.draft.{}", digits(&drawn::<8>()?)));
+        let file = files.make_draft(&path).map_err(|failed| refused(&failed))?;
+        Ok(Self { files, path, file })
+    }
+
+    /// Returns the user who owns the draft: the one the system gives the files that this
+    /// process makes, which is its effective user.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kept`] as [`refused`] gives it when the draft cannot be looked at.
+    fn owner(&self) -> Result<u32, Error> {
+        self.file
+            .metadata()
+            .map(|made| self.files.owner(&self.path, &made))
+            .map_err(|failed| refused(&failed))
+    }
+
+    /// Keeps `token` at `file`, in `directory`: writes it to the draft, flushed, links it at
+    /// `file`, which then holds it whole, and has the directory flushed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kept`] with [`Unkept::Taken`] when a file or a link, dangling or not, is already
+    /// at `file`, which is left as it is; and as [`refused`] gives it when any step fails
+    /// otherwise.
+    fn keep(&mut self, token: &Token, directory: &Path, file: &Path) -> Result<(), Error> {
+        // Opened before the link, so that a directory this user can write and not read, which
+        // could not be flushed, is refused with no token in it.
+        let opened = self
+            .files
+            .open_directory(directory)
+            .map_err(|failed| refused(&failed))?;
+        self.files
+            .write(&mut self.file, &format!("{}\n", token.as_str()))
+            .map_err(|failed| refused(&failed))?;
+        self.files.link(&self.path, file).map_err(|failed| {
+            if failed.kind() == io::ErrorKind::AlreadyExists {
+                Error::Kept(Unkept::Taken)
+            } else {
+                refused(&failed)
+            }
+        })?;
+        self.files.flush(&opened).map_err(|failed| refused(&failed))
+    }
 }
 
-/// Returns whether `found` grants group or others what `grant` names; off Unix, never.
-#[cfg(not(unix))]
-fn grants(_: &Metadata, _: Grant) -> bool {
-    false
-}
-
-/// Returns whether `seen`, read at the path, and `held`, read from the file opened, are one
-/// file, so that nothing replaced it between the two; off Unix, always.
-#[cfg(unix)]
-fn same(seen: &Metadata, held: &Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    (seen.dev(), seen.ino()) == (held.dev(), held.ino())
-}
-
-/// Returns whether `seen` and `held` are one file; off Unix, always.
-#[cfg(not(unix))]
-fn same(_: &Metadata, _: &Metadata) -> bool {
-    true
+impl Drop for Draft<'_> {
+    /// Removes the draft's name; a token linked from it keeps its own.
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
 }

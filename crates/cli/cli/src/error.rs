@@ -55,16 +55,28 @@ pub enum Error {
 pub enum Unkept {
     /// `--data` names something that is not a directory.
     NotADirectory,
-    /// The directory cannot be made, read or written by this user.
-    Unreachable,
+    /// A step of keeping a token there failed, whichever it was and whatever the system said:
+    /// making the directory, making, writing, flushing or linking the token, or opening or
+    /// flushing the directory. Volumes fail at different steps for one reason, so no cause is
+    /// guessed.
+    Failed,
+    /// The system said, at one of those steps, that the directory's volume or this user's quota
+    /// on it has no room left.
+    Full,
     /// Group or others may write to the directory, so another user could put a token there.
     Shared,
+    /// Another user owns the directory, and may write it whatever its mode.
+    Foreign,
     /// The token's file is a link, which would read a token from elsewhere.
     Link,
     /// The token's name holds no regular file: a directory, a pipe or a device.
     Unusual,
+    /// Another user owns the token's file, and may have written it.
+    Planted,
     /// The token's file grants group or others access.
     Exposed,
+    /// The token's file is there, and this user cannot read it.
+    Unreadable,
     /// The token's file holds no development token.
     Spoilt,
     /// A file or a link is already at the path a token was to be written to.
@@ -77,11 +89,17 @@ impl fmt::Display for Unkept {
             Self::NotADirectory => {
                 "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes"
             }
-            Self::Unreachable => {
-                "the data directory cannot be made, read or written by this user: name with `--data` a directory this user can write"
+            Self::Failed => {
+                "this start could not keep a token in the data directory: name another with `--data`"
+            }
+            Self::Full => {
+                "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume"
             }
             Self::Shared => {
                 "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`"
+            }
+            Self::Foreign => {
+                "another user owns the data directory, and could put a token there: name with `--data` a directory this user owns"
             }
             Self::Link => {
                 "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there"
@@ -89,8 +107,14 @@ impl fmt::Display for Unkept {
             Self::Unusual => {
                 "the data directory's `token` is not a regular file: remove it, so that the start makes the token there"
             }
+            Self::Planted => {
+                "another user owns the data directory's file `token`, and may have written it: remove it, so that the start makes the token there"
+            }
             Self::Exposed => {
                 "the data directory's file `token` grants group or others access: make it 0600, or remove it"
+            }
+            Self::Unreadable => {
+                "this user cannot read the data directory's file `token`: make it 0600, or remove it"
             }
             Self::Spoilt => {
                 "the data directory's file `token` holds no development token: remove it, so that the start makes one"
