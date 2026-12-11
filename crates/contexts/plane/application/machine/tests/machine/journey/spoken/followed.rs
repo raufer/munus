@@ -215,8 +215,8 @@ fn his(world: &World, hold: &str, turn: &str) -> [Seen; 4] {
     };
     let turned = read(Thing::Turn(live.id.clone(), live.generation, name(turn)));
     let task = read(Thing::Task(Id("task-1".to_owned())));
-    let held = read(Thing::Hold(Id("hold-5".to_owned())));
-    [registration, turned, task, held]
+    let lock = read(Thing::Hold(Id("hold-5".to_owned())));
+    [registration, turned, task, lock]
 }
 
 /// Returns whether bo has the task `task` in hand: his `release` of it records its own entry alone.
