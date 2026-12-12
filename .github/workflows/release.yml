@@ -151,8 +151,19 @@ jobs:
           rustup toolchain install
           rustup target add "$TARGET"
           rustc --version
+      - name: Install musl's C compiler on Linux, for the SQLite the program builds from C
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends musl-tools
+            musl-gcc --version
+          fi
       - name: Build the program
-        run: cargo build --release --locked -p munus --target "$TARGET"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CC_${TARGET//-/_}=musl-gcc"
+          fi
+          cargo build --release --locked -p munus --target "$TARGET"
       - id: pins
         name: Read uv's pin
         run: |

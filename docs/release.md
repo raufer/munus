@@ -13,7 +13,7 @@ The program is built once for each platform, and that one binary goes into the p
 | Linux, arm64 | `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` |
 | Linux, x64 | `x86_64-unknown-linux-musl` | `ubuntu-24.04` |
 
-Linux is built against musl and linked statically, so one binary runs with glibc (Debian, Ubuntu, Fedora) and with musl (Alpine). Its wheel carries both tags, `manylinux_2_17` and `musllinux_1_1`, and its npm package names no C library. Windows is not built.
+Linux is built against musl and linked statically, so one binary runs with glibc (Debian, Ubuntu, Fedora) and with musl (Alpine). The program builds SQLite from C (`libsqlite3-sys`, bundled), so on Linux `build` installs musl's C compiler, `musl-gcc` of Ubuntu's `musl-tools`, and hands it to that build (`CC_<target>`); on macOS the runner's own compiler builds it. Its wheel carries both tags, `manylinux_2_17` and `musllinux_1_1`, and its npm package names no C library. Windows is not built.
 
 | Channel | What it receives | How a person runs it |
 |---|---|---|
