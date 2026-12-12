@@ -13,7 +13,10 @@
 //! words served to the owner's seat that a task was set aside are read as the owner, through the
 //! wire made as `"owner"` and in process through the machine's read made as the owner.
 
+mod each;
 pub(super) mod heard;
+
+pub use each::each_beside;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -26,6 +29,7 @@ use kernel::seats::take::Take;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
+use kit::journey::{Journey, Under};
 use kit::scoreboard::{self, Tier};
 use kit::{Address, Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
 use machine::Acted;
@@ -34,6 +38,7 @@ use store::{Feed, Followers};
 use store_embedded::{Clock as _, Embedded, Memory};
 use store_suite::Faults;
 
+use super::apart::{apart, listed};
 use super::unread::Unread;
 use super::{
     Hands, InProcess, OWNER, Opened, Shared, answered, declare, failed, principal, seat, space,
@@ -455,7 +460,8 @@ fn text(value: &str) -> wire::Text {
 /// Scenario: each journey of the kit run once through the paired driver, which makes each act,
 /// pull, cursor and read in two spaces, through the wire and as the kit's in-process driver makes
 /// it, comparing the answers and the ledgers with their contents after each call; and once
-/// through the in-process driver alone.
+/// through the in-process driver alone. Every run, of either kind, is made on a thread of its own,
+/// all at once.
 ///
 /// Expected behavior:
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
@@ -467,12 +473,13 @@ fn text(value: &str) -> wire::Text {
 ///   the question journey's pull made again after its answer was lost among them.
 #[test]
 fn every_call_of_every_journey_answers_through_the_wire_as_in_process() {
-    let notes = Notes::default();
-    let paired = scoreboard::run_each(Tier::InProcess, |journey, under| {
-        Paired::named(&format!("paired-{}-{}", journey.word, under.word()), &notes)
-    });
-    let alone = scoreboard::run_each(Tier::InProcess, |journey, under| {
-        InProcess::named(&format!("alone-{}-{}", journey.word, under.word()))
+    let alone = |journey: &'static Journey, under: Under| {
+        let name = format!("alone-{}-{}", journey.word, under.word());
+        ((journey.run)(&mut InProcess::named(&name), under), ())
+    };
+    let (alone, (paired, found)) = each_beside("paired", || {
+        let ((), alone) = apart(&listed(), Tier::InProcess, alone, || ());
+        alone.into_iter().map(|(run, ())| run).collect::<Vec<_>>()
     });
     let came = |runs: &[scoreboard::Run]| -> Vec<(String, String, String)> {
         (runs.iter())
@@ -486,7 +493,6 @@ fn every_call_of_every_journey_answers_through_the_wire_as_in_process() {
             .collect()
     };
 
-    let found = notes.borrow();
     assert_eq!(found.differences, Vec::<String>::new());
     let kinds: Vec<&str> = found.calls.keys().copied().collect();
     for kind in [

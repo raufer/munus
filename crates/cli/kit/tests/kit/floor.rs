@@ -183,6 +183,50 @@ fn the_first_rung_s_part_counts_vectors_and_scenarios_whose_every_vector_passes(
     );
 }
 
+/// The first rung's part tallied over vectors judged one at a time is the slice over the same
+/// vectors, so a caller may judge many at once and count them after.
+///
+/// Scenario: the four vectors of the test before, in two scenarios and out of the slice, each
+/// judged by itself, then tallied, in the reverse of their order, against the floor that names
+/// three of them.
+///
+/// Expected behavior:
+/// - the tally is the slice over the four in their order: three vectors in the slice, two
+///   passing, and two scenarios, one passing.
+#[test]
+fn a_tally_of_vectors_judged_one_at_a_time_is_their_slice() {
+    let out: Vec<&str> = RUNG
+        .iter()
+        .copied()
+        .chain([r#"{"step":9,"do":"act","act":"ask","by":"ana"}"#])
+        .collect();
+    let vectors = [
+        ("one-a", vector("tests/a.py::one", &RUNG)),
+        ("one-b", vector("tests/a.py::one", &RUNG)),
+        ("two", vector("tests/a.py::two", &RUNG)),
+        ("out", vector("tests/a.py::out", &out)),
+    ];
+    let passed = BTreeSet::from(["one-a", "two", "out"]);
+    let judged: Vec<(&str, Option<String>)> = (vectors.iter().rev())
+        .map(|(name, text)| (*name, floor::first_rung(text).unwrap()))
+        .collect();
+
+    let tally = floor::tally(judged, &passed);
+
+    let slice = floor::slice(
+        vectors.iter().map(|(name, text)| (*name, text.as_str())),
+        &passed,
+    );
+    assert_eq!(
+        tally,
+        Slice {
+            vectors: Floor { passed: 2, of: 3 },
+            scenarios: Floor { passed: 1, of: 2 },
+        }
+    );
+    assert_eq!(slice.map_err(|unread| format!("{unread:?}")), Ok(tally));
+}
+
 /// A vector whose line is not JSON is a failure to read, never counted in or out.
 ///
 /// Scenario: a vector whose second line is not JSON.
