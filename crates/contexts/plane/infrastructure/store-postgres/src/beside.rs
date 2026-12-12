@@ -150,7 +150,7 @@ impl Postgres {
         parameters: &[(&(dyn ToSql + Sync), Type)],
     ) -> Result<(), Error> {
         let text = self.sql(template);
-        let client = self.client().await;
+        let client = self.client().await?;
         client
             .execute_typed(&text, parameters)
             .await
@@ -165,7 +165,7 @@ impl Postgres {
         parameters: &[(&(dyn ToSql + Sync), Type)],
     ) -> Result<Option<Row>, Error> {
         let text = self.sql(template);
-        let client = self.client().await;
+        let client = self.client().await?;
         client
             .query_typed_opt(&text, parameters)
             .await

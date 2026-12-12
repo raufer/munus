@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The place: a schema of a database the store is given, the opening of a store in it, and the
-//! connections of the handles opened on it.
+//! handles opened on it, each through a connection `handle` opens.
 //!
 //! [`Schema::new`] makes the store in a schema that holds nothing but, at most, the store's own
 //! table `version`. It makes that table where it is not there, by a statement of its own; where
@@ -22,43 +22,16 @@ use std::sync::Arc;
 
 use store::Error;
 use tokio::runtime::Handle;
-use tokio::sync::Mutex;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
-use tokio_postgres::{Client, Config, NoTls, Row};
+use tokio_postgres::{Client, Config, Row};
 
 use crate::Postgres;
-use crate::fault::{column, fault};
+use crate::fault::fault;
 use crate::flight::{Open, Sent, all};
-use crate::handle::Shared;
+use crate::handle::{HELD, READ_VERSION, Shared, connect, connection};
 use crate::migration::{MIGRATIONS, VERSION, quoted, version, written};
-use crate::unopened::{Settings, Unopened, settled};
-
-/// The settings a commit's durability rests on, as the connection answers them.
-const SETTINGS: &str = "SELECT current_setting('server_version_num')::bigint,
-    current_setting('fsync'), current_setting('synchronous_commit'),
-    current_setting('full_page_writes')";
-
-/// Whether the database holds the schema, and the first thing it holds but the store's table
-/// `version`, its key and its types, by its kind and name.
-const HELD: &str = "SELECT
-    EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1),
-    (SELECT held.kind || ' `' || held.name || '`' FROM (
-        SELECT 1 AS rank, 'the relation' AS kind, class.relname::text AS name
-            FROM pg_catalog.pg_class AS class JOIN pg_catalog.pg_namespace AS named
-                ON named.oid = class.relnamespace WHERE named.nspname = $1
-                AND class.relname NOT IN ('version', 'version_pkey')
-        UNION ALL SELECT 2, 'the function', proc.proname::text
-            FROM pg_catalog.pg_proc AS proc JOIN pg_catalog.pg_namespace AS named
-                ON named.oid = proc.pronamespace WHERE named.nspname = $1
-        UNION ALL SELECT 3, 'the type', kind.typname::text
-            FROM pg_catalog.pg_type AS kind JOIN pg_catalog.pg_namespace AS named
-                ON named.oid = kind.typnamespace WHERE named.nspname = $1
-                AND kind.typname NOT IN ('version', '_version')
-    ) AS held ORDER BY held.rank, held.name LIMIT 1)";
-
-/// The schema's version, as its table keeps it.
-const READ_VERSION: &str = "SELECT version FROM {s}.version";
+use crate::unopened::{Unopened, opened};
 
 /// The opening of the migration's transaction: fixed text, no value in it.
 const BEGIN: &str = "BEGIN ISOLATION LEVEL READ COMMITTED";
@@ -140,7 +113,7 @@ impl Schema {
     /// schema holds no store; [`Unopened::Version`] when it holds one at another version.
     pub async fn at(url: &str, schema: &str) -> Result<Self, Unopened> {
         let shared = shared(url, schema)?;
-        drop(handle(&shared).await?);
+        drop(connection(&shared).await?);
         Ok(Self {
             shared: Arc::new(shared),
         })
@@ -154,8 +127,8 @@ impl Schema {
     /// [`Error::Unavailable`] when the server is not reached or a setting is not what the store
     /// needs; [`Error::Unreadable`] when the schema holds no store, or one at another version.
     pub async fn open(&self) -> Result<Postgres, Error> {
-        let client = handle(&self.shared).await?;
-        Ok(Postgres::on(Arc::clone(&self.shared), Mutex::new(client)))
+        let client = connection(&self.shared).await?;
+        Ok(Postgres::on(Arc::clone(&self.shared), client))
     }
 
     /// Returns a handle on a store made before, as [`Schema::at`] and then [`Schema::open`] give
@@ -164,8 +137,8 @@ impl Schema {
     #[cfg(test)]
     pub(crate) async fn opened(url: &str, schema: &str) -> Result<Postgres, Unopened> {
         let shared = Arc::new(shared(url, schema)?);
-        let client = handle(&shared).await?;
-        Ok(Postgres::on(shared, Mutex::new(client)))
+        let client = connection(&shared).await?;
+        Ok(Postgres::on(shared, client))
     }
 }
 
@@ -180,77 +153,6 @@ fn shared(url: &str, schema: &str) -> Result<Shared, Unopened> {
         quoted: quoted(schema),
         runtime,
     })
-}
-
-/// Returns a connection to the database, its task running on the place's runtime, once its
-/// settings are read back as the store needs them.
-async fn connect(shared: &Shared) -> Result<Client, Unopened> {
-    let (client, connection) = shared
-        .config
-        .connect(NoTls)
-        .await
-        .map_err(|failure| Unopened::Store(fault(failure)))?;
-    drop(shared.runtime.spawn(async move {
-        // The connection ends when its client is dropped, or with the failure that ends it,
-        // which each call of the client answers in its place.
-        drop(connection.await);
-    }));
-    let found = client
-        .query_typed_one(SETTINGS, &[])
-        .await
-        .map_err(|failure| Unopened::Store(fault(failure)))?;
-    settled(Settings {
-        server: opened(&found, 0)?,
-        fsync: opened(&found, 1)?,
-        synchronous_commit: opened(&found, 2)?,
-        full_page_writes: opened(&found, 3)?,
-    })?;
-    Ok(client)
-}
-
-/// Returns a handle's connection once the schema's version is read back as the one the store
-/// reads.
-async fn handle(shared: &Shared) -> Result<Client, Unopened> {
-    let client = connect(shared).await?;
-    let read = client
-        .query_typed_opt(&written(READ_VERSION, &shared.quoted), &[])
-        .await;
-    let holds: Option<i64> = match read {
-        Ok(Some(row)) => Some(opened(&row, 0)?),
-        Ok(None) => None,
-        Err(failure) if failure.code() == Some(&SqlState::UNDEFINED_TABLE) => {
-            return Err(unmade(&client, shared).await);
-        }
-        Err(failure) => return Err(Unopened::Store(fault(failure))),
-    };
-    match holds {
-        None => Err(Unopened::Unmade {
-            schema: shared.name.clone(),
-        }),
-        Some(holds) if holds != version() => Err(Unopened::Version {
-            holds,
-            reads: version(),
-        }),
-        Some(_) => Ok(client),
-    }
-}
-
-/// Returns why a schema whose table `version` was not found holds no store: the database holds
-/// no such schema, or it holds no store.
-async fn unmade(client: &Client, shared: &Shared) -> Unopened {
-    let named: [(&(dyn ToSql + Sync), Type); 1] = [(&shared.name, Type::TEXT)];
-    match client.query_typed_one(HELD, &named).await {
-        Ok(row) => match opened::<bool>(&row, 0) {
-            Ok(true) => Unopened::Unmade {
-                schema: shared.name.clone(),
-            },
-            Ok(false) => Unopened::Missing {
-                schema: shared.name.clone(),
-            },
-            Err(refused) => refused,
-        },
-        Err(failure) => Unopened::Store(fault(failure)),
-    }
 }
 
 /// Makes the store's tables in a schema that holds nothing but the table `version`: makes that
@@ -323,13 +225,4 @@ async fn migrated(client: &Client, shared: &Shared) -> Result<(), Unopened> {
         .into_iter()
         .find_map(Result::err)
         .map_or(Ok(()), |failure| Err(refused(failure)))
-}
-
-/// Returns the value of a row's column the opening reads, or the store's answer where it does
-/// not read back.
-fn opened<'a, T: tokio_postgres::types::FromSql<'a>>(
-    row: &'a Row,
-    at: usize,
-) -> Result<T, Unopened> {
-    column(row, at).map_err(Unopened::Store)
 }

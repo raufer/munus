@@ -61,7 +61,7 @@ impl Followers for Postgres {
             (&limit, Type::INT8),
         ];
         let statement = self.sql(FEED);
-        let client = self.client().await;
+        let client = self.client().await?;
         let rows = client
             .query_typed(&statement, &parameters)
             .await
@@ -99,7 +99,7 @@ impl Followers for Postgres {
             (&revision, Type::INT8),
         ];
         let statement = self.sql(SAVE);
-        let client = self.client().await;
+        let client = self.client().await?;
         client
             .execute_typed(&statement, &parameters)
             .await
@@ -110,7 +110,7 @@ impl Followers for Postgres {
     async fn cursor(&self, follower: &Name, space: &Space) -> Result<Option<Bookmark>, Error> {
         let (kept, named) = named(follower, space);
         let statement = self.sql(CURSOR);
-        let client = self.client().await;
+        let client = self.client().await?;
         let row = client
             .query_typed_opt(&statement, &[(&kept, Type::BYTEA), (&named, Type::BYTEA)])
             .await

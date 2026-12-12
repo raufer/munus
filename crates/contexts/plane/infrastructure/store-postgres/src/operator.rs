@@ -201,7 +201,7 @@ impl Postgres {
             .iter()
             .filter_map(|kind| rows::drained(*kind).map(|text| (*kind, self.sql(text))))
             .unzip();
-        let client = self.client().await;
+        let client = self.client().await?;
         let mut open = Open::on(&client);
         let mut flight: Vec<Sent<'_, Answer>> = vec![fixed(&client, READING)];
         flight.extend(texts.iter().map(|text| typed(&client, text, &[])));
@@ -241,7 +241,7 @@ impl Postgres {
         };
         let filled = Filled::of(&records)?;
         let (fence, locked, standing) = (self.sql(FENCE), self.sql(LOCKED), self.sql(STANDING));
-        let client = self.client().await;
+        let client = self.client().await?;
         let mut open = Open::on(&client);
         let flight: Vec<Sent<'_, Answer>> = vec![
             fixed(&client, BEGIN),
