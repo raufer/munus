@@ -85,7 +85,7 @@ impl Ledger for Postgres {
         let statement = self.sql(&reading(&body));
         let mut parameters: Vec<(&(dyn ToSql + Sync), Type)> = vec![(&kept, Type::BYTEA)];
         parameters.extend(values.iter().map(Value::parameter));
-        let client = self.client().await;
+        let client = self.client().await?;
         let rows = client
             .query_typed(&statement, &parameters)
             .await
@@ -124,7 +124,7 @@ impl Ledger for Postgres {
         let statement = self.sql(&format!(
             "{HEAD}, added.time, added.amount {JOINED} {APPENDED}"
         ));
-        let client = self.client().await;
+        let client = self.client().await?;
         let rows = client
             .query_typed(
                 &statement,

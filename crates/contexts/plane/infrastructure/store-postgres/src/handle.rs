@@ -1,23 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A handle on a store on Postgres: one connection, held under an asynchronous lock for the
-//! length of a call, what the store lacks, and the store's time.
+//! length of a call, how that connection is opened, what the store lacks, and the store's time.
+//!
+//! A connection the server lost, or that it ended, is opened again at the handle's next call:
+//! a call that ends with its connection closed leaves it lost, as `Client::is_closed` says, and
+//! the next call first opens one fresh connection in its place, as an opening opens one, within
+//! [`REOPEN`]. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
+//! one is never handed out again, and a new one is made in its place. The call that met the loss
+//! answers [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was
+//! lost may have landed, and only its caller's retry under the act's id may make it again, which
+//! the ledger then refuses or lands once. A fresh connection that is not opened answers its call,
+//! and the next call tries once more. Held by `tests/store-postgres/reopened.rs`.
 //!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
 //! latest time the store gave, which the table `clock` keeps: one statement reads the clock,
 //! moves the kept time forward where the clock is past it, and answers the later of the two, so
 //! that every handle and every process on one store shares it.
 
+use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kernel::shape::ledger::Time;
 use store::kept::keys::natural;
 use store::{Capability, Error, Store};
 use tokio::runtime::Handle;
 use tokio::sync::{Mutex, MutexGuard};
-use tokio_postgres::{Client, Config};
+use tokio_postgres::error::SqlState;
+use tokio_postgres::types::{ToSql, Type};
+use tokio_postgres::{Client, Config, NoTls};
 
 use crate::fault::{column, fault};
-use crate::migration::written;
+use crate::migration::{version, written};
+use crate::unopened::{Settings, Unopened, opened, settled};
+
+/// The settings a commit's durability rests on, as the connection answers them.
+const SETTINGS: &str = "SELECT current_setting('server_version_num')::bigint,
+    current_setting('fsync'), current_setting('synchronous_commit'),
+    current_setting('full_page_writes')";
+
+/// Whether the database holds the schema, and the first thing it holds but the store's table
+/// `version`, its key and its types, by its kind and name.
+pub(crate) const HELD: &str = "SELECT
+    EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1),
+    (SELECT held.kind || ' `' || held.name || '`' FROM (
+        SELECT 1 AS rank, 'the relation' AS kind, class.relname::text AS name
+            FROM pg_catalog.pg_class AS class JOIN pg_catalog.pg_namespace AS named
+                ON named.oid = class.relnamespace WHERE named.nspname = $1
+                AND class.relname NOT IN ('version', 'version_pkey')
+        UNION ALL SELECT 2, 'the function', proc.proname::text
+            FROM pg_catalog.pg_proc AS proc JOIN pg_catalog.pg_namespace AS named
+                ON named.oid = proc.pronamespace WHERE named.nspname = $1
+        UNION ALL SELECT 3, 'the type', kind.typname::text
+            FROM pg_catalog.pg_type AS kind JOIN pg_catalog.pg_namespace AS named
+                ON named.oid = kind.typnamespace WHERE named.nspname = $1
+                AND kind.typname NOT IN ('version', '_version')
+    ) AS held ORDER BY held.rank, held.name LIMIT 1)";
+
+/// The schema's version, as its table keeps it.
+pub(crate) const READ_VERSION: &str = "SELECT version FROM {s}.version";
+
+/// How long a call waits for the fresh connection it opens where the call before found the
+/// handle's closed: its connection, its settings and the schema's version read back.
+const REOPEN: Duration = Duration::from_secs(10);
 
 /// What a store on Postgres lacks: it starts no era at the promotion of a replica. Every commit is
 /// flushed before it is answered, as the settings read back at every connection hold, each handle
@@ -55,18 +100,68 @@ pub struct Postgres {
     /// What the handle shares with its place.
     shared: Arc<Shared>,
     /// The handle's own connection, held by one call at a time.
-    client: Mutex<Client>,
+    slot: Mutex<Slot>,
+}
+
+/// A handle's connection, and whether a call found it closed.
+#[derive(Debug)]
+struct Slot {
+    /// The connection.
+    client: Client,
+    /// Whether a call ended with it closed, so that the next call opens another in its place.
+    lost: bool,
+}
+
+/// A handle's connection, held for the length of one call: a call that ends with it closed leaves
+/// it lost.
+#[derive(Debug)]
+pub(crate) struct Held<'h> {
+    /// The handle's slot, locked for the call.
+    slot: MutexGuard<'h, Slot>,
+}
+
+impl Deref for Held<'_> {
+    type Target = Client;
+
+    fn deref(&self) -> &Client {
+        &self.slot.client
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if self.slot.client.is_closed() {
+            self.slot.lost = true;
+        }
+    }
 }
 
 impl Postgres {
     /// Returns a handle on the store `shared` keeps, through a connection its place opened.
-    pub(crate) const fn on(shared: Arc<Shared>, client: Mutex<Client>) -> Self {
-        Self { shared, client }
+    pub(crate) fn on(shared: Arc<Shared>, client: Client) -> Self {
+        let slot = Mutex::new(Slot {
+            client,
+            lost: false,
+        });
+        Self { shared, slot }
     }
 
-    /// Returns the handle's connection, for one call.
-    pub(crate) async fn client(&self) -> MutexGuard<'_, Client> {
-        self.client.lock().await
+    /// Returns the handle's connection, for one call: where a call before ended with it closed,
+    /// one fresh connection opened in its place first, within [`REOPEN`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] where the fresh connection is not opened within [`REOPEN`] or the
+    /// server is not reached, and what an opening answers where a setting or the schema's version
+    /// is not what the store needs; the connection stays lost, and the next call tries again.
+    pub(crate) async fn client(&self) -> Result<Held<'_>, Error> {
+        let mut slot = self.slot.lock().await;
+        if slot.lost {
+            let opened = tokio::time::timeout(REOPEN, connection(&self.shared)).await;
+            slot.client = opened.map_err(|_| Error::Unavailable)??;
+            slot.lost = false;
+        }
+        Ok(Held { slot })
     }
 
     /// Returns a statement's text for the handle's schema.
@@ -82,7 +177,7 @@ impl Postgres {
     /// [`Error::Unavailable`] when the server does not answer; [`Error::Unreadable`] when the
     /// time kept is below zero.
     pub(crate) async fn now(&self) -> Result<Time, Error> {
-        let client = self.client().await;
+        let client = self.client().await?;
         let row = client
             .query_typed_one(&self.sql(TIME), &[])
             .await
@@ -94,5 +189,76 @@ impl Postgres {
 impl Store for Postgres {
     fn lacks(&self) -> &[Capability] {
         LACKS
+    }
+}
+
+/// Returns a connection to the database, its task running on the place's runtime, once its
+/// settings are read back as the store needs them.
+pub(crate) async fn connect(shared: &Shared) -> Result<Client, Unopened> {
+    let (client, connection) = shared
+        .config
+        .connect(NoTls)
+        .await
+        .map_err(|failure| Unopened::Store(fault(failure)))?;
+    drop(shared.runtime.spawn(async move {
+        // The connection ends when its client is dropped, or with the failure that ends it,
+        // which each call of the client answers in its place.
+        drop(connection.await);
+    }));
+    let found = client
+        .query_typed_one(SETTINGS, &[])
+        .await
+        .map_err(|failure| Unopened::Store(fault(failure)))?;
+    settled(Settings {
+        server: opened(&found, 0)?,
+        fsync: opened(&found, 1)?,
+        synchronous_commit: opened(&found, 2)?,
+        full_page_writes: opened(&found, 3)?,
+    })?;
+    Ok(client)
+}
+
+/// Returns a handle's connection once the schema's version is read back as the one the store
+/// reads: the one its place opens, and each one opened again once it was lost.
+pub(crate) async fn connection(shared: &Shared) -> Result<Client, Unopened> {
+    let client = connect(shared).await?;
+    let read = client
+        .query_typed_opt(&written(READ_VERSION, &shared.quoted), &[])
+        .await;
+    let holds: Option<i64> = match read {
+        Ok(Some(row)) => Some(opened(&row, 0)?),
+        Ok(None) => None,
+        Err(failure) if failure.code() == Some(&SqlState::UNDEFINED_TABLE) => {
+            return Err(unmade(&client, shared).await);
+        }
+        Err(failure) => return Err(Unopened::Store(fault(failure))),
+    };
+    match holds {
+        None => Err(Unopened::Unmade {
+            schema: shared.name.clone(),
+        }),
+        Some(holds) if holds != version() => Err(Unopened::Version {
+            holds,
+            reads: version(),
+        }),
+        Some(_) => Ok(client),
+    }
+}
+
+/// Returns why a schema whose table `version` was not found holds no store: the database holds
+/// no such schema, or it holds no store.
+async fn unmade(client: &Client, shared: &Shared) -> Unopened {
+    let named: [(&(dyn ToSql + Sync), Type); 1] = [(&shared.name, Type::TEXT)];
+    match client.query_typed_one(HELD, &named).await {
+        Ok(row) => match opened::<bool>(&row, 0) {
+            Ok(true) => Unopened::Unmade {
+                schema: shared.name.clone(),
+            },
+            Ok(false) => Unopened::Missing {
+                schema: shared.name.clone(),
+            },
+            Err(refused) => refused,
+        },
+        Err(failure) => Unopened::Store(fault(failure)),
     }
 }

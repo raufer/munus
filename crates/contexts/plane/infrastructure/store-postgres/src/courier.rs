@@ -49,7 +49,7 @@ impl Courier for Postgres {
                 Ok::<_, Error>((number(item.at.0)?, space, item.about.0.as_bytes().to_vec()))
             })
             .transpose()?;
-        let client = self.client().await;
+        let client = self.client().await?;
         let rows = match &item {
             None => {
                 let values = [

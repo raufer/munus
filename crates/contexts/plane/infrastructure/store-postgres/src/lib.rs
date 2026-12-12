@@ -11,7 +11,8 @@
 //!
 //! Every call is asynchronous, and runs on the Tokio runtime the place was opened in, which each
 //! connection's task is spawned on; a handle holds its connection under an asynchronous lock for
-//! the length of a call. A call's statements go to the server in flights, sent one after another
+//! the length of a call, and opens a fresh one at the call after one that found it closed. A
+//! call's statements go to the server in flights, sent one after another
 //! and answered together; each is the driver's typed call on the unnamed statement, so no
 //! statement is prepared and no setting of the session is taken, and a transaction pooler may
 //! stand between the store and the server. No advisory lock, no lock of the session and no
@@ -19,10 +20,10 @@
 //!
 //! | Module | What it holds |
 //! |---|---|
-//! | `schema` | the place, its opening and the connections of its handles |
+//! | `schema` | the place, its opening and the handles opened on it |
 //! | `unopened` | why a place was not opened, and the settings every connection is held to |
 //! | `migration` | the migrations, the schema's version, and a schema's name in a statement |
-//! | `handle` | a handle and its connection, what a store lacks, and the store's time |
+//! | `handle` | a handle, how its connection is opened, and again once lost, what a store lacks, and the store's time |
 //! | `ledger` | the group of a step: the reads, the read of a measure and the store's time |
 //! | `commit` | the one write, in two flights |
 //! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
