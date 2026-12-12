@@ -151,8 +151,19 @@ jobs:
           rustup toolchain install
           rustup target add "$TARGET"
           rustc --version
+      - name: Install musl's C compiler on Linux, for the SQLite the program builds from C
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends musl-tools
+            musl-gcc --version
+          fi
       - name: Build the program
-        run: cargo build --release --locked -p munus --target "$TARGET"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CC_${TARGET//-/_}=musl-gcc"
+          fi
+          cargo build --release --locked -p munus --target "$TARGET"
       - id: pins
         name: Read uv's pin
         run: |
@@ -316,8 +327,7 @@ jobs:
           mkdir -p notices
           notices="notices/$(python3 -I packaging/package.py notices-name)"
           cargo about generate --locked --config packaging/notices/about.toml --manifest-path crates/hosts/munus/Cargo.toml -o "$notices" packaging/notices/notices.hbs
-          cargo tree --locked -p munus -e normal --target all --prefix none -f '{p}' > tree.txt
-          python3 -I packaging/package.py notices-cover --notices "$notices" --boms out --tree tree.txt
+          python3 -I packaging/package.py notices-cover --notices "$notices" --boms out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notices

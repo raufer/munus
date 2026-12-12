@@ -16,7 +16,16 @@ def boms(release: Release, out: Path) -> list[Path]:
     """A CycloneDX bill of materials, from `cargo cyclonedx`, for the program
     on each platform and for each published crate on every target. The tool
     writes one file into the folder of every member of the workspace; each
-    wanted one is moved to `out`, and the rest are removed."""
+    wanted one is moved to `out`, and the rest are removed.
+
+    The tool reads one resolution of the whole workspace (`cargo metadata`),
+    whose features are those of every member at once, so a bill of the
+    program would name crates that only another member's features bring in,
+    and its build dependencies. The release builds the program alone
+    (`cargo build -p munus --target <target>`), so each program's bill is
+    written without build dependencies (`--no-build-deps`) and then cut to
+    what that build links (`linked`, the same resolution as the build's):
+    the bill names what the binary links on its target, and nothing else."""
     out.mkdir(parents=True, exist_ok=True)
     written = []
     names = {bundle["name"]: bundle["bom"] for bundle in release.bundles()}
@@ -25,14 +34,54 @@ def boms(release: Release, out: Path) -> list[Path]:
     for target, wanted in runs:
         command = ["cargo", "cyclonedx", "--manifest-path", str(PROGRAM_CRATE / "Cargo.toml"), "--format", "json"]
         command += ["--spec-version", "1.6", "--target", target, "--override-filename", f"bom-{target}"]
+        if target != "all":
+            command.append("--no-build-deps")
         subprocess.run(command, cwd=ROOT, check=True)
         files = {name: folder / f"bom-{target}.json" for name, folder in release.members.items()}
         for crate, bundle in wanted:
-            written.append(files.pop(crate).rename(out / names[bundle]))
+            path = files.pop(crate).rename(out / names[bundle])
+            if crate == PROGRAM:
+                bom = cut(json.loads(path.read_text(encoding="utf-8")), linked(target))
+                path.write_text(json.dumps(bom, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            written.append(path)
         for left in files.values():
             left.unlink(missing_ok=True)
     steady_boms(written)
     return written
+
+
+def linked(target: str) -> set[str]:
+    """The crates the program links on `target`, as `<name> <version>`: its
+    normal dependencies as `cargo build -p munus --target <target>` resolves
+    them, which `cargo tree` prints with the same features and platform."""
+    command = ["cargo", "tree", "--locked", "-p", PROGRAM, "-e", "normal", "--target", target, "--prefix", "none", "-f", "{p}"]
+    tree = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+    return linked_crates(tree.stdout)
+
+
+def cut(bom: dict, links: set[str]) -> dict:
+    """A bill of the program cut to the crates it links: each component that
+    `links` does not hold taken out, with its own entry of the dependencies
+    and every mention of it in the others."""
+    components = bom.get("components", [])
+    kept = [component for component in components if crate(component) in links]
+    gone = {component.get("bom-ref") for component in components} - {component.get("bom-ref") for component in kept}
+    bom["components"] = kept
+    if "dependencies" in bom:
+        dependencies = []
+        for entry in bom["dependencies"]:
+            if entry.get("ref") in gone:
+                continue
+            if "dependsOn" in entry:
+                entry = {**entry, "dependsOn": [ref for ref in entry["dependsOn"] if ref not in gone]}
+            dependencies.append(entry)
+        bom["dependencies"] = dependencies
+    return bom
+
+
+def crate(component: dict) -> str:
+    """A component of a bill as `<name> <version>`."""
+    return f"{component['name']} {component['version']}"
 
 
 def steady_bom(text: str, epoch: str) -> str:
@@ -69,26 +118,55 @@ def linked_crates(tree: str) -> set[str]:
     return found
 
 
-def notices_missing(notices: str, bom: dict, linked: set[str]) -> tuple[list[str], list[str]]:
-    """Each crate of a CycloneDX bill of materials that the program links and
-    the notices do not name, as `- <name> <version>` under its licence; and
-    each the bill names that is not linked, which needs no notice."""
-    named = {line.strip()[2:] for line in notices.splitlines() if line.startswith("- ")}
-    crates = {f"{c['name']} {c['version']}" for c in bom.get("components", []) if c.get("type", "library") == "library"}
-    return sorted((crates & linked) - named), sorted(crates - linked)
+def named_crates(notices: str) -> set[str]:
+    """The crates the notices name, each on a line `- <name> <version>`."""
+    return {line.strip()[2:] for line in notices.splitlines() if line.startswith("- ")}
 
 
-def notices_cover(notices: Path, boms: Path, tree: Path) -> None:
-    """Refuses notices that do not name every crate that a bill of materials
-    in the folder `boms` lists and the program links (`tree`, from cargo
-    tree), and prints the bills' crates that it does not link."""
-    text = notices.read_text(encoding="utf-8")
-    linked = linked_crates(tree.read_text(encoding="utf-8"))
-    failed = False
-    for bom in sorted(boms.glob("*.cdx.json")):
-        missing, unlinked = notices_missing(text, json.loads(bom.read_text(encoding="utf-8")), linked)
-        failed = failed or bool(missing)
-        said = f"the notices do not name {', '.join(missing)}" if missing else "every crate it links is named in the notices"
-        print(f"{bom.name}: {said}" + (f"; it lists {', '.join(unlinked)}, which the program does not link" if unlinked else ""))
+def bill_crates(bom: dict) -> set[str]:
+    """The crates a CycloneDX bill of materials lists."""
+    return {crate(c) for c in bom.get("components", []) if c.get("type", "library") == "library"}
+
+
+def differ(listed: set[str], linked: set[str]) -> tuple[list[str], list[str]]:
+    """What a list leaves out of the crates linked, and what it names that is
+    not linked."""
+    return sorted(linked - listed), sorted(listed - linked)
+
+
+def notices_cover(release: Release, notices: Path, boms: Path) -> None:
+    """Refuses notices and bills of the program that do not name exactly the
+    crates the program links on the released targets (`linked`): the notices
+    every crate any of them links, and each platform's bill every crate the
+    binary of that platform links, but the program itself, which is the bill's
+    subject. A crate's bill describes the crate on every target, a published
+    crate builds for any; every crate it lists that the program links is in
+    the notices, as they name each, and it prints the rest."""
+    named = named_crates(notices.read_text(encoding="utf-8"))
+    by_target = {platform["target"]: linked(platform["target"]) for platform in release.platforms}
+    everywhere = set().union(*by_target.values())
+    names = {bundle["name"]: bundle["bom"] for bundle in release.bundles()}
+
+    def said(what: str, missing: list[str], extra: list[str], linked_by: str) -> bool:
+        if not missing and not extra:
+            print(f"{what}: names exactly the crates {linked_by}")
+            return False
+        parts = [f"leaves out {', '.join(missing)}"] if missing else []
+        parts += [f"names {', '.join(extra)}, which the program does not link"] if extra else []
+        print(f"{what}: {'; '.join(parts)}, where it names exactly the crates {linked_by}")
+        return True
+
+    failed = said(notices.name, *differ(named, everywhere), "the program links on the released targets")
+    program = {f"{PROGRAM} {release.version}"}
+    for target, crates in by_target.items():
+        bom = json.loads((boms / names[target]).read_text(encoding="utf-8"))
+        failed = said(names[target], *differ(bill_crates(bom), crates - program), f"the program links on {target}") or failed
+    bills = {names[target] for target in by_target}
+    for path in sorted(boms.glob("*.cdx.json")):
+        if path.name in bills:
+            continue
+        listed = bill_crates(json.loads(path.read_text(encoding="utf-8")))
+        unlinked = sorted(listed - everywhere)
+        print(f"{path.name}: a crate's bill; it lists {len(listed & everywhere)} crates the program links, each in the notices" + (f", and {', '.join(unlinked)}, which it does not link" if unlinked else ""))
     if failed:
         sys.exit(1)

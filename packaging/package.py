@@ -47,9 +47,11 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `runtime node|python` prints the exact Node or Python that `release.toml`
   pins for the release's jobs.
 - `npm-can-stage VERSION` refuses an npm too old to stage a version.
-- `notices-cover --notices F --boms D --tree T` refuses notices that do not
-  name every crate that a bill of materials in D lists and the program links
-  (T, from `cargo tree`); it prints a bill's crate that is not linked.
+- `notices-cover --notices F --boms D` refuses notices that do not name
+  exactly the crates the program links on the released targets (`cargo
+  tree -p munus -e normal --target <each>`), and a platform's bill in D that
+  does not name exactly those its binary links; it prints, of each crate's
+  bill, what the program does not link.
 - `steady-bom FILE...` makes each bill the same bytes on every run of one
   commit: its time from `SOURCE_DATE_EPOCH`, its serial from its content.
 - `image-digest` pulls `IMAGE` (the PyPI action's image, by its tag) and
@@ -143,7 +145,6 @@ def main() -> None:
     cover = commands.add_parser("notices-cover")
     cover.add_argument("--notices", required=True, type=Path)
     cover.add_argument("--boms", required=True, type=Path)
-    cover.add_argument("--tree", required=True, type=Path)
     commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
@@ -197,7 +198,7 @@ def main() -> None:
             sys.exit(f"package.py: {problem}.")
         print(f"{image} is {wanted}, as the record holds")
     elif args.command == "notices-cover":
-        notices_cover(args.notices, args.boms, args.tree)
+        notices_cover(release, args.notices, args.boms)
     elif args.command == "build-licences":
         build_licences(release)
     elif args.command == "runtime":

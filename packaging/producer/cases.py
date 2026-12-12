@@ -18,7 +18,7 @@ import zlib
 from pathlib import Path
 
 from producer.archives import archive, npm_package, tar_gz, write_zip
-from producer.bills import linked_crates, notices_missing, steady_bom
+from producer.bills import bill_crates, cut, differ, linked_crates, named_crates, steady_bom
 from producer.binaries import meets_tags, stand_in_binary
 from producer.licences import build_licence_problems, build_licences, licences_of, lock_problems, locked
 from producer.registries import answer, image_problem, in_range, npm_can_stage, npm_order
@@ -213,14 +213,34 @@ def self_check(release: Release) -> None:
         refused_gpl = "GPL-3.0-only" in str(stop.code)
     results.append(("the licence check's own path passes the build's tools and refuses one under the GPL", clean and refused_gpl))
     results.append(("no npm package runs a script when it is installed", not any("scripts" in m for m in manifests)))
-    bom = {"components": [{"type": "library", "name": "serde", "version": "1.0.0"}, {"type": "library", "name": "memchr", "version": "2.7.0"}]}
-    linked = linked_crates("munus v1.0.0 (/w)\nserde v1.0.0\nmemchr v2.7.0\n")
+    linked = linked_crates("munus v1.0.0 (/w)\nserde v1.0.0\nmemchr v2.7.0 (*)\n")
     results.append(("cargo tree's lines are read as the crates linked", linked == {"munus 1.0.0", "serde 1.0.0", "memchr 2.7.0"}))
-    results.append(("notices that name every linked crate of the bill of materials pass", notices_missing("- serde 1.0.0\n- memchr 2.7.0\n", bom, linked) == ([], [])))
-    results.append(("notices that leave a linked crate of the bill out are refused", notices_missing("- serde 1.0.0\n", bom, linked)[0] == ["memchr 2.7.0"]))
-    results.append(("a crate the bill lists and the program does not link needs no notice, and is said", notices_missing("- serde 1.0.0\n", bom, {"serde 1.0.0"}) == ([], ["memchr 2.7.0"])))
+    named = named_crates("- munus 1.0.0\n- serde 1.0.0\n- memchr 2.7.0\n")
+    results.append(("notices that name exactly the crates linked pass", differ(named, linked) == ([], [])))
+    results.append(("notices that leave a linked crate out are refused, naming it", differ(named - {"memchr 2.7.0"}, linked) == (["memchr 2.7.0"], [])))
+    results.append(("notices that name a crate the program does not link are refused, naming it", differ(named | {"windows-sys 0.61.2"}, linked) == ([], ["windows-sys 0.61.2"])))
+    wide = {
+        "metadata": {"component": {"bom-ref": "munus", "name": "munus", "version": "1.0.0"}},
+        "components": [
+            {"type": "library", "bom-ref": "serde", "name": "serde", "version": "1.0.0"},
+            {"type": "library", "bom-ref": "memchr", "name": "memchr", "version": "2.7.0"},
+            {"type": "library", "bom-ref": "h2", "name": "h2", "version": "0.4.20"},
+        ],
+        "dependencies": [
+            {"ref": "munus", "dependsOn": ["serde", "h2"]},
+            {"ref": "serde", "dependsOn": ["memchr"]},
+            {"ref": "h2", "dependsOn": ["memchr"]},
+        ],
+    }
+    narrow = cut(json.loads(json.dumps(wide)), linked)
+    results.append(("a program's bill is cut to the crates it links, each other's entry and mention taken out", bill_crates(narrow) == {"serde 1.0.0", "memchr 2.7.0"} and narrow["dependencies"] == [{"ref": "munus", "dependsOn": ["serde"]}, {"ref": "serde", "dependsOn": ["memchr"]}]))
+    program = linked - {"munus 1.0.0"}
+    results.append(("a program's bill that names exactly what it links, but itself, passes", differ(bill_crates(narrow), program) == ([], [])))
+    results.append(("a program's bill that names a crate the program does not link is refused, naming it", differ(bill_crates(wide), program) == ([], ["h2 0.4.20"])))
+    results.append(("a program's bill that leaves a linked crate out is refused, naming it", differ({"serde 1.0.0"}, program) == (["memchr 2.7.0"], [])))
     about = read_toml(ROOT / "packaging" / "notices" / "about.toml")
     results.append(("cargo-about accepts exactly the licences the policy admits", sorted(about["accepted"]) == sorted(allow)))
+    results.append(("cargo-about reads exactly the release's targets, so the notices name what the released binaries link", sorted(about["targets"]) == sorted(p["target"] for p in release.platforms)))
     results.append(("every npm package lists the notices among its files", all(NOTICES in m["files"] for m in manifests)))
     unnoticed = Release()
     try:
