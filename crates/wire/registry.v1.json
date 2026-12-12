@@ -368,6 +368,16 @@
       "details": {
         "id": "The act's id, which `munus again` takes."
       }
+    },
+    {
+      "name": "token_unreadable",
+      "code": "generic",
+      "message": "The token at the path that the session names is missing, or this user cannot read it.",
+      "causes": "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.",
+      "fix": "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user.",
+      "details": {
+        "path": "The path of the token that the command could not read; never the token."
+      }
     }
   ]
 }

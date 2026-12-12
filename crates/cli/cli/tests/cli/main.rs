@@ -8,6 +8,7 @@ mod census;
 mod faults;
 mod planted;
 mod serve;
+mod sessions;
 mod spec;
 mod stated;
 mod time;

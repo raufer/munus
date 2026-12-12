@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A start of a session: where it keeps its file, a second start at its key, keys that differ in
+//! case alone, a key no session can be kept at, and an act's id.
+
+use serde_json::Value;
+
+#[cfg(unix)]
+use super::mode;
+use super::{Failed, KEY, Place, TOKEN, answered};
+use munus_cli::SystemRandom;
+
+/// A start keeps its session where only its user reads it, and never the token.
+///
+/// Scenario: a place whose `MUNUS_KEY` names `cy`, which no session is kept at; `munus register
+/// --data data` run there, its plane answering the take with `hold-1`.
+///
+/// Expected behavior:
+/// - the line says the session started: the key `cy`, the seat `agent/cy`, the principal `cy`,
+///   `hold-1`, the server `http://127.0.0.1:7117` and the space `dev`;
+/// - the state directory and its `sessions` are `0700`, the file `cy.json` and its lock `0600`,
+///   and no draft is left beside it;
+/// - the file holds the session with no turn named and no unsure act, its nonce 16 hexadecimal
+///   digits, and neither the line nor the file holds the token.
+#[test]
+fn a_start_keeps_its_session_owner_only_and_never_the_token() -> Result<(), Failed> {
+    let place = Place::new("start")?;
+    let tree = place.tree(&[("MUNUS_KEY", Some("cy"))])?;
+
+    let line = answered(&tree, &["register", "--data", "data"])?;
+
+    assert_eq!(
+        line["result"]["register"],
+        serde_json::json!({
+            "key": "cy", "seat": "agent/cy", "principal": "cy", "hold": "hold-1",
+            "server": "http://127.0.0.1:7117", "space": "dev"
+        })
+    );
+    let sessions = place.state().join("sessions");
+    #[cfg(unix)]
+    assert_eq!(
+        [
+            mode(&place.state())?,
+            mode(&sessions)?,
+            mode(&sessions.join("cy.json"))?,
+            mode(&sessions.join("cy.lock"))?
+        ],
+        [0o700, 0o700, 0o600, 0o600]
+    );
+    let names: Vec<String> = std::fs::read_dir(&sessions)?
+        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_, _>>()?;
+    assert!(
+        names.iter().all(|name| !name.contains("draft")),
+        "{names:?}"
+    );
+    let kept = place.kept("cy")?.ok_or("a session at `cy`")?;
+    assert_eq!(
+        (
+            kept.hold.as_str(),
+            kept.count,
+            kept.unsure.len(),
+            kept.nonce.len()
+        ),
+        ("hold-1", 0, 0, 16)
+    );
+    assert!(kept.nonce.chars().all(|digit| digit.is_ascii_hexdigit()));
+    let file = std::fs::read_to_string(sessions.join("cy.json"))?;
+    assert!(!file.contains(TOKEN) && !line.to_string().contains(TOKEN));
+    Ok(())
+}
+
+/// A second start at a key takes the seat anew, which fences the first, and repoints the session
+/// to the hold it began.
+///
+/// Scenario: in a place, `munus register --data data` run twice at the key `ana`, the plane
+/// answering the first take with `hold-1` and the second with `hold-2`.
+///
+/// Expected behavior:
+/// - the plane was given two takes, each of the seat `agent/ana` made as that seat and naming no
+///   incarnation, each under an id of its own;
+/// - the session's file holds `hold-2`, and a new nonce.
+#[test]
+fn a_second_start_at_a_key_repoints_its_seat() -> Result<(), Failed> {
+    let place = Place::new("again")?;
+    let tree = place.tree(&[])?;
+
+    answered(&tree, &["register", "--data", "data"])?;
+    let first = place.kept(KEY)?.ok_or("a session at `ana`")?;
+    answered(&tree, &["register", "--data", "data"])?;
+
+    let given: Vec<Value> = (place.plane.given().iter())
+        .map(|act| serde_json::from_str(act))
+        .collect::<Result<_, _>>()?;
+    assert_eq!(given.len(), 2);
+    for act in &given {
+        assert_eq!(
+            (&act["act"], &act["as"], &act["declared"]),
+            (
+                &Value::from("take"),
+                &serde_json::json!({ "seat": "agent/ana" }),
+                &serde_json::json!(["agent/ana"])
+            )
+        );
+    }
+    assert_ne!(given[0]["id"], given[1]["id"]);
+    let second = place.kept(KEY)?.ok_or("a session at `ana`")?;
+    assert_eq!(
+        (first.hold.as_str(), second.hold.as_str()),
+        ("hold-1", "hold-2")
+    );
+    assert_ne!(first.nonce, second.nonce);
+    Ok(())
+}
+
+/// An act's id is 128 random bits, as 32 lower-case hexadecimal digits, from the source the token
+/// is drawn from.
+///
+/// Scenario: two ids drawn from the system's source.
+///
+/// Expected behavior:
+/// - each is 32 lower-case hexadecimal digits;
+/// - the two differ.
+#[test]
+fn an_act_s_id_is_128_random_bits_as_32_hexadecimal_digits() -> Result<(), Failed> {
+    let ids = [
+        munus_cli::act_id(&SystemRandom)?,
+        munus_cli::act_id(&SystemRandom)?,
+    ];
+
+    for id in &ids {
+        assert_eq!(id.as_str().len(), 32);
+        assert!(
+            id.as_str()
+                .chars()
+                .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
+        );
+    }
+    assert_ne!(ids[0], ids[1]);
+    Ok(())
+}
+
+/// Two keys that differ in case alone keep a file each, on a file system that ignores case too,
+/// and each session reads as its own.
+///
+/// Scenario: in a place, whose directory is the test's own (on macOS, a file system that ignores
+/// case), `munus register --data data --key Cy`, then `--key cy`; then `munus session` at `Cy`,
+/// at `cy`, and at `CY`, where nothing was started.
+///
+/// Expected behavior:
+/// - `sessions` holds four files, `ana`'s, `bo`'s and one for each of the two keys, each
+///   recording its own key;
+/// - `Cy` reads the seat `agent/Cy`, `cy` the seat `agent/cy`;
+/// - `CY` answers `no_session` with the key `CY`.
+#[test]
+fn two_keys_that_differ_in_case_keep_a_file_each() -> Result<(), Failed> {
+    let place = Place::new("case")?;
+    let tree = place.tree(&[])?;
+
+    answered(&tree, &["register", "--data", "data", "--key", "Cy"])?;
+    answered(&tree, &["register", "--data", "data", "--key", "cy"])?;
+    let read = |key: &str| answered(&tree, &["session", "--key", key]);
+    let (capital, lower, unstarted) = (read("Cy")?, read("cy")?, read("CY")?);
+
+    let files = std::fs::read_dir(place.state().join("sessions"))?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(".json"))
+        .count();
+    let recorded = |key: &str| -> Result<String, Failed> {
+        Ok(place.kept(key)?.ok_or("a session's file")?.key)
+    };
+    assert_eq!(
+        (files, recorded("Cy")?, recorded("cy")?),
+        (4, "Cy".to_owned(), "cy".to_owned())
+    );
+    assert_eq!(
+        (
+            &capital["result"]["session"]["seat"],
+            &lower["result"]["session"]["seat"]
+        ),
+        (&Value::from("agent/Cy"), &Value::from("agent/cy"))
+    );
+    assert_eq!(
+        (
+            &unstarted["error"]["reason"],
+            &unstarted["error"]["details"]["key"]
+        ),
+        (&Value::from("no_session"), &Value::from("CY"))
+    );
+    Ok(())
+}
+
+/// A key that no session can be kept at is refused before the start calls anything, and the
+/// longest keys that can be kept are, on the file system itself.
+///
+/// Scenario: in a place, `munus register --data data` and `munus session` with `MUNUS_KEY` set
+/// to 26 `€`, whose name is 234 characters, past the 227 a name may hold so that its draft's
+/// fits in 255; then `register` with 25 `€` (225 characters), with `--key` of 18 `𝄞`, four bytes
+/// each (216 characters), and with `--key` of 19 letters.
+///
+/// Expected behavior:
+/// - the plane is given no act, and both leaves refuse 26 `€` as `invalid_setting` naming
+///   `MUNUS_KEY`;
+/// - 25 `€` and 18 `𝄞` start sessions, whose files are there;
+/// - 19 letters are refused by the reader as `invalid_value` for `--key`.
+#[test]
+fn a_key_no_session_can_be_kept_at_is_refused_before_the_take() -> Result<(), Failed> {
+    let place = Place::new("long")?;
+    let (past, longest) = ("€".repeat(26), "€".repeat(25));
+    let refusing = place.tree(&[("MUNUS_KEY", Some(past.as_str()))])?;
+
+    let refused = [
+        answered(&refusing, &["register", "--data", "data"])?,
+        answered(&refusing, &["session"])?,
+    ];
+    let given = place.plane.given().len();
+    let fits = answered(
+        &place.tree(&[("MUNUS_KEY", Some(longest.as_str()))])?,
+        &["register", "--data", "data"],
+    )?;
+    let tree = place.tree(&[])?;
+    let widest = answered(
+        &tree,
+        &["register", "--data", "data", "--key", &"𝄞".repeat(18)],
+    )?;
+    let over = answered(
+        &tree,
+        &["register", "--data", "data", "--key", "nineteen-characters"],
+    )?;
+
+    assert_eq!(given, 0);
+    for refusal in &refused {
+        assert_eq!(
+            (
+                &refusal["error"]["reason"],
+                &refusal["error"]["details"]["setting"]
+            ),
+            (&Value::from("invalid_setting"), &Value::from("MUNUS_KEY"))
+        );
+    }
+    for (started, key) in [(&fits, longest), (&widest, "𝄞".repeat(18))] {
+        assert_eq!(
+            started["result"]["register"]["key"],
+            Value::from(key.as_str())
+        );
+        assert!(place.kept(&key)?.is_some());
+    }
+    assert_eq!(
+        (
+            &over["error"]["reason"],
+            &over["error"]["details"]["option"]
+        ),
+        (&Value::from("invalid_value"), &Value::from("--key"))
+    );
+    Ok(())
+}

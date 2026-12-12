@@ -73,11 +73,11 @@ pub fn planted(path: &str, run: munus_cli::Run) -> Result<Command, Failed> {
     Ok(command)
 }
 
-/// Returns the program's tree with `command`.
+/// Returns the program's tree with `command`, in the census's world.
 pub fn with(command: Command) -> Result<Tree, Failed> {
     let mut commands = munus_cli::tree()?.commands().to_vec();
     commands.push(command);
-    Ok(Tree::new(commands))
+    crate::sessions::census_tree_of(commands)
 }
 
 /// Returns the program's tree with the leaf at `path`, changed by `change`.
@@ -109,17 +109,18 @@ fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
 
 /// The program's tree passes every check of the census.
 ///
-/// Scenario: the census of the program's own tree, run through the outermost writer,
-/// `cli::run`.
+/// Scenario: the census of the program's own tree, in a world of the test's own whose plane answers
+/// a take with no server, run through the outermost writer, `cli::run`.
 ///
 /// Expected behavior:
-/// - the census finds nothing;
-/// - it has thirteen checks.
+/// - the census finds nothing, `register` and `session` run in a world of the test's own with no
+///   server;
+/// - it has fourteen checks.
 #[test]
 fn the_program_s_tree_passes_every_check() -> Result<(), Failed> {
-    let findings = census(&munus_cli::tree()?);
+    let findings = census(&crate::sessions::census_tree()?);
     assert!(findings.is_empty(), "{findings:#?}");
-    assert_eq!(CHECKS.len(), 13);
+    assert_eq!(CHECKS.len(), 14);
     Ok(())
 }
 

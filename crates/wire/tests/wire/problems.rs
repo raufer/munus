@@ -221,6 +221,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoSession => Some(Refusal::no_session(&one)),
             Reason::NotRunning => Some(Refusal::not_running(&one)),
             Reason::Unsure => Some(Refusal::unsure(&one)),
+            Reason::TokenUnreadable => Some(Refusal::token_unreadable(&one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

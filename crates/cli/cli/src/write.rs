@@ -40,7 +40,8 @@ use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
 use crate::shell::PROGRAM;
 use crate::{
-    Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, answer, read, tree,
+    Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, World, answer, read,
+    tree_in,
 };
 
 /// The two streams an answer is written to, each with whether it carries colour.
@@ -322,7 +323,7 @@ pub fn main(
     let (mut stdout, mut stderr) = (stdout, stderr);
     let [stdout_colour, stderr_colour] = colours;
     let mut streams = Streams::new((&mut stdout, stdout_colour), (&mut stderr, stderr_colour));
-    let tree = tree();
+    let tree = tree_in(World::system());
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
         tree.as_ref().map_err(|fault| *fault),

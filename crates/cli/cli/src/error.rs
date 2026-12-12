@@ -37,7 +37,8 @@ pub enum Error {
     Ended,
     /// A stream could not be written.
     Write,
-    /// The system gave no random bytes for a development token.
+    /// The system gave no random bytes: for a development token, a draft's name, a turn's nonce
+    /// or an act's id.
     Random,
     /// A development token could not be kept in its data directory, or reused from it, for
     /// what the directory holds: a state that stays until it is changed, refused as
@@ -50,6 +51,12 @@ pub enum Error {
     /// A development server's log was not read: once the server stopped, what the log still
     /// held, `server.stopped` among it, was not written within its bound.
     Unread,
+    /// A session's state could not be found, read or written: the state directory, its file or
+    /// its lock, or a working directory whose name is a key.
+    Session,
+    /// The plane answered an act in a form the leaf does not read: a receipt with no fact, or a
+    /// call the client could not make.
+    Plane,
 }
 
 /// Why a data directory keeps no development token, each with the change that clears it.
@@ -222,14 +229,18 @@ impl fmt::Display for Error {
                 formatter.write_str("a leaf's thread ended without giving what it ran to")
             }
             Self::Write => formatter.write_str("a stream could not be written"),
-            Self::Random => {
-                formatter.write_str("the system gave no random bytes for a development token")
-            }
+            Self::Random => formatter.write_str("the system gave no random bytes"),
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Unread => formatter.write_str(
                 "the server's log was not read, so what it held when the server stopped was not written",
             ),
+            Self::Session => formatter.write_str(
+                "the session's state directory, its file or its lock could not be found, read or written",
+            ),
+            Self::Plane => {
+                formatter.write_str("the plane answered an act in a form that the leaf does not read")
+            }
         }
     }
 }
@@ -284,7 +295,9 @@ impl Error {
             | Self::Ended
             | Self::Write
             | Self::Random
-            | Self::Unread => None,
+            | Self::Unread
+            | Self::Session
+            | Self::Plane => None,
         }
     }
 }

@@ -120,6 +120,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         }
         Reason::NotRunning => "No server answers at the address that the session names.",
         Reason::Unsure => "The act's answer was lost, so the act may or may not have landed.",
+        Reason::TokenUnreadable => {
+            "The token at the path that the session names is missing, or this user cannot read it."
+        }
     }
 }
 
@@ -203,6 +206,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoSession => session::NO_SESSION,
         Reason::NotRunning => session::NOT_RUNNING,
         Reason::Unsure => session::UNSURE,
+        Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
     }
 }
 
@@ -311,6 +315,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::Unsure => {
             "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or, where it never landed, decides it now, and may refuse it."
         }
+        Reason::TokenUnreadable => {
+            "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user."
+        }
     }
 }
 
@@ -360,6 +367,8 @@ mod session {
     pub(super) const NO_SESSION: &str = "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.";
     /// The usual causes of `not_running`.
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
+    /// The usual causes of `token_unreadable`.
+    pub(super) const TOKEN_UNREADABLE: &str = "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.";
     /// The usual causes of `unsure`.
     pub(super) const UNSURE: &str = "Once the act was sent, the connection dropped, or no whole answer came before its deadline, so the server may have recorded it, or never heard it.";
 }
@@ -383,18 +392,20 @@ mod tests {
     }
 
     /// The fix of each reason a leaf gives about its session says what it must, and never has an
-    /// agent register or start a server (P35, amended): a key may be another agent's, a session
+    /// agent register or start a server: a key may be another agent's, a session
     /// registered again ends its own open turn, and a server started without its data directory
     /// serves an empty store at the fleet's address.
     ///
-    /// Scenario: the fixes of `no_session`, `not_running` and `unsure`, each read for the commands
+    /// Scenario: the fixes of `no_session`, `not_running`, `unsure` and `token_unreadable`, each read for the commands
     /// it quotes and for its words.
     ///
     /// Expected behavior:
     /// - `unsure`'s quotes `munus again <id>`, which sends the same act again under its id, and no
     ///   other command;
     /// - `no_session`'s names the session's own worktree and `MUNUS_KEY`, and quotes no command;
-    /// - neither `no_session`'s nor `not_running`'s holds the word `register` or `serve`.
+    /// - `token_unreadable`'s quotes no command;
+    /// - none of `no_session`'s, `not_running`'s and `token_unreadable`'s holds the word `register`
+    ///   or `serve`.
     #[test]
     fn each_session_reason_s_fix_says_what_it_must_and_never_registers_or_serves() {
         let quoted = |reason: Reason| -> Vec<String> {
@@ -422,7 +433,16 @@ mod tests {
             "{no_session}"
         );
         assert!(quoted(Reason::NoSession).is_empty(), "{no_session}");
-        for reason in [Reason::NoSession, Reason::NotRunning] {
+        assert_eq!(
+            quoted(Reason::TokenUnreadable),
+            Vec::<String>::new(),
+            "token_unreadable"
+        );
+        for reason in [
+            Reason::NoSession,
+            Reason::NotRunning,
+            Reason::TokenUnreadable,
+        ] {
             let said = words(reason);
             assert!(
                 !said
