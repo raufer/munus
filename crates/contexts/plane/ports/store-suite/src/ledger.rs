@@ -71,7 +71,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// use munus_store_suite::ledger::Clause;
 ///
 /// assert_eq!(Clause::SpacesAreOrderedApart.name(), "spaces_are_ordered_apart");
-/// assert_eq!(Clause::ALL.len(), 23);
+/// assert_eq!(Clause::ALL.len(), 24);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
