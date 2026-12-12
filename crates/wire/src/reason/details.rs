@@ -58,6 +58,10 @@ impl Reason {
                 "The address that the session names, at which no server answered.",
             )],
             Self::Unsure => &[("id", "The act's id, which `munus again` takes.")],
+            Self::TokenUnreadable => &[(
+                "path",
+                "The path of the token that the command could not read; never the token.",
+            )],
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

@@ -115,6 +115,8 @@ pub enum Reason {
     NotRunning,
     /// The act's answer was lost, so the act may or may not have landed.
     Unsure,
+    /// The token at the path that the session names is missing, or this user cannot read it.
+    TokenUnreadable,
 }
 
 impl Reason {
@@ -164,6 +166,7 @@ impl Reason {
         Self::NoSession,
         Self::NotRunning,
         Self::Unsure,
+        Self::TokenUnreadable,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -213,6 +216,7 @@ impl Reason {
             Self::NoSession => "no_session",
             Self::NotRunning => "not_running",
             Self::Unsure => "unsure",
+            Self::TokenUnreadable => "token_unreadable",
         }
     }
 
@@ -246,7 +250,8 @@ impl Reason {
             | Self::DataUnusable
             | Self::StoreUnopened
             | Self::VolumeFull
-            | Self::NotRunning => Code::Generic,
+            | Self::NotRunning
+            | Self::TokenUnreadable => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
@@ -368,6 +373,7 @@ mod tests {
             Reason::NoSession => Refusal::no_session(&text("k")),
             Reason::NotRunning => Refusal::not_running(&text("s")),
             Reason::Unsure => Refusal::unsure(&text("i")),
+            Reason::TokenUnreadable => Refusal::token_unreadable(&text("p")),
         }
     }
 
@@ -445,7 +451,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the thirty-seven reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the thirty-eight reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -460,7 +466,7 @@ mod tests {
     ///   `refused`; a server's start's `port_taken`, `data_unusable`,
     ///   `store_unopened` and `volume_full` the code `generic`; and a leaf's
     ///   `no_session` the code `not_found`, `not_running` the code `generic`,
-    ///   and `unsure` the code `transient`.
+    ///   `unsure` the code `transient`, and `token_unreadable` the code `generic`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -507,6 +513,7 @@ mod tests {
                 ("no_session", Code::NotFound),
                 ("not_running", Code::Generic),
                 ("unsure", Code::Transient),
+                ("token_unreadable", Code::Generic),
             ]
         );
     }

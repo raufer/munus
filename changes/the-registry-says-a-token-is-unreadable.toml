@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "The registry holds `token_unreadable`, under the code `generic`, with the key `path`: the token at the path that the session names is missing, or this user cannot read it. Its fix gives the act up and tells the person who runs munus, and names no command; `path` is the token's path, never the token."

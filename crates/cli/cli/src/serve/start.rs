@@ -33,7 +33,7 @@ pub const LOOPBACK: Ipv4Addr = Ipv4Addr::LOCALHOST;
 pub const PORT: u16 = 7117;
 
 /// The space served when the line names none.
-pub(super) const SPACE: &str = "dev";
+pub(crate) const SPACE: &str = "dev";
 
 /// The space's owner when the line names none.
 pub(super) const OWNER: &str = "owner";

@@ -53,13 +53,14 @@ pub use event::{Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
+pub(crate) use start::SPACE;
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub use token::Token;
-use wire::{Effect, Leaf, LeafError, Outcome, Path, Reason, Refusal, Text};
+use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
-use crate::command::Ran;
-use crate::{Answered, Command, Error, SHARED_REASONS, Tree};
+use crate::command::{Ran, options_alone};
+use crate::{Answered, Command, Error, Tree};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
@@ -125,18 +126,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::InvalidUsage, "munus serve --space dev --space eng"),
         (Reason::DataUnusable, "munus serve --data /dev/null"),
     ];
-    leaf.errors = refusing
-        .iter()
-        .map(|(reason, _)| *reason)
-        .chain(UNPROVOKED)
-        .chain(SHARED_REASONS)
-        .map(LeafError::from)
-        .collect();
-    let mut command = Command::new(leaf, resolve, run).unprovoked(&UNPROVOKED);
-    for (reason, line) in refusing {
-        command = command.refusing(reason, Text::new(line)?);
-    }
-    Ok(command)
+    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &UNPROVOKED)
 }
 
 /// Returns the schema of the leaf's options: each optional, with its default.
@@ -182,15 +172,6 @@ fn parameters() -> Value {
     })
 }
 
-/// Takes no word but its options: any other word is a form the leaf does not take.
-fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
-    if words.is_empty() {
-        Ok(Map::new())
-    } else {
-        Err(Box::new(Refusal::invalid_usage(&leaf.template)))
-    }
-}
-
 /// Reads the start from `args`, with its token made, or kept where it is stored, and gives it as the result.
 fn run(_: &Tree, args: Map<String, Value>) -> Ran {
     let serve = Serve::read(&args, |storage| match storage {
@@ -228,7 +209,7 @@ pub(crate) fn started(answered: &Answered) -> Result<Option<Serve>, Error> {
 mod tests {
     use serde_json::{Map, Value, json};
 
-    use super::{command, resolve};
+    use super::{command, options_alone};
 
     /// The leaf takes no word but its options.
     ///
@@ -241,14 +222,15 @@ mod tests {
     #[test]
     fn the_leaf_takes_no_word_but_its_options() {
         let leaf = command().unwrap().leaf().clone();
-        assert_eq!(resolve(&leaf, &[]), Ok(Map::new()));
+        assert_eq!(options_alone(&leaf, &[]), Ok(Map::new()));
         let mut template = Map::new();
         template.insert(
             "usage".to_owned(),
             json!("munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]"),
         );
         assert_eq!(
-            resolve(&leaf, &["now"]).map_err(|refusal| Value::Object(refusal.details().clone())),
+            options_alone(&leaf, &["now"])
+                .map_err(|refusal| Value::Object(refusal.details().clone())),
             Err(Value::Object(template))
         );
     }

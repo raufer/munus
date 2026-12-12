@@ -5,9 +5,10 @@
 //! leaf uses, so that the leaves and what they are made of use each other one
 //! way only.
 
-use crate::{Error, Tree, describe, serve};
+use crate::{Error, Tree, World, describe, serve, session};
 
-/// Returns the program's tree: every leaf that exists today.
+/// Returns the program's tree: every leaf that exists today, in a world with no variable, no
+/// working directory and no server, so that no leaf reads the machine's state unasked.
 ///
 /// # Errors
 ///
@@ -20,5 +21,31 @@ use crate::{Error, Tree, describe, serve};
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 pub fn tree() -> Result<Tree, Error> {
-    Ok(Tree::new(vec![describe::command()?, serve::command()?]))
+    tree_in(World::none())
+}
+
+/// Returns the program's tree, its leaves running in `world`: the process's own in the program,
+/// and a test's own in a test.
+///
+/// # Errors
+///
+/// As [`tree`].
+///
+/// # Examples
+///
+/// ```
+/// let tree = munus_cli::tree_in(munus_cli::World::none())?;
+/// assert!(tree.command("register").is_some());
+/// # Ok::<(), munus_cli::Error>(())
+/// ```
+pub fn tree_in(world: World) -> Result<Tree, Error> {
+    Ok(Tree::in_world(
+        vec![
+            describe::command()?,
+            serve::command()?,
+            session::register()?,
+            session::show()?,
+        ],
+        world,
+    ))
 }

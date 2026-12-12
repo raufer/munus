@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus register", "munus session", "munus describe"]
+text = "`munus register --data <data>` starts a session at its key, `--key`, else `MUNUS_KEY`, else the worktree's name: it reads the token from the data directory at each call, takes the seat `<role>/<key>` at the server on `127.0.0.1`, which fences an earlier start at the key, and keeps the session in `$XDG_STATE_HOME/munus/sessions/<key>.json`, owner only, written whole under a lock and never holding the token. `munus session` reads that file alone, and prints the seat, the turn and the ids of the unsure acts, or `no_session` with its key, also where the file is another live session's."
