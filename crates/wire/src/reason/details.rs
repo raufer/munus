@@ -49,6 +49,15 @@ impl Reason {
             Self::Malformed => &[("said", "What the server's reader said of the call.")],
             Self::UnknownSpace => &[("space", "The space that the route named, as it came.")],
             Self::NotBuilt => &[("stop", "What the plane has not built, in its own words.")],
+            Self::NoSession => &[(
+                "key",
+                "The key that the command looked for a session at: `MUNUS_KEY`, or the worktree's name where it is unset.",
+            )],
+            Self::NotRunning => &[(
+                "server",
+                "The address that the session names, at which no server answered.",
+            )],
+            Self::Unsure => &[("id", "The act's id, which `munus again` takes.")],
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

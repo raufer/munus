@@ -115,6 +115,11 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::VolumeFull => {
             "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there."
         }
+        Reason::NoSession => {
+            "No session is kept at the command's key, so it knows no server or seat to call."
+        }
+        Reason::NotRunning => "No server answers at the address that the session names.",
+        Reason::Unsure => "The act's answer was lost, so the act may or may not have landed.",
     }
 }
 
@@ -195,6 +200,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::DataUnusable => start::DATA_UNUSABLE,
         Reason::StoreUnopened => start::STORE_UNOPENED,
         Reason::VolumeFull => start::VOLUME_FULL,
+        Reason::NoSession => session::NO_SESSION,
+        Reason::NotRunning => session::NOT_RUNNING,
+        Reason::Unsure => session::UNSURE,
     }
 }
 
@@ -294,6 +302,15 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::VolumeFull => {
             "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."
         }
+        Reason::NoSession => {
+            "Run the same command again in the session's own worktree, with `MUNUS_KEY` as its start set it; if no session is kept there either, give the act up and tell the person who runs the session."
+        }
+        Reason::NotRunning => {
+            "Give the act up, and tell the person who runs munus that no server answers at the session's address."
+        }
+        Reason::Unsure => {
+            "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or, where it never landed, decides it now, and may refuse it."
+        }
     }
 }
 
@@ -333,4 +350,87 @@ mod start {
     pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
+}
+
+/// The usual causes of the reasons a leaf gives about its session, before or around a call: no
+/// session at its key, no server at the session's address, and an act whose answer was lost, each
+/// named for its reason, so that [`causes`] keeps one line for each.
+mod session {
+    /// The usual causes of `no_session`.
+    pub(super) const NO_SESSION: &str = "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.";
+    /// The usual causes of `not_running`.
+    pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
+    /// The usual causes of `unsure`.
+    pub(super) const UNSURE: &str = "Once the act was sent, the connection dropped, or no whole answer came before its deadline, so the server may have recorded it, or never heard it.";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Reason;
+
+    /// Every fix is forty words at most, as an agent reads it whole before it acts (P21).
+    ///
+    /// Scenario: every reason of `Reason::ALL`, its fix's words counted between spaces.
+    ///
+    /// Expected behavior:
+    /// - each fix holds at least one word and forty at most.
+    #[test]
+    fn every_fix_is_forty_words_at_most() {
+        for reason in Reason::ALL {
+            let words = reason.fix().split_whitespace().count();
+            assert!((1..=40).contains(&words), "{reason:?}: {words} words");
+        }
+    }
+
+    /// The fix of each reason a leaf gives about its session says what it must, and never has an
+    /// agent register or start a server (P35, amended): a key may be another agent's, a session
+    /// registered again ends its own open turn, and a server started without its data directory
+    /// serves an empty store at the fleet's address.
+    ///
+    /// Scenario: the fixes of `no_session`, `not_running` and `unsure`, each read for the commands
+    /// it quotes and for its words.
+    ///
+    /// Expected behavior:
+    /// - `unsure`'s quotes `munus again <id>`, which sends the same act again under its id, and no
+    ///   other command;
+    /// - `no_session`'s names the session's own worktree and `MUNUS_KEY`, and quotes no command;
+    /// - neither `no_session`'s nor `not_running`'s holds the word `register` or `serve`.
+    #[test]
+    fn each_session_reason_s_fix_says_what_it_must_and_never_registers_or_serves() {
+        let quoted = |reason: Reason| -> Vec<String> {
+            reason
+                .fix()
+                .split('`')
+                .skip(1)
+                .step_by(2)
+                .filter(|quoted| quoted.starts_with("munus "))
+                .map(str::to_owned)
+                .collect()
+        };
+        let words = |reason: Reason| -> Vec<String> {
+            reason
+                .fix()
+                .split(|letter: char| !letter.is_alphanumeric() && letter != '_')
+                .map(str::to_lowercase)
+                .collect()
+        };
+
+        assert_eq!(quoted(Reason::Unsure), ["munus again <id>"]);
+        let no_session = Reason::NoSession.fix();
+        assert!(
+            no_session.contains("the session's own worktree") && no_session.contains("`MUNUS_KEY`"),
+            "{no_session}"
+        );
+        assert!(quoted(Reason::NoSession).is_empty(), "{no_session}");
+        for reason in [Reason::NoSession, Reason::NotRunning] {
+            let said = words(reason);
+            assert!(
+                !said
+                    .iter()
+                    .any(|word| word == "register" || word == "serve"),
+                "{reason:?}: {}",
+                reason.fix()
+            );
+        }
+    }
 }

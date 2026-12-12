@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client"]
+text = "`Retry::of` is public: it returns the literal retry of an act to be sent to a space of a server by a principal, the one a failure of that act would hand back, so that a caller keeps it before the act's first attempt and sends it with `Client::again` whatever that attempt came to."

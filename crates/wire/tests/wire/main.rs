@@ -4,9 +4,10 @@
 //! describes, the registry's file is the registry, and every example is read,
 //! and written back byte for byte, or refused; the digests of the kernel's
 //! words are the known answers; a problem carries the refusal it was made
-//! from; each act's form that the plane reads has its examples; and a held
-//! clock's move and answer have theirs. Every file
-//! is read at compile time.
+//! from; each act's form that the plane reads has its examples; a held
+//! clock's move and answer have theirs; and the reasons a leaf gives about its
+//! session are written and read back, and read by a client written before
+//! them. Every file is read at compile time.
 
 mod breaks;
 mod clock;
@@ -19,5 +20,6 @@ mod problems;
 mod reads;
 mod registry;
 mod schemas;
+mod sessions;
 mod shapes;
 mod signalled;
