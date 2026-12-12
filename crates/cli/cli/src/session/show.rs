@@ -63,7 +63,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::UnknownOption, "munus session --seat agent/ana"),
         (Reason::InvalidUsage, "munus session ana"),
     ];
-    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &[])
+    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &[Reason::KeyUnusable])
 }
 
 /// Returns the schema of the leaf's result: the session as its file keeps it, the token aside.
@@ -83,9 +83,10 @@ fn result() -> Value {
                         "type": "object",
                         "properties": {
                             "nonce": { "type": "string" },
-                            "count": { "type": "integer", "minimum": 0 }
+                            "count": { "type": "integer", "minimum": 0 },
+                            "open": { "type": ["string", "null"] }
                         },
-                        "required": ["nonce", "count"],
+                        "required": ["nonce", "count", "open"],
                         "additionalProperties": false
                     },
                     "unsure": { "type": "array", "items": { "type": "string" } }
@@ -120,7 +121,7 @@ fn shown(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         "principal": session.principal,
         "server": session.server,
         "space": session.space,
-        "turn": { "nonce": session.nonce, "count": session.count },
-        "unsure": session.unsure,
+        "turn": { "nonce": session.nonce, "count": session.count, "open": session.open },
+        "unsure": session.unsure.iter().map(|kept| kept.id.as_str()).collect::<Vec<&str>>(),
     }}))
 }

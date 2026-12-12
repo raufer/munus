@@ -257,8 +257,16 @@ pub(crate) fn retried(
 /// Returns the refusal `refusal` under `command`, the path of a leaf, with its `args` echoed and
 /// the leaf's help as its next action, which shows the options its fix names.
 pub(crate) fn helped(command: &str, args: Option<Map<String, Value>>, refusal: Refusal) -> Ran {
-    let outcome = echoing(Outcome::Refusal { args, refusal });
-    Ok((outcome, vec![help(command)?]))
+    Ok(followed(args, refusal, vec![help(command)?]))
+}
+
+/// Returns the refusal `refusal`, with its `args` echoed and `next` as what may follow it.
+pub(crate) fn followed(
+    args: Option<Map<String, Value>>,
+    refusal: Refusal,
+    next: Vec<NextAction>,
+) -> (Outcome, Vec<NextAction>) {
+    (echoing(Outcome::Refusal { args, refusal }), next)
 }
 
 /// Runs `command` with `args` on a thread of its own, and gives what it ran

@@ -6,10 +6,12 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use client::{Class, Client, Server, Transport};
+use client::{Class, Client, Failure, Retry, Server, Transport};
 use wire::{Act, Receipt, Refusal, Text};
 
 use super::random::{Random, SystemRandom};
@@ -27,53 +29,126 @@ pub struct Call<'a> {
     pub space: &'a Text,
 }
 
-/// Why the plane gave an act no receipt.
+/// The status of the plane's refusal of an act, which no attempt before it changes (409).
+const REFUSED: u16 = 409;
+
+/// Why the plane gave an act no receipt, sorted by the client's table of verdicts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unanswered {
-    /// The plane refused the act: its refusal, relayed as it came.
-    Refused(Box<Refusal>),
-    /// No connection was made to the server: no server answers at its address.
+    /// The plane refused the act, as its refusal says, relayed as it came. `kept` where an
+    /// earlier attempt may still have landed, by the client's table, so that the act's retry is
+    /// kept: a later answer about its id is what settles it.
+    Refused {
+        /// The refusal, as the plane gave it.
+        refusal: Box<Refusal>,
+        /// Whether the act's retry is kept.
+        kept: bool,
+    },
+    /// No connection was made to the server: no server answers at its address. An earlier attempt
+    /// may have landed, so the act's retry is kept.
     Unreached,
-    /// The act was sent and no whole answer came: it may or may not have landed.
+    /// No answer said whether the act was recorded: it may or may not have landed, and its retry
+    /// is kept.
     Unsure,
-    /// The call could not be made, or its answer read: a fault, in its own words.
+    /// The call was never sent, or its answer is one no reader of the wire reads: a fault, in its
+    /// own words, which leaves nothing to send again.
     Fault(String),
+}
+
+impl Unanswered {
+    /// Returns what the client's `failure` of an act says, by the client's table: a refusal where
+    /// the server refused it, its retry kept where an earlier attempt may have landed, unless the
+    /// refusal is the plane's own (409), which the act's id decides; unreached, or unsure, where
+    /// the failure hands the act's retry back; and a fault where the client sent nothing it could
+    /// send again.
+    #[must_use]
+    pub fn of(failure: &Failure) -> Self {
+        let kept = failure.retry().is_some();
+        let refused = |refusal: &Refusal| Self::Refused {
+            refusal: Box::new(refusal.clone()),
+            kept,
+        };
+        match (failure.class(), kept) {
+            (Class::Refused(problem), false) => refused(problem.refusal()),
+            (Class::Refused(problem), true) if problem.status() == REFUSED => {
+                refused(problem.refusal())
+            }
+            (Class::Unauthenticated, false) => refused(&Refusal::unauthenticated()),
+            (Class::Transport(Transport::Unreached), true) => Self::Unreached,
+            (
+                Class::Refused(_)
+                | Class::Unauthenticated
+                | Class::Transport(_)
+                | Class::NotTheShape { .. }
+                | Class::Withheld(_),
+                true,
+            ) => Self::Unsure,
+            (
+                class @ (Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_)),
+                false,
+            ) => Self::Fault(format!("{class:?}")),
+        }
+    }
 }
 
 /// What takes an act at a server: the client of munus in the program, and a test's own plane
 /// where it answers otherwise.
 pub trait Plane: Send + Sync {
-    /// Takes `act` where `call` says, and returns its receipt.
+    /// Takes `act` where `call` says, as an act never sent before, and returns its receipt.
     ///
     /// # Errors
     ///
     /// [`Unanswered`], with why the act has no receipt.
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered>;
+
+    /// Sends again, byte for byte, the act that `retry` holds, where `call` says, and returns
+    /// its receipt: the one recorded, where it landed before.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], with why the act has no receipt.
+    fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered>;
 }
 
-/// The client of munus, over HTTP, which makes each act's attempts as its defaults say.
+/// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
+/// many as [`SystemPlane::trying`] gives.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SystemPlane;
+pub struct SystemPlane {
+    /// The attempts each call makes, where they are not the client's default.
+    attempts: Option<NonZeroU32>,
+}
+
+impl SystemPlane {
+    /// Returns the client of munus, making `attempts` attempts of each call.
+    #[must_use]
+    pub const fn trying(attempts: NonZeroU32) -> Self {
+        Self {
+            attempts: Some(attempts),
+        }
+    }
+
+    /// Returns the client that makes `call`.
+    fn client(self, call: &Call<'_>) -> Result<Client, Unanswered> {
+        let client = Client::new(call.server.clone(), call.token, call.principal)
+            .map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
+        Ok(match self.attempts {
+            Some(attempts) => client.attempts(attempts),
+            None => client,
+        })
+    }
+}
 
 impl Plane for SystemPlane {
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
-        let client = Client::new(call.server.clone(), call.token, call.principal)
-            .map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
-        client
+        (self.client(call)?)
             .act(call.space, act)
-            .map_err(|failure| match failure.class() {
-                Class::Refused(problem) => Unanswered::Refused(Box::new(problem.refusal().clone())),
-                Class::Unauthenticated => Unanswered::Refused(Box::new(Refusal::unauthenticated())),
-                Class::Transport(Transport::Unreached) => Unanswered::Unreached,
-                Class::Transport(Transport::Dropped | Transport::Late)
-                    if failure.retry().is_some() =>
-                {
-                    Unanswered::Unsure
-                }
-                class @ (Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_)) => {
-                    Unanswered::Fault(format!("{class:?}"))
-                }
-            })
+            .map_err(|failure| Unanswered::of(&failure))
+    }
+
+    fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered> {
+        (self.client(call)?)
+            .again(retry)
+            .map_err(|failure| Unanswered::of(&failure))
     }
 }
 
@@ -90,7 +165,13 @@ struct Held {
     random: Box<dyn Random>,
     /// The plane acts are taken at.
     plane: Box<dyn Plane>,
+    /// The time now, in seconds since the Unix epoch, as the ledger of a server on the system's
+    /// clock counts it.
+    seconds: Box<Seconds>,
 }
+
+/// The time now, in seconds since the Unix epoch.
+type Seconds = dyn Fn() -> u64 + Send + Sync;
 
 /// The world a leaf runs in: the environment's variables, the working directory, the source of
 /// random bytes and the plane.
@@ -100,7 +181,7 @@ struct Held {
 /// ```
 /// use munus_cli::{SystemPlane, SystemRandom, World};
 ///
-/// let world = World::new(|_| None, None, SystemRandom, SystemPlane);
+/// let world = World::new(|_| None, None, SystemRandom, SystemPlane::default());
 /// assert!(world.variable("MUNUS_KEY").is_none());
 /// ```
 #[derive(Clone)]
@@ -124,11 +205,32 @@ impl World {
         random: impl Random + 'static,
         plane: impl Plane + 'static,
     ) -> Self {
+        Self::timed(variables, directory, random, plane, system_seconds)
+    }
+
+    /// Returns the world [`World::new`] returns, its time now told by `seconds`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_cli::{SystemPlane, SystemRandom, World};
+    ///
+    /// let world = World::timed(|_| None, None, SystemRandom, SystemPlane::default(), || 7200);
+    /// assert_eq!(world.seconds(), 7200);
+    /// ```
+    pub fn timed(
+        variables: impl Fn(&str) -> Option<OsString> + Send + Sync + 'static,
+        directory: Option<PathBuf>,
+        random: impl Random + 'static,
+        plane: impl Plane + 'static,
+        seconds: impl Fn() -> u64 + Send + Sync + 'static,
+    ) -> Self {
         Self(Arc::new(Held {
             variables: Box::new(variables),
             directory,
             random: Box::new(random),
             plane: Box::new(plane),
+            seconds: Box::new(seconds),
         }))
     }
 
@@ -140,7 +242,7 @@ impl World {
             |name| std::env::var_os(name),
             std::env::current_dir().ok(),
             SystemRandom,
-            SystemPlane,
+            SystemPlane::default(),
         )
     }
 
@@ -184,6 +286,23 @@ impl World {
     pub fn plane(&self) -> &dyn Plane {
         self.0.plane.as_ref()
     }
+
+    /// Returns the time now, in seconds since the Unix epoch.
+    #[must_use]
+    pub fn seconds(&self) -> u64 {
+        (self.0.seconds)()
+    }
+}
+
+/// Returns the system's time now, in seconds since the Unix epoch; 0 before it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the world is where the program chooses its clock, and the system's is the process's own"
+)]
+fn system_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// A plane that no server answers at.
@@ -192,6 +311,10 @@ struct NoServer;
 
 impl Plane for NoServer {
     fn act(&self, _: &Call<'_>, _: &Act) -> Result<Receipt, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn again(&self, _: &Call<'_>, _: &Retry) -> Result<Receipt, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

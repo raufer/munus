@@ -65,9 +65,10 @@ pub const KEY_LONGEST: usize = NAMED_MAX / 12;
 ///
 /// # Errors
 ///
-/// [`Stopped::Refused`] with `invalid_setting`, naming `MUNUS_KEY`, where the key it sets, or the
-/// worktree's name where it is unset, is one that no session can be kept at: this before the
-/// leaf calls anything. [`Error::Session`] where neither is set and the process has no working
+/// [`Stopped::Refused`], before the leaf calls anything, where the key is one that no session can
+/// be kept at: with `invalid_setting`, naming `MUNUS_KEY`, where that is the key; with
+/// `key_unusable` where the key is the worktree's name, as nothing is set or misspelt there, and
+/// only the person who runs the session can choose another. [`Error::Session`] where neither is set and the process has no working
 /// directory whose name can be a key, as at the root, or where a given key passes the reader's
 /// bound and still does not fit.
 pub fn key(world: &World, given: Option<&str>) -> Result<Key, Stopped> {
@@ -75,15 +76,17 @@ pub fn key(world: &World, given: Option<&str>) -> Result<Key, Stopped> {
     if holds(key.text.as_str()) {
         return Ok(key);
     }
+    let cut = Text::new(&crate::bound::cut(key.text.as_str()))?;
     match key.origin {
         Origin::Given => Err(Stopped::Fault(Error::Session)),
-        Origin::Variable | Origin::Worktree(_) => {
+        Origin::Worktree(_) => Err(Stopped::Refused(Box::new(Refusal::key_unusable(&cut)))),
+        Origin::Variable => {
             let expected = format!(
-                "a key whose file's name holds at most {NAMED_MAX} characters: one for each lower-case letter or digit of ASCII, `-`, `_` or `.`, three for every other byte, so any key of {KEY_LONGEST} characters; where it is unset, the worktree's name is the key"
+                "a key whose file's name holds at most {NAMED_MAX} characters: one for each lower-case letter or digit of ASCII, `-`, `_` or `.`, three for every other byte, so any key of {KEY_LONGEST} characters"
             );
             Err(Stopped::Refused(Box::new(Refusal::invalid_setting(
                 &Text::new(KEY)?,
-                &Text::new(&crate::bound::cut(key.text.as_str()))?,
+                &cut,
                 &Text::new(&expected)?,
             ))))
         }

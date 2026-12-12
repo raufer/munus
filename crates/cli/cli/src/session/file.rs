@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::Stopped;
+use super::kept::Kept;
 use crate::command::{digits, drawn};
 use crate::{Error, Random, World};
 
@@ -57,10 +59,10 @@ pub fn holds(key: &str) -> bool {
     named(key).len() <= NAMED_MAX
 }
 
-/// What a session's file holds (paper §3): where its server is and what it serves, the data
-/// directory its token is read from, who it is and the seat and hold it took, the worktree it was
-/// registered in and the start's `MUNUS_SESSION`, its turn's nonce and count, and the ids of its
-/// unsure acts.
+/// What a session's file holds: where its server is and what it serves, the data directory its
+/// token is read from, who it is and the seat and hold it took, the worktree it was registered in
+/// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, and the acts whose
+/// answer was lost, each with its literal retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
     /// The key the session is kept at.
@@ -75,8 +77,8 @@ pub struct Session {
     pub principal: String,
     /// The seat it took, `<role>/<key>`.
     pub seat: String,
-    /// The hold its take of the seat began.
-    pub hold: String,
+    /// The hold its take of the seat began; none while that take's answer is lost.
+    pub hold: Option<String>,
     /// The worktree it was registered in, where it was registered in one.
     pub worktree: Option<PathBuf>,
     /// The start's `MUNUS_SESSION`, where one was set.
@@ -85,8 +87,12 @@ pub struct Session {
     pub nonce: String,
     /// How many turns it has named.
     pub count: u64,
-    /// The ids of its acts whose answer was lost.
-    pub unsure: Vec<String>,
+    /// The turn that is open, by its name, which an act names unless it says `--turn none`; none
+    /// where no turn is open.
+    pub open: Option<String>,
+    /// Its acts whose answer was lost, each kept with its literal retry until an answer decides
+    /// it.
+    pub unsure: Vec<Kept>,
 }
 
 impl Session {
@@ -104,8 +110,8 @@ impl Session {
             "hold": self.hold,
             "worktree": self.worktree.as_ref().map(|path| path.to_string_lossy()),
             "session": self.session,
-            "turn": { "nonce": self.nonce, "count": self.count },
-            "unsure": self.unsure,
+            "turn": { "nonce": self.nonce, "count": self.count, "open": self.open },
+            "unsure": self.unsure.iter().map(Kept::value).collect::<Vec<Value>>(),
         })
     }
 
@@ -126,13 +132,14 @@ impl Session {
             data: path("data")?,
             principal: text("principal")?,
             seat: text("seat")?,
-            hold: text("hold")?,
+            hold: text("hold"),
             worktree: path("worktree"),
             session: text("session"),
             nonce: turn.get("nonce").and_then(Value::as_str)?.to_owned(),
             count: turn.get("count").and_then(Value::as_u64)?,
+            open: turn.get("open").and_then(Value::as_str).map(str::to_owned),
             unsure: (value.get("unsure")?.as_array()?.iter())
-                .map(|id| id.as_str().map(str::to_owned))
+                .map(Kept::read)
                 .collect::<Option<_>>()?,
         })
     }
@@ -232,13 +239,60 @@ impl Sessions {
     /// [`Error::Session`] when the session's key is one [`holds`] refuses, or a step fails, and
     /// [`Error::Random`] when the draft's name cannot be drawn; the draft is removed.
     pub fn write(&self, session: &Session, random: &dyn Random) -> Result<(), Error> {
-        if !holds(&session.key) {
+        let lock = self.locked(&session.key)?;
+        let written = self.put(session, random);
+        drop(lock);
+        written
+    }
+
+    /// Changes the session at `key` as `change` says, under the key's lock from its read to its
+    /// write, so that no other leaf writes it between: `change` is given the session kept there,
+    /// where one is, and says whether to keep the file as it is, write a session in its place, or
+    /// remove it, and what to return.
+    ///
+    /// # Errors
+    ///
+    /// What `change` stops with; [`Error::Session`] when the key is one [`holds`] refuses, or the
+    /// file cannot be read, written or removed; [`Error::Random`] when a draft's name cannot be
+    /// drawn.
+    pub fn change<R>(
+        &self,
+        key: &str,
+        random: &dyn Random,
+        change: impl FnOnce(Option<Session>) -> Result<(Change, R), Stopped>,
+    ) -> Result<R, Stopped> {
+        let lock = self.locked(key)?;
+        let (change, returned) = change(self.read(key)?)?;
+        match change {
+            Change::Keep => {}
+            Change::Write(session) => self.put(&session, random)?,
+            Change::Remove => match fs::remove_file(self.file(key)) {
+                Ok(()) => {}
+                Err(failed) if failed.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return Err(Stopped::Fault(Error::Session)),
+            },
+        }
+        drop(lock);
+        Ok(returned)
+    }
+
+    /// Returns the lock of the session at `key`, taken: `<key>.lock`, made `0600` where it is
+    /// missing.
+    fn locked(&self, key: &str) -> Result<File, Error> {
+        if !holds(key) {
             return Err(Error::Session);
         }
         let lock = owner_only(OpenOptions::new().write(true).create(true).truncate(false))
-            .open(self.0.join(format!("{}.lock", named(&session.key))))
+            .open(self.0.join(format!("{}.lock", named(key))))
             .map_err(|_| Error::Session)?;
         lock.lock().map_err(|_| Error::Session)?;
+        Ok(lock)
+    }
+
+    /// Writes `session` at its key, whole, its lock held by the caller: to a draft named at random
+    /// from `random`, flushed, renamed into place, and the directory flushed; the draft is removed
+    /// where a step fails.
+    fn put(&self, session: &Session, random: &dyn Random) -> Result<(), Error> {
         let draft = self.0.join(format!(
             "{}.json.{}.draft",
             named(&session.key),
@@ -250,9 +304,19 @@ impl Sessions {
         if written.is_err() {
             let _ = fs::remove_file(&draft);
         }
-        drop(lock);
         written.map_err(|_| Error::Session)
     }
+}
+
+/// What [`Sessions::change`] does with a session's file once its change has read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// Leaves the file as it is, or where it is, none.
+    Keep,
+    /// Writes this session in its place.
+    Write(Box<Session>),
+    /// Removes it.
+    Remove,
 }
 
 /// Returns the name that `key` is kept under in `sessions`: each lower-case letter or digit of

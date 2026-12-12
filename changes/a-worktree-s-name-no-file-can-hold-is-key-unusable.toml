@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "The registry holds `key_unusable`, under the code `generic`, with the key `key`: no session can be kept at the key that the worktree's name gives, as the file system holds no file of that name. Its fix gives the act up and tells the person who runs the session, and names no command; a leaf whose key is the worktree's name answers it before it calls anything, in place of `invalid_setting` about a `MUNUS_KEY` that is not set."

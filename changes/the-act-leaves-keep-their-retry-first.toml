@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus send", "munus answer", "munus report", "munus refuse", "munus release", "munus cancel", "munus take", "munus again", "munus register", "munus session"]
+text = "The act leaves, `munus send`, `answer`, `report`, `refuse`, `release`, `cancel` and `take`, each make their act of the wire's form as the session's seat, a send naming the open turn unless `--turn none`, and print its receipt. Each keeps its act's literal retry in the session's file before the first attempt, keyed by what the act says: a receipt or a decided refusal removes it, and a lost answer keeps it and answers `unsure` with the act's id. `munus again <id>`, and the same line run again, send that retry byte for byte under its id, never a new act. `munus register` keeps its take's retry the same way, and `again` begins the session once it lands; `munus session` lists the kept ids and the open turn."
