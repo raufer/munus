@@ -4,20 +4,15 @@
 //! `data`'s.
 
 use std::fmt;
-use std::fs::File;
-use std::io::Read as _;
 
 use crate::Error;
+use crate::command::{SystemRandom, digits, drawn};
 
 /// What begins every token: it says that the token is a development credential.
 const PREFIX: &str = "dev_";
 
 /// How many random bytes a token carries: 128 bits.
 const BYTES: usize = 16;
-
-/// The system's device of random bytes, which Linux and macOS draw from their own generator, the
-/// one their kernels seed.
-const RANDOM: &str = "/dev/urandom";
 
 /// A development token: `dev_` and 32 lower-case hexadecimal digits.
 ///
@@ -74,30 +69,8 @@ impl Token {
     ///
     /// [`Error::Random`] when the system gives no random bytes.
     pub fn made() -> Result<Self, Error> {
-        Ok(Self::spelt(drawn()?))
+        Ok(Self::spelt(drawn(&SystemRandom)?))
     }
-}
-
-/// Returns `N` bytes that the system draws at random, read from its device of random bytes.
-///
-/// # Errors
-///
-/// [`Error::Random`] when the system gives no random bytes.
-pub(super) fn drawn<const N: usize>() -> Result<[u8; N], Error> {
-    let mut bytes = [0; N];
-    File::open(RANDOM)
-        .and_then(|mut device| device.read_exact(&mut bytes))
-        .map_err(|_| Error::Random)?;
-    Ok(bytes)
-}
-
-/// Returns `bytes` spelt as lower-case hexadecimal digits, two to a byte.
-pub(super) fn digits(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .filter_map(|digit| char::from_digit(u32::from(digit), 16))
-        .collect()
 }
 
 #[cfg(test)]

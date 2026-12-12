@@ -6,6 +6,13 @@ use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
 
 use crate::Error;
 
+mod random;
+mod world;
+
+pub use random::{Random, SystemRandom, act_id};
+pub(crate) use random::{digits, drawn, nonce};
+pub use world::{Call, Plane, SystemPlane, Unanswered, World};
+
 /// The reasons that every leaf lists and that no line of a leaf's own
 /// provokes: a fault of the program, the time limit, and a setting the
 /// program does not take. The census provokes each once, for every leaf.
@@ -108,20 +115,57 @@ impl Command {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn listing(
-        mut leaf: Leaf,
+        leaf: Leaf,
         resolve: Resolve,
         run: Run,
         refusing: &[(Reason, String)],
     ) -> Result<Self, Error> {
+        Self::listing_unprovoked(leaf, resolve, run, refusing, &[])
+    }
+
+    /// Returns the leaf as [`Command::listing`] does, listing the reasons of `unprovoked` after
+    /// those of `refusing` and naming them unprovoked ([`Command::unprovoked`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] when a line is one that the wire refuses, a fault of the program.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wire::Reason;
+    ///
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let refusing = [(Reason::UnknownName, "munus describe refsued")];
+    /// let again = munus_cli::Command::listing_unprovoked(
+    ///     describe.leaf().clone(),
+    ///     describe.resolver(),
+    ///     describe.runner(),
+    ///     &refusing,
+    ///     &[Reason::Unsure],
+    /// )?;
+    /// assert_eq!(again.leaf().errors.len(), 5);
+    /// assert_eq!(again.unprovoked_reasons(), [Reason::Unsure]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn listing_unprovoked(
+        mut leaf: Leaf,
+        resolve: Resolve,
+        run: Run,
+        refusing: &[(Reason, impl AsRef<str>)],
+        unprovoked: &[Reason],
+    ) -> Result<Self, Error> {
         leaf.errors = refusing
             .iter()
             .map(|(reason, _)| *reason)
+            .chain(unprovoked.iter().copied())
             .chain(SHARED_REASONS)
             .map(LeafError::from)
             .collect();
-        let mut command = Self::new(leaf, resolve, run);
+        let mut command = Self::new(leaf, resolve, run).unprovoked(unprovoked);
         for (reason, line) in refusing {
-            command = command.refusing(*reason, Text::new(line)?);
+            command = command.refusing(*reason, Text::new(line.as_ref())?);
         }
         Ok(command)
     }
@@ -243,19 +287,20 @@ impl Command {
     }
 }
 
-/// The command tree: every leaf that a line can name, by its path.
+/// The command tree: every leaf that a line can name, by its path, and the world its leaves run in.
 ///
 /// # Examples
 ///
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(paths, ["describe", "serve"]);
+/// assert_eq!(paths, ["describe", "serve", "register", "session"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
 pub struct Tree {
     commands: Vec<Command>,
+    world: World,
 }
 
 impl Tree {
@@ -266,12 +311,34 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 2);
+    /// assert_eq!(again.commands().len(), 4);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
-    pub const fn new(commands: Vec<Command>) -> Self {
-        Self { commands }
+    pub fn new(commands: Vec<Command>) -> Self {
+        Self::in_world(commands, World::none())
+    }
+
+    /// Returns the tree of `commands` whose leaves run in `world`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_cli::World;
+    ///
+    /// let tree = munus_cli::Tree::in_world(munus_cli::tree()?.commands().to_vec(), World::none());
+    /// assert!(tree.world().directory().is_none());
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn in_world(commands: Vec<Command>, world: World) -> Self {
+        Self { commands, world }
+    }
+
+    /// Returns the world the tree's leaves run in.
+    #[must_use]
+    pub const fn world(&self) -> &World {
+        &self.world
     }
 
     /// Returns every leaf, in order.
@@ -319,5 +386,18 @@ impl Tree {
         self.commands
             .iter()
             .find(|command| command.leaf.path.as_str() == path)
+    }
+}
+
+/// Reads a leaf's words where it takes no word but its options: any word is a form the leaf does
+/// not take, refused `invalid_usage`.
+pub(crate) fn options_alone(
+    leaf: &Leaf,
+    words: &[&str],
+) -> Result<Map<String, Value>, Box<Refusal>> {
+    if words.is_empty() {
+        Ok(Map::new())
+    } else {
+        Err(Box::new(Refusal::invalid_usage(&leaf.template)))
     }
 }

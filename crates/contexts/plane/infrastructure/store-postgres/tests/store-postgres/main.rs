@@ -22,4 +22,6 @@ mod opening;
 #[cfg(test)]
 mod operating;
 #[cfg(test)]
+mod reopened;
+#[cfg(test)]
 mod writers;

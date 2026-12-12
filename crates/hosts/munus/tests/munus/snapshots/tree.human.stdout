@@ -10,8 +10,18 @@ result:
       -
         path: serve
         description: Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.
+      -
+        path: register
+        description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.
+      -
+        path: session
+        description: Shows the session at its key, from its file alone: its seat, its server, its turn and its unsure acts.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals
   munus describe serve
     Describe `serve`: its form, its options and its refusals
+  munus describe register
+    Describe `register`: its form, its options and its refusals
+  munus describe session
+    Describe `session`: its form, its options and its refusals

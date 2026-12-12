@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a leaf gives about its session, before or around a call:
-//! no session at its key, no server at the address the session names, and an act whose answer was
-//! lost.
+//! no session at its key, no server at the address the session names, an act whose answer was
+//! lost, and a token it could not read.
 //!
-//! Each carries the one value its fix needs, the key, the address or the act's id, and never the
-//! token, which no leaf prints.
+//! Each carries the one value its fix needs, the key, the address, the act's id or the token's
+//! path, and never the token, which no leaf prints.
 
 use crate::{Reason, Refusal, Text};
 
@@ -60,5 +60,23 @@ impl Refusal {
     #[must_use]
     pub fn unsure(id: &Text) -> Self {
         Self::new(Reason::Unsure, &[id])
+    }
+
+    /// Returns the refusal of a command that could not read the token at `path`, that path, and
+    /// never the token.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::token_unreadable(&Text::new("/srv/munus/token")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["path"], "/srv/munus/token");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn token_unreadable(path: &Text) -> Self {
+        Self::new(Reason::TokenUnreadable, &[path])
     }
 }

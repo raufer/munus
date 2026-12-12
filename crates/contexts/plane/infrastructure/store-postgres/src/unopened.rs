@@ -209,3 +209,12 @@ pub(crate) fn settled(settings: Settings) -> Result<(), Unopened> {
 
 #[cfg(test)]
 mod tests;
+
+/// Returns the value of a row's column the opening reads, or the store's answer where it does
+/// not read back.
+pub(crate) fn opened<'a, T: tokio_postgres::types::FromSql<'a>>(
+    row: &'a tokio_postgres::Row,
+    at: usize,
+) -> Result<T, Unopened> {
+    crate::fault::column(row, at).map_err(Unopened::Store)
+}

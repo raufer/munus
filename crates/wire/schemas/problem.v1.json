@@ -1035,6 +1035,36 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "token_unreadable"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -1278,6 +1308,11 @@
           "type": "string",
           "const": "unsure",
           "description": "The act's answer was lost, so the act may or may not have landed."
+        },
+        {
+          "type": "string",
+          "const": "token_unreadable",
+          "description": "The token at the path that the session names is missing, or this user cannot read it."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

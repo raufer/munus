@@ -591,6 +591,17 @@ result:
                 properties:
                   code:
                     const: transient
+            -
+              if:
+                properties:
+                  reason:
+                    const: token_unreadable
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -780,6 +791,10 @@ result:
               type: string
               const: unsure
               description: The act's answer was lost, so the act may or may not have landed.
+            -
+              type: string
+              const: token_unreadable
+              description: The token at the path that the session names is missing, or this user cannot read it.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -1367,6 +1382,20 @@ result:
                   details:
                     required:
                       - id
+            -
+              if:
+                properties:
+                  name:
+                    const: token_unreadable
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - path
         CodeEntry:
           type: object
           properties:

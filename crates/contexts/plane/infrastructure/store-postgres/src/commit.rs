@@ -109,7 +109,7 @@ pub(crate) async fn committed(
         return Err(Error::NotBuilt);
     }
     let regions = form::regions(step)?;
-    let client = store.client().await;
+    let client = store.client().await?;
     let mut open = Open::on(&client);
     let looked = looked(store, &client, step, opening).await;
     point();

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The leaf `session`: reads the session's file at its key alone, and prints its seat, its turn and
+//! the ids of its unsure acts. It calls no server and reads no token. A file that is another
+//! session's, as `MUNUS_SESSION` or the worktree's path tells, is answered as none.
+
+use std::num::NonZeroU32;
+
+use serde_json::{Map, Value, json};
+use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
+
+use super::file::{Sessions, state_directory};
+use super::key::{KEY_LONGEST, key, own};
+use super::{Stopped, ran};
+use crate::command::options_alone;
+use crate::{Command, Error, Ran, Tree, World};
+
+/// The leaf's path.
+const PATH: &str = "session";
+
+/// The longest a read of the file takes, in seconds.
+const TIMEOUT: NonZeroU32 = match NonZeroU32::new(5) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// Returns the leaf `session`, with how it reads its words and runs.
+///
+/// # Errors
+///
+/// [`Error`] when its declaration is one that the wire refuses, a fault of the program.
+pub(crate) fn command() -> Result<Command, Error> {
+    let mut leaf = Leaf::new(
+        Path::new(PATH)?,
+        Text::new(
+            "Shows the session at its key, from its file alone: its seat, its server, its turn and its unsure acts.",
+        )?,
+        Text::new("munus session [--key <key>]")?,
+        Effect::Read,
+        TIMEOUT,
+    );
+    leaf.parameters = serde_json::from_value(json!({
+        "type": "object",
+        "properties": {
+            "key": {
+                "description": format!("The key the session is kept at, at most {KEY_LONGEST} characters: by default `MUNUS_KEY`, else the worktree's name."),
+                "type": "string",
+                "minLength": 1,
+                "maxLength": KEY_LONGEST
+            }
+        },
+        "additionalProperties": false
+    }))?;
+    leaf.result = serde_json::from_value(result())?;
+    for example in ["munus session", "munus session --key bo"] {
+        leaf.examples.push(Text::new(example)?);
+    }
+    let refusing = [
+        (Reason::NoSession, "munus session --key nobody"),
+        (
+            Reason::InvalidValue,
+            "munus session --key nineteen-characters",
+        ),
+        (Reason::UnknownOption, "munus session --seat agent/ana"),
+        (Reason::InvalidUsage, "munus session ana"),
+    ];
+    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &[])
+}
+
+/// Returns the schema of the leaf's result: the session as its file keeps it, the token aside.
+fn result() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "session": {
+                "type": "object",
+                "properties": {
+                    "key": { "type": "string" },
+                    "seat": { "type": "string" },
+                    "principal": { "type": "string" },
+                    "server": { "type": "string" },
+                    "space": { "type": "string" },
+                    "turn": {
+                        "type": "object",
+                        "properties": {
+                            "nonce": { "type": "string" },
+                            "count": { "type": "integer", "minimum": 0 }
+                        },
+                        "required": ["nonce", "count"],
+                        "additionalProperties": false
+                    },
+                    "unsure": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["key", "seat", "principal", "server", "space", "turn", "unsure"],
+                "additionalProperties": false
+            }
+        },
+        "required": ["session"],
+        "additionalProperties": false
+    })
+}
+
+/// Reads the session at the key, and gives it as the result.
+fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let came = shown(tree.world(), &args);
+    ran(PATH, args, came, Vec::new())
+}
+
+/// Returns the session at the key in `world`, as the leaf prints it.
+fn shown(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
+    let key = key(world, args.get("key").and_then(Value::as_str))?;
+    let none = || Stopped::Refused(Box::new(Refusal::no_session(&key.text)));
+    let state = state_directory(world).ok_or_else(none)?;
+    let session = Sessions::of(&state)
+        .read(key.text.as_str())?
+        .filter(|session| own(world, &key, session))
+        .ok_or_else(none)?;
+    Ok(json!({ "session": {
+        "key": session.key,
+        "seat": session.seat,
+        "principal": session.principal,
+        "server": session.server,
+        "space": session.space,
+        "turn": { "nonce": session.nonce, "count": session.count },
+        "unsure": session.unsure,
+    }}))
+}

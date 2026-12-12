@@ -47,8 +47,8 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use super::look::{self, Look};
-use super::token::{digits, drawn};
 use super::{Files, SystemFiles, Token};
+use crate::command::{SystemRandom, digits, drawn};
 use crate::{Error, Unkept};
 
 /// The file of the data directory that keeps the token.
@@ -96,6 +96,16 @@ impl Token {
             }
             Err(failed) => Err(failed),
         }
+    }
+
+    /// Returns the token kept in `directory` for `user`, read with the checks a start makes of a
+    /// kept one and never made: none where its file is missing, is a link, no regular file,
+    /// another user's, open to group or others, unreadable to this user, or holds no token.
+    #[must_use]
+    pub fn read_kept(directory: &Path, user: u32) -> Option<Self> {
+        reused(&SystemFiles, &directory.join(FILE), user)
+            .ok()
+            .flatten()
     }
 
     /// Keeps the token at `file` with the mode `0600`, whole from the moment it is there:
@@ -184,7 +194,10 @@ impl<'f> Draft<'f> {
     /// [`Error::Kept`] as [`refused`] gives it when the file cannot be made, and
     /// [`Error::Random`] when its name cannot be drawn.
     fn made(files: &'f dyn Files, directory: &Path) -> Result<Self, Error> {
-        let path = directory.join(format!("{FILE}.draft.{}", digits(&drawn::<8>()?)));
+        let path = directory.join(format!(
+            "{FILE}.draft.{}",
+            digits(&drawn::<8>(&SystemRandom)?)
+        ));
         let file = files.make_draft(&path).map_err(|failed| refused(&failed))?;
         Ok(Self { files, path, file })
     }

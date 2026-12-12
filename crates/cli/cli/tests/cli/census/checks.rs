@@ -28,6 +28,7 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("keys", keys),
     ("next actions", next_actions),
     ("refusals", refusals),
+    ("token", token),
 ];
 
 /// A token, as the plan counts one: four characters.
@@ -427,6 +428,24 @@ fn keys(tree: &Tree, _: &[Run]) -> Vec<Finding> {
                 "keys",
                 leaf.path.as_str(),
                 format!("the path `{}` begins with a key of `describe`", leaf.path),
+            )
+        })
+        .collect()
+}
+
+/// The token: no line a leaf gives, and nothing it writes to standard error, holds the token of the
+/// world it runs in, which a leaf reads at each call and never prints.
+fn token(_: &Tree, runs: &[Run]) -> Vec<Finding> {
+    runs.iter()
+        .filter(|run| {
+            run.stdout.contains(crate::sessions::TOKEN)
+                || run.stderr.contains(crate::sessions::TOKEN)
+        })
+        .map(|run| {
+            found(
+                "token",
+                &run.leaf,
+                format!("`munus {}` prints the session's token", run.words.join(" ")),
             )
         })
         .collect()
