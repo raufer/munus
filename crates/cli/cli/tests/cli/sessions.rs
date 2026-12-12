@@ -5,6 +5,7 @@
 //! (`register`); its file's modes, its draft and its lock under two writers at once (`file`); and
 //! the guards of its leaves (`guards`).
 
+mod acts;
 mod file;
 mod guards;
 mod register;
@@ -14,16 +15,52 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use munus_cli::session::{STATE_DIR, Session, Sessions};
+use client::Retry;
+use munus_cli::session::{Change, Kept, STATE_DIR, Session, Sessions, Stopped, says};
 use munus_cli::{Call, Plane, SystemRandom, Tree, Unanswered, World, tree_in};
 use serde_json::Value;
-use wire::{Act, FactKind, Receipt, Text};
+use wire::{Act, ActName, FactKind, MadeAs, Receipt, Text};
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
 
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
+
+/// The acts the session `ana` keeps at the start of each run of the census, each a send whose
+/// answer was lost, by its id and the seat it is to: one that lands when it is sent again, as
+/// `munus again`'s example has it; one whose answer is lost again; and one at no server.
+pub const KEPT: [(&str, &str); 3] = [
+    ("0123456789abcdef0123456789abcdef", "agent/bo"),
+    ("11111111111111111111111111111111", "agent/lost"),
+    ("22222222222222222222222222222222", "agent/gone"),
+];
+
+/// Returns what `ana`'s session keeps of the send under `id` to `to`, as `munus send <to> --text
+/// status` would have kept it.
+pub fn kept(id: &str, to: &str) -> Result<Kept, Failed> {
+    let mut act = Act::new(
+        Text::new(id)?,
+        ActName::Send,
+        MadeAs::Seat(Text::new("agent/ana")?),
+    );
+    act.declared = vec![Value::from(to)];
+    act.content = Some(wire::Content::new(Value::from("status")));
+    let retry = Retry::of(
+        &"http://127.0.0.1:7117".parse()?,
+        &Text::new(KEY)?,
+        &Text::new("dev")?,
+        &act,
+    )?;
+    let args: serde_json::Map<String, Value> =
+        serde_json::from_value(serde_json::json!({ "to": to, "text": "status" }))?;
+    Ok(Kept {
+        id: id.to_owned(),
+        says: says("send", &args),
+        retry,
+        start: None,
+    })
+}
 
 /// What a test or a helper of it gives back when a step fails.
 pub type Failed = Box<dyn std::error::Error>;
@@ -38,26 +75,67 @@ impl Drop for Root {
     }
 }
 
-/// A plane with no server: it answers each take of a seat at `http://127.0.0.1:7117` with a
-/// receipt of the next hold, `hold-1` first, and is unreached at any other address. It holds its
-/// place's directory, so that a tree made in the place keeps it.
+/// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
+/// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
+/// first time it hears its id; is unreached for every act on `agent/gone` or `task-gone`; and
+/// answers every other with a receipt of the next hold, `hold-1` first. An act sent again is
+/// answered as it would be first. It holds its place's
+/// directory, so that a tree made in the place keeps it.
 #[derive(Debug)]
 pub struct Answering {
-    /// How many takes it answered.
+    /// How many acts it answered.
     answered: AtomicUsize,
-    /// Each act it was given, as the wire writes it.
+    /// Each act it was given as never sent, as the wire writes it.
     given: Mutex<Vec<String>>,
+    /// Each act it was given again, as its retry's bytes.
+    again: Mutex<Vec<String>>,
+    /// The ids of the acts whose answer it lost.
+    lost: Mutex<Vec<String>>,
     /// The place's directory.
     root: Root,
 }
 
 impl Answering {
-    /// Returns each act it was given, as the wire writes it.
+    /// Returns each act it was given as never sent, as the wire writes it.
     pub fn given(&self) -> Vec<String> {
         self.given
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Returns each act it was given again, as its retry's bytes.
+    pub fn again(&self) -> Vec<String> {
+        self.again
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Answers `act`, at `server`, as the plane says it does.
+    fn answered(&self, server: &str, act: &Act) -> Result<Receipt, Unanswered> {
+        let on = serde_json::to_string(&act.declared).unwrap_or_default();
+        if server != "http://127.0.0.1:7117" || on.contains("gone") {
+            return Err(Unanswered::Unreached);
+        }
+        let first = !self
+            .lost
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&act.id.as_str().to_owned());
+        if on.contains("lost") || (on.contains("once") && first) {
+            self.lost
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(act.id.as_str().to_owned());
+            return Err(Unanswered::Unsure);
+        }
+        let number = self.answered.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;
+        let hold = Text::new(&format!("hold-{number}"))
+            .map_err(|said| Unanswered::Fault(said.to_string()))?;
+        receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
+        Ok(receipt)
     }
 }
 
@@ -66,20 +144,23 @@ struct Shared(Arc<Answering>);
 
 impl Plane for Shared {
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
-        if call.server.to_string() != "http://127.0.0.1:7117" {
-            return Err(Unanswered::Unreached);
-        }
         self.0
             .given
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(serde_json::to_string(act).unwrap_or_default());
-        let number = self.0.answered.fetch_add(1, Ordering::SeqCst) + 1;
-        let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;
-        let hold = Text::new(&format!("hold-{number}"))
+        self.0.answered(&call.server.to_string(), act)
+    }
+
+    fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered> {
+        self.0
+            .again
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(retry.body().to_owned());
+        let act: Act = serde_json::from_str(retry.body())
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
-        receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
-        Ok(receipt)
+        self.0.answered(&call.server.to_string(), &act)
     }
 }
 
@@ -113,6 +194,8 @@ impl Place {
             plane: Arc::new(Answering {
                 answered: AtomicUsize::new(0),
                 given: Mutex::new(Vec::new()),
+                again: Mutex::new(Vec::new()),
+                lost: Mutex::new(Vec::new()),
                 root: Root(root),
             }),
         };
@@ -142,13 +225,33 @@ impl Place {
             data: self.root().join("data"),
             principal: key.to_owned(),
             seat: format!("agent/{key}"),
-            hold: "hold-0".to_owned(),
+            hold: Some("hold-0".to_owned()),
             worktree: Some(self.root().to_path_buf()),
             session: None,
             nonce: "0123456789abcdef".to_owned(),
             count: 0,
+            open: None,
             unsure: Vec::new(),
         }
+    }
+
+    /// Returns the world of this place, `MUNUS_STATE_DIR` and `MUNUS_KEY` set, which calls
+    /// `reading` with the name of each variable it reads.
+    pub fn world_with(&self, reading: impl Fn(&str) + Send + Sync + 'static) -> World {
+        let (state, root) = (self.state(), self.root().to_path_buf());
+        World::new(
+            move |name| {
+                reading(name);
+                match name {
+                    STATE_DIR => Some(state.clone().into_os_string()),
+                    "MUNUS_KEY" => Some(KEY.into()),
+                    _ => None,
+                }
+            },
+            Some(root),
+            SystemRandom,
+            Shared(Arc::clone(&self.plane)),
+        )
     }
 
     /// Returns the world of this place, with `variables` set beside `MUNUS_STATE_DIR` and
@@ -188,12 +291,44 @@ impl Place {
 /// Returns the program's tree in a place of its own, with no server: what the census runs. The
 /// tree keeps the place's directory until it is dropped.
 pub fn census_tree() -> Result<Tree, Failed> {
-    Place::new("census")?.tree(&[])
+    census_tree_of(munus_cli::tree()?.commands().to_vec())
 }
 
-/// Returns a tree of `commands` in a place of its own, with no server.
+/// Returns a tree of `commands` in a place of its own, with no server, whose `ana` keeps [`KEPT`]
+/// at the start of each run: a run that sends one of them again finds it, as each line that the
+/// census runs is a run of its own.
 pub fn census_tree_of(commands: Vec<munus_cli::Command>) -> Result<Tree, Failed> {
-    Ok(Tree::in_world(commands, Place::new("census")?.world(&[])))
+    let place = Place::new("census")?;
+    let state = place.state();
+    let world = place.world_with(move |name| {
+        if name == STATE_DIR {
+            reseed(&state);
+        }
+    });
+    Ok(Tree::in_world(commands, world))
+}
+
+/// Keeps [`KEPT`] in the session `ana` of the state directory `state`, each where it is gone.
+fn reseed(state: &Path) {
+    let Ok(sessions) = Sessions::at(state) else {
+        return;
+    };
+    let _ = sessions.change(KEY, &SystemRandom, |found| {
+        let Some(mut session) = found else {
+            return Ok((Change::Keep, ()));
+        };
+        let gone: Vec<(&str, &str)> = (KEPT.iter().copied())
+            .filter(|(id, _)| !session.unsure.iter().any(|kept| kept.id == *id))
+            .collect();
+        if gone.is_empty() {
+            return Ok((Change::Keep, ()));
+        }
+        for (id, to) in gone {
+            let kept = kept(id, to).map_err(|_| Stopped::Fault(munus_cli::Error::Session))?;
+            session.unsure.push(kept);
+        }
+        Ok((Change::Write(Box::new(session)), ()))
+    });
 }
 
 /// Returns the output of `words` run by the program in `tree`, as JSON.

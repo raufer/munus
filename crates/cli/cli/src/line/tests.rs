@@ -218,7 +218,7 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
 ///
 /// Scenario: the program's tree with two more leaves, `task cancel` and `task take`; three
 /// lines that name no leaf: `descrbe grant --human`, near `describe`; `task cancl x`, near
-/// `task cancel`; and `send --to bob`, near nothing. A path is near within the command line's
+/// `task cancel`; and `mail --to bob`, near nothing. A path is near within the command line's
 /// own bound of nearness, a third of its length and never less than 1.
 ///
 /// Expected behavior:
@@ -228,7 +228,7 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
 /// - `task cancl x` is refused for the command `task cancl`, with details that name that
 ///   command;
 /// - its one next action is `munus task cancel --help`;
-/// - `send --to bob` is offered the listing alone, `munus describe`.
+/// - `mail --to bob`, near no path, is offered the listing alone, `munus describe`.
 #[test]
 fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listing() {
     let tree = with_paths(&["task cancel", "task take"]);
@@ -247,7 +247,7 @@ fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listin
         ("task cancl", json!({ "command": "task cancl" }))
     );
     assert_eq!(next, ["munus task cancel --help"]);
-    assert_eq!(refused(&tree, "send --to bob").3, ["munus describe"]);
+    assert_eq!(refused(&tree, "mail --to bob").3, ["munus describe"]);
 }
 
 /// A word past the bound is offered no near name, and is cut where it is shown.

@@ -13,7 +13,7 @@ use crate::planted::{planted, with};
 
 /// The leaves promised, not yet made, which a fix may already name: each leaves this list as it lands,
 /// and this test fails until it does.
-const PROMISED: [&str; 1] = ["again"];
+const PROMISED: [&str; 0] = [];
 
 /// Returns the paths of the commands that `text` names: each `munus <path>` in it, quoted or not,
 /// whose path is a leaf of `leaves` or of [`PROMISED`], read word by word.
@@ -101,7 +101,7 @@ fn a_leaf_answers_no_session_for_a_file_of_another_worktree() -> Result<(), Fail
         },
         Some(worktree.join("inside")),
         munus_cli::SystemRandom,
-        munus_cli::SystemPlane,
+        munus_cli::SystemPlane::default(),
     );
     let tree = munus_cli::tree_in(within)?;
     let sessions = munus_cli::session::Sessions::at(&place.state())?;

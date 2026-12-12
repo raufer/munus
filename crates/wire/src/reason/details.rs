@@ -62,6 +62,10 @@ impl Reason {
                 "path",
                 "The path of the token that the command could not read; never the token.",
             )],
+            Self::KeyUnusable => &[(
+                "key",
+                "The key that the worktree's name gives, at which no session can be kept.",
+            )],
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

@@ -2,23 +2,26 @@
 //! The leaf `register`: a session's start at its key. It reads the server's token
 //! from its data directory, takes the seat `<role>/<key>` in its own name as the principal
 //! `<key>` under a new act's id, which starts the registration anew and fences any earlier one at
-//! the key (`spec:276`), and writes the session's file, clean: a new turn nonce, no turn named, no
-//! unsure act. A second start at the same key so repoints the seat to itself.
+//! the key (`spec:276`), and writes the session's file: a new turn nonce, no turn named or open,
+//! and the acts an earlier session at the key left unsure, kept for the next start to settle. A
+//! second start at the same key so repoints the seat to itself. The take's retry is kept before
+//! its first attempt, as every act's is ([`super::act`]).
 
 use std::num::NonZeroU32;
 use std::path::Path as FilePath;
 
-use client::Server;
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text};
 
-use super::file::{Session, Sessions, state_directory};
+use super::act::{Sent, keep, send, settled};
+use super::file::{Change, Session, Sessions, state_directory};
+use super::kept::says;
 use super::key::{KEY_LONGEST, Origin, key, worktree};
 use super::{Stopped, ran};
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{nonce, options_alone};
 use crate::serve::{FILE, PORT, Token};
-use crate::{Call, Command, Error, Ran, Tree, Unanswered, World, act_id};
+use crate::{Command, Error, Ran, Tree, World, act_id};
 
 /// The leaf's path.
 const PATH: &str = "register";
@@ -26,13 +29,15 @@ const PATH: &str = "register";
 /// The role whose seat a session takes where the line names none.
 const ROLE: &str = "agent";
 
-/// The reasons that only a running server relays, or a lost answer gives, which no line that
-/// `cli::run` runs can provoke: the plane's refusals of the take, and an answer lost.
-const UNPROVOKED: [Reason; 4] = [
+/// The reasons that only a running server relays, a lost answer gives, or a worktree's name
+/// gives, which no line that `cli::run` runs in the census's one world can provoke: the plane's
+/// refusals of the take, an answer lost, and a key at which no session can be kept.
+const UNPROVOKED: [Reason; 5] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::Unauthenticated,
     Reason::Unsure,
+    Reason::KeyUnusable,
 ];
 
 /// The longest a start's take takes, in seconds: the client's deadline and its answer's.
@@ -166,7 +171,10 @@ fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a
     args.get(name).and_then(Value::as_str).unwrap_or(default)
 }
 
-/// Starts the session that `args` name in `world`, and returns what the leaf prints of it.
+/// Starts the session that `args` name in `world`, and returns what the leaf prints of it. The
+/// take's retry is kept in the file at the key before its first attempt, with the session it
+/// begins: in the session kept there, where one is, or in a file of its own until the take lands;
+/// the same line run again sends that retry again.
 fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let key = key(world, args.get("key").and_then(Value::as_str))?;
     let (role, space) = (
@@ -184,42 +192,15 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         let path = Text::new(&crate::bound::cut(&token_path.to_string_lossy()))?;
         return Err(Stopped::Refused(Box::new(Refusal::token_unreadable(&path))));
     };
-    let server = format!("http://127.0.0.1:{port}");
     let seat = format!("{role}/{}", key.text.as_str());
-    let id = act_id(world.random())?;
-    let mut act = Act::new(id.clone(), ActName::Take, MadeAs::Seat(Text::new(&seat)?));
-    act.declared = vec![json!(seat)];
-    let call = Call {
-        server: &server.parse::<Server>().map_err(|_| Error::Session)?,
-        token: token.as_str(),
-        principal: &key.text,
-        space: &Text::new(space)?,
-    };
-    let receipt = match world.plane().act(&call, &act) {
-        Ok(receipt) => receipt,
-        Err(Unanswered::Refused(refusal)) => return Err(Stopped::Refused(refusal)),
-        Err(Unanswered::Unreached) => {
-            let refusal = Refusal::not_running(&Text::new(&server)?);
-            return Err(Stopped::Refused(Box::new(refusal)));
-        }
-        Err(Unanswered::Unsure) => return Err(Stopped::Refused(Box::new(Refusal::unsure(&id)))),
-        Err(Unanswered::Fault(_)) => return Err(Stopped::Fault(Error::Plane)),
-    };
-    let hold = receipt
-        .opened
-        .first()
-        .ok_or(Error::Plane)?
-        .fact
-        .as_str()
-        .to_owned();
-    let session = Session {
+    let start = Session {
         key: key.text.as_str().to_owned(),
-        server: server.clone(),
+        server: format!("http://127.0.0.1:{port}"),
         space: space.to_owned(),
         data,
         principal: key.text.as_str().to_owned(),
         seat: seat.clone(),
-        hold: hold.clone(),
+        hold: None,
         worktree: match &key.origin {
             Origin::Worktree(path) => Some(path.clone()),
             Origin::Given | Origin::Variable => worktree(world),
@@ -229,15 +210,40 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
             .map(|set| set.to_string_lossy().into_owned()),
         nonce: nonce(world.random())?,
         count: 0,
+        open: None,
         unsure: Vec::new(),
     };
-    sessions.write(&session, world.random())?;
+    let says = says(PATH, args);
+    let sending = sessions.change(key.text.as_str(), world.random(), |found| {
+        let mut file = found.unwrap_or_else(|| start.clone());
+        if let Some(kept) = file.unsure.iter().find(|kept| kept.says == says) {
+            return Ok((Change::Keep, Sent::Again(kept.clone())));
+        }
+        let mut act = Act::new(
+            act_id(world.random())?,
+            ActName::Take,
+            MadeAs::Seat(Text::new(&seat)?),
+        );
+        act.declared = vec![json!(seat)];
+        let kept = keep(&start, says, &act, Some(start.value()))?;
+        file.unsure.push(kept.clone());
+        Ok((
+            Change::Write(Box::new(file)),
+            Sent::First(Box::new(act), kept),
+        ))
+    })?;
+    let came = send(world, &token, &sending);
+    let receipt = settled(world, &sessions, &key, sending.kept(), came)?;
+    let begun = (sending.kept().start.as_ref())
+        .and_then(Session::read)
+        .unwrap_or(start);
+    let hold = receipt.opened.first().ok_or(Error::Plane)?.fact.as_str();
     Ok(json!({ "register": {
-        "key": session.key,
-        "seat": seat,
-        "principal": session.principal,
+        "key": begun.key,
+        "seat": begun.seat,
+        "principal": begun.principal,
         "hold": hold,
-        "server": server,
-        "space": space,
+        "server": begun.server,
+        "space": begun.space,
     }}))
 }

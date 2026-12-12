@@ -123,8 +123,14 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::TokenUnreadable => {
             "The token at the path that the session names is missing, or this user cannot read it."
         }
+        Reason::KeyUnusable => {
+            "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
+        }
     }
 }
+
+/// The usual causes of `built_in`, kept apart so that [`causes`] stays one screen.
+const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
 
 /// Returns the usual causes of `reason`, for its reference page.
 pub(super) const fn causes(reason: Reason) -> &'static str {
@@ -196,9 +202,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotBuilt => call::NOT_BUILT,
         Reason::Unavailable => call::UNAVAILABLE,
         Reason::Busy => call::BUSY,
-        Reason::BuiltIn => {
-            "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat."
-        }
+        Reason::BuiltIn => BUILT_IN,
         Reason::PortTaken => start::PORT_TAKEN,
         Reason::DataUnusable => start::DATA_UNUSABLE,
         Reason::StoreUnopened => start::STORE_UNOPENED,
@@ -207,6 +211,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotRunning => session::NOT_RUNNING,
         Reason::Unsure => session::UNSURE,
         Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
+        Reason::KeyUnusable => session::KEY_UNUSABLE,
     }
 }
 
@@ -318,6 +323,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::TokenUnreadable => {
             "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user."
         }
+        Reason::KeyUnusable => {
+            "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives."
+        }
     }
 }
 
@@ -369,6 +377,8 @@ mod session {
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
     /// The usual causes of `token_unreadable`.
     pub(super) const TOKEN_UNREADABLE: &str = "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.";
+    /// The usual causes of `key_unusable`.
+    pub(super) const KEY_UNUSABLE: &str = "`MUNUS_KEY` is unset, so the key is the worktree's name, and that name spells a file's name past what the file system holds: many capitals, or many letters beyond ASCII, each written in three characters.";
     /// The usual causes of `unsure`.
     pub(super) const UNSURE: &str = "Once the act was sent, the connection dropped, or no whole answer came before its deadline, so the server may have recorded it, or never heard it.";
 }
@@ -396,16 +406,16 @@ mod tests {
     /// registered again ends its own open turn, and a server started without its data directory
     /// serves an empty store at the fleet's address.
     ///
-    /// Scenario: the fixes of `no_session`, `not_running`, `unsure` and `token_unreadable`, each read for the commands
-    /// it quotes and for its words.
+    /// Scenario: the fixes of `no_session`, `not_running`, `unsure`, `token_unreadable` and
+    /// `key_unusable`, each read for the commands it quotes and for its words.
     ///
     /// Expected behavior:
     /// - `unsure`'s quotes `munus again <id>`, which sends the same act again under its id, and no
     ///   other command;
     /// - `no_session`'s names the session's own worktree and `MUNUS_KEY`, and quotes no command;
-    /// - `token_unreadable`'s quotes no command;
-    /// - none of `no_session`'s, `not_running`'s and `token_unreadable`'s holds the word `register`
-    ///   or `serve`.
+    /// - `token_unreadable`'s and `key_unusable`'s quote no command;
+    /// - none of `no_session`'s, `not_running`'s, `token_unreadable`'s and `key_unusable`'s holds
+    ///   the word `register`, `serve` or `key` as a thing to set: `key_unusable`'s has no `MUNUS_KEY`.
     #[test]
     fn each_session_reason_s_fix_says_what_it_must_and_never_registers_or_serves() {
         let quoted = |reason: Reason| -> Vec<String> {
@@ -434,14 +444,16 @@ mod tests {
         );
         assert!(quoted(Reason::NoSession).is_empty(), "{no_session}");
         assert_eq!(
-            quoted(Reason::TokenUnreadable),
-            Vec::<String>::new(),
-            "token_unreadable"
+            (quoted(Reason::TokenUnreadable), quoted(Reason::KeyUnusable)),
+            (Vec::<String>::new(), Vec::<String>::new()),
+            "token_unreadable, key_unusable"
         );
+        assert!(!Reason::KeyUnusable.fix().contains("MUNUS_KEY"));
         for reason in [
             Reason::NoSession,
             Reason::NotRunning,
             Reason::TokenUnreadable,
+            Reason::KeyUnusable,
         ] {
             let said = words(reason);
             assert!(

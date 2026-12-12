@@ -12,3 +12,5 @@ fix: Run a command that the next actions give: a description of the nearest vali
 next:
   munus describe refused
     Describe `refused`, a name near the one asked
+  munus describe refuse
+    Describe `refuse`, a name near the one asked

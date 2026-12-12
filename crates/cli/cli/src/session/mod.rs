@@ -6,17 +6,25 @@
 //! A leaf never prints the token, and never puts it in the environment: it reads it at each call
 //! from the data directory the session names.
 
+mod act;
+mod acts;
+mod again;
 mod file;
+mod kept;
 mod key;
+mod made;
 mod register;
 mod show;
 
-pub use file::{NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
+pub(crate) use acts::commands as acts;
+pub(crate) use again::command as again;
+pub use file::{Change, NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
+pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use register::command as register;
 pub(crate) use show::command as show;
 
-use wire::{Outcome, Refusal};
+use wire::{NextAction, Outcome, Reason, Refusal, Text};
 
 use crate::{Error, Ran};
 
@@ -43,17 +51,43 @@ impl From<wire::Error> for Stopped {
 }
 
 /// Returns what the leaf at `path` ran to with `args`: its result, with `next` as what may follow;
-/// or its refusal, with its arguments and the leaf's help as what may follow; or the fault that
+/// or its refusal, with its arguments and what may follow it ([`following`]); or the fault that
 /// stopped it.
 pub(crate) fn ran(
     path: &str,
     args: serde_json::Map<String, serde_json::Value>,
     came: Result<serde_json::Value, Stopped>,
-    next: Vec<wire::NextAction>,
+    next: Vec<NextAction>,
 ) -> Ran {
     match came {
         Ok(result) => Ok((Outcome::Result { args, result }, next)),
-        Err(Stopped::Refused(refusal)) => crate::answer::helped(path, Some(args), *refusal),
+        Err(Stopped::Refused(refusal)) => match following(&refusal)? {
+            Some(next) => Ok(crate::answer::followed(Some(args), *refusal, vec![next])),
+            None => crate::answer::helped(path, Some(args), *refusal),
+        },
         Err(Stopped::Fault(fault)) => Err(fault),
     }
+}
+
+/// Returns what follows `refusal` where it is not the leaf's help: `munus again <id>` for an act
+/// left unsure, which sends it again under its id; and `munus session`, which lists the unsure
+/// acts, for an id that `again` finds no act kept under.
+fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
+    let detail = |key: &str| {
+        refusal
+            .details()
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+    };
+    Ok(match (refusal.reason(), detail("id")) {
+        (wire::Open::Known(Reason::Unsure), Some(id)) => Some(NextAction::new(
+            Text::new(&format!("munus again {id}"))?,
+            Text::new("Send the same act again under its id")?,
+        )),
+        (wire::Open::Known(Reason::UnknownName), _) => Some(NextAction::new(
+            Text::new("munus session")?,
+            Text::new("List the session's acts whose answer was lost")?,
+        )),
+        _ => None,
+    })
 }

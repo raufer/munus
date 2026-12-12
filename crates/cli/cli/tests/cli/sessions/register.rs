@@ -56,12 +56,12 @@ fn a_start_keeps_its_session_owner_only_and_never_the_token() -> Result<(), Fail
     let kept = place.kept("cy")?.ok_or("a session at `cy`")?;
     assert_eq!(
         (
-            kept.hold.as_str(),
+            kept.hold.as_deref(),
             kept.count,
             kept.unsure.len(),
             kept.nonce.len()
         ),
-        ("hold-1", 0, 0, 16)
+        (Some("hold-1"), 0, 0, 16)
     );
     assert!(kept.nonce.chars().all(|digit| digit.is_ascii_hexdigit()));
     let file = std::fs::read_to_string(sessions.join("cy.json"))?;
@@ -105,8 +105,8 @@ fn a_second_start_at_a_key_repoints_its_seat() -> Result<(), Failed> {
     assert_ne!(given[0]["id"], given[1]["id"]);
     let second = place.kept(KEY)?.ok_or("a session at `ana`")?;
     assert_eq!(
-        (first.hold.as_str(), second.hold.as_str()),
-        ("hold-1", "hold-2")
+        (first.hold.as_deref(), second.hold.as_deref()),
+        (Some("hold-1"), Some("hold-2"))
     );
     assert_ne!(first.nonce, second.nonce);
     Ok(())
