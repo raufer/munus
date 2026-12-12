@@ -35,7 +35,7 @@ munus session [--key <key>]
 
 `munus register` starts a session: it takes the seat `<role>/<key>` (the role `agent` unless `--role` names another) at the server whose `<dir>` it is given, and keeps the session in a file of its own under `$XDG_STATE_HOME/munus`, else `~/.local/state/munus`. Its key is `--key`, else `MUNUS_KEY`, else the name of the git worktree it runs in, or of its working directory outside one. It reads the server's credential from `<dir>` at each call, and never prints it. `munus session` shows the session at its key from that file alone: its seat, its server, its turn and its unsure acts.
 
-In this alpha, the server does not yet answer what a take of a seat asks of it, the space's roles, so `munus register` against `munus serve` stops with the reason `not_built` and keeps no session. The command, its session file and `munus session` are built, and tested against a plane that answers the take.
+`munus register` does not yet work against `munus serve`: the machine does not yet answer the question a first registration needs, which comes in the next alpha.
 
 ## Ask the program
 
