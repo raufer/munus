@@ -34,15 +34,19 @@ mod line;
 mod nearest;
 mod render;
 pub mod serve;
+pub mod session;
 mod shell;
 mod tree;
 mod words;
 mod write;
 
 pub use answer::{Answered, Clock, SystemClock, answer};
-pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree};
+pub use command::{
+    Call, Command, Plane, Ran, Random, Resolve, Run, SHARED_REASONS, SystemPlane, SystemRandom,
+    Tree, Unanswered, World, act_id,
+};
 pub use error::{Error, Unkept, Unstarted};
 pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use line::{HELP, HUMAN, Read, read};
-pub use tree::tree;
+pub use tree::{tree, tree_in};
 pub use write::{Log, Streams, main, print, run};

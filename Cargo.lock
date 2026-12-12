@@ -1241,6 +1241,7 @@ name = "munus-cli"
 version = "0.0.1"
 dependencies = [
  "jsonschema",
+ "munus-client",
  "munus-wire",
  "serde_json",
 ]
