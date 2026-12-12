@@ -9,15 +9,17 @@ use std::pin::pin;
 use std::task::Poll;
 
 use kernel::project::Thing;
+use kernel::project::owner::OwnerRead;
 use kernel::saying::task::Position;
 use kernel::shape::ledger::Time;
+use kernel::shape::parties::Credential;
 use kernel::shape::task::{By, Ending};
 use munus_machine::{Failed, follow};
 use wire::Read;
 
 use crate::journey::wait::{Told, act, follows, message, once, poll, reading, sent, task_1, told};
 use crate::showing::{id, landed};
-use crate::space::{agent, answer, principal, register, take};
+use crate::space::{agent, answer, principal, register, space, take};
 
 /// The wire's read the line `line` carries, written back byte for byte.
 fn wire_read(line: &str) -> Read {
@@ -198,15 +200,81 @@ fn a_wait_in_the_wire_s_words_on_nothing_it_sees_is_answered_nothing_at_once() {
     assert_eq!(answers, [nothing(), nothing(), nothing(), nothing()]);
 }
 
-/// A wait is made as a seat, and one on a set, on a seat, or made as the owner stops as not built,
-/// at once.
+/// The owner's wait on a task, made as `"owner"`, is held as a seat's is, and ends when the task
+/// ends; its wait on the message, which as no seat it does not see, is answered nothing.
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`, opening `task-1` of `message-1`; the follower
+/// runs; the space's owner waits on `task-1` through the wire, as `"owner"`, and as the machine's
+/// own wait made as the owner, each with no length stated, and on `message-1` through the wire, as
+/// `"owner"`, for no time; bo takes `task-1`, then answers it, the follower polled after each
+/// (§1.3, §4.5, §8.3).
+///
+/// Expected behavior:
+/// - the wait on the message is answered `nothing`;
+/// - both waits on the task are held after they begin and after the take;
+/// - after the answer, the wire's is answered `ended`, with `task-1` closed, ended `completed` by
+///   `answer`, in the words its sender's wait is answered, and the kernel's ended so.
+#[test]
+fn an_owner_s_wait_on_a_task_ends_when_the_task_ends() {
+    let (_world, machine, bells) = sent("spoken owner's wait", None);
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let read = wire_read(r#"{"as":"owner","of":{"task":"task-1"}}"#);
+    let on_the_message = wire_read(r#"{"as":"owner","of":{"message":"message-1"}}"#);
+    let kernel_read = OwnerRead {
+        credential: Credential("owner".to_owned()),
+        space: space(),
+        of: Thing::Task(id("task-1")),
+    };
+    let (wire_owner, owner) = (super::who("owner"), principal("owner"));
+    let the_message = line(once(machine.waited(&wire_owner, &on_the_message, Some(0))));
+    let mut wired = pin!(machine.waited(&wire_owner, &read, None));
+    let mut in_process = pin!(machine.wait_as_owner(&owner, &kernel_read, None));
+
+    let begun = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    follows(follower.as_mut());
+    let after_the_take = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "answer",
+        answer("task-1"),
+    ));
+    follows(follower.as_mut());
+    let after_the_answer = (line(poll(wired.as_mut())), told(poll(in_process.as_mut())));
+
+    assert_eq!(
+        the_message,
+        Some(Ok(r#"{"waited":"nothing","seen":[]}"#.to_owned()))
+    );
+    assert_eq!(begun, (None, Told::Held));
+    assert_eq!(after_the_take, (None, Told::Held));
+    assert_eq!(
+        after_the_answer,
+        (
+            Some(Ok(r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}"#.to_owned())),
+            Told::Ended(vec![task_1(Position::Closed, Some(Ending::Completed(By::Answer)))])
+        )
+    );
+}
+
+/// A wait is made as a seat or as the owner; one made as the owner by a principal that is not the
+/// owner is answered nothing, and one on a set or on a seat stops as not built, at once.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`. Through the wire, each polled once: ana
 /// waits on `message-1` made as `"owner"`; on the set `set-1` and on the seat `agent/ana`, as
 /// `{"seat":"agent/ana"}`; the last also as the machine's own wait.
 ///
 /// Expected behavior:
-/// - made as the owner, it stops as not built: the kernel's projection reads as a seat;
+/// - made as the owner, it is answered `nothing`: ana is not the space's owner;
 /// - on a set, it stops as not built, saying the wire's `Seen` names no set;
 /// - on a seat, it stops as not built as the kernel's wait does, in the same words.
 #[test]
@@ -238,9 +306,7 @@ fn a_wait_is_made_as_a_seat_and_one_of_a_set_or_a_seat_stops() {
     let not_built = |what: &str| Some(Err(Failed::NotBuilt(what.to_owned())));
     assert_eq!(
         owner,
-        not_built(
-            "the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none"
-        )
+        Some(Ok(r#"{"waited":"nothing","seen":[]}"#.to_owned()))
     );
     assert_eq!(
         of_a_set,

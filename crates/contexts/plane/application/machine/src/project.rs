@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A read made through the store (§8.3): a conversation with the kernel's `Project`, at one head,
-//! as `acting`, which commits nothing.
+//! as `acting`, which commits nothing; a read made as the scope's owner, with its `OwnerProject`.
 //!
 //! What a message says is content, which the kernel never holds: the store keeps it apart, with
 //! the own entry of the act that made the message (`kernel::acts::keyed`). A reader is given it only where the projection
@@ -11,6 +11,7 @@
 //! the same way, each as the puller, with its message and what the message says (§4.6; §8.4,
 //! rule 1).
 
+use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{self, Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
 use kernel::shape::ledger::{Bookmark, Id};
@@ -48,6 +49,29 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// under is made again from the time.
     pub async fn read(&self, acting: &Principal, read: &Read) -> Result<Seen, Failed> {
         Ok(self.projected(acting, read, Fill::Nothing).await?.0)
+    }
+
+    /// Reads `read`, made as the scope's owner, as `acting`, at the space's head when it is read,
+    /// through the kernel's `OwnerProject`, and commits nothing (§4.6, §8.3).
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::read`].
+    pub async fn read_as_owner(
+        &self,
+        acting: &Principal,
+        read: &OwnerRead,
+    ) -> Result<Seen, Failed> {
+        for _ in 0..AGAIN {
+            let now = self.store.time().await.map_err(Failed::Store)?;
+            match self.converse::<OwnerProject>(read, acting, now).await {
+                Ok(Conversed::Gave { output, .. }) => return Ok(output),
+                Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
+            }
+        }
+        Err(overtaken())
     }
 
     /// Reads, as `acting`, what the message `read` names says: the content its act carried, where

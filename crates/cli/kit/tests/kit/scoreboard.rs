@@ -305,6 +305,9 @@ fn the_first_rung_s_part_of_the_machine_floor_is_written_by_vector_and_by_scenar
     );
 }
 
+/// The step of `a-task-set-aside` that reads what the owner was told, which a running munus serves.
+const OWNERS_READ: &str = "read what the owner was told";
+
 /// A run through a running munus may come to not built only at a step the kit declares for its
 /// journey, for the reason it declares, and the scoreboard lists every other.
 ///
@@ -312,18 +315,20 @@ fn the_first_rung_s_part_of_the_machine_floor_is_written_by_vector_and_by_scenar
 /// the journey it is declared for, saying its declared reason; one of the same journey and step
 /// saying another reason, as a driver that dropped the fault would; one of the echo loop not built
 /// at `the courier's pass under the fault`, a step declared for another journey; one of the retry
-/// through a restart not built at `restart`, which no declaration names; and one of the task set
-/// aside not built at `the fourth session's cursor`, a step of its own that none names. Of the tell
-/// attended: one in process not built at `the cursor`, and through a running munus one that held
-/// and one that broke there.
+/// through a restart not built at `restart`, which no declaration names; and two of the task set
+/// aside, not built at `the fourth session's cursor`, a step of its own that none names, and at
+/// `read what the owner was told`, which none names now that a running munus serves the owner's
+/// read. Of the tell attended: one in process not built at `the cursor`, and through a running
+/// munus one that held and one that broke there.
 ///
 /// Expected behavior:
 /// - each declared step names a journey that is written, and gives a reason;
 /// - each run not built at a declared step for its reason is read as that step, and none of them
 ///   is listed;
-/// - the run saying another reason, the echo loop's, the restart's and the task set aside's are
-///   listed, in that order, and no other: neither the run in process nor those that held or
-///   broke.
+/// - the run saying another reason, the echo loop's, the restart's and the task set aside's two
+///   are listed, in that order, and no other: neither the run in process nor those that held or
+///   broke. The second of the task set aside's is the owner's read, which a running munus serves,
+///   so a run not built there is no want of reach.
 #[test]
 fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step() {
     let journey = |word: &str| {
@@ -367,6 +372,7 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
             ..cursor
         },
         through("a-task-set-aside", "the fourth session's cursor", "a stop"),
+        through("a-task-set-aside", OWNERS_READ, "the server answered 501"),
     ];
 
     let read: Vec<Option<Declared>> = declared.iter().map(Declared::of).collect();
@@ -386,6 +392,7 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
     assert_eq!(read, DECLARED.map(Some));
     let not_built =
         |step: &str, what: &str| format!("NotBuilt {{ step: {step:?}, what: {what:?} }}");
+    let set_aside = |step: &str, what: &str| ("a-task-set-aside", not_built(step, what));
     assert_eq!(
         listed,
         [
@@ -398,10 +405,8 @@ fn a_run_through_a_running_munus_may_come_to_not_built_only_at_a_declared_step()
                 not_built(courier.step(), courier.why())
             ),
             ("retry-after-a-restart", not_built("restart", "a stop")),
-            (
-                "a-task-set-aside",
-                not_built("the fourth session's cursor", "a stop")
-            ),
+            set_aside("the fourth session's cursor", "a stop"),
+            set_aside(OWNERS_READ, "the server answered 501"),
         ]
     );
 }

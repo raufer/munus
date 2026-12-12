@@ -12,9 +12,12 @@
 //! grade of its audience as well, which a send stamps as theirs alone at the grade of content
 //! ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never holds.
 //! Every other grade awaits the specification's model, and a reader that is no stakeholder of what
-//! it reads stops as not built.
+//! it reads stops as not built. The scope's owner, which holds no seat it attends, reads through a
+//! decider of its own ([`owner::OwnerProject`]): every task of its scope at the grade of the
+//! envelope, and the `owner` seat's head.
 
 mod gated;
+pub mod owner;
 
 use alloc::vec::Vec;
 
@@ -147,7 +150,14 @@ const ANOTHER_SEAT: &str = "a reader that reads a seat other than its own";
 /// id that names nothing, so that a stop tells nobody that the thing exists (§8.3).
 #[must_use]
 pub fn unseen(stop: &str) -> bool {
-    [UNATTENDED, NO_STAKEHOLDER, ANOTHER_SEAT].contains(&stop)
+    [
+        UNATTENDED,
+        NO_STAKEHOLDER,
+        ANOTHER_SEAT,
+        owner::NOT_THE_OWNER,
+        owner::UNSEEN,
+    ]
+    .contains(&stop)
 }
 
 /// The measures a seat's read counts: its unattended tasks and its gated ones (§6.7).
@@ -233,12 +243,7 @@ impl Decider for Project {
                 None => Ok(Seen::Nothing),
                 Some(found) => {
                     stakeholder(task::envelope(found), &party)?;
-                    Ok(Seen::Task {
-                        task: found.clone(),
-                        position: task::position(found),
-                        unattended: task::unattended(found),
-                        showings: turn::read_showings(found, now, round)?,
-                    })
+                    task_seen(found, now, round)
                 }
             },
             Thing::Turn(registration, incarnation, name) => {
@@ -283,6 +288,21 @@ impl Decider for Project {
             }
         }
     }
+}
+
+/// What a reader that sees `found` at the grade of the envelope sees of it at `now`: the task whole,
+/// its position, whether it is unattended, and its showings in a row (§4.5, §6.7, §8.3).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the turns that showed it, or their registrations, are not known.
+pub(crate) fn task_seen(found: &Task, now: Time, round: &mut Round<'_>) -> Result<Seen, Stop> {
+    Ok(Seen::Task {
+        task: found.clone(),
+        position: task::position(found),
+        unattended: task::unattended(found),
+        showings: turn::read_showings(found, now, round)?,
+    })
 }
 
 /// Returns the grade at which a reader that the projection shows `message` reads it (§8.3): the

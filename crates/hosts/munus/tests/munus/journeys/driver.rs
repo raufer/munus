@@ -3,9 +3,8 @@
 //! opened in memory behind the storage suite's wrapper that injects faults, with a clock the
 //! driver moves. It keeps nothing of what it was told but the clock and the count of its own
 //! acts: every answer is the machine's, so that a journey judges the machine and not the driver,
-//! but one. The words served to the owner's seat that a task was set aside are read from the
-//! store, as what it has served to that seat: the machine reads as a seat its reader attends, and
-//! no principal attends the owner's.
+//! The words served to the owner's seat that a task was set aside are read as the owner, as no
+//! seat, through the machine's read made as the owner.
 //!
 //! Its space is `kit`, owned by `owner`, who declares the role `agent`, whose seats are keys and
 //! open to any principal; an agent named `ana` is the principal `ana` at the seat `agent/ana`.
@@ -16,6 +15,7 @@
 //! heard through the machine in `driver/showing.rs`.
 
 pub(super) mod http;
+mod owner;
 pub(super) mod paired;
 mod released;
 mod showing;
@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
+use kernel::project::owner::OwnerRead;
 use kernel::project::{Read, Reader, Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
@@ -41,7 +42,7 @@ use kit::{
     Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
 };
 use machine::{Admission, Failed, Machine, Pass, Setting};
-use store::{Advance, Anchor, Anchored, Checkpoint, Error, Ledger as _, MemoryAnchor};
+use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::{Faults, Point};
 
@@ -169,6 +170,17 @@ impl InProcess {
             of: thing,
         };
         answered(opened.machine.read(&principal(&agent.0), &read)).map_err(failed)
+    }
+
+    /// Reads `thing` as the space's owner, as no seat, through the machine.
+    fn read_as_owner<T>(&self, thing: Thing) -> Result<Seen, Answer<T>> {
+        let opened = self.opened()?;
+        let read = OwnerRead {
+            credential: Credential(OWNER.to_owned()),
+            space: space(),
+            of: thing,
+        };
+        answered(opened.machine.read_as_owner(&principal(OWNER), &read)).map_err(failed)
     }
 
     /// The next id of the driver's own acts.
@@ -334,11 +346,9 @@ impl Driver for InProcess {
                 Ok(seen) => return Answer::Failed(format!("a head read as {seen:?}")),
                 Err(answer) => return answer,
             },
-            Address::Owner => match self.opened() {
-                Ok(opened) => match answered(opened.machine.store().served(&space(), &owner())) {
-                    Ok(head) => head.served,
-                    Err(error) => return Answer::Failed(format!("the store: {error:?}")),
-                },
+            Address::Owner => match self.read_as_owner(Thing::Head(owner())) {
+                Ok(Seen::Head(served)) => served,
+                Ok(seen) => return Answer::Failed(format!("a head read as {seen:?}")),
                 Err(answer) => return answer,
             },
         };

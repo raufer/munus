@@ -3,17 +3,16 @@
 //! that a task was set aside, the tasks that wait at an address and whether a task waits, each a
 //! read made as the agent's own seat and answered from what the server wrote.
 //!
-//! The words served to the space's owner are read as the owner, of the owner's head, as a client
-//! of the wire reads them; the server answers that a read made as the owner is not built, since
-//! the kernel's reader needs a seat, and the driver answers so in turn. It never reads around the
-//! server.
+//! The words served to the space's owner are read as the owner, of the owner's head, made as
+//! `"owner"`, as a client of the wire reads them. It never reads around the server. A host test of
+//! the owner's reads reads a task, and waits for no time, made as the owner too.
 
 use kit::{Address, Agent, Answer, Ending, Task};
 use serde_json::{Value, json};
-use wire::{Open, Seen};
+use wire::{Open, Seen, Waited};
 
-use super::calls::then;
-use super::{Http, OWNER, SPACE, at};
+use super::calls::{failed, then, unopened};
+use super::{Http, OWNER, SPACE, at, text};
 use crate::journeys::driver::paired::heard::ending;
 
 impl Http {
@@ -48,6 +47,25 @@ impl Http {
             Address::Agent(agent) => self.head(&agent.0, &at(&agent.0), wire::Item::Aside, task),
             Address::Owner => self.head(OWNER, &format!("owner/{SPACE}"), wire::Item::Aside, task),
         }
+    }
+
+    /// What `of`, as the wire writes it, reads as, made as the space's owner.
+    pub(in crate::journeys::driver) fn seen_as_owner(&self, of: &Value) -> Answer<Seen> {
+        self.read(OWNER, &json!({"as": OWNER, "of": of}))
+    }
+
+    /// What a wait for no time on `of`, as the wire writes it, made as the space's owner, is
+    /// answered: whether what it names has ended, read at once.
+    pub(in crate::journeys::driver) fn waited_as_owner(&self, of: &Value) -> Answer<Waited> {
+        let read: wire::Read = match serde_json::from_value(json!({"as": OWNER, "of": of})) {
+            Ok(read) => read,
+            Err(said) => return Answer::Failed(format!("no read of the wire: {said}")),
+        };
+        let Some(served) = &self.served else {
+            return unopened();
+        };
+        (served.client(OWNER).wait(&text(SPACE), &read, 0))
+            .map_or_else(|failure| failed(&failure), Answer::Done)
     }
 
     /// How many tasks wait at `agent`'s address: its seat's unattended and gated.

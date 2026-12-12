@@ -42,6 +42,11 @@ pub(super) fn owner() -> Seat {
     }
 }
 
+/// The owner's seat as the wire writes it, `owner/<space>`.
+pub(super) fn owner_at() -> String {
+    format!("owner/{}", space().0.0)
+}
+
 /// The owner's declaration of the role `agent`: its seats are its keys, any principal eligible.
 pub(super) fn declare() -> Stated {
     Stated::Rule(Rule::Role {
