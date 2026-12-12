@@ -90,10 +90,8 @@ pub struct Session {
     /// The turn that is open, by its name, `<nonce>-<count>`, which an act names unless it says
     /// `--turn none`; none where no turn is open.
     pub open: Option<String>,
-    /// When the open turn's first pull was made, in seconds since the Unix epoch, which its
-    /// margin is counted from.
-    pub first: Option<u64>,
-    /// The tasks the open turn's pulls named, by their ids.
+    /// The tasks the open turn's pulls name, by their ids: each the session holds there and has
+    /// not seen ended, written before a pull is sent.
     pub named: Vec<String>,
     /// The tasks the open turn's pulls showed, by their ids.
     pub shown: Vec<String>,
@@ -123,7 +121,6 @@ impl Session {
                 "nonce": self.nonce,
                 "count": self.count,
                 "open": self.open,
-                "first": self.first,
                 "named": self.named,
                 "shown": self.shown,
             },
@@ -155,7 +152,6 @@ impl Session {
             nonce: turn.get("nonce").and_then(Value::as_str)?.to_owned(),
             count: turn.get("count").and_then(Value::as_u64)?,
             open: turn.get("open").and_then(Value::as_str).map(str::to_owned),
-            first: turn.get("first").and_then(Value::as_u64),
             named: texts(turn.get("named")),
             shown: texts(turn.get("shown")),
             taken: texts(value.get("taken")),

@@ -262,11 +262,6 @@ impl Place {
         &self.plane.root.0
     }
 
-    /// Returns this place's plane, as a world holds it.
-    pub fn plane_of(&self) -> impl Plane + 'static {
-        Shared(Arc::clone(&self.plane))
-    }
-
     /// Returns the state directory.
     pub fn state(&self) -> PathBuf {
         self.root().join("state")
@@ -287,7 +282,6 @@ impl Place {
             nonce: "0123456789abcdef".to_owned(),
             count: 0,
             open: None,
-            first: None,
             named: Vec::new(),
             shown: Vec::new(),
             taken: Vec::new(),

@@ -211,7 +211,6 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         nonce: nonce(world.random())?,
         count: 0,
         open: None,
-        first: None,
         named: Vec::new(),
         shown: Vec::new(),
         taken: Vec::new(),

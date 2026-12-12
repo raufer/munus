@@ -23,7 +23,6 @@ pub(crate) use again::command as again;
 pub use file::{Change, NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
 pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
-pub use pull::MARGIN;
 pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
