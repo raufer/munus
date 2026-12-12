@@ -55,12 +55,10 @@ impl Tier {
 pub enum Declared {
     /// The courier's pass under a fault, in `expiry-to-an-absent-sender`.
     CouriersPassUnderAFault,
-    /// The owner's read of what it was told, in `a-task-set-aside`.
-    OwnersRead,
 }
 
 /// Every declared step, in the list's order.
-pub const DECLARED: [Declared; 2] = [Declared::CouriersPassUnderAFault, Declared::OwnersRead];
+pub const DECLARED: [Declared; 1] = [Declared::CouriersPassUnderAFault];
 
 impl Declared {
     /// Returns the journey it is a step of, by its name.
@@ -68,7 +66,6 @@ impl Declared {
     pub const fn journey(self) -> &'static str {
         match self {
             Self::CouriersPassUnderAFault => "expiry-to-an-absent-sender",
-            Self::OwnersRead => "a-task-set-aside",
         }
     }
 
@@ -77,7 +74,6 @@ impl Declared {
     pub const fn step(self) -> &'static str {
         match self {
             Self::CouriersPassUnderAFault => "the courier's pass under the fault",
-            Self::OwnersRead => "read what the owner was told",
         }
     }
 
@@ -89,9 +85,6 @@ impl Declared {
         match self {
             Self::CouriersPassUnderAFault => {
                 "the courier's pass is the server's own loop, which no call starts, so no fault can be armed in it through the server's interface"
-            }
-            Self::OwnersRead => {
-                r#"the server answered 501: The plane has not built what the call asks for. {"stop":"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none"}"#
             }
         }
     }

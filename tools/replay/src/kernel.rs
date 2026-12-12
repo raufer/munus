@@ -55,10 +55,13 @@ use std::marker::PhantomData;
 use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::ledger::{self, State};
+use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{Project, Read, Seen, Thing};
 use kernel::rules::guards::{self, Guard};
+use kernel::seats::read::owner;
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
+use kernel::shape::parties::Credential;
 use kernel::shape::rules::{Bound, Clause, Effect, Gate, Layer, Modal, Reads, RolloutState, Scope};
 use serde_json::{Map, Value};
 
@@ -207,6 +210,22 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
         // A set's head is read as `{"set": <id>}`: what is served to a set is kept in its tally.
         if let Some(set) = head.get("set") {
             return self.spelled("head", id(set).map(Thing::Set), observe::set_seen);
+        }
+        // The `owner` seat's head is read as `owner`, by the owner as no seat (§4.6).
+        if head.as_str() == Some("owner") {
+            let start = &self.space.start;
+            let read = OwnerRead {
+                credential: Credential(start.owner.0.0.clone()),
+                space: start.space.clone(),
+                of: Thing::Head(
+                    owner(&Scope::Space(start.space.clone()))
+                        .ok_or_else(|| Fault("a space with no `owner` seat".to_owned()))?,
+                ),
+            };
+            return match converse::<OwnerProject>(&read, self.space, &mut Handed::new())? {
+                Built::Answered(seen) => observe::seen(&seen).map(Built::Answered),
+                Built::NotBuilt(what) => Ok(Built::NotBuilt(format!("read head: {what}"))),
+            };
         }
         self.seen(
             "head",

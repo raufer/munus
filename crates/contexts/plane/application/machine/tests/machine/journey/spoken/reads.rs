@@ -2,18 +2,21 @@
 //! The machine speaks the wire for reads: each read the first fleet's journeys make, of a task, a
 //! seat and a seat's head, answers in the wire's words what the kernel's read of it shows, and an
 //! id that names nothing answers nothing, as does what its reader may not see; what a read is made
-//! as, and what stops as not built.
+//! as, the owner's read of its own seat's head among them, and what stops as not built.
 
+use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Name};
+use kernel::shape::parties::Credential;
+use kernel::shape::seats::Seat;
 use kernel::shape::turn::Item;
 use munus_machine::Failed;
 use wire::Read;
 
 use super::signals::taken;
 use super::spoken;
-use crate::space::{World, agent, answered, lines, register};
+use crate::space::{World, agent, answered, lines, principal, register, space};
 
 /// Ana's send to `agent/bo`, which opens `task-1`.
 const FIRST: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
@@ -188,15 +191,17 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
     assert_eq!(kernel_nothing, Ok(Seen::Nothing));
 }
 
-/// A read is made as a seat; one made as the owner, in a capacity, of a message, a set or a thing
-/// this version does not know stops as not built.
+/// A read is made as a seat, or as the owner; one made as the owner by a principal that is not the
+/// space's owner answers nothing, and one in a capacity, of a message, a set or a thing this version
+/// does not know stops as not built.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2`, sent by ana. Through the wire: ana reads
 /// `task-1` made as `"owner"`; as `{"seat":"owner"}`; as her seat in the capacity of `agent/bo`;
 /// and as her seat, the message `message-1`, the set `set-1` and a budget.
 ///
 /// Expected behavior:
-/// - made as `"owner"`, it stops as not built: the kernel's projection reads as a seat;
+/// - made as `"owner"`, it answers nothing, as an id that names nothing does: ana is not the
+///   space's owner;
 /// - made as `{"seat":"owner"}`, it is read as a seat, and stops saying how one is written;
 /// - in a capacity, it stops as not built, naming the capacity;
 /// - of a message and of a set it stops as not built, before anything is read, naming what the
@@ -225,12 +230,7 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     );
 
     let not_built = |what: &str| Err(Failed::NotBuilt(what.to_owned()));
-    assert_eq!(
-        owner,
-        not_built(
-            "the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none"
-        )
-    );
+    assert_eq!(owner, Ok(None));
     assert_eq!(
         a_seat_named_owner,
         not_built("a seat is written `<role>/<key>`, which `owner` is not")
@@ -244,6 +244,73 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     assert!(
         matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat or a seat's head from the wire, and no other thing")),
         "{budget:?}"
+    );
+}
+
+/// The owner reads every task of its scope at the grade of the envelope, and the `owner` seat's
+/// head, as no seat, in the wire's words as the kernel's owner read shows them; it sees no message,
+/// and another seat's head it does not read.
+///
+/// Scenario: a space where bo took `task-1` and `task-2`, sent by ana, and nothing was set aside.
+/// Through the wire, the space's owner reads, made as `"owner"`, `task-1`, the head of
+/// `owner/work` and ana's head; ana reads `task-1` as her seat. The owner also reads `task-1`, the
+/// head and `message-1` as the machine's own read made as the owner (§4.6, §8.3).
+///
+/// Expected behavior:
+/// - the owner reads `task-1` in the very words its sender does, `taken`, and the kernel's read
+///   shows it taken, though no party of its envelope names the owner;
+/// - the owner seat's head reads as a head that holds nothing, and the kernel's read shows it so;
+/// - the kernel's read of `message-1` stops as a thing the owner does not see;
+/// - ana's head stops as not built, as a read made as the owner that this version does not build.
+#[test]
+fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat() {
+    let world = taken("reads-as-owner");
+    let as_owner = |of: &str| format!(r#"{{"as":"owner","of":{of}}}"#);
+    let kernel = |of: Thing| {
+        let read = OwnerRead {
+            credential: Credential("owner".to_owned()),
+            space: space(),
+            of,
+        };
+        answered(world.machine.read_as_owner(&principal("owner"), &read))
+    };
+    let owner_seat = Seat {
+        space: space(),
+        role: Name("owner".to_owned()),
+        point: space().0,
+    };
+
+    let task = viewed(&world, "owner", &as_owner(r#"{"task":"task-1"}"#));
+    let by_its_sender = viewed(&world, "ana", &read("ana", r#"{"task":"task-1"}"#));
+    let head = viewed(&world, "owner", &as_owner(r#"{"head":"owner/work"}"#));
+    let another = viewed(&world, "owner", &as_owner(r#"{"head":"agent/ana"}"#));
+    let kernel_task = kernel(Thing::Task(Id("task-1".to_owned())));
+    let kernel_head = kernel(Thing::Head(owner_seat));
+    let kernel_message = kernel(Thing::Message(Id("message-1".to_owned())));
+
+    assert_eq!(task, by_its_sender);
+    assert_eq!(
+        task,
+        Ok(Some(
+            r#"{"task":{"position":"taken","unattended":true}}"#.to_owned()
+        ))
+    );
+    assert!(
+        matches!(
+            &kernel_task,
+            Ok(Seen::Task {
+                position: Position::Taken,
+                ..
+            })
+        ),
+        "{kernel_task:?}"
+    );
+    assert_eq!(head, Ok(Some(r#"{"head":{"items":[]}}"#.to_owned())));
+    assert_eq!(kernel_head, Ok(Seen::Head(Vec::new())));
+    assert_eq!(kernel_message, Err(Failed::NotBuilt(UNSEEN.to_owned())));
+    assert!(
+        matches!(&another, Err(Failed::NotBuilt(what)) if what.starts_with("a read made as the owner of a seat")),
+        "{another:?}"
     );
 }
 
