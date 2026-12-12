@@ -3,8 +3,10 @@
 //! answered in the wire's words: what is seen (`wire::Seen`), or nothing, as for an id that names
 //! nothing; and a wait, the same read held open (§1.3), answered `wire::Waited`.
 //!
-//! A read is made as the seat its `as` names. The kernel's projection reads as a seat, so a read
-//! made as the owner, which holds none, stops as not built, as does one that names a capacity.
+//! A read is made as the seat its `as` names, through the kernel's `Project`; or as `"owner"`, the
+//! scope's owner, which holds no seat, through its `OwnerProject`, which reads every task of its
+//! scope at the grade of the envelope and the `owner` seat's head; a wait is made either way. A
+//! read that names a capacity stops as not built.
 //! A read of what its reader may not see answers nothing, as an id that names nothing does, so
 //! that no answer says the thing exists; the kernel says which stops those are
 //! (`kernel::project::unseen`). What is seen of a task, a seat or a seat's head travels; a read of a message or a set, which
@@ -12,6 +14,7 @@
 //! read, and so does a wait on a set. A wait on a message is answered each task it opened that
 //! the waiter sees (§4.7).
 
+use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
 use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name, Space, Time};
@@ -36,9 +39,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a read made as the owner, in a capacity, of a message, a set or
-    /// a thing this version does not know, and a seat not written `<role>/<key>`; and whatever
-    /// [`Machine::read`] fails with.
+    /// A [`Failed`]: not built, for a read in a capacity, of a message, a set or a thing this
+    /// version does not know, and a seat not written `<role>/<key>`; and whatever
+    /// [`Machine::read`] and [`Machine::read_as_owner`] fail with.
     pub async fn viewed(
         &self,
         principal: &Text,
@@ -52,8 +55,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .to_owned(),
             ));
         }
-        let (acting, read) = reading(&self.setting.space, principal, read, of)?;
-        match self.read(&acting, &read).await {
+        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
+        let shown = match &reading {
+            Reading::Seat(read) => self.read(&acting, read).await,
+            Reading::Owner(read) => self.read_as_owner(&acting, read).await,
+        };
+        match shown {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
             shown => seen(&shown?),
         }
@@ -65,9 +72,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a wait made as the owner, in a capacity, on a set or a thing
-    /// this version does not know, and a seat not written `<role>/<key>`; and whatever
-    /// [`Machine::wait`] fails with.
+    /// A [`Failed`]: not built, for a wait in a capacity, on a set or a thing this version does not
+    /// know, and a seat not written `<role>/<key>`; and whatever [`Machine::wait`] and
+    /// [`Machine::wait_as_owner`] fail with.
     pub async fn waited(
         &self,
         principal: &Text,
@@ -80,8 +87,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 "a wait on a set: the wire's `Seen` names no set in this version".to_owned(),
             ));
         }
-        let (acting, read) = reading(&self.setting.space, principal, read, of)?;
-        let waited = self.wait(&acting, &read, seconds.map(Time)).await?;
+        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
+        let waited = match &reading {
+            Reading::Seat(read) => self.wait(&acting, read, seconds.map(Time)).await?,
+            Reading::Owner(read) => self.wait_as_owner(&acting, read, seconds.map(Time)).await?,
+        };
         Ok(match waited {
             wait::Waited::Ended(seen) => Waited::Ended(each(&seen)?),
             wait::Waited::NotEnded(seen) => Waited::NotEnded(each(&seen)?),
@@ -90,37 +100,57 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// Returns the principal named `principal` and the kernel's read of `of` it makes as `read` says.
+/// How a read the wire carries is made: as a seat its reader attends, or as the scope's owner.
+enum Reading {
+    /// As a seat, through the kernel's `Project`.
+    Seat(Read),
+    /// As the scope's owner, through the kernel's `OwnerProject`.
+    Owner(OwnerRead),
+}
+
+/// Returns the principal named `principal` and the kernel's read of `of` in `space` it makes as
+/// `read` says: as the seat it names, or as the scope's owner.
 ///
 /// # Errors
 ///
-/// Not built, for a read made as the owner or in a capacity, and a seat not written
+/// Not built, for a read in a capacity or made as another form than these, and a seat not written
 /// `<role>/<key>`.
 fn reading(
     space: &Space,
     principal: &Text,
     read: &wire::Read,
     of: Named,
-) -> Result<(Principal, Read), Failed> {
+) -> Result<(Principal, Reading), Failed> {
     if read.capacity.is_some() {
         return Err(Failed::NotBuilt(
             "the machine reads no read from the wire that names a capacity".to_owned(),
         ));
     }
-    let MadeAs::Seat(seat) = &read.made_as else {
-        return Err(Failed::NotBuilt(
-            "the kernel's projection reads as a seat (§8.3), and a read made as the owner holds \
-             none"
-                .to_owned(),
-        ));
-    };
-    let reader = Reader {
-        credential: Credential(principal.as_str().to_owned()),
-        seat: forms::seat(space, seat)?,
-        capacity: None,
-    };
+    let credential = Credential(principal.as_str().to_owned());
     let acting = Principal(Name(principal.as_str().to_owned()));
-    Ok((acting, Read { reader, of }))
+    if let MadeAs::Seat(seat) = &read.made_as {
+        let reader = Reader {
+            credential,
+            seat: forms::seat(space, seat)?,
+            capacity: None,
+        };
+        return Ok((acting, Reading::Seat(Read { reader, of })));
+    }
+    if read.made_as == MadeAs::Owner {
+        let space = space.clone();
+        return Ok((
+            acting,
+            Reading::Owner(OwnerRead {
+                credential,
+                space,
+                of,
+            }),
+        ));
+    }
+    Err(Failed::NotBuilt(format!(
+        "the machine reads a read made as a seat or as `owner`, and no other: {:?}",
+        read.made_as
+    )))
 }
 
 /// Returns the kernel's thing that the wire's `thing` names in `space`.

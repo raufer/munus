@@ -13,17 +13,14 @@ use kernel::acts::{Assigned, Stated};
 use kernel::shape::act::Act;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::machine::Reaction;
-use kernel::shape::seats::Seat;
-use kernel::shape::turn::{Item, Served};
 use munus_machine::{Admission, Heard};
-use store::Ledger;
 use wire::Refusal;
 
 use super::super::moved::{acting, field, lands, position};
 use super::super::reads::viewed;
 use super::super::signals::{ANA, BO, RULE, kept, pulling, signalled};
 use super::showing_in;
-use crate::space::{World, agent, answered, lines, made, principal, space};
+use crate::space::{World, agent, answered, lines, made, principal};
 
 /// Ana's send to `agent/bo` with the deadline 7200, which opens `task-1`: what bo's sessions die
 /// showing.
@@ -79,20 +76,24 @@ fn holding(items: &[(&str, &str)]) -> String {
     format!(r#"{{"head":{{"items":[{}]}}}}"#, items.join(","))
 }
 
-/// The scope's `owner` seat, which no read through the wire reads yet.
-fn owner() -> Seat {
-    Seat {
-        space: space(),
-        role: Name("owner".to_owned()),
-        point: space().0,
-    }
+/// The items of the head of the scope's `owner` seat, as the owner reads it through the wire, as
+/// no seat (§4.6).
+fn owner_s_head(world: &World) -> String {
+    let read = r#"{"as":"owner","of":{"head":"owner/work"}}"#;
+    viewed(world, "owner", read).unwrap().unwrap()
 }
 
-/// What the store has served to the head of the scope's `owner` seat.
-fn owner_s_head(world: &World) -> Vec<Served> {
-    answered(world.machine.store().served(&space(), &owner()))
-        .unwrap()
-        .served
+/// What the owner's wait on `task-1`, made as `"owner"` through the wire for no time, is answered,
+/// as the wire writes it: a read of whether it has ended (§1.3).
+fn owner_waits(world: &World) -> String {
+    let read: wire::Read =
+        serde_json::from_str(r#"{"as":"owner","of":{"task":"task-1"}}"#).unwrap();
+    let waited = answered(
+        world
+            .machine
+            .waited(&super::super::who("owner"), &read, Some(0)),
+    );
+    serde_json::to_string(&waited.unwrap()).unwrap()
 }
 
 /// The owner's redrive of `task-1`, an `assign` of it, made through the machine as the kernel's
@@ -116,8 +117,9 @@ fn redrive(world: &World, id: &str) -> Admission {
 /// Expected behavior:
 /// - the third session's pull shows both;
 /// - the fourth's shows `task-2`, with what it says, and not `task-1`;
-/// - `task-1` reads `set_aside` to ana, who sent it;
-/// - ana's head holds its `aside`, and so does the scope's `owner` seat, each once;
+/// - `task-1` reads `set_aside` to ana, who sent it, and to the space's owner, as no seat;
+/// - ana's head holds its `aside`, and so does the scope's `owner` seat, as the owner reads it
+///   through the wire, as no seat, each once;
 /// - bo's head holds the two tasks alone: the agent is served nothing of the set-aside;
 /// - the ledger's last entry is the plane's `set aside` of `task-1`.
 #[test]
@@ -137,13 +139,11 @@ fn the_fourth_pull_sets_the_task_aside_shows_the_others_and_tells_its_sender() {
     assert_eq!(third, [showing_in("crash-3", &["task-1", "task-2"])]);
     assert_eq!(fourth, showing_in("fourth", &["task-2"]));
     assert_eq!(position(&world, "task-1"), "set_aside");
+    let as_owner = r#"{"as":"owner","of":{"task":"task-1"}}"#;
+    let owner_s = viewed(&world, "owner", as_owner).unwrap().unwrap();
+    assert!(owner_s.contains(r#""position":"set_aside""#), "{owner_s}");
     assert_eq!(head(&world, "ana"), holding(&[("aside", "task-1")]));
-    let aside = Served {
-        seat: owner(),
-        word: Item::Aside,
-        fact: Id("task-1".to_owned()),
-    };
-    assert_eq!(owner_s_head(&world), [aside]);
+    assert_eq!(owner_s_head(&world), holding(&[("aside", "task-1")]));
     let tasks = [("task", "task-1"), ("task", "task-2")];
     assert_eq!(head(&world, "bo"), holding(&tasks));
     let last = world.ledger().pop().unwrap();
@@ -235,8 +235,10 @@ fn a_redrive_starts_the_count_again_and_the_task_is_shown_afresh() {
 /// passes a second before the deadline, then at it.
 ///
 /// Expected behavior:
-/// - before the deadline, `task-1` still reads `set_aside`;
-/// - at the deadline it ends `expired`, and ana's head holds its `aside`, then its `ending`.
+/// - before the deadline, `task-1` still reads `set_aside`, and the owner's wait on it has not
+///   ended: set aside is no ending (§4.5);
+/// - at the deadline it ends `expired`, and ana's head holds its `aside`, then its `ending`;
+/// - the owner's wait on it has then ended, with what the owner sees of it: closed, `expired`.
 #[test]
 fn a_task_set_aside_still_ends_at_its_deadline() {
     let world = poisoned("aside-expired");
@@ -246,10 +248,20 @@ fn a_task_set_aside_still_ends_at_its_deadline() {
     world.at(7_199);
     world.react().unwrap();
     let before = position(&world, "task-1");
+    let waited_before = owner_waits(&world);
     world.at(7_200);
     world.react().unwrap();
+    let waited_after = owner_waits(&world);
 
     assert_eq!(before, "set_aside");
+    assert_eq!(
+        waited_before,
+        r#"{"waited":"not_ended","seen":[{"task":{"position":"set_aside","unattended":true}}]}"#
+    );
+    assert_eq!(
+        waited_after,
+        r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"expired","unattended":false}}]}"#
+    );
     assert_eq!(
         field(&world, "task-1", "ending").as_deref(),
         Some("expired")
@@ -342,10 +354,5 @@ fn two_tasks_at_their_line_are_set_aside_in_the_order_of_the_head() {
     assert_eq!(last, [(first, "task-1"), (first + 1, "task-2")]);
     let told = [("aside", "task-1"), ("aside", "task-2")];
     assert_eq!(head(&world, "ana"), holding(&told));
-    let aside = |task: &str| Served {
-        seat: owner(),
-        word: Item::Aside,
-        fact: Id(task.to_owned()),
-    };
-    assert_eq!(owner_s_head(&world), [aside("task-1"), aside("task-2")]);
+    assert_eq!(owner_s_head(&world), holding(&told));
 }
