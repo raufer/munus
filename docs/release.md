@@ -13,7 +13,7 @@ The program is built once for each platform, and that one binary goes into the p
 | Linux, arm64 | `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` |
 | Linux, x64 | `x86_64-unknown-linux-musl` | `ubuntu-24.04` |
 
-Linux is built against musl and linked statically, so one binary runs with glibc (Debian, Ubuntu, Fedora) and with musl (Alpine). The program builds SQLite from C (`libsqlite3-sys`, bundled), so on Linux `build` installs musl's C compiler, `musl-gcc` of Ubuntu's `musl-tools`, and hands it to that build (`CC_<target>`); on macOS the runner's own compiler builds it. Its wheel carries both tags, `manylinux_2_17` and `musllinux_1_1`, and its npm package names no C library. Windows is not built.
+Linux is built against musl and linked statically, so one binary runs with glibc (Debian, Ubuntu, Fedora) and with musl (Alpine). The program builds SQLite from C (`libsqlite3-sys`, bundled), so on Linux `build` installs musl's C compiler, `musl-gcc` of Ubuntu's `musl-tools`, with apt, and hands it to that build (`CC_<target>`); on macOS the runner's own compiler builds it. Its wheel carries both tags, `manylinux_2_17` and `musllinux_1_1`, and its npm package names no C library. Windows is not built.
 
 | Channel | What it receives | How a person runs it |
 |---|---|---|
@@ -22,7 +22,7 @@ Linux is built against musl and linked statically, so one binary runs with glibc
 | npm | `@munus/darwin-arm64`, `@munus/darwin-x64`, `@munus/linux-arm64`, `@munus/linux-x64`, each with the program, and `@munus/munus`, which depends on them optionally and runs the one installed | `npx @munus/munus describe` |
 | GitHub | the release `v<version>`: each platform's archive, `SHA256SUMS`, every CycloneDX bill of materials and every attestation's Sigstore bundle | download the archive |
 
-No release has been made yet, so none of these commands runs the program today: what each registry holds before the first release is below, under "What the registries hold before the first release".
+No release has been made yet, so none of these commands runs the program today: what each registry holds before the first release is below, under "What the registries hold before the first release". A pre-release, as the first release `0.1.0-alpha.1` is, is installed by naming its version, since crates.io and PyPI each hold a placeholder at `0.0.0` that cargo and uv take over a pre-release: [the install page](install.md) gives each command.
 
 Nothing downloads at install time, and no package runs an install script. `npx munus` would run a package that is not ours: the scoped name is the command. The launcher of `@munus/munus` finds its platform's package under npm, pnpm and Yarn's plug-and-play alike. When that package is missing, it says so, names what leaves an optional dependency out (`--no-optional`, `--omit=optional`, or a lockfile written on another platform), gives the repair for npm (`npm install --include=optional`), pnpm (`pnpm install --force`) and Yarn (`yarn install --check-files`), and exits 1; `MUNUS_BINARY` names a program to run in its place. `packaging/npm/check.js` holds each of these, and that it asks no network, and the stage `release` runs it.
 
@@ -34,7 +34,7 @@ The program links crates under MIT, Apache-2.0, Zlib, Unicode-3.0 and the other 
 
 ## The two numbers
 
-The program's version, `X.Y.Z`, promises what the program does and what `munus-wire`, the published language, says: the program and each stable crate carry it. An internal crate promises nothing, and is numbered `0.0.N` so that nobody floats onto a break: Cargo reads each `0.0.N` as incompatible with every other, so `munus` 0.1.0 depends on `munus-cli` at exactly `0.0.1`.
+The program's version, `X.Y.Z`, promises what the program does and what `munus-wire`, the published language, says: the program and each stable crate carry it. An internal crate promises nothing, and is numbered `0.0.N` so that nobody floats onto a break: Cargo reads each `0.0.N` as incompatible with every other, so `munus` 0.1.0-alpha.1 depends on `munus-cli` at exactly `0.0.1`.
 
 `packaging/release.toml` lists each published crate as stable (`stable-crates`) or as internal (`internal-crates`). N is one number for every internal crate, and it rises by one at every release, whether a crate changed or not; the first release publishes the internal crates as `0.0.1`.
 
@@ -44,12 +44,12 @@ The program's version is `X.Y.Z`, or a pre-release `X.Y.Z-alpha.N`, `X.Y.Z-beta.
 
 A bump moves both numbers in one change, and writes:
 
-- the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, which the program, `munus-wire` and the tools inherit (`version.workspace = true`);
+- the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, which the program, `munus-wire`, `munus-client` and the tools inherit (`version.workspace = true`);
 - N + 1 in each internal crate's own `version = "0.0.N"`;
-- the `version` of each entry of `[workspace.dependencies]` that names a `path`: the program's for `wire`, `0.0.N` for `cli`;
+- the `version` of each entry of `[workspace.dependencies]` that names a `path`: the program's for `wire` and `client`, `0.0.N` for `cli` and every other internal crate;
 - the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites.
 
-The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. The command that writes the bump is later work.
+The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. It lets one such change through: one that moves the program's version to a version that orders before the base's, N unmoved. A released version is only ever followed by a later one, so the base's was never released, and the change renames the release to come rather than making another. The first release is such a change: the tree's `0.1.0`, never released, became `0.1.0-alpha.1`, and the internal crates stayed at `0.0.1`. The command that writes the bump is later work.
 
 ## What the workflow does
 
@@ -87,13 +87,13 @@ The action runs an image that it names by a tag, `ghcr.io/pypa/gh-action-pypi-pu
 
 Every file that `SHA256SUMS` lists is the same bytes on every run of one commit, so that a signature over a dry run's checksums is a signature over what the publishing run uploads. The archives, wheels, npm packages and crates are built so already (above). A CycloneDX bill of materials holds two fields that a tool fills from the moment and from chance: `metadata.timestamp` is the time of the commit, `SOURCE_DATE_EPOCH` from `git log -1 --format=%ct`, and `serialNumber` is a UUID made from the bill's own content (`uuid5` over its canonical JSON without that field), written by `package.py steady-bom`. The job `boms` writes every bill twice and refuses unless the two sets are the same bytes; `chooser` writes its bill twice and compares them. The stage `release` holds both. The Sigstore bundles, made only in a release, are not in `SHA256SUMS`.
 
-A run on another runner image may build other macOS binaries, since the linker records its own and the SDK's version in each: its sums then differ from the signed dry run's, and the run refuses, which is safe. A new dry run, signed again, mends it.
+A run on another runner image may build other binaries. On macOS the linker records its own and the SDK's version in each. On Linux the runner's gcc compiles SQLite's C, through `musl-gcc`, and links the program with binutils against musl's static C library: a moved gcc, binutils or `musl-dev` can move the bytes, and `build` prints the versions of all three on Linux (`dpkg-query --show`) so that a log shows which moved. Either way the sums then differ from the signed dry run's, and the publishing run refuses, which is safe. A new dry run, signed again, mends it.
 
 ## What a wheel may hold
 
 A wheel of the release holds seven files and nothing else: the program, executable, under `munus-<version>.data/scripts/`, and in `munus-<version>.dist-info/` the three licence files (`LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`), `METADATA`, `WHEEL` and `RECORD`. `RECORD` gives each other file once with its hash and size, `WHEEL` gives the platform's tags and `Root-Is-Purelib: false`, and `METADATA` names the project at the version. `package.py check-wheel` holds that list, and each tag against PyPI's own rule, when the wheel is written, in `prove` on the wheel that was downloaded, and in `publish-pypi` before the upload. The rule is `is_valid_platform_tag` of PyPI's own code, `warehouse/utils/wheel.py`, read at its commit `27a1542` on 2026-11-20, for the macOS and Linux tags this release uses. The validators that run beside it hold less: `twine check` reads the description, and `check-wheel-contents` refuses a wheel that holds only a program (its `W007`, ignored here).
 
-hatchling writes the wheel, through the build hook `packaging/wheel/hatch_build.py`, which hands it the program, kept byte for byte, and the tag; `package.py` writes the project it builds and keeps the archives and the npm packages. hatchling and the five packages it needs are locked in `packaging/wheel/build.txt`, each at one version with its hashes, and installed with every hash required; the stage `release` holds that each lock pins one version a package with a hash, and that `build` and `prove-musl` install nothing but from a lock. pathspec, one of the five, is MPL-2.0, which `deny.toml`'s `allow` does not list: `packaging/release.toml` admits it for that one package, as a tool that runs at build time and whose code is in no artefact, and `package.py build-licences` refuses any other package under it, and any exception wider than one package.
+hatchling writes the wheel, through the build hook `packaging/wheel/hatch_build.py`, which hands it the program, kept byte for byte, and the tag; `package.py` writes the project it builds and keeps the archives and the npm packages. hatchling and the five packages it needs are locked in `packaging/wheel/build.txt`, each at one version with its hashes, and installed with every hash required; the stage `release` holds that each lock pins one version a package with a hash, and that every `pip install` of `build` and `prove-musl` installs a lock with every hash required. Those jobs install one thing from no lock: on Linux, `build` installs `musl-tools` with apt from Ubuntu's archive, at the version the archive holds that day (above). No lock holds it; the signed dry run's sums hold what it builds ("The same bytes on every run"). pathspec, one of the five, is MPL-2.0, which `deny.toml`'s `allow` does not list: `packaging/release.toml` admits it for that one package, as a tool that runs at build time and whose code is in no artefact, and `package.py build-licences` refuses any other package under it, and any exception wider than one package.
 
 ## The gate
 
