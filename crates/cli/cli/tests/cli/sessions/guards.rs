@@ -125,6 +125,31 @@ fn a_leaf_answers_no_session_for_a_file_of_another_worktree() -> Result<(), Fail
     Ok(())
 }
 
+/// A leaf answers `no_session` for a file its key's name leads to that records another key.
+///
+/// Scenario: in a place, the session at `Cy` written, then its file `%43y.json` renamed to
+/// `cy.json`, the name of the key `cy`, as a collision of names would leave it; `munus session
+/// --key cy` run.
+///
+/// Expected behavior:
+/// - it answers `no_session` with the key `cy`.
+#[test]
+fn a_leaf_answers_no_session_for_a_file_that_records_another_key() -> Result<(), Failed> {
+    let place = Place::new("recorded")?;
+    let sessions = place.state().join("sessions");
+    munus_cli::session::Sessions::at(&place.state())?
+        .write(&place.session("Cy"), &munus_cli::SystemRandom)?;
+    std::fs::rename(sessions.join("%43y.json"), sessions.join("cy.json"))?;
+
+    let line = answered(&place.tree(&[])?, &["session", "--key", "cy"])?;
+
+    assert_eq!(
+        (&line["error"]["reason"], &line["error"]["details"]["key"]),
+        (&"no_session".into(), &"cy".into())
+    );
+    Ok(())
+}
+
 /// Every command a reason's fix names is a leaf of the program's tree, or one promised,
 /// which is not yet a leaf.
 ///

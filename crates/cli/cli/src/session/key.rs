@@ -8,9 +8,10 @@
 
 use std::path::{Path, PathBuf};
 
-use wire::Text;
+use wire::{Refusal, Text};
 
-use super::file::Session;
+use super::Stopped;
+use super::file::{NAMED_MAX, Session, holds};
 use crate::{Error, World};
 
 /// The variable that names a session's key.
@@ -52,15 +53,46 @@ pub fn worktree(world: &World) -> Option<PathBuf> {
     )
 }
 
+/// The most characters a key given with `--key` holds, the reader's own bound: a character is at
+/// most four bytes, each spelt in three characters of its file's name, so every key this long has
+/// a name of at most [`NAMED_MAX`] characters.
+pub const KEY_LONGEST: usize = NAMED_MAX / 12;
+
 /// Returns the key of a leaf that runs in `world`, `given` where it took one with `--key`. A key
-/// is any text that is not empty: its file's name spells each other letter than a letter or a
-/// digit of ASCII, `-`, `_` and a `.` after the first, by its bytes (`Sessions::file`).
+/// is any text that is not empty, and that a session can be kept at ([`holds`]): its file's name
+/// spells each lower-case letter or digit of ASCII, `-`, `_` and a `.` after the first as it is,
+/// and every other byte in three characters, at most [`NAMED_MAX`] of them in all.
 ///
 /// # Errors
 ///
-/// [`Error::Session`] where neither is set and the process has no working directory whose name
-/// can be a key, as at the root.
-pub fn key(world: &World, given: Option<&str>) -> Result<Key, Error> {
+/// [`Stopped::Refused`] with `invalid_setting`, naming `MUNUS_KEY`, where the key it sets, or the
+/// worktree's name where it is unset, is one that no session can be kept at: this before the
+/// leaf calls anything. [`Error::Session`] where neither is set and the process has no working
+/// directory whose name can be a key, as at the root, or where a given key passes the reader's
+/// bound and still does not fit.
+pub fn key(world: &World, given: Option<&str>) -> Result<Key, Stopped> {
+    let key = found(world, given)?;
+    if holds(key.text.as_str()) {
+        return Ok(key);
+    }
+    match key.origin {
+        Origin::Given => Err(Stopped::Fault(Error::Session)),
+        Origin::Variable | Origin::Worktree(_) => {
+            let expected = format!(
+                "a key whose file's name holds at most {NAMED_MAX} characters: one for each lower-case letter or digit of ASCII, `-`, `_` or `.`, three for every other byte, so any key of {KEY_LONGEST} characters; where it is unset, the worktree's name is the key"
+            );
+            Err(Stopped::Refused(Box::new(Refusal::invalid_setting(
+                &Text::new(KEY)?,
+                &Text::new(&crate::bound::cut(key.text.as_str()))?,
+                &Text::new(&expected)?,
+            ))))
+        }
+    }
+}
+
+/// Returns the key of a leaf that runs in `world`, as [`key`] finds it, whether a session can be
+/// kept there or not.
+fn found(world: &World, given: Option<&str>) -> Result<Key, Error> {
     if let Some(given) = given {
         return Ok(Key {
             text: Text::new(given)?,
@@ -88,16 +120,18 @@ pub fn key(world: &World, given: Option<&str>) -> Result<Key, Error> {
     }
 }
 
-/// Returns whether `session`, kept at `key`, is the leaf's own in `world`: it records the
+/// Returns whether `session`, kept at `key`, is the leaf's own in `world`: it records `key`
+/// itself, exactly, so that no file another key's name leads to passes for this key's; the
 /// `MUNUS_SESSION` that is set, where one is; and, where the key came from a worktree's name, that
 /// worktree's path.
 #[must_use]
 pub fn own(world: &World, key: &Key, session: &Session) -> bool {
+    let same_key = session.key == key.text.as_str();
     let set = world.variable(SESSION).filter(|set| !set.is_empty());
     let same_session = set.is_none_or(|set| session.session.as_deref() == set.to_str());
     let same_worktree = match &key.origin {
         Origin::Worktree(path) => session.worktree.as_deref() == Some(path.as_path()),
         Origin::Given | Origin::Variable => true,
     };
-    same_session && same_worktree
+    same_key && same_session && same_worktree
 }

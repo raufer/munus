@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text};
 
 use super::file::{Session, Sessions, state_directory};
-use super::key::{Origin, key, worktree};
+use super::key::{KEY_LONGEST, Origin, key, worktree};
 use super::{Stopped, ran};
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{nonce, options_alone};
@@ -95,10 +95,10 @@ fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "key": {
-                "description": "The key the session is kept at, and its seat's key: by default `MUNUS_KEY`, else the worktree's name.",
+                "description": format!("The key the session is kept at, and its seat's key, at most {KEY_LONGEST} characters: by default `MUNUS_KEY`, else the worktree's name."),
                 "type": "string",
                 "minLength": 1,
-                "maxLength": ARGUMENT
+                "maxLength": KEY_LONGEST
             },
             "role": {
                 "description": "The role whose seat at the key the session takes.",

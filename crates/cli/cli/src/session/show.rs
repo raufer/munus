@@ -9,9 +9,8 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::file::{Sessions, state_directory};
-use super::key::{key, own};
+use super::key::{KEY_LONGEST, key, own};
 use super::{Stopped, ran};
-use crate::bound::ARGUMENT;
 use crate::command::options_alone;
 use crate::{Command, Error, Ran, Tree, World};
 
@@ -43,10 +42,10 @@ pub(crate) fn command() -> Result<Command, Error> {
         "type": "object",
         "properties": {
             "key": {
-                "description": "The key the session is kept at: by default `MUNUS_KEY`, else the worktree's name.",
+                "description": format!("The key the session is kept at, at most {KEY_LONGEST} characters: by default `MUNUS_KEY`, else the worktree's name."),
                 "type": "string",
                 "minLength": 1,
-                "maxLength": ARGUMENT
+                "maxLength": KEY_LONGEST
             }
         },
         "additionalProperties": false
@@ -57,6 +56,10 @@ pub(crate) fn command() -> Result<Command, Error> {
     }
     let refusing = [
         (Reason::NoSession, "munus session --key nobody"),
+        (
+            Reason::InvalidValue,
+            "munus session --key nineteen-characters",
+        ),
         (Reason::UnknownOption, "munus session --seat agent/ana"),
         (Reason::InvalidUsage, "munus session ana"),
     ];

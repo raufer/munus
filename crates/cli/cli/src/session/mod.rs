@@ -11,8 +11,8 @@ mod key;
 mod register;
 mod show;
 
-pub use file::{STATE_DIR, Session, Sessions, state_directory};
-pub use key::{KEY, Key, Origin, SESSION, key, own, worktree};
+pub use file::{NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
+pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use register::command as register;
 pub(crate) use show::command as show;
 
