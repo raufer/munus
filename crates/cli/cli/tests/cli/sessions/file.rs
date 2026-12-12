@@ -151,23 +151,23 @@ fn a_write_holds_the_session_s_lock_until_its_rename() -> Result<(), Failed> {
 
 /// A key that is no file's name is kept under a name of its own inside `sessions`, and read back.
 ///
-/// Scenario: in a place, the session at the key `../up` written, then read.
+/// Scenario: in a place, the session at the key `a/b` written, then read.
 ///
 /// Expected behavior:
-/// - its file is `sessions/%2E.%2Fup.json`, and nothing is written at `state/up.json`;
-/// - it reads back at `../up`.
+/// - its file is `sessions/a%2Fb.json`, and nothing is written in a folder `sessions/a`;
+/// - it reads back at `a/b`.
 #[test]
 fn a_key_that_is_no_file_s_name_is_kept_inside_sessions() -> Result<(), Failed> {
     let place = Place::new("named")?;
     let sessions = Sessions::at(&place.state())?;
 
-    sessions.write(&place.session("../up"), &SystemRandom)?;
+    sessions.write(&place.session("a/b"), &SystemRandom)?;
 
-    assert!(place.state().join("sessions/%2E.%2Fup.json").is_file());
-    assert!(!place.state().join("up.json").exists());
+    assert!(place.state().join("sessions/a%2Fb.json").is_file());
+    assert!(!place.state().join("sessions/a").exists());
     assert_eq!(
-        place.kept("../up")?.map(|session| session.seat),
-        Some("agent/../up".to_owned())
+        place.kept("a/b")?.map(|session| session.seat),
+        Some("agent/a/b".to_owned())
     );
     Ok(())
 }

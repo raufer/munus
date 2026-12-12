@@ -255,3 +255,41 @@ fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
     std::os::unix::fs::OpenOptionsExt::mode(options, OWNER_ONLY);
     options
 }
+
+#[cfg(test)]
+mod tests {
+    use super::named;
+
+    /// A key is kept under the name of one file in `sessions`, and no two keys under one.
+    ///
+    /// Scenario: the names of eight keys: plain ones, one that climbs out of `sessions`, one
+    /// that names a file at the root, one that names the same file as `%`, and one of a letter
+    /// beyond ASCII.
+    ///
+    /// Expected behavior:
+    /// - `ana` and `a.b-c_d` are kept as they are;
+    /// - `.`, `..` and `../up` lose their leading `.` and every `/`: `%2E`, `%2E.`, `%2E.%2Fup`;
+    /// - `/etc` is `%2Fetc`, and `%2Fetc` is `%252Fetc`, so the two differ;
+    /// - `é` is spelt by its two bytes, `%C3%A9`.
+    #[test]
+    fn a_key_is_kept_under_one_file_s_name() {
+        let names: Vec<String> = ["ana", "a.b-c_d", ".", "..", "../up", "/etc", "%2Fetc", "é"]
+            .into_iter()
+            .map(named)
+            .collect();
+
+        assert_eq!(
+            names,
+            [
+                "ana",
+                "a.b-c_d",
+                "%2E",
+                "%2E.",
+                "%2E.%2Fup",
+                "%2Fetc",
+                "%252Fetc",
+                "%C3%A9"
+            ]
+        );
+    }
+}
