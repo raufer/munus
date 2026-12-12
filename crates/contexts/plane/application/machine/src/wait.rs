@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A wait (§1.3): a read held open through the kernel's `Project` (§8.3), until what it names has
-//! ended or its deadline passes. It writes nothing, keeps nothing and takes no revision; whether
-//! the waiter may see the thing, whether it has ended and how, are each the projection's.
+//! A wait (§1.3): a read held open through the kernel's `Project` (§8.3), or its `OwnerProject` for
+//! a wait made as the scope's owner, until what it names has ended or its deadline passes. It
+//! writes nothing, keeps nothing and takes no revision; whether the waiter may see the thing,
+//! whether it has ended and how, are each the projection's. A task set aside has not ended (§4.5).
 //!
 //! A wait reads the thing at the head, is held by the space's follower, and reads it again, so
 //! that no ending lands unseen between its first read and its hold; then it reads again only when
@@ -24,6 +25,7 @@
 //! and less than a second later than that, never early. A wait of no length is a read, answered at
 //! its first look.
 
+use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{Project, Read, Seen, Thing};
 use kernel::saying::task::Position;
 use kernel::saying::{set, task};
@@ -58,6 +60,41 @@ pub enum Waited {
     Nothing,
 }
 
+/// Who a wait reads as, with what it names: a seat, through the kernel's `Project`, or the
+/// scope's owner, through its `OwnerProject` (§8.3).
+#[derive(Clone, Debug)]
+enum Waiter {
+    /// A read as a seat.
+    Seat(Read),
+    /// A read as the scope's owner.
+    Owner(OwnerRead),
+}
+
+impl Waiter {
+    /// What it names.
+    const fn of(&self) -> &Thing {
+        match self {
+            Self::Seat(read) => &read.of,
+            Self::Owner(read) => &read.of,
+        }
+    }
+
+    /// The same reader's read of `of`.
+    fn on(&self, of: Thing) -> Self {
+        match self {
+            Self::Seat(read) => Self::Seat(Read {
+                reader: read.reader.clone(),
+                of,
+            }),
+            Self::Owner(read) => Self::Owner(OwnerRead {
+                credential: read.credential.clone(),
+                space: read.space.clone(),
+                of,
+            }),
+        }
+    }
+}
+
 /// What one look at the thing saw, at one head.
 enum Look {
     /// Nothing the waiter sees.
@@ -87,6 +124,33 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &Read,
         length: Option<Time>,
     ) -> Result<Waited, Failed> {
+        self.wait_by(acting, &Waiter::Seat(read.clone()), length)
+            .await
+    }
+
+    /// Waits as `acting`, made as the scope's owner, until what `read` names has ended, or
+    /// `length` has passed, as [`Machine::wait`] holds a wait (§1.3, §8.3); it writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::wait`].
+    pub async fn wait_as_owner(
+        &self,
+        acting: &Principal,
+        read: &OwnerRead,
+        length: Option<Time>,
+    ) -> Result<Waited, Failed> {
+        self.wait_by(acting, &Waiter::Owner(read.clone()), length)
+            .await
+    }
+
+    /// Holds the wait `read` makes, as `acting`, as [`Machine::wait`] says.
+    async fn wait_by(
+        &self,
+        acting: &Principal,
+        read: &Waiter,
+        length: Option<Time>,
+    ) -> Result<Waited, Failed> {
         let length = length.unwrap_or(DEFAULT).min(CEILING);
         let (on, began) = match self.look(acting, read).await? {
             (Look::Open(seen, _), _) if length.0 == 0 => return Ok(Waited::NotEnded(seen)),
@@ -110,7 +174,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Looks at what `read` names once, at one head read at the store's time, and says that time.
-    async fn look(&self, acting: &Principal, read: &Read) -> Result<(Look, Time), Failed> {
+    async fn look(&self, acting: &Principal, read: &Waiter) -> Result<(Look, Time), Failed> {
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
             match self.looked(acting, read, now).await {
@@ -123,13 +187,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// What one look at `now` sees of what `read` names.
-    async fn looked(&self, acting: &Principal, read: &Read, now: Time) -> Result<Look, Halt> {
+    async fn looked(&self, acting: &Principal, read: &Waiter, now: Time) -> Result<Look, Halt> {
         if let Thing::Hold(_)
         | Thing::Seat(_)
         | Thing::Head(_)
         | Thing::Budget(..)
         | Thing::Turn(..)
-        | Thing::Gated(_) = &read.of
+        | Thing::Gated(_) = read.of()
         {
             return Err(Halt::Failed(Failed::NotBuilt(
                 "a wait names a message, a task or a set (§1.3)".to_owned(),
@@ -138,7 +202,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let Some((seen, at)) = self.seen(acting, read, now).await? else {
             return Ok(Look::Nothing);
         };
-        Ok(match (&read.of, seen) {
+        Ok(match (read.of(), seen) {
             (Thing::Task(id), seen @ Seen::Task { .. }) | (Thing::Set(id), seen @ Seen::Set(_)) => {
                 if ended(&seen) {
                     Look::Ended(vec![seen])
@@ -149,7 +213,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             (Thing::Message(id), Seen::Message(_)) => {
                 self.copies_seen(acting, read, (id, at), now).await?
             }
-            (_, other) => return Err(unlike(&read.of, &other)),
+            (_, other) => return Err(unlike(read.of(), &other)),
         })
     }
 
@@ -158,10 +222,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn seen(
         &self,
         acting: &Principal,
-        read: &Read,
+        read: &Waiter,
         now: Time,
     ) -> Result<Option<(Seen, Bookmark)>, Halt> {
-        Ok(match self.converse::<Project>(read, acting, now).await? {
+        let conversed = match read {
+            Waiter::Seat(read) => self.converse::<Project>(read, acting, now).await?,
+            Waiter::Owner(read) => self.converse::<OwnerProject>(read, acting, now).await?,
+        };
+        Ok(match conversed {
             Conversed::Gave {
                 output: Seen::Nothing,
                 ..
@@ -181,7 +249,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn copies_seen(
         &self,
         acting: &Principal,
-        read: &Read,
+        read: &Waiter,
         (id, at): (&Id, Bookmark),
         now: Time,
     ) -> Result<Look, Halt> {
@@ -189,10 +257,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut seen = Vec::new();
         let mut open = Vec::new();
         for copy in copies {
-            let of = Read {
-                reader: read.reader.clone(),
-                of: Thing::Task(copy.clone()),
-            };
+            let of = read.on(Thing::Task(copy.clone()));
             match self.seen(acting, &of, now).await? {
                 Some((_, other)) if other != at => return Err(Halt::Moved),
                 Some((found @ Seen::Task { .. }, _)) => {
@@ -201,7 +266,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     }
                     seen.push(found);
                 }
-                Some((other, _)) => return Err(unlike(&of.of, &other)),
+                Some((other, _)) => return Err(unlike(of.of(), &other)),
                 None => {}
             }
         }

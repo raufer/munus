@@ -9,10 +9,9 @@
 //! its message, so it is compared with what the in-process machine reads of the turn it kept, by
 //! the kernel's own rule of what a registration holds, each task with its message said as its
 //! sender's seat, of no kind, saying the text its sender sent. Every call is answered from the
-//! space reached through the wire, so a journey judges what a client of the wire is told, but the
-//! read of the words served to the owner's seat that a task was set aside: the wire does not serve
-//! a read made as the owner yet, so it is read from each space's store, as the in-process driver
-//! reads it, and compared.
+//! space reached through the wire, so a journey judges what a client of the wire is told. The
+//! words served to the owner's seat that a task was set aside are read as the owner, through the
+//! wire made as `"owner"` and in process through the machine's read made as the owner.
 
 pub(super) mod heard;
 

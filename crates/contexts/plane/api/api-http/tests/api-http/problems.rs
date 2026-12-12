@@ -83,6 +83,42 @@ fn a_call_is_refused_by_its_route_method_space_and_form_each_a_problem_of_its_st
     assert_eq!(served.machine.asked(), []);
 }
 
+/// A pull and a cursor made as the owner are refused at the door, before the machine is asked: a
+/// signal is made as an agent's seat, and the scope's owner holds none.
+///
+/// Scenario: a server over a machine that answers every call. Ana, with the token, posts to
+/// `signals` a pull and a cursor, each made as `"owner"`, as a client of the wire could write
+/// them.
+///
+/// Expected behavior:
+/// - each is answered 400 `malformed`, saying that a signal is never made as `"owner"`, since
+///   only a runtime at an agent's seat signals;
+/// - the machine is asked nothing.
+#[test]
+fn a_pull_and_a_cursor_made_as_the_owner_are_refused_at_the_door() {
+    let served = Served::start(answering(a_seat()), QUICK);
+    let signals = [
+        r#"{"pull":{"as":"owner","turn":"u1","tasks":["t1"]}}"#,
+        r#"{"cursor":{"as":"owner","task":"t1"}}"#,
+    ];
+
+    let answers: Vec<Answer> = (signals.iter())
+        .map(|signal| served.post("signals", signal).send())
+        .collect();
+
+    for answer in &answers {
+        assert_eq!(refused(answer), (400, Open::Known(Reason::Malformed)));
+        let said = answer.problem().refusal().details()["said"].clone();
+        assert!(
+            said.as_str()
+                .unwrap()
+                .contains(r#"never as `"owner"`: only a runtime at an agent's seat signals"#),
+            "{said}"
+        );
+    }
+    assert_eq!(served.machine.asked(), []);
+}
+
 /// The plane's refusal of an act or a signal is answered 409, carrying its reason and its rule.
 ///
 /// Scenario: a server over a machine that refuses an act by the limit for a pair, and a signal as

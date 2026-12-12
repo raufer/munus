@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use wire::Open;
 
 use super::{Paired, ShownAs, at, kit_refusal, machine_of, text, unanswered};
+use crate::journeys::driver::space::{OWNER, owner_at};
 use crate::journeys::driver::unread::Unread;
 use crate::journeys::driver::{answered, failed, principal, refused, seat};
 
@@ -142,15 +143,15 @@ impl Paired {
     }
 
     /// Reads in both spaces how many times `to` was told that `task` was set aside, and answers the
-    /// wired space's: an agent's head through the wire; the owner's, which a read through the wire
-    /// does not reach yet, as the in-process driver reads it in each space.
+    /// wired space's: an agent's head through the wire made as its seat, the owner seat's made as
+    /// `"owner"`.
     pub(super) fn asides_both(&mut self, to: &Address, task: &Task) -> Answer<usize> {
-        let agent = match to {
-            Address::Agent(agent) => agent,
-            Address::Owner => return self.twice("asides", |world| world.asides(to, task)),
-        };
         let kernel = self.kernel.asides(to, task);
-        let wired = match self.viewed(agent, &json!({"head": at(&agent.0)})) {
+        let seen = match to {
+            Address::Agent(agent) => self.viewed(agent, &json!({"head": at(&agent.0)})),
+            Address::Owner => self.viewed_as_owner(&json!({"head": owner_at()})),
+        };
+        let wired = match seen {
             Ok(Some(wire::Seen::Head(head))) => Answer::Done(
                 (head.items.iter())
                     .filter(|item| {
@@ -244,6 +245,13 @@ impl Paired {
         let read = json!({"as": {"seat": at(&agent.0)}, "of": thing});
         let read: wire::Read = serde_json::from_value(read).unwrap();
         answered(machine_of(&self.wired).viewed(&text(&agent.0), &read))
+    }
+
+    /// Reads `thing`, as the wire writes it, made as the space's owner, through the wire.
+    fn viewed_as_owner(&self, thing: &Value) -> Result<Option<wire::Seen>, Failed> {
+        let read = json!({"as": OWNER, "of": thing});
+        let read: wire::Read = serde_json::from_value(read).unwrap();
+        answered(machine_of(&self.wired).viewed(&text(OWNER), &read))
     }
 
     /// Each ending of `task` that `agent` has been served, read through the wire: its head, then

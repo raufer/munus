@@ -8,9 +8,9 @@
   },
   "through_a_running_munus": {
     "runs": 26,
-    "held": 21,
+    "held": 24,
     "broke": 0,
-    "not_built": 5
+    "not_built": 2
   },
   "runs": [
     {
@@ -279,25 +279,19 @@
       "journey": "a-task-set-aside",
       "tier": "through a running munus",
       "under": "nothing",
-      "came": "not built",
-      "step": "read what the owner was told",
-      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+      "came": "held"
     },
     {
       "journey": "a-task-set-aside",
       "tier": "through a running munus",
       "under": "lose-the-next-answer",
-      "came": "not built",
-      "step": "read what the owner was told",
-      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+      "came": "held"
     },
     {
       "journey": "a-task-set-aside",
       "tier": "through a running munus",
       "under": "fail-the-next-commit",
-      "came": "not built",
-      "step": "read what the owner was told",
-      "what": "the server answered 501: The plane has not built what the call asks for. {\"stop\":\"the kernel's projection reads as a seat (§8.3), and a read made as the owner holds none\"}"
+      "came": "held"
     },
     {
       "journey": "two-tasks-set-aside-in-one-pull",
@@ -379,7 +373,7 @@
     }
   },
   "kernel_floor": {
-    "passed": 1269,
+    "passed": 1284,
     "of": 2901
   }
 }
