@@ -17,23 +17,26 @@
 //! the line reports are read from their files,
 //! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
 //! any of them is a change to the line; the first rung's part of the machine's floor is counted
-//! over the vectors of that folder that the first rung's slice holds. `SNAPSHOTS=overwrite` writes the line again from the
-//! runs, on purpose; `verify` never does.
+//! over the vectors of that folder that the first rung's slice holds. Each run, in either tier, is
+//! made on a thread of its own, and the floors are read and judged on threads of their own meanwhile
+//! (`journeys/driver/apart.rs`), so the line takes about as long as its slowest run.
+//! `SNAPSHOTS=overwrite` writes the line again from the runs, on purpose; `verify` never does.
 
 mod driver;
 
-use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use kit::floor::{self, Floor, Floors};
 use kit::journey::{Came, Under};
-use kit::scoreboard::{self, Scoreboard, Tier};
+use kit::scoreboard::{self, Scoreboard};
 use kit::{Answer, Driver, Refusal, Shown};
 
 use driver::InProcess;
 use driver::http;
-use driver::paired::{Notes, Paired};
-use driver::unread::{self, Unread};
+use driver::paired::each_beside;
+use driver::unread;
 
 /// The floor's file of the kernel's driver, joined to the crate's folder so that `verify` sees
 /// that these tests read it.
@@ -58,8 +61,10 @@ fn snapshots() -> PathBuf {
 
 /// The floors, as their files say: the names each holds, of the vectors in the folder; and the
 /// first rung's part of the machine's, over the vectors of the folder in the first rung's slice.
+/// The vectors are read and judged on as many threads as the machine runs at once, a share each,
+/// and counted after (`floor::tally`).
 fn floors() -> Floors {
-    let vectors: Vec<(String, String)> = std::fs::read_dir(vectors())
+    let vectors: Vec<(String, PathBuf)> = std::fs::read_dir(vectors())
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter_map(|path| {
@@ -68,20 +73,33 @@ fn floors() -> Floors {
                 .to_str()?
                 .strip_suffix(".jsonl")?
                 .to_owned();
-            Some((name, std::fs::read_to_string(&path).unwrap()))
+            Some((name, path))
         })
         .collect();
     let of = vectors.len();
     let kernel = std::fs::read_to_string(kernel_floor()).unwrap();
     let machine = std::fs::read_to_string(machine_floor()).unwrap();
     let passed = floor::listed(&machine);
-    let first_rung = floor::slice(
-        vectors
-            .iter()
-            .map(|(name, text)| (name.as_str(), text.as_str())),
-        &passed,
-    )
-    .unwrap();
+    let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let share = vectors.len().div_ceil(threads).max(1);
+    let judged: Vec<(&str, Option<String>)> = thread::scope(|scope| {
+        let judging: Vec<_> = (vectors.chunks(share))
+            .map(|share| {
+                scope.spawn(move || {
+                    (share.iter())
+                        .map(|(name, path)| {
+                            let text = std::fs::read_to_string(path).unwrap();
+                            (name.as_str(), floor::first_rung(&text).unwrap())
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        (judging.into_iter())
+            .flat_map(|judged| judged.join().unwrap())
+            .collect()
+    });
+    let first_rung = floor::tally(judged, &passed);
     Floors {
         kernel: Floor {
             passed: floor::names(&kernel),
@@ -93,32 +111,6 @@ fn floors() -> Floors {
         },
         first_rung: Some(first_rung),
     }
-}
-
-/// Every journey's runs in process, each through a fresh driver whose store is named for
-/// `test`, the journey and what the run is made under.
-fn in_process(test: &str) -> Vec<scoreboard::Run> {
-    scoreboard::run_each(Tier::InProcess, |journey, under| {
-        InProcess::named(&format!("{test}-{}-{}", journey.word, under.word()))
-    })
-}
-
-/// Every journey's runs in process, each through a fresh paired driver whose two stores are named
-/// for `test`, the journey and what the run is made under; and every difference the paired drivers
-/// found between the wire and in process.
-fn paired(
-    test: &str,
-) -> (
-    Vec<scoreboard::Run>,
-    Vec<String>,
-    BTreeMap<String, Vec<Unread>>,
-) {
-    let notes = Notes::default();
-    let runs = scoreboard::run_each(Tier::InProcess, |journey, under| {
-        Paired::named(&format!("{test}-{}-{}", journey.word, under.word()), &notes)
-    });
-    let found = notes.borrow();
-    (runs, found.differences.clone(), found.unread.clone())
 }
 
 /// Each run that holds in process and breaks through a running munus, or breaks in process and
@@ -163,20 +155,16 @@ fn split(in_process: &[scoreboard::Run], through: &[scoreboard::Run]) -> Vec<Str
 ///   exactly once, and the ended task no longer reads as one that waits.
 #[test]
 fn the_expiry_journey_holds_in_process_with_no_fault_and_under_each_fault() {
-    let came: Vec<(&str, Under, Came)> = in_process("holds")
-        .into_iter()
-        .filter(|run| run.journey.word == "expiry-to-an-absent-sender")
-        .map(|run| (run.journey.word, run.under, run.came))
-        .collect();
+    let runs = came("holds", "expiry-to-an-absent-sender");
 
     assert_eq!(
-        came,
+        runs,
         [
             Under::Nothing,
             Under::Fault(kit::Fault::LoseTheNextAnswer),
             Under::Fault(kit::Fault::FailTheNextCommit),
         ]
-        .map(|under| ("expiry-to-an-absent-sender", under, Came::Held))
+        .map(|under| (under, Came::Held))
     );
 }
 
@@ -424,8 +412,9 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 
 /// The kit's line, in both forms, is what its two files hold.
 ///
-/// Scenario: every journey run in process through the paired driver, which makes each call in two
-/// spaces, through the wire's words and as the kernel's, and answers the journey from the wire's.
+/// Scenario: every journey run in process through the paired driver, each run on a thread of its
+/// own, which makes each call in two spaces, through the wire's words and as the kernel's, and
+/// answers the journey from the wire's.
 /// After each call it compares the two answers as the kit reads them: an act done or refused, with
 /// its code and rule; the tasks a pull shows, each with its message's author, kind and text; the
 /// position a cursor leaves; the endings served, the words that a task was set aside, the tasks
@@ -435,10 +424,10 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// the journey starts it again and in memory where it does not, and called over HTTP through the
 /// client, each run on a thread of its own, all joined before the test goes on or fails. Each
 /// cursor's kept position and each act's outcome, which the kit does not read, are kept in both
-/// tiers. The paired runs and the runs through a running munus are folded with the floors read
-/// from `spec/passed.txt`, `spec/machine-passed.txt` and `spec/vectors`, and the first rung's part
-/// of the machine's counted over the vectors in its slice, into the scoreboard; `SNAPSHOTS` not
-/// set to `overwrite`.
+/// tiers. Meanwhile too, the floors are read from `spec/passed.txt`, `spec/machine-passed.txt` and
+/// `spec/vectors`, the vectors judged on threads of their own, and the first rung's part of the
+/// machine's counted over the vectors in its slice. The paired runs and the runs through a running
+/// munus are folded with the floors into the scoreboard; `SNAPSHOTS` not set to `overwrite`.
 ///
 /// Expected behavior:
 /// - the paired driver finds no difference, in an answer as the kit reads it or in a ledger;
@@ -454,8 +443,9 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// - `snapshots/kit.line.json` holds the JSON an agent reads, byte for byte.
 #[test]
 fn the_kit_s_line_is_what_its_two_files_hold() {
-    let ((runs, differences, unread), through) = http::beside(|| paired("line"));
-    let unread = unread::differ(&unread, &through, |run| {
+    let ((floors, (runs, found)), through) = http::beside(|| each_beside("line", floors));
+    let differences = found.differences;
+    let unread = unread::differ(&found.unread, &through, |run| {
         format!("line-{}-{}", run.journey.word, run.under.word())
     });
     let through: Vec<scoreboard::Run> = through.into_iter().map(|(run, _)| run).collect();
@@ -493,7 +483,7 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
     );
     let board = Scoreboard {
         runs: [runs, through].concat(),
-        floors: floors(),
+        floors,
     };
     let undeclared: Vec<String> = (board.undeclared().iter())
         .map(|run| {

@@ -152,10 +152,24 @@ pub fn slice<'a>(
     vectors: impl IntoIterator<Item = (&'a str, &'a str)>,
     passed: &BTreeSet<&str>,
 ) -> Result<Slice, Unread> {
+    let judged = (vectors.into_iter())
+        .map(|(name, text)| Ok((name, first_rung(text)?)))
+        .collect::<Result<Vec<_>, Unread>>()?;
+    Ok(tally(judged, passed))
+}
+
+/// Returns the first rung's part of the floor that `passed` names, over vectors already judged by
+/// [`first_rung`], each its name and the scenario it gave, none for a vector outside the slice; so
+/// a caller may judge many vectors at once and count them after, as [`slice()`] would.
+#[must_use]
+pub fn tally<'a>(
+    judged: impl IntoIterator<Item = (&'a str, Option<String>)>,
+    passed: &BTreeSet<&str>,
+) -> Slice {
     let mut counted = Floor { passed: 0, of: 0 };
     let mut scenarios: BTreeMap<String, bool> = BTreeMap::new();
-    for (name, text) in vectors {
-        let Some(scenario) = first_rung(text)? else {
+    for (name, scenario) in judged {
+        let Some(scenario) = scenario else {
             continue;
         };
         let holds = passed.contains(name);
@@ -164,11 +178,11 @@ pub fn slice<'a>(
         let every = scenarios.entry(scenario).or_insert(true);
         *every = *every && holds;
     }
-    Ok(Slice {
+    Slice {
         vectors: counted,
         scenarios: Floor {
             passed: scenarios.values().filter(|every| **every).count(),
             of: scenarios.len(),
         },
-    })
+    }
 }
