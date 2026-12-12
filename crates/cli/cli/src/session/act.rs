@@ -230,3 +230,23 @@ pub(crate) fn settled(
         Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
     }
 }
+
+/// Returns what came of a call that is no act, a signal, a read or a wait, made to `server`: its
+/// answer, or why it has none, as the leaf answers it.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with the server's refusal, relayed; with `not_running` where no server
+/// answered at `server`; with `unavailable` where no whole answer came, which the same line, made
+/// again, answers as it would have. [`Error::Plane`] where the answer was of no shape.
+pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, Stopped> {
+    match came {
+        Ok(answer) => Ok(answer),
+        Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
+        Err(Unanswered::Unreached) => Err(Stopped::Refused(Box::new(Refusal::not_running(
+            &Text::new(server)?,
+        )))),
+        Err(Unanswered::Unsure) => Err(Stopped::Refused(Box::new(Refusal::unavailable()))),
+        Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
+    }
+}

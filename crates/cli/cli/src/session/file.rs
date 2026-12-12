@@ -87,9 +87,18 @@ pub struct Session {
     pub nonce: String,
     /// How many turns it has named.
     pub count: u64,
-    /// The turn that is open, by its name, which an act names unless it says `--turn none`; none
-    /// where no turn is open.
+    /// The turn that is open, by its name, `<nonce>-<count>`, which an act names unless it says
+    /// `--turn none`; none where no turn is open.
     pub open: Option<String>,
+    /// When the open turn's first pull was made, in seconds since the Unix epoch, which its
+    /// margin is counted from.
+    pub first: Option<u64>,
+    /// The tasks the open turn's pulls named, by their ids.
+    pub named: Vec<String>,
+    /// The tasks the open turn's pulls showed, by their ids.
+    pub shown: Vec<String>,
+    /// The tasks the session took, by their ids, which a pull of new work takes no more.
+    pub taken: Vec<String>,
     /// Its acts whose answer was lost, each kept with its literal retry until an answer decides
     /// it.
     pub unsure: Vec<Kept>,
@@ -110,7 +119,15 @@ impl Session {
             "hold": self.hold,
             "worktree": self.worktree.as_ref().map(|path| path.to_string_lossy()),
             "session": self.session,
-            "turn": { "nonce": self.nonce, "count": self.count, "open": self.open },
+            "turn": {
+                "nonce": self.nonce,
+                "count": self.count,
+                "open": self.open,
+                "first": self.first,
+                "named": self.named,
+                "shown": self.shown,
+            },
+            "taken": self.taken,
             "unsure": self.unsure.iter().map(Kept::value).collect::<Vec<Value>>(),
         })
     }
@@ -138,11 +155,22 @@ impl Session {
             nonce: turn.get("nonce").and_then(Value::as_str)?.to_owned(),
             count: turn.get("count").and_then(Value::as_u64)?,
             open: turn.get("open").and_then(Value::as_str).map(str::to_owned),
+            first: turn.get("first").and_then(Value::as_u64),
+            named: texts(turn.get("named")),
+            shown: texts(turn.get("shown")),
+            taken: texts(value.get("taken")),
             unsure: (value.get("unsure")?.as_array()?.iter())
                 .map(Kept::read)
                 .collect::<Option<_>>()?,
         })
     }
+}
+
+/// Returns the texts of the list `list`, none where it is missing or holds no text.
+fn texts(list: Option<&Value>) -> Vec<String> {
+    (list.and_then(Value::as_array).into_iter().flatten())
+        .filter_map(|text| text.as_str().map(str::to_owned))
+        .collect()
 }
 
 /// Returns the state directory of `world`: `MUNUS_STATE_DIR`, else `$XDG_STATE_HOME/munus` where
