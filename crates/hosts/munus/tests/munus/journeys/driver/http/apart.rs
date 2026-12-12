@@ -6,15 +6,11 @@
 //! unjoined would be cut off when the test's process ends, and their servers, their parent gone,
 //! would go on listening.
 
-use std::panic;
-use std::sync::Arc;
-use std::thread;
-
-use kit::journey::{Came, JOURNEYS, Journey, Under};
+use kit::journey::Journey;
 use kit::scoreboard::{Run, Tier};
 
 use super::Http;
-use super::started::running;
+use crate::journeys::driver::apart::{apart, listed};
 use crate::journeys::driver::unread::Unread;
 
 /// Runs `inside` on this thread while every journey's runs through a running munus are made, each
@@ -35,60 +31,7 @@ pub fn beside<T>(inside: impl FnOnce() -> T) -> (T, Vec<(Run, Vec<Unread>)>) {
         let came = (journey.run)(&mut driver, under);
         (came, driver.unread().to_vec())
     };
-    apart(&listed(), run, inside)
-}
-
-/// Every journey written, under each thing it runs under, in the kit's order.
-fn listed() -> Vec<(&'static Journey, Under)> {
-    (JOURNEYS.iter())
-        .flat_map(|journey| journey.under.iter().map(move |under| (journey, *under)))
-        .collect()
-}
-
-/// Runs `inside` on this thread while `run` makes each of `listed` through a running munus on a
-/// thread of its own, all in one scope; returns what `inside` gave, and the runs in `listed`'s
-/// order, each with what `run` gave beside it.
-///
-/// # Panics
-///
-/// As `inside` or a run panicked, once every run's thread has ended.
-fn apart<T, U, F>(
-    listed: &[(&'static Journey, Under)],
-    run: F,
-    inside: impl FnOnce() -> T,
-) -> (T, Vec<(Run, U)>)
-where
-    F: Fn(&'static Journey, Under) -> (Came, U) + Send + Sync + 'static,
-    U: Send,
-{
-    let run = Arc::new(run);
-    thread::scope(|scope| {
-        let started: Vec<_> = (listed.iter())
-            .map(|&(journey, under)| {
-                let run = Arc::clone(&run);
-                scope.spawn(move || {
-                    let (came, beside) = run(journey, under);
-                    let tier = Tier::ThroughARunningMunus;
-                    let run = Run {
-                        journey,
-                        tier,
-                        under,
-                        came,
-                    };
-                    (run, beside)
-                })
-            })
-            .collect();
-        let inside = inside();
-        let runs = (started.into_iter())
-            .map(|started| {
-                started
-                    .join()
-                    .unwrap_or_else(|panicked| panic::resume_unwind(panicked))
-            })
-            .collect();
-        (inside, runs)
-    })
+    apart(&listed(), Tier::ThroughARunningMunus, run, inside)
 }
 
 /// A panic, of a run or of what runs beside the runs, leaves no server of theirs running: every
@@ -107,11 +50,15 @@ where
 /// - none of them is still running once the panic has left.
 #[test]
 fn a_panic_of_a_run_or_beside_the_runs_leaves_no_server_of_theirs_running() {
+    use std::panic;
     use std::sync::mpsc::channel;
-    use std::sync::{Barrier, Mutex, PoisonError};
+    use std::sync::{Arc, Barrier, Mutex, PoisonError};
     use std::time::Duration;
 
     use kit::Driver as _;
+    use kit::journey::{Came, Under};
+
+    use super::started::running;
 
     let listed = &listed()[..3];
     let first = (listed[0].0.word, listed[0].1);
@@ -150,7 +97,8 @@ fn a_panic_of_a_run_or_beside_the_runs_leaves_no_server_of_theirs_running() {
             assert!(run_panics, "what runs beside the runs fails");
         };
 
-        let panicked = panic::catch_unwind(panic::AssertUnwindSafe(|| apart(listed, run, beside)));
+        let made = || apart(listed, Tier::ThroughARunningMunus, run, beside);
+        let panicked = panic::catch_unwind(panic::AssertUnwindSafe(made));
 
         let pids = pids.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let still: Vec<u32> = pids
