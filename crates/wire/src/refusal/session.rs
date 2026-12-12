@@ -79,4 +79,22 @@ impl Refusal {
     pub fn token_unreadable(path: &Text) -> Self {
         Self::new(Reason::TokenUnreadable, &[path])
     }
+
+    /// Returns the refusal of a command whose key, the worktree's name, is one at which no session
+    /// can be kept, as the file system holds no file of its name.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::key_unusable(&Text::new("worktree-a")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["key"], "worktree-a");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn key_unusable(key: &Text) -> Self {
+        Self::new(Reason::KeyUnusable, &[key])
+    }
 }

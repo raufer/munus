@@ -294,7 +294,8 @@ impl Command {
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(paths, ["describe", "serve", "register", "session"]);
+/// assert_eq!(&paths[..4], ["describe", "serve", "register", "session"]);
+/// assert_eq!(&paths[4..], ["send", "answer", "report", "refuse", "release", "cancel", "take", "again"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -311,7 +312,7 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 4);
+    /// assert_eq!(again.commands().len(), 12);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]

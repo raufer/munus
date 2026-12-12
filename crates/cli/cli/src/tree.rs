@@ -39,13 +39,13 @@ pub fn tree() -> Result<Tree, Error> {
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 pub fn tree_in(world: World) -> Result<Tree, Error> {
-    Ok(Tree::in_world(
-        vec![
-            describe::command()?,
-            serve::command()?,
-            session::register()?,
-            session::show()?,
-        ],
-        world,
-    ))
+    let mut commands = vec![
+        describe::command()?,
+        serve::command()?,
+        session::register()?,
+        session::show()?,
+    ];
+    commands.extend(session::acts()?);
+    commands.push(session::again()?);
+    Ok(Tree::in_world(commands, world))
 }

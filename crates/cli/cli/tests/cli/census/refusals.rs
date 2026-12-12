@@ -61,9 +61,10 @@ fn broken(
     if retrying && given == words {
         return None;
     }
+    let own = acted(output);
     if let Some(word) = given
         .iter()
-        .find(|word| !vocabulary.contains(word) && !named(tree, word))
+        .find(|word| !vocabulary.contains(word) && !named(tree, word) && !own.contains(word))
     {
         return Some(format!(
             "carries `{word}`, which is neither the tree's, the registry's nor a word's"
@@ -79,9 +80,26 @@ fn broken(
     refused.then(|| "is itself refused for usage or as an unknown name".to_owned())
 }
 
+/// Returns the words a next action of `output` may hold as the program's own: the id of an act
+/// that `unsure` gives, which `munus again <id>` sends again, and nothing for any other output.
+fn acted(output: &Output) -> Vec<String> {
+    let Outcome::Refusal { refusal, .. } = output.outcome() else {
+        return Vec::new();
+    };
+    let id = refusal
+        .details()
+        .get("id")
+        .and_then(serde_json::Value::as_str);
+    match (refusal.reason(), id) {
+        (Open::Known(Reason::Unsure), Some(id)) => vec![id.to_owned()],
+        _ => Vec::new(),
+    }
+}
+
 /// Next actions: each is a line that the program takes, made from the tree,
 /// the registry and the words, and never from the caller's text, but the
-/// literal retry of `timed_out` and `internal_error`; run back, none is
+/// literal retry of `timed_out` and `internal_error`, and the act's id that
+/// `unsure` gives, which `munus again <id>` carries; run back, none is
 /// refused for usage or as an unknown name; every refusal offers one, but a
 /// refusal about a setting, which offers none.
 pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
